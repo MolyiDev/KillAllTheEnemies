@@ -17,10 +17,14 @@ local data: TData.TEnemy = {
 	-- EventsController.Hunt's HuntDig / HuntEmpty).
 	Sounds = { Group = "Events", Hit = "MoundHit", IsBloodless = true },
 	-- Its dirt (EventsController.Hunt's PIECES), for the chips a blow knocks off it.
-	Colors = {
-		Skin = Color3.fromRGB(104, 84, 67),
-		Top = Color3.fromRGB(127, 104, 81),
-		Legs = Color3.fromRGB(76, 61, 50),
+	Pieces = {
+		Of = "Earth",
+		Bricks = {
+			Color3.fromRGB(76, 61, 50),
+			Color3.fromRGB(127, 104, 81),
+			Color3.fromRGB(104, 84, 67),
+		},
+		Hero = Color3.fromRGB(127, 104, 81),
 	},
 	-- Its aim (EnemiesCore.AimShape, from this with no rig): the mound's base, 9 across, and 6.5 tall, which the
 	-- shots go into as it shrinks. Monsters route round its foot (EventsService/Kinds/Hunt's FOOT_RADIUS walls the nav

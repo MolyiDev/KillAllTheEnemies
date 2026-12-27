@@ -317,7 +317,8 @@ end)
 judge()
 judge()
 check(has(one, "PestControl"), "100 kills did not finish PEST CONTROL")
-check(profiles[one].Gems == 100, `PEST CONTROL paid {profiles[one].Gems}`)
+check(profiles[one].Gems == 0 and #profiles[one].Waiting.Achievements == 1, "PEST CONTROL waits for a look")
+check(states[one].Seen[1] < Core.TargetOf(Core.LIST[1]), "the tab is told it waits")
 check(#completed == 1 and completed[1][2] == 1, "told once")
 check(awarded[1001] == 1, "its badge")
 check(logged == 1, "logged once for the analytics")
@@ -328,6 +329,9 @@ check(writes == before, "a profile at rest is written")
 -- The tab's look is recorded only as far as the client was told.
 onSeen(one)
 check(profiles[one].AchievementsSeen.PestControl >= 100, "seen at its target")
+check(profiles[one].Gems == 100 and profiles[one].Waiting == nil, `the look paid {profiles[one].Gems}`)
+onSeen(one)
+check(profiles[one].Gems == 100, "a second look paid again")
 judge()
 
 -- Whoever met a goal before it was an achievement has it at once, all of them in one write.
@@ -992,6 +996,12 @@ H.Stub(`{CONTROLLER}/Stage`, {
 	end,
 })
 H.Stub(`{CONTROLLER}/Page`, {})
+for _, name in { "heldPrizes", "prizeFlights" } do
+	H.Replace(
+		`StarterPlayer/StarterPlayerScripts/Client/Utils/{name}`,
+		`{process.args[1]}/src/Lobby/Client/Utils/{name}.luau`
+	)
+end
 for _, name in { "init", "Parts", "Play", "Types" } do
 	H.Replace(
 		if name == "init" then CONTROLLER else `{CONTROLLER}/{name}`,
@@ -1001,7 +1011,7 @@ end
 local Tab = H.require(CONTROLLER)
 Tab.OnStart()
 Tab.BuildStage()
-Tab.BuildPayouts(sourceOf(1))
+Tab.BuildPayouts(sourceOf(1), Tab.HeldXp)
 local function thing()
 	return { Parent = {}, AbsolutePosition = vector.zero, AbsoluteSize = vector.zero }
 end
@@ -1055,10 +1065,13 @@ local four = { "Extinct", "BugSpray", "SeenItAll", "NightTerror" }
 local gemsOfFour, xpOfFour = pays("Gems", four), pays("Xp", four)
 tell(five, { "PestControl" })
 check(Tab.UnseenCount() == 4, `{Tab.UnseenCount()} unseen of 4`)
-check(Tab.HeldGems() == gemsOfFour, `held {Tab.HeldGems()} Gems`)
-check(Tab.HeldXp() == xpOfFour, `held {Tab.HeldXp()} XP`)
+check(Tab.WaitingXp() == xpOfFour, `{Tab.WaitingXp()} XP waits`)
+check(Tab.HeldGems() == 0 and Tab.HeldXp() == 0, "held before it is paid")
 Tab.SetOpen(true, clock)
 Tab.SetShown(true, clock)
+check(saidSeen == 1 and Tab.HeldGems() == 0, "asked for as the look begins, held only once paid")
+tell(five, five)
+check(Tab.HeldGems() == gemsOfFour and Tab.HeldXp() == xpOfFour, `held {Tab.HeldGems()} Gems {Tab.HeldXp()} XP`)
 run(4)
 check(
 	Tab.HeldGems() < gemsOfFour and Tab.HeldGems() >= pays("Gems", { "SeenItAll", "NightTerror" }) - 400,
@@ -1102,12 +1115,14 @@ thrown.Gems = 0
 Tab.SetOpen(true, clock)
 Tab.SetShown(true, clock)
 local from = clock
-while saidSeen < 3 and clock < from + 30 do
+while thrown.Gems == 0 and clock < from + 30 do
 	run(1 / 30)
 	if clock > from + 1.5 then pageActions.Skip() end
 end
+local took = clock - from
+run(3)
 check(thrown.Gems == pays("Gems", { "Apocalypse" }), "a hurried one paid")
-check(clock - from < 4.5, `a hurried look took {clock - from} s`)
+check(took < 4.5, `a hurried look took {took} s`)
 
 print(if failures == 0 then "every check passed" else `{failures} failed`)
 process.exit(if failures == 0 then 0 else 1)

@@ -132,6 +132,62 @@ local THEMES: { [string]: TSet } = table.freeze({
 	},
 	-- Gems: the dot field glinting; the biggest pack with the sunburst behind it.
 	Gems = { Tile = DOTS, Glints = 4 },
+	-- Box Snacks: the gems' dot field glinting, clean bones tumbling down through it, more of them the bigger the pack,
+	-- the biggest with the sunburst behind.
+	Snacks3 = {
+		Tile = DOTS,
+		Fall = {
+			Kind = "Picture",
+			Picture = EIcons.CleanBone,
+			Count = 7,
+			Speed = 58,
+			Size = 58,
+			Sway = 12,
+			Tumbles = true,
+		},
+		Glints = 3,
+	},
+	Snacks8 = {
+		Tile = DOTS,
+		Fall = {
+			Kind = "Picture",
+			Picture = EIcons.CleanBone,
+			Count = 10,
+			Speed = 64,
+			Size = 60,
+			Sway = 12,
+			Tumbles = true,
+		},
+		Glints = 4,
+	},
+	Snacks17 = {
+		Tile = DOTS,
+		Fall = {
+			Kind = "Picture",
+			Picture = EIcons.CleanBone,
+			Count = 13,
+			Speed = 70,
+			Size = 62,
+			Sway = 12,
+			Tumbles = true,
+		},
+		Glints = 4,
+	},
+	Snacks38 = {
+		Gradient = "Duo",
+		Rays = true,
+		Tile = DOTS,
+		Fall = {
+			Kind = "Picture",
+			Picture = EIcons.CleanBone,
+			Count = 16,
+			Speed = 78,
+			Size = 64,
+			Sway = 12,
+			Tumbles = true,
+		},
+		Glints = 5,
+	},
 	GemsMega = { Gradient = "Duo", Rays = true, Tile = DOTS, Glints = 5 },
 	-- Double Gems: the gems' dot field with gems falling through it.
 	DoubleGems = {
@@ -894,7 +950,10 @@ local function drift(ctx: TContext, pieces, isFalling: boolean): { Instance }
 		}
 		if pieces.Kind == "Picture" then
 			props.Size = Components.PictureBox(math.round(pieces.Size * scale))
+			-- Tumbles: end over end as it goes, each its own way and pace, in place of the rocking.
+			local turns = (if index % 2 == 0 then -1 else 1) * (55 + 70 * hash(index, 12))
 			props.Rotation = function()
+				if pieces.Tumbles then return ctx.Now() * turns + index * 73 end
 				return 18 * math.sin(ctx.Now() * 1.7 + index * 2)
 			end
 			props.ImageTransparency = function()
@@ -1183,7 +1242,8 @@ function Backdrop.Build(spec: TSpec): { Instance }
 
 	local front = {}
 	if set.Rise then table.insert(front, drift(ctx, set.Rise, false)) end
-	if set.Fall then table.insert(front, drift(ctx, set.Fall, true)) end
+	-- What tumbles is big enough to hide things: behind the thing on show.
+	if set.Fall then table.insert(if set.Fall.Tumbles then back else front, drift(ctx, set.Fall, true)) end
 	if set.Confetti then table.insert(front, confetti(ctx)) end
 	if set.Glints then table.insert(front, glints(ctx, set.Glints)) end
 	table.insert(front, sweep(ctx))

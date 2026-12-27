@@ -44,6 +44,10 @@ local function swap(instance: Instance)
 end
 
 local MOMENTS: { [string]: { [string]: any } } = {
+	-- Without AUTO SKIP, its first snack in hand.
+	New = { Snacks = 1 },
+	-- Somebody random items are restricted for, with no snack left.
+	Restricted = { Restricted = true },
 	Menu = { Menu = true, Count = 5 },
 	All = { At = 2.2, Prizes = "1,2,-3,4,-5,6,-7,10,-11,12", Skipped = true },
 	Best = { At = 9.5, Prizes = "2,-10,-11,12,-13,10,-6,7,-5,11", Count = 10 },
@@ -51,7 +55,7 @@ local MOMENTS: { [string]: { [string]: any } } = {
 	Mythic = { At = 14, Prizes = "1" },
 }
 local controls = {
-	Moment = { "Rest", "Menu", "All", "Best", "Broken", "Mythic" },
+	Moment = { "Rest", "New", "Restricted", "Menu", "All", "Best", "Broken", "Mythic" },
 	At = -1,
 	Prizes = "8",
 	Snacks = 0,
@@ -151,7 +155,16 @@ return {
 			Opening = source(opening),
 			IsAsking = source(false),
 			RefusedAt = source(-20),
-			HasSkip = source(true),
+			HasSkip = source(given("Moment") ~= "New"),
+			SkipPrice = function(): number
+				return 99
+			end,
+			IsSkipSold = function(): boolean
+				return not given("Restricted")
+			end,
+			IsSnackSold = function(): boolean
+				return not given("Restricted")
+			end,
 			IsSkipOn = source(given("Skipped")),
 			WornAt = source(-20),
 		}

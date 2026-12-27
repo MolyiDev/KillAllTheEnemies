@@ -315,6 +315,7 @@ local function leaveResults()
 	MatchController.Homeward = nil
 	MatchController.IsReviveHeld = false
 	heldDoubling = 0
+	SoundsCore.SetHushed("Results", false)
 end
 
 -- As this loads, before anything asks for a fetch. The tutorial's run puts its own order in place of it.
@@ -367,6 +368,7 @@ ServerNetworkGame.MatchEnded.On(function(results: NetworkTypes.Server_Game_Resul
 		HasVoted = false,
 	}
 	MusicController.SetLevel("Tension", 0)
+	SoundsCore.SetHushed("Results", true)
 	changed()
 	if results.DoubleProductId ~= 0 then task.spawn(checkAd, MatchController.Results) end
 end)

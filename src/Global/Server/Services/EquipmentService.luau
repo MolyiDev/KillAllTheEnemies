@@ -16,6 +16,7 @@ local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
 local AnalyticsEventsService = require(script.Parent.AnalyticsEventsService)
 local DatabaseService = require(script.Parent.DatabaseService)
 local PurchasesService = require(script.Parent.PurchasesService)
+local VisitsService = require(script.Parent.VisitsService)
 local bodySize = require(script.Parent.Parent.Utils.bodySize)
 local passTrials = require(script.Parent.Parent.Utils.passTrials)
 local AbilitiesCore = require(ReplicatedStorage.GlobalShared.Core.AbilitiesCore)
@@ -40,6 +41,8 @@ local ServerNetworkShop = NetworkMeta.Server.Shop
 type TSave = TProfile.TEquipmentSave
 type TLook = EquipmentCore.TLook
 
+local EGuide = EquipmentCore.EGuide
+local EGuideTold = EquipmentCore.EGuideTold
 local PIECES = DataCore.Equipment.ById
 -- Only the lobby places have the locker: a Game client would queue every Equipment.Looks it never listens to.
 local HAS_LOCKER = game.PlaceId ~= EPlaceIds.Game
@@ -187,7 +190,7 @@ function EquipmentService.Sync(player: Player)
 	for index, enemyId in EquipmentCore.DROPPERS do
 		sureIn[index] = EquipmentCore.SureIn(profile, enemyId)
 	end
-	ServerNetworkEquipment.Sync.Fire(player, owned, equipped, sureIn)
+	ServerNetworkEquipment.Sync.Fire(player, owned, equipped, sureIn, EquipmentCore.GuideOf(save))
 end
 
 -- Sends the player's looks (Equipment.Looks): after each of the locker's requests, and after anything else that gives
@@ -275,7 +278,8 @@ end
 
 -- Puts `item`, owned, on in its slot of `save`. A piece equipped is seen (PlanCosmetics.md): a save still drawing what its
 -- pieces are (no look slot set by hand) follows the new piece of itself; a dressed one has the new piece's look put where
--- the old piece's was drawn, else into an empty slot of its place, else left as dressed.
+-- the old piece's was drawn, else into an empty slot of its place, else left undrawn. The old piece's look goes with it,
+-- even with the new one's drawn already.
 local function equip(save: TSave, item: TData.TEquipment)
 	local old = EquipmentCore.EquippedOf(save, item.Slot)
 	local dress = EquipmentCore.DressOf(save)
@@ -287,11 +291,12 @@ local function equip(save: TSave, item: TData.TEquipment)
 	end
 
 	local look = EquipmentCore.LookOfPiece[item.Id]
-	if EquipmentCore.SlotWith(dress.Slots, look.Id) then return end
 	local oldSlot = if old then EquipmentCore.SlotWith(dress.Slots, EquipmentCore.LookOfPiece[old.Id].Id) else nil
 	local slot = oldSlot or EquipmentCore.EmptySlotOf(dress.Slots, look.Place)
-	if not slot then return end
-	EquipmentCore.PutOn(dress, look, slot, canWearIn(save))
+	if oldSlot then EquipmentCore.TakeOff(dress, oldSlot) end
+	if slot and not EquipmentCore.SlotWith(dress.Slots, look.Id) then
+		EquipmentCore.PutOn(dress, look, slot, canWearIn(save))
+	end
 	EquipmentCore.Wear(save, dress)
 end
 
@@ -303,6 +308,15 @@ local function takeOffDrawn(save: TSave, look: TLook): boolean
 	EquipmentCore.TakeOff(dress, slot)
 	EquipmentCore.Wear(save, dress)
 	return true
+end
+
+-- Takes `item` out of its slot of `save`, and its look off whatever slot draws it: one left on read as a piece that could
+-- not be taken off. COSMETICS can still put the look back on alone.
+local function takeOut(save: TSave, item: TData.TEquipment)
+	-- The slot first: a save never dressed by hand draws what it holds, so its look is gone with it and only its paint is
+	-- left to forget, and the save goes on following its pieces.
+	if EquipmentCore.IsEquipped(save, item) then save.Equipped[item.Slot] = "" end
+	if not takeOffDrawn(save, EquipmentCore.LookOfPiece[item.Id]) then EquipmentCore.ForgetUndrawn(save) end
 end
 
 -- Gives `player` `item` for good. Returns whether it is new to them.
@@ -323,13 +337,11 @@ end
 -- Takes `item` back from `player` (the console's `take gear`), off their body too. Returns whether they had it; a piece
 -- everybody has (EarlyUnlock) is never taken.
 function EquipmentService.Take(player: Player, item: TData.TEquipment): boolean
-	local look = EquipmentCore.LookByName[item.Name]
 	local isTaken = change(player, function(save)
 		if not save.Owned[item.Name] then return false end
-		if look then takeOffDrawn(save, look) end
+		takeOut(save, item)
 		save.Owned[item.Name] = nil
 		setNew(save, item.Name, false)
-		if save.Equipped[item.Slot] == item.Name then save.Equipped[item.Slot] = "" end
 		return true
 	end)
 	if not isTaken then return false end
@@ -527,7 +539,7 @@ local function wornOf(save: TSave, isStyled: boolean): ({ number }, { number }, 
 	end
 	-- Looked over again: what a movement brings (TCosmetic.Brings) is in no slot.
 	local list = {}
-	for _, look in EquipmentCore.DrawnList(slots) do
+	for _, look in EquipmentCore.SeenOf(EquipmentCore.DrawnList(slots)) do
 		if isDrawable(look) then table.insert(list, look) end
 	end
 	local drawn = table.create(#list)
@@ -798,20 +810,56 @@ ClientNetworkEquipment.Seen.On(function(player: Player, lookIds: { number })
 	end)
 end)
 
--- What is drawn stays: only COSMETICS decides it.
 ClientNetworkEquipment.Unequip.On(function(player: Player, itemId: number)
 	local item = PIECES[itemId]
 	if item then
 		change(player, function(save)
 			if not EquipmentCore.IsEquipped(save, item) then return false end
-			save.Equipped[item.Slot] = ""
-			EquipmentCore.ForgetUndrawn(save)
+			takeOut(save, item)
 			return true
 		end)
 	end
 
 	EquipmentService.Sync(player)
 	EquipmentService.SyncLooks(player)
+end)
+
+-- GOOBER's lesson, a step on (EquipmentCore.EGuideTold): taught, his prize is given, once and only to whoever wears a boss's
+-- piece by then; its prize shown, or skipped, it is over for good. One skipped before its prize leaves without it.
+ClientNetworkEquipment.Guide.On(function(player: Player, told: number)
+	local hasChanged = change(player, function(save)
+		local stage = EquipmentCore.GuideOf(save)
+		local isEnding = (told == EGuideTold.Over and stage == EGuide.Prize)
+			or (told == EGuideTold.Skipped and stage ~= EGuide.None)
+		if isEnding then
+			save.Guide = "Done"
+			return true
+		end
+		if told ~= EGuideTold.Taught or stage ~= EGuide.Look then return false end
+
+		local prize = EquipmentCore.LookByName[EquipmentCore.LESSON_PRIZE].Cosmetic :: TData.TCosmetic
+		if not prize.Enabled or not SwitchesCore.IsOn("Cosmetics", prize.Name) then
+			-- With none to give there is nothing left to teach.
+			save.Guide = "Done"
+			return true
+		end
+		save.Guide = "Given"
+		local owned = save.CosmeticsOwned or {}
+		owned[prize.Name] = true
+		save.CosmeticsOwned = owned
+		setNew(save, prize.Name, true)
+		return true
+	end)
+
+	-- A refused one is answered too: the page waits on it.
+	EquipmentService.SyncLooks(player)
+	EquipmentService.Sync(player)
+	if not hasChanged then return end
+	if told == EGuideTold.Taught then
+		VisitsService.Note(player, "First boss piece: lesson done")
+	elseif told == EGuideTold.Skipped then
+		VisitsService.Note(player, "First boss piece: lesson skipped")
+	end
 end)
 
 -- Every look owned and in its place, every paint and value valid, and any paint but a look's own colours, any ADJUST off

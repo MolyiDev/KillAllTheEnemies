@@ -1,4 +1,4 @@
--- The aura a champion wears, each in its own style (Assets/effects/leaderboards: MOST KILLS's bloodlust, HIGHEST
+-- The aura a champion wears, each in its own style (Assets/effects/leaderboards: MOST KILLS's rage, HIGHEST
 -- WAVE's tide, #1 ON BOTH's ascension and the #1 donor's money rain), worn as a Lich wears its own (VFX.md 67): the kit's emitters in boxes
 -- welded to the body's chest, hands, head and root, fed by its owner each frame it is to show (a statue while a player
 -- is near, a crowned player: LeaderboardController, EquipmentWearController), and a flare thrown at a statue's loop's
@@ -8,6 +8,7 @@
 -- ReplicatedStorage.Effects.LeaderboardFx, a place instance; until it is in the place nothing is worn.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
 local fxBudget = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fxBudget)
 local fxPaint = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fxPaint)
 
@@ -15,9 +16,9 @@ local Aura = {}
 
 -- Particles a second each layer, by template; a layer only a beat throws is not here (BEATS). The flare's counts once.
 local RATES: { [string]: { [string]: number } } = table.freeze({
-	KillsAura = { Haze = 4, Crackle = 44, Drops = 10 },
-	KillsHand = { Glow = 6, Crackle = 14, Drips = 6 },
-	KillsFeet = { Pool = 1.2, Splat = 6 },
+	KillsAura = { Crackle = 44 },
+	KillsCore = { Haze = 3.7 },
+	KillsHand = { Glow = 6, Crackle = 14 },
 	WaveAura = { Undertow = 5, Bubbles = 12, Spray = 14 },
 	WaveHand = { Bubbles = 5, Spray = 6 },
 	WaveFeet = { Pool = 0.8, Ripple = 0.6, Foam = 10 },
@@ -33,34 +34,108 @@ local RATES: { [string]: { [string]: number } } = table.freeze({
 	DonationsFeet = { Pool = 1, Hop = 7 },
 })
 local FLARES = table.freeze({
-	KillsFlare = { Core = 1, Bars = 9, Pixels = 18, Drops = 12, Crackle = 10, Ring = 1 },
+	KillsFlare = { Core = 1, Bars = 9, Pixels = 24, Crackle = 10, Ring = 1 },
 	WaveFlare = { Core = 1, Rings = 4, Drops = 16, Spray = 12, Bubbles = 6 },
 	BothFlare = { Core = 1, Ring = 1, Seal = 1, Bars = 14, Pixels = 26, Column = 16, Stars = 14 },
 	DonationsFlare = { Core = 1, Notes = 16, Coins = 14, Glints = 10 },
 })
 
--- What each aura does on its beat, every Period seconds: at each hit, At seconds into the period, the counts each
--- template's layers throw, and the light's pulse (1 its Peak). MOST KILLS beats as a heart (a thump and a lighter one
--- after it), HIGHEST WAVE comes in sets of three swells, #1 ON BOTH draws its light in faster and faster (its Swell
--- layers' rates grow through the period from SWELL_FROM to SWELL_TO of their own) and lets it all go at once, and the
--- money aura rings a till (cha: a fountain of coins, a coin flipped up behind the body, notes flung out; ching: the
--- gold glints all at once).
-type THit = { At: number, Light: number, Bursts: { [string]: { [string]: number } } }
-type TBeat = { Period: number, Hits: { THit }, Swell: { [string]: { [string]: boolean } }? }
+-- MOST KILLS' voxels: the places round the head and shoulders each hangs at, its way out of the chest and how many
+-- studs off it, its size, and whether it is one of the deep ones. Spread evenly over the shell, any first few of them
+-- too (a lower graphics tier's), so the crown is never bunched on one side; turned SITE_TURN about the body a beat, so
+-- no two beats are alike. LEAST_SITES of them for a body past SITES_FAR studs from the camera's focus, or with the
+-- particle budget spent.
+type TSite = { Way: Vector3, Out: number, Size: number, IsDeep: boolean }
+local SITES: { TSite } = table.freeze({
+	{ Way = Vector3.new(0.35, 0.57, -0.74), Out = 3.7, Size = 1.1, IsDeep = false },
+	{ Way = Vector3.new(-0.74, -0.02, 0.68), Out = 3.3, Size = 0.85, IsDeep = false },
+	{ Way = Vector3.new(0.6, 0.11, 0.79), Out = 4, Size = 1.15, IsDeep = true },
+	{ Way = Vector3.new(-0.62, 0.7, -0.36), Out = 3.5, Size = 1, IsDeep = false },
+	{ Way = Vector3.new(1, -0.09, 0), Out = 3.7, Size = 0.9, IsDeep = false },
+	{ Way = Vector3.new(-0.32, 0.83, 0.45), Out = 3.3, Size = 0.8, IsDeep = true },
+	{ Way = Vector3.new(0.63, 0.77, -0.14), Out = 4, Size = 0.85, IsDeep = false },
+	{ Way = Vector3.new(-0.97, 0.18, -0.17), Out = 3.5, Size = 1.15, IsDeep = false },
+	{ Way = Vector3.new(0.23, 0.63, 0.74), Out = 3.7, Size = 1.05, IsDeep = true },
+	{ Way = Vector3.new(0.09, 0.04, -1), Out = 3.3, Size = 1, IsDeep = false },
+	{ Way = Vector3.new(0.82, 0.24, -0.52), Out = 4, Size = 1.1, IsDeep = false },
+	{ Way = Vector3.new(-0.25, 0.31, 0.92), Out = 3.5, Size = 0.9, IsDeep = true },
+	{ Way = Vector3.new(-0.43, 0.37, -0.82), Out = 3.7, Size = 0.8, IsDeep = false },
+	{ Way = Vector3.new(-0.06, 0.9, -0.44), Out = 3.3, Size = 1, IsDeep = false },
+	{ Way = Vector3.new(0.84, 0.44, 0.31), Out = 4, Size = 0.95, IsDeep = true },
+})
+local SITE_TURN = math.rad(137.5)
+-- How far of the way out they are born (the generator's OUT_FROM): at the body's edge, so they are seen with the flash.
+local SITE_FROM = 0.6
+local LEAST_SITES = 8
+local SITES_FAR = 60
+-- The corners of the shock's square its embers are kicked up at, the first two across from each other, how far out of
+-- the feet's box they are and how far they lean out.
+local CORNERS =
+	table.freeze({ Vector3.new(1, 0, 1), Vector3.new(-1, 0, -1), Vector3.new(1, 0, -1), Vector3.new(-1, 0, 1) })
+local KICK_OUT = 0.85
+local KICK_LEAN = 0.25
+-- They are thrown a third at a time, this one first: the smallest, as the frame it goes in also turns them all.
+local FIRST_THIRD = 2
+-- How they come back, as a spring drawn and let go: over the last WIND_OUT + WIND_IN seconds of its life each is drawn
+-- WIND_FAR of its way further out, slowing to a stop, then snapped in, faster and faster, to WIND_HEART of its way, and
+-- is gone. They go up to WIND_LATE apart, so the ring never moves as one plate. Not looked at before WIND_FROM into the
+-- beat.
+local WIND_OUT, WIND_IN, WIND_LATE = 0.15, 0.24, 0.05
+local WIND_FAR, WIND_HEART = 0.2, 0.08
+local WIND_ALL = WIND_OUT + WIND_IN
+local WIND_FROM = 0.5
+-- Its holder is put back this long after it is gone, for the next throw.
+local PARK_AFTER = 0.04
+-- When a voxel that is back in its place was thrown (THung.Thrown).
+local NOT_OUT = math.huge
+
+-- What each aura does on its beat, every Period seconds: at each hit, At seconds into the period (in order), the counts
+-- each template's layers throw, and the light's pulse (1 its Peak). MOST KILLS beats as a heart (a thump and a lighter
+-- one after it), its voxels thrown out to their SITES by the first and snapped back in before the next, HIGHEST WAVE
+-- comes in sets of three swells, #1 ON BOTH draws its light in faster and faster (its Swell layers' rates grow through
+-- the period from SWELL_FROM to SWELL_TO of their own) and lets it all go at once, and the money aura rings a till
+-- (cha: a fountain of coins, a coin flipped up behind the body, notes flung out; ching: the gold glints all at once).
+type THit = {
+	At: number,
+	Light: number,
+	Bursts: { [string]: { [string]: number } },
+	-- The voxels it throws: every third of SITES from Third on.
+	Third: number?,
+	-- Left out for a body whose voxels are thinned (far off, or the particle budget spent).
+	IsNear: boolean?,
+}
+type TBeat = {
+	Period: number,
+	Hits: { THit },
+	Swell: { [string]: { [string]: boolean } }?,
+	-- Its rated layers are fed this often (seconds), not each frame, where nobody sees the difference.
+	Every: number?,
+}
 local BEATS: { [string]: TBeat } = {
 	Kills = {
 		Period = 1.15,
+		Every = 1 / 21,
 		Hits = {
 			{
 				At = 0,
 				Light = 1,
 				Bursts = {
-					KillsAura = { Lash = 16, Pixels = 8, Haze = 2 },
-					KillsCore = { Heart = 1, Throb = 1 },
-					KillsFeet = { Shock = 1, Spikes = 14 },
+					KillsAura = { Lash = 16, DeepLash = 4 },
+					KillsCore = { Heart = 1 },
+					KillsFeet = { Shock = 2 },
 				},
 			},
-			{ At = 0.2, Light = 0.55, Bursts = { KillsAura = { Lash = 8 }, KillsCore = { Heart = 1, Throb = 1 } } },
+			-- With the flash, a third of them a frame: the beat is never empty, and never one frame's work.
+			{ At = 0.01, Light = 0, Third = FIRST_THIRD, Bursts = {} },
+			{ At = 0.027, Light = 0, Third = 1, Bursts = {} },
+			{ At = 0.044, Light = 0, Third = 3, Bursts = {} },
+			{
+				At = 0.061,
+				Light = 0,
+				IsNear = true,
+				Bursts = { KillsFeet = { Kick1 = 2, Kick2 = 2, Kick3 = 2, Kick4 = 2 } },
+			},
+			{ At = 0.2, Light = 0.55, Bursts = { KillsAura = { Lash = 8 }, KillsCore = { Heart = 1 } } },
 		},
 	},
 	Wave = {
@@ -150,6 +225,13 @@ local SPOTS = table.freeze({
 	Fountain = { Size = Vector3.new(0.6, 0.2, 0.6), Up = 0.2 },
 })
 local R6_DEPTH = 3
+-- What marks the floor is thrown only where there is one: up to FLOOR_REACH studs under the feet (a statue hovers over
+-- its plinth), looked for on the beat, its box laid on it when that moved FLOOR_STEP.
+local FLOOR_REACH = 0.9
+local FLOOR_STEP = 0.03
+-- A statue's plinth is 5 studs across: MOST KILLS' shock and its embers are this much closer in on it, or they hang
+-- over the edge.
+local ON_PLINTH = 0.62
 -- The parts a hand's box rides, right then left: an R6 arm's far end is its hand.
 local HANDS = table.freeze({ "RightHand", "LeftHand" })
 local R6_HANDS = table.freeze({ "Right Arm", "Left Arm" })
@@ -158,14 +240,16 @@ local R6_HANDS = table.freeze({ "Right Arm", "Left Arm" })
 type TRider = {
 	Name: string,
 	Box: BasePart,
+	Weld: Weld,
 	Emitters: { [string]: ParticleEmitter },
 	Owed: { [string]: number },
 	Rates: { [string]: number },
 	Grows: { [string]: boolean }?,
 }
--- Paint: its colours as its wearer painted it (auraPaint, the COLORS pass), nil for its own. Beat and Tune: its
--- BEATS and LIGHTS, nil for none. Clock: seconds into its beat (it starts at a random point of its period, so two
--- champions side by side never beat together). Pulse: the light's last hit, fading; Lit: its brightness as last written.
+-- Paint: its colours as its wearer painted it (auraPaint, the COLORS pass), nil for its own. Beat and Tune: its BEATS
+-- and LIGHTS, nil for none. Clock: seconds into its beat (it starts at a random point of its period, so two champions
+-- side by side never beat together). Depth, Scale: how far its root stands over its feet, its size. Ground: its layers
+-- on the floor. Hung: MOST KILLS' voxels. Pulse: the light's last hit, fading; Lit: its brightness as last written.
 export type TAura = {
 	Riders: { TRider },
 	Flare: TRider?,
@@ -176,6 +260,30 @@ export type TAura = {
 	Lit: number,
 	Clock: number,
 	Pulse: number,
+	-- Seconds since its rated layers were last fed (TBeat.Every).
+	Unfed: number,
+	Depth: number,
+	Scale: number,
+	Ground: TGround?,
+	Hung: THung?,
+}
+-- What an aura throws off the floor: from which box, the root it hangs from, what looks for the floor under it, where
+-- the box was last laid (from the root), and whether there was a floor at the last beat.
+type TGround = { Rider: TRider, Root: BasePart, Params: RaycastParams, At: number, IsThere: boolean }
+-- MOST KILLS' voxels, by SITES: what throws each (Out), the attachment it rides, its whole way out of the chest, how
+-- long after its throw it starts back, and when that throw was (Clock seconds, or NOT_OUT). The weld they all turn on,
+-- how it rests and the turn of this beat; how many of them it threw, and whether any is still out.
+type THung = {
+	Out: { ParticleEmitter },
+	Holders: { Attachment },
+	Ways: { Vector3 },
+	Waits: { number },
+	Thrown: { number },
+	Weld: Weld,
+	Rest: CFrame,
+	Turn: number,
+	Count: number,
+	IsOut: boolean,
 }
 
 local random = Random.new()
@@ -184,6 +292,15 @@ local function template(name: string): Instance?
 	local effects = ReplicatedStorage:FindFirstChild("Effects")
 	local kit = effects and effects:FindFirstChild("LeaderboardFx")
 	return kit and kit:FindFirstChild(name)
+end
+
+-- `size` with every width in it `share` as wide.
+local function sized(size: NumberSequence, share: number): NumberSequence
+	local keys = table.clone(size.Keypoints)
+	for index, key in keys do
+		keys[index] = NumberSequenceKeypoint.new(key.Time, key.Value * share, key.Envelope * share)
+	end
+	return NumberSequence.new(keys)
 end
 
 local NO_RATES: { [string]: number } = table.freeze({})
@@ -217,12 +334,105 @@ local function ride(name: string, host: BasePart, size: Vector3, at: CFrame, fol
 	local rider: TRider = {
 		Name = name,
 		Box = box,
+		Weld = weld,
 		Emitters = emitters,
 		Owed = {},
 		Rates = RATES[name] or NO_RATES,
 		Grows = nil,
 	}
 	return rider
+end
+
+-- How many of SITES this graphics tier shows.
+local function siteCount(): number
+	return math.clamp(math.round(#SITES * fxBudget.Share()), LEAST_SITES, #SITES)
+end
+
+-- `rider`'s emitters are the patterns of MOST KILLS' voxels: one of them at every site the tier shows, at a body
+-- `scale` times its own size.
+local function hangSites(rider: TRider, scale: number): THung
+	local patterns = rider.Emitters
+	local hung: THung = {
+		Out = {},
+		Holders = {},
+		Ways = {},
+		Waits = {},
+		Thrown = {},
+		Weld = rider.Weld,
+		Rest = rider.Weld.C0,
+		Turn = random:NextNumber(0, 2 * math.pi),
+		Count = 0,
+		IsOut = false,
+	}
+	for index = 1, siteCount() do
+		local site = SITES[index]
+		local pattern = patterns[if site.IsDeep then "OutDeep" else "Out"]
+		if not pattern then break end
+		local way = site.Way.Unit
+		local side = if math.abs(way.Y) < 0.95 then Vector3.yAxis else Vector3.xAxis
+		local reach = way * site.Out * scale
+		local holder = Instance.new("Attachment")
+		holder.CFrame = CFrame.fromMatrix(reach * SITE_FROM, way:Cross(side).Unit, way)
+		local emitter = pattern:Clone()
+		-- Golden steps through LATE, so neighbours never go together.
+		local life = emitter.Lifetime.Min + index * 0.618 % 1 * WIND_LATE
+		emitter.Lifetime = NumberRange.new(life)
+		emitter.Size = sized(emitter.Size, site.Size)
+		emitter.Speed = NumberRange.new(emitter.Speed.Min * site.Out * scale)
+		emitter.Parent = holder
+		holder.Parent = rider.Box
+		hung.Out[index], hung.Holders[index], hung.Ways[index] = emitter, holder, reach
+		hung.Waits[index], hung.Thrown[index] = life - WIND_ALL, NOT_OUT
+	end
+	for _, pattern in patterns do
+		pattern:Destroy()
+	end
+	table.clear(patterns)
+	return hung
+end
+
+-- `feet`'s Kick is the pattern of the embers MOST KILLS' beat kicks up off the floor: one at each corner of the shock's
+-- square as it opens, `out` studs off the middle each way, leaning out; on the lowest graphics tier at two corners
+-- across from each other.
+local function kickCorners(feet: TRider, out: number)
+	local pattern = feet.Emitters.Kick
+	if not pattern then return end
+	(feet.Emitters :: { [string]: ParticleEmitter? }).Kick = nil
+	for index = 1, if siteCount() > LEAST_SITES then 4 else 2 do
+		local way = CORNERS[index]
+		local up = Vector3.new(way.X * KICK_LEAN, 1, way.Z * KICK_LEAN).Unit
+		local corner = Instance.new("Attachment")
+		corner.CFrame = CFrame.fromMatrix(way * out * KICK_OUT, up:Cross(Vector3.zAxis).Unit, up)
+		local emitter = pattern:Clone()
+		emitter.Parent = corner
+		corner.Parent = feet.Box
+		feet.Emitters[`Kick{index}`] = emitter
+	end
+	pattern:Destroy()
+end
+
+-- MOST KILLS' floor: its shock opened from between the feet, not from anywhere in their box, and its embers kicked up
+-- at the shock's corners. `size` is the box's, `at` how far it hangs under `root`.
+local function killsGround(
+	feet: TRider,
+	root: BasePart,
+	model: Model,
+	size: Vector3,
+	at: number,
+	isStatue: boolean
+): TGround
+	local shock = feet.Emitters.Shock
+	if shock then
+		local middle = Instance.new("Attachment")
+		middle.Parent = feet.Box
+		if isStatue then shock.Size = sized(shock.Size, ON_PLINTH) end
+		shock.Parent = middle
+	end
+	kickCorners(feet, size.X / 2)
+	local params = RaycastParams.new()
+	params.FilterDescendantsInstances = { model }
+	params.RespectCanCollide = true
+	return { Rider = feet, Root = root, Params = params, At = at, IsThere = false }
 end
 
 -- How far `root`'s middle stands over the feet of the body around it, at rest.
@@ -262,6 +472,11 @@ function Aura.Wear(stat: string, model: Model, scale: number, folder: Instance):
 		Lit = 0,
 		Clock = if beat then random:NextNumber(0, beat.Period) else 0,
 		Pulse = 0,
+		Unfed = 0,
+		Depth = 0,
+		Scale = scale,
+		Ground = nil,
+		Hung = nil,
 	}
 	local function add(name: string, host: BasePart, size: Vector3, at: CFrame): TRider?
 		local rider = ride(name, host, size * scale, at, folder)
@@ -286,9 +501,18 @@ function Aura.Wear(stat: string, model: Model, scale: number, folder: Instance):
 		if body and tune then made.Light = newLight(tune, body.Box, scale) end
 		if stat ~= "Wave" then add(`{stat}Core`, chest, SPOTS.Core.Size, around) end
 		if stat == "Both" then add("BothGather", chest, SPOTS.Gather.Size, around) end
+		if stat == "Kills" then
+			local burst = add("KillsBurst", chest, SPOTS.Core.Size, around)
+			if burst then made.Hung = hangSites(burst, scale) end
+		end
 	end
 	local depth = if isR6 then R6_DEPTH * scale else depthOf(model, root)
-	add(`{stat}Feet`, root, SPOTS.Feet.Size, CFrame.new(0, SPOTS.Feet.Up * scale - depth, 0))
+	made.Depth = depth
+	-- MOST KILLS' embers are kicked up on a statue's plinth, never past its edge.
+	local across = if stat == "Kills" and not isR6 then SPOTS.Feet.Size * ON_PLINTH else SPOTS.Feet.Size
+	local floorAt = SPOTS.Feet.Up * scale - depth
+	local feet = add(`{stat}Feet`, root, across, CFrame.new(0, floorAt, 0))
+	if feet and stat == "Kills" then made.Ground = killsGround(feet, root, model, across * scale, floorAt, not isR6) end
 	local hands = if isR6 then R6_HANDS else HANDS
 	for _, name in hands do
 		local hand = model:FindFirstChild(name)
@@ -341,11 +565,94 @@ function Aura.Paint(aura: TAura, paint: fxPaint.TPaint?)
 	if light and tune then light.Color = fxPaint.Color(tune.Color, paint) end
 end
 
+-- Lays the aura's floor box on the floor under the body; false when there is none (the body is in the air). A body
+-- stood up by a screen or a statue is held where it is, whatever is under it, so its floor is always there.
+local function layOnFloor(aura: TAura, ground: TGround): boolean
+	local root = ground.Root
+	local reach = aura.Depth + FLOOR_REACH * aura.Scale
+	local hit = Workspace:Raycast(root.Position, Vector3.new(0, -reach, 0), ground.Params)
+	if not hit then return root.Anchored end
+	local at = SPOTS.Feet.Up * aura.Scale - hit.Distance
+	if math.abs(at - ground.At) < FLOOR_STEP then return true end
+	ground.At = at
+	ground.Rider.Weld.C0 = CFrame.new(0, at, 0)
+	return true
+end
+
+-- How many of SITES a body at `at` shows: none out of view, the fewest far off or with no room for more, else the
+-- tier's.
+local function sitesAt(at: Vector3): number
+	if not fxBudget.IsDrawn(at) then return 0 end
+	local camera = Workspace.CurrentCamera
+	if camera and (camera.Focus.Position - at).Magnitude > SITES_FAR then return LEAST_SITES end
+	if not fxBudget.HasRoom(#SITES) then return LEAST_SITES end
+	return siteCount()
+end
+
+-- MOST KILLS' voxels thrown out to their sites, every third of them from `third` on, `now` into the beat.
+local function throwSites(hung: THung, third: number, now: number)
+	local at = (hung.Weld.Part1 :: BasePart).Position
+	if third == FIRST_THIRD then
+		-- Everything thrown the beat before is gone, so nothing is seen to turn.
+		hung.Turn = (hung.Turn + SITE_TURN) % (2 * math.pi)
+		hung.Weld.C0 = hung.Rest * CFrame.Angles(0, hung.Turn, 0)
+		hung.Count = sitesAt(at)
+	end
+	if hung.Count == 0 then return end
+
+	hung.IsOut = true
+	for index = third, math.min(hung.Count, #hung.Out), 3 do
+		-- Already back in its place, unless the aura was not fed as it came in.
+		if hung.Thrown[index] ~= NOT_OUT then hung.Holders[index].Position = hung.Ways[index] * SITE_FROM end
+		hung.Thrown[index] = now
+		fxBudget.Emit(hung.Out[index], 1, at)
+	end
+end
+
+-- Draws the hanging voxels out and snaps them in, `now` into the beat: each rides its holder rigidly.
+local function windSites(hung: THung, now: number)
+	local holders, ways, waits, thrown = hung.Holders, hung.Ways, hung.Waits, hung.Thrown
+	local isOut = false
+	for index = 1, math.min(hung.Count, #holders) do
+		local since = now - thrown[index] - waits[index]
+		if since <= 0 then
+			if thrown[index] ~= NOT_OUT then isOut = true end
+			continue
+		end
+		local far = 1
+		if since < WIND_OUT then
+			local x = since / WIND_OUT
+			far += WIND_FAR * x * x * (3 - 2 * x)
+		elseif since < WIND_ALL then
+			local x = (since - WIND_OUT) / WIND_IN
+			far += WIND_FAR - (1 + WIND_FAR - WIND_HEART) * x * x
+		elseif since < WIND_ALL + PARK_AFTER then
+			isOut = true
+			continue
+		else
+			thrown[index] = NOT_OUT
+		end
+		isOut = true
+		-- It hangs 1 - SITE_FROM of its way past its holder.
+		holders[index].Position = ways[index] * (far + SITE_FROM - 1)
+	end
+	hung.IsOut = isOut
+end
+
 -- What one hit of the beat throws.
-local function strike(aura: TAura, hit: THit)
+local function strike(aura: TAura, hit: THit, now: number)
+	local hung = aura.Hung
+	if hung and hit.Third then throwSites(hung, hit.Third, now) end
+	if hit.IsNear and hung and hung.Count < math.min(siteCount(), #hung.Out) then return end
+	local ground = aura.Ground
 	for _, rider in aura.Riders do
 		local counts = hit.Bursts[rider.Name]
 		if not counts then continue end
+		if ground and ground.Rider == rider then
+			-- Looked for once a beat, as it starts.
+			if hit.At == 0 then ground.IsThere = layOnFloor(aura, ground) end
+			if not ground.IsThere then continue end
+		end
 		local at = rider.Box.Position
 		for layer, count in counts do
 			local emitter = rider.Emitters[layer]
@@ -355,25 +662,8 @@ local function strike(aura: TAura, hit: THit)
 	aura.Pulse = math.max(aura.Pulse, hit.Light)
 end
 
--- Feeds the aura `dt` seconds: the hits of its beat it passes, its rates, and its light. A box's place is read only
--- for a frame it throws something (an engine read a rider a frame, on every crowned body, otherwise).
-function Aura.Feed(aura: TAura, dt: number)
-	local beat = aura.Beat
-	local phase = 0
-	local swell = 1
-	if beat then
-		-- A hit At into the period is passed when (time - At) / Period steps up a whole number between frames.
-		local period = beat.Period
-		local before = aura.Clock
-		local now = before + dt
-		for _, hit in beat.Hits do
-			if math.floor((now - hit.At) / period) > math.floor((before - hit.At) / period) then strike(aura, hit) end
-		end
-		aura.Clock = now % period
-		phase = aura.Clock / period
-		swell = SWELL_FROM + (SWELL_TO - SWELL_FROM) * phase * phase
-	end
-
+-- What the aura's rated layers owe for `dt` seconds, its swelling ones at `swell` of their rate.
+local function feedLayers(aura: TAura, dt: number, swell: number)
 	for _, rider in aura.Riders do
 		local grows = rider.Grows
 		local owedAll = rider.Owed
@@ -386,6 +676,37 @@ function Aura.Feed(aura: TAura, dt: number)
 			if emitter then fxBudget.Emit(emitter, count, rider.Box.Position) end
 		end
 	end
+end
+
+-- Feeds the aura `dt` seconds: the hits of its beat it passes, its rates, and its light. A box's place is read only
+-- for a frame it throws something (an engine read a rider a frame, on every crowned body, otherwise).
+function Aura.Feed(aura: TAura, dt: number)
+	local beat = aura.Beat
+	local phase = 0
+	local swell = 1
+	if beat then
+		-- A hit is passed on the frame that reaches its At, in this period or (past its end) the next.
+		local period = beat.Period
+		local before = aura.Clock
+		local now = before + dt
+		local wrapped = now - period
+		for _, hit in beat.Hits do
+			local at = hit.At
+			-- They are in order: none past this one has come.
+			if at > now then break end
+			if before < at or at <= wrapped then strike(aura, hit, now % period) end
+		end
+		aura.Clock = now % period
+		local hung = aura.Hung
+		if hung and hung.IsOut and aura.Clock > WIND_FROM then windSites(hung, aura.Clock) end
+		phase = aura.Clock / period
+		swell = SWELL_FROM + (SWELL_TO - SWELL_FROM) * phase * phase
+	end
+
+	local unfed = aura.Unfed + dt
+	local isFed = not beat or not beat.Every or unfed >= beat.Every
+	aura.Unfed = if isFed then 0 else unfed
+	if isFed then feedLayers(aura, unfed, swell) end
 
 	local light, tune = aura.Light, aura.Tune
 	if not light or not tune then return end

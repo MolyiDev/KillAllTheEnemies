@@ -450,7 +450,7 @@ end
 
 -- The tutorial's lobby part (LobbyTutorialController) counts: nothing comes in over it.
 function LobbyController.IsCovered(): boolean
-	return state.IsCovered() or Hud.Guide.IsOn()
+	return state.IsCovered() or Hud.Guide.IsHeld()
 end
 
 function LobbyController.EnteredAt(): number
@@ -503,7 +503,8 @@ local function showProfile()
 		end
 		state.XpTo(xp)
 		if not isXpRolling then state.XpAt(at) end
-		state.GemsTo(ProfileController.Gems - state.GemsHeld())
+		-- Gems still held may be spent already.
+		state.GemsTo(math.max(ProfileController.Gems - state.GemsHeld(), 0))
 		state.GemsAt(at)
 		state.Gems(ProfileController.Gems)
 	end)
@@ -516,7 +517,7 @@ end
 local function holdGems(held: number, isFed: boolean)
 	state.IsGemsFed(isFed)
 	if held == state.GemsHeld() then return end
-	local shown = ProfileController.Gems - held
+	local shown = math.max(ProfileController.Gems - held, 0)
 	vide.batch(function()
 		state.GemsHeld(held)
 		state.GemsFrom(shown)
@@ -589,7 +590,7 @@ local function updateControls()
 	local isHeld = state.CurrentPad() ~= 0 or os.clock() < stunnedUntil
 	-- A pad's left stick works a menu's selection too: the body stands while one is up.
 	-- The tutorial's lobby part holds it too: there is nowhere to go but where it points.
-	local isStill = isHeld or state.IsCovered() or GamepadController.IsMenuOpen() or vide.untrack(Hud.Guide.IsOn)
+	local isStill = isHeld or state.IsCovered() or GamepadController.IsMenuOpen() or vide.untrack(Hud.Guide.IsHeld)
 	PlayerModule:GetControls():Enable(not isStill)
 	if isHeld == isMovementSunk then return end
 	isMovementSunk = isHeld
@@ -901,6 +902,8 @@ end
 local function tintPads()
 	for index, art in arts do
 		PadArt.Tint(art, padColor(index))
+		-- Nobody's yet, and this player's to take.
+		PadArt.Invite(art, isOpenToMe(index) and latest[index].Phase == EPhase.Empty)
 	end
 end
 
@@ -1233,7 +1236,7 @@ local function updateInvitation(now: number, realNow: number)
 	end
 
 	-- None comes on under the loading screen, nor over the tutorial.
-	if not LoadingGate.IsLifted or Hud.Guide.IsOn() then return end
+	if not LoadingGate.IsLifted or Hud.Guide.IsHeld() then return end
 	if #invitationQueue == 0 or now < state.InvitationGoneAt() + Invitation.LEAVE_SECONDS then return end
 	while invitationQueue[1] and not isInvitationLive(invitationQueue[1], realNow) do
 		table.remove(invitationQueue, 1)
@@ -1372,10 +1375,12 @@ local actions: Types.TLobbyActions = {
 		IndexController.SetXpTarget(bar)
 	end,
 	CloseClasses = function()
+		if EquipmentController.Back() then return end
 		setClassesOpen(false)
 	end,
 	PickClassesPage = function(page: Types.TClassesPage)
 		if not state.IsClassesOpen() or state.ClassesPage() == page then return end
+		if not EquipmentController.CanTurn(page) then return end
 		local now = UiClock.Now()
 		local isClassesCrossed = page == "Classes" or state.ClassesPage() == "Classes"
 		vide.batch(function()
@@ -1415,6 +1420,16 @@ local actions: Types.TLobbyActions = {
 	end,
 }
 Hud.Guide.Guard(actions :: any, { "Stir", "MarkGemsGlyph", "MarkXpBar", "CloseInvite" })
+-- Nor does a class answer while GOOBER teaches equipment over the classes screen.
+do
+	local presses: { [string]: any } = actions :: any
+	for _, name in { "PickClass", "PickAbility", "UpgradeAbility", "EquipClass", "GetClass" } do
+		local press = presses[name]
+		presses[name] = function(...)
+			if not EquipmentController.IsTeaching() then press(...) end
+		end
+	end
+end
 
 -- Keeps the HUD's clock running for a gesture another controller starts on it (the tutorial showing a slab).
 LobbyController.Stir = actions.Stir
@@ -1432,6 +1447,12 @@ function LobbyController.ShowEmote(id: number)
 	if state.IsClassesOpen() then return end
 	EquipmentController.ShowEmote(id)
 	setClassesOpen(true, "Cosmetics")
+end
+
+-- For the benchmark: the classes screen on EQUIPMENT, GOOBER coming in to teach (EquipmentController.BenchGuide).
+function LobbyController.BenchEquipmentGuide()
+	setClassesOpen(true, "Equipment")
+	EquipmentController.BenchGuide()
 end
 
 function LobbyController.CloseClasses()
@@ -1710,7 +1731,7 @@ local function update()
 	-- The surprise gift's toast waits while the loading screen, a screen, the guide or a party's invite is up, and is lost
 	-- if one comes over it.
 	local isInvited = state.Invitation() ~= nil and state.InvitationGoneAt() < state.InvitationAt()
-	InviteGiftController.SetBlocked(not LoadingGate.IsLifted or isScreenUp() or isInvited or Hud.Guide.IsOn())
+	InviteGiftController.SetBlocked(not LoadingGate.IsLifted or isScreenUp() or isInvited or Hud.Guide.IsHeld())
 	InviteGiftController.SetRightMargin(state.RightMargin())
 	if now >= nextPartyCall then
 		nextPartyCall = now + Party.CALL_SECONDS
@@ -1732,6 +1753,10 @@ local function update()
 		local ending = endsAt[index]
 		local seconds = if ending then math.ceil(math.max(ending - realNow, 0)) else -1
 		if pad.Seconds() ~= seconds then pad.Seconds(seconds) end
+	end
+	if UiClock.HasStepped() then
+		PadArt.Step(arts, now)
+		Board.Step(now)
 	end
 	stunOnPad(realNow)
 	frameShot()
@@ -1815,7 +1840,7 @@ local function isTopbarShown(): boolean
 		and state.CurrentPad() == 0
 		and not BlackMarketController.IsOpen()
 		and not BlackMarketController.IsVisiting()
-		and not Hud.Guide.IsOn()
+		and not Hud.Guide.IsHeld()
 end
 
 LobbyController.IsTopbarShown = isTopbarShown
@@ -2434,18 +2459,23 @@ LobbyController.OnStart = function()
 		OutfitCards = true,
 		NumberField = true,
 		StageButtons = true,
+		GearHelp = true,
+		HowTo = true,
 	})
 	-- Each page its own first: the classes, or the piece or look picked on the equipment page (never the cards of the page leaving,
 	-- still drawn as it fades, which the engine then left for the slot tabs). With no look card on show (a locker tab
 	-- turned to COLORS or ADJUST), the locker tab's own first: its colour rows or its first number field ("Box").
 	local firstClass = GamepadController.FirstIn("Classes", classNames)
-	local firstOfPage = GamepadController.FirstIn(
+	-- Only the page's own are looked for: a turned page is not drawn for its first frames, and a card taken off the one
+	-- leaving is hidden a moment later, when the engine throws the selection anywhere (a leaderboard in the plaza).
+	local firstOfLocker = GamepadController.FirstIn(
 		"Classes",
-		{ "Cards>", "LockerCards>", "ColorRows>", "Box", "EmoteCards>", "OutfitCards>", "Rail>", "Exit" }
+		{ "LockerCards>", "ColorRows>", "Box", "EmoteCards>", "OutfitCards>", "Rail>", "Exit" }
 	)
 	local function firstPiece(): GuiObject?
+		if state.ClassesPage() == "Equipment" then return EquipmentController.PickedCard() end
 		local name = EquipmentController.SelectedName()
-		return (if name then GamepadController.FirstIn("Classes", { name })() else nil) or firstOfPage()
+		return (if name then GamepadController.FirstIn("Classes", { name })() else nil) or firstOfLocker()
 	end
 	-- The triggers turn the locker's tab: a selection on what the old tab showed (hidden at once) lands on the new tab's
 	-- first; one on the rail, the slots or the stage stays.
@@ -2511,6 +2541,8 @@ LobbyController.OnStart = function()
 			"EmoteCards",
 			"OutfitCards",
 			"StageButtons",
+			"GearHelp",
+			"HowTo",
 		},
 		-- The right stick turns the avatar on either page (avatarTurntable).
 		OwnsStick = true,
@@ -2554,6 +2586,7 @@ LobbyController.OnStart = function()
 						if not EquipmentController.ResetPicked() then EquipmentController.ToggleHelp() end
 						return
 					end
+					if EquipmentController.IsTeaching() then return end
 					SoundsCore.PlayClick()
 					state.IsAbilityHelpOpen(not state.IsAbilityHelpOpen())
 				end,
@@ -2681,6 +2714,7 @@ LobbyController.OnStart = function()
 	ProfileController.OnChanged:Connect(LoadingGate.MarkReady)
 	LoadingGate.OnLifted(function()
 		-- Not under the screen, whose images are in while the lobby is still being built: the join would be slower.
+		warmAssets.Shown()
 		warmAssets.Place("Lobby")
 		state.EnteredAt(UiClock.Now() + ENTER_DELAY)
 		stir(state.EnteredAt() + Hud.ARRIVE_SECONDS)
@@ -2850,11 +2884,14 @@ LobbyController.OnStart = function()
 			state.IndexCount(IndexController.NewCount())
 		end)
 		vide.effect(function()
-			Hud.Guide.IsOn()
+			Hud.Guide.IsHeld()
 			vide.untrack(updateControls)
 		end)
 		vide.effect(function()
 			state.OrdersReady(OrdersController.UnseenCount())
+		end)
+		vide.effect(function()
+			LevelRewardsController.SetWaitingXp(OrdersController.WaitingXp())
 		end)
 		vide.effect(function()
 			state.LevelsReady(LevelRewardsController.ReadyCount())
@@ -2960,8 +2997,10 @@ LobbyController.OnStart = function()
 				return state.Invitation() ~= nil
 			end),
 			Classes.Build(state, actions, {
-				Pieces = EquipmentController.BuildPage(),
+				Pieces = EquipmentController.BuildPage(state.PageScale),
 				FadeSeconds = EquipmentController.FADE_SECONDS,
+				Over = EquipmentController.BuildOver(),
+				ExitAway = EquipmentController.ExitAway,
 			}),
 			-- The level plate and the Gems counter over every lobby screen and its dim (they are at 5) and over the
 			-- shop's receipt and the codes (6), whose Gems and XP fly into them, under the settings (10). Laid from the

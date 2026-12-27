@@ -46,6 +46,7 @@ local Farewell = require(script.Farewell)
 local Riders = require(script.Riders)
 local Shots = require(script.Shots)
 local Timeline = require(script.Timeline)
+local WalkIn = require(script.WalkIn)
 local bore = require(script.Parent.Parent.Utils.bore)
 local boreFx = require(script.Parent.Parent.Utils.boreFx)
 local dropPodShow = require(script.Parent.Parent.Utils.dropPodShow)
@@ -53,6 +54,7 @@ local extractedPanel = require(script.Parent.Parent.Utils.extractedPanel)
 local meteorFx = require(script.Parent.Parent.Utils.meteorFx)
 local padPrompt = require(script.Parent.Parent.Utils.padPrompt)
 local nearTip = require(script.Parent.Parent.Utils.nearTip)
+local navRoute = require(script.Parent.Parent.Utils.navRoute)
 local podGuide = require(script.Parent.Parent.Utils.podGuide)
 local sceneBar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Radio.sceneBar)
 local upgradePodFx = require(script.Parent.Parent.Utils.upgradePodFx)
@@ -154,6 +156,8 @@ local Tune = table.freeze({
 	HAND_WAIT = 1,
 	-- The seat's view: round the pod's window from this far.
 	SEAT_DISTANCE = 15,
+	-- Seconds the view takes from the player to it as they get in.
+	SEAT_GLIDE = 1,
 	-- How far from a landed pod's middle whoever stood there is put.
 	CLEAR_OUT = 9,
 	-- Its last lights: the walls' strips go amber and it beeps.
@@ -162,6 +166,8 @@ local Tune = table.freeze({
 	-- screen while the floor under it is (EdgeMarkController's Height).
 	DOOR_MARK = Vector3.new(0, 7.6, -4.4),
 	LEVER_MARK = Vector3.new(-4.6, 5.8, 0),
+	-- Half the floor a pod takes, for the arrows to anything else to go round.
+	WAY_HALF = 4.5,
 	-- Where the way to it pours in: low in its doorway.
 	GUIDE_POUR = Vector3.new(0, 2.4, -3.6),
 	-- The way's light (podGuide), the EXTRACT card's green and its pale.
@@ -215,6 +221,10 @@ type TRestPod = {
 	Pod: dropPodShow.TPod,
 	Rider: Riders.TRider?,
 	IsBoarded: boolean,
+	-- The body on its way to the ramp; nil once its copy has it (WalkIn).
+	Walk: WalkIn.TWalk?,
+	-- os.clock the body that last got in is sat at (never, while it walks).
+	SitsAt: number,
 	-- os.clock a body getting out starts its clip at, and stands free at; nil with nobody getting out.
 	OutAt: number?,
 	FreeAt: number?,
@@ -265,7 +275,7 @@ local heldUntil = math.huge
 local isCardUp = source(false)
 local card: extractedPanel.TPanel? = nil
 -- The Gems the run pays this player for extracting, sent as the scene starts.
-local paid = { RunGems = 0, Bonus = 0, Share = 0, Mission = 0, IsMissionLeft = false, PieceId = 0 }
+local paid = { RunGems = 0, Bonus = 0, Share = 0, Mission = 0, Snacks = 0, IsMissionLeft = false, PieceId = 0 }
 
 -- ============================== The scenes
 
@@ -300,6 +310,7 @@ local function handBack(rider: Riders.TRider, pod: CFrame)
 	local root = body:FindFirstChild("HumanoidRootPart")
 	if rider.Player == LocalPlayer and root and root:IsA("BasePart") then root.CFrame = PodCore.FootRoot(pod) end
 	BodyPoseController.TakeOver(body)
+	Riders.Return(rider)
 	table.insert(handing, { Rider = rider, At = os.clock() })
 end
 
@@ -315,6 +326,7 @@ local function stepHanding()
 		local isReady = not BodyPoseController.IsDrawing(rider.Puppet) and BodyPoseController.TakenOver(rider.Body)
 		if not isReady and not isDue then continue end
 		Riders.Destroy(rider)
+		if rider.Player == LocalPlayer then WalkIn.Hold(nil) end
 		table.remove(handing, index)
 	end
 end
@@ -450,6 +462,8 @@ local function showCard()
 	if card then card.Close() end
 	local score = MatchController.Scores[LocalPlayer]
 	isCardUp(true)
+	-- The body still hovers, steps and idles behind the black.
+	SoundsCore.SetHushed("Extracted", true)
 	CameraController.SetMouseFreed("Extracted", true)
 	card = extractedPanel.Extracted(
 		{
@@ -458,6 +472,7 @@ local function showCard()
 			Bonus = paid.Bonus,
 			Share = paid.Share,
 			Mission = paid.Mission,
+			Snacks = paid.Snacks,
 			IsMissionLeft = paid.IsMissionLeft,
 			-- A countdown already open is for the wave after the last one fought.
 			Wave = math.max(
@@ -481,6 +496,7 @@ end
 
 local function hideCard()
 	isCardUp(false)
+	SoundsCore.SetHushed("Extracted", false)
 	if not card then return end
 	card.Close()
 	card = nil
@@ -788,7 +804,6 @@ local function anchorAt(name: string, at: Vector3): Part
 	return part
 end
 
--- This player's own pod's prompts: EXTRACT and GET OUT at its door, SEND IT BACK on its lever.
 -- The tip over the pod while one of its prompts is up (EXTRACT at its door, SEND IT BACK at its lever, which is KEEP
 -- GOING): what that choice pays and how many of the squad chose it (RestController.ChoiceTip), the rest's choices
 -- said where they are made.
@@ -802,6 +817,7 @@ local function tellChoice(rest: TRestPod)
 	)
 end
 
+-- This player's own pod's prompts: EXTRACT and GET OUT at its door, SEND IT BACK on its lever.
 local function addPrompts(rest: TRestPod)
 	local frame = rest.Pod.At
 	local door = anchorAt("PodDoorPrompt", frame * dropPodRig.Points.DoorPrompt)
@@ -932,24 +948,45 @@ local function holdSeat(rest: TRestPod?)
 		CameraController.Seat(nil)
 		return
 	end
-	local focus = rest.Pod.At * dropPodRig.Points.Window
+	-- From where the view is, at rest, onto the window while the body walks there: a seat's own ease leaves at full
+	-- speed.
+	local window = rest.Pod.At * dropPodRig.Points.Window
+	local camera = Workspace.CurrentCamera.CFrame
+	local from = camera.Position + camera.LookVector * Tune.SEAT_DISTANCE
+	local since = os.clock()
 	CameraController.Seat({
 		Focus = function(): Vector3
-			return focus
+			local share = math.min((os.clock() - since) / Tune.SEAT_GLIDE, 1)
+			return from:Lerp(window, share * share * (3 - 2 * share))
 		end,
 		Offset = Vector3.zero,
 		Distance = Tune.SEAT_DISTANCE,
 	})
 end
 
+-- The arrows to anything else go round the pods standing (navRoute).
+local function blockPods()
+	local boxes: { navRoute.TBox } = {}
+	for _, rest in restPods do
+		table.insert(boxes, { Frame = rest.Pod.At, HalfX = Tune.WAY_HALF, HalfZ = Tune.WAY_HALF })
+	end
+	navRoute.Block("Pods", if boxes[1] then boxes else nil)
+end
+
 local function freeRest(rest: TRestPod, shouldKeepPod: boolean)
 	if rest.Owner == LocalPlayer then holdSeat(nil) end
 	endChoice(rest, nil)
 	removePrompts(rest)
-	if rest.Rider then Riders.Destroy(rest.Rider) end
-	rest.Rider = nil
+	if rest.Walk then
+		WalkIn.Drop(rest.Walk)
+	elseif rest.Rider then
+		Riders.Destroy(rest.Rider)
+		if rest.Owner == LocalPlayer then WalkIn.Hold(nil) end
+	end
+	rest.Rider, rest.Walk = nil, nil
 	if not shouldKeepPod then dropPodShow.Destroy(rest.Pod) end
 	restPods[rest.Owner] = nil
+	blockPods()
 end
 
 local function clearRest()
@@ -958,32 +995,69 @@ local function clearRest()
 	end
 end
 
--- `rest`'s owner sits in it: their copy runs up the ramp and drops into the seat, and the pod shuts on them.
+-- `rest`'s copy has the body from here: it goes up the ramp and sits, and the pod shuts on it.
+local function sitDown(rest: TRestPod, from: number)
+	rest.Walk = nil
+	rest.SitsAt = os.clock() + podClips.CLIPS.GetIn.Seconds - from
+	dropPodShow.Shut(rest.Pod, rest.SitsAt + Tune.SHUT_AFTER_SIT)
+	-- Facing out, as it will get up.
+	if rest.Owner == LocalPlayer then WalkIn.Hold(PodCore.FootRoot(rest.Pod.At).LookVector) end
+end
+
+-- `rest`'s owner gets in: their body walks to the ramp, and its copy goes on from there.
 local function board(rest: TRestPod)
 	if rest.IsBoarded then return end
 	rest.IsBoarded = true
 	rest.OutAt, rest.FreeAt = nil, nil
-	local clock = os.clock()
+	rest.SitsAt = math.huge
 	local body = rest.Owner.Character
-	if body and not rest.Rider then rest.Rider = Riders.Build(rest.Owner, body, PodCore.SeatRoot(rest.Pod.At)) end
-	local rider = rest.Rider
-	if rider then
-		Riders.Warm(rider, { "Seat", "GetOut", "Ride" })
-		rider.Clip = nil
-		Riders.Play(rider, "GetIn")
+	if body and not rest.Rider then
+		rest.Walk = WalkIn.Start(rest.Owner, body, rest.Pod.At, function()
+			sitDown(rest, PodCore.GET_IN_FROM)
+		end)
+		rest.Rider = if rest.Walk then rest.Walk.Rider else nil
 	end
-	dropPodShow.Shut(rest.Pod, clock + podClips.CLIPS.GetIn.Seconds + Tune.SHUT_AFTER_SIT)
+	local rider = rest.Rider
+	if rider then Riders.Warm(rider, { "Seat", "GetOut", "Ride" }) end
+	-- Nobody to see walk in (no body here to copy): it shuts all the same. One still climbing out when it is asked
+	-- back in is sat again by its own copy.
+	if not rest.Walk then
+		if rider then
+			rider.Clip = nil
+			Riders.Play(rider, "GetIn")
+		end
+		sitDown(rest, 0)
+	end
 	if rest.Owner == LocalPlayer then holdSeat(rest) end
 	endChoice(rest, Marks.Door)
 end
 
 -- `rest`'s owner gets out again: the pod opens, their copy walks out, and their own body takes over at the ramp's foot.
+-- Asked for on the way to the ramp, they simply stand where they are; past it, it sits down first (one clip into the
+-- next) and the door never shuts.
 local function unboard(rest: TRestPod)
 	if not rest.IsBoarded then return end
 	rest.IsBoarded = false
+	local walk = rest.Walk
+	-- The server had it at the ramp already: in it goes, and out again as any other.
+	if walk and walk.Root.Anchored then WalkIn.Take(walk) end
+	walk = rest.Walk
+	if walk then
+		WalkIn.Drop(walk)
+		rest.Walk, rest.Rider = nil, nil
+		if rest.Owner == LocalPlayer then
+			holdSeat(nil)
+			addMarks(rest)
+		end
+		return
+	end
 	local clock = os.clock()
-	dropPodShow.Open(rest.Pod, clock)
-	rest.OutAt = clock + PodCore.GET_OUT_DELAY
+	if clock < rest.SitsAt + Tune.SHUT_AFTER_SIT then
+		rest.Pod.ShutAt = nil
+	else
+		dropPodShow.Open(rest.Pod, clock)
+	end
+	rest.OutAt = math.max(clock + PodCore.GET_OUT_DELAY, rest.SitsAt)
 	rest.FreeAt = rest.OutAt + podClips.CLIPS.GetOut.Seconds
 	-- Back to choosing: the marks come again once they stand free (isChoosing).
 	if rest.Owner == LocalPlayer then addMarks(rest) end
@@ -1014,6 +1088,8 @@ local function addRest(owner: Player, frame: CFrame, landAt: number)
 		Pod = pod,
 		Rider = nil,
 		IsBoarded = false,
+		Walk = nil,
+		SitsAt = 0,
 		OutAt = nil,
 		FreeAt = nil,
 		SentAt = nil,
@@ -1032,10 +1108,12 @@ local function addRest(owner: Player, frame: CFrame, landAt: number)
 
 	addPrompts(rest)
 	addMarks(rest)
-	rest.Guide = podGuide.New(pod.At, pod.At * Tune.GUIDE_POUR, Palette.Green, Tune.GUIDE_PALE, selfFeet)
+	local guide = podGuide.New(pod.At, pod.At * Tune.GUIDE_POUR, Palette.Green, Tune.GUIDE_PALE, selfFeet)
+	-- Never over the arrows to the boss's chest.
+	guide.Row = podGuide.Row
+	rest.Guide = guide
 end
 
--- One frame of a rest's pod: its moves, its lights as the rest's timer, its rider and its prompts.
 -- Puts this player out from under a pod come down where they stand (a map with places of its own for them drops it there
 -- whoever is on it).
 local function clearFoot(at: Vector3)
@@ -1047,6 +1125,7 @@ local function clearFoot(at: Vector3)
 	root.CFrame += away * (Tune.CLEAR_OUT - flat.Magnitude)
 end
 
+-- One frame of a rest's pod: its moves, its lights as the rest's timer, its rider and its prompts.
 local function stepRest(rest: TRestPod, clock: number, dt: number)
 	local pod = rest.Pod
 	local wasLanded = pod.IsLanded
@@ -1077,7 +1156,7 @@ local function stepRest(rest: TRestPod, clock: number, dt: number)
 	if rest.SentAt then dropPodRig.Lever(pod.Rig, span(clock, rest.SentAt, Tune.LEVER_SECONDS)) end
 
 	local rider = rest.Rider
-	if rider then
+	if rider and not rest.Walk then
 		if rest.IsBoarded then
 			if rider.Clip == "GetIn" and Riders.IsDone(rider) then Riders.Play(rider, "Seat") end
 		elseif rest.OutAt and clock >= rest.OutAt then
@@ -1085,7 +1164,7 @@ local function stepRest(rest: TRestPod, clock: number, dt: number)
 		end
 		Riders.Step(rider, PodCore.SeatRoot(pod.Frame))
 		-- The real body goes as its copy comes, never a frame before.
-		if rest.IsBoarded and rider.IsUp then Riders.Hide(rider, true) end
+		if rider.IsUp then Riders.Hide(rider, true) end
 		if rest.FreeAt and clock >= rest.FreeAt and isOutOfSeat(rider, rest.FreeAt + Tune.FREE_WAIT) then
 			rest.Rider = nil
 			rest.OutAt, rest.FreeAt = nil, nil
@@ -1104,8 +1183,8 @@ local function stepRest(rest: TRestPod, clock: number, dt: number)
 	local extract, out, send = rest.ExtractPrompt, rest.OutPrompt, rest.SendPrompt
 	if extract and extract.Enabled ~= canChoose then extract.Enabled = canChoose end
 	if send and send.Enabled ~= canChoose then send.Enabled = canChoose end
-	-- Shut on them, the door's prompt lets them out.
-	local canLeave = rest.IsBoarded and RestController.IsUp() and rider ~= nil and rider.Clip == "Seat"
+	-- The door's prompt lets them out from their first step in, and no more once the time is up (RestService).
+	local canLeave = rest.IsBoarded and RestController.IsUp() and RestController.SecondsShown() > 0 and rider ~= nil
 	if out and out.Enabled ~= canLeave then out.Enabled = canLeave end
 end
 
@@ -1295,9 +1374,12 @@ end
 local function takeRest(player: Player): Riders.TRider?
 	local rest = restPods[player]
 	if not rest then return nil end
-	local rider = rest.Rider
-	rest.Rider = nil
+	-- One still walking to it is given a copy sat in the scene's (nil).
+	local rider = if rest.Walk then nil else rest.Rider
+	if not rest.Walk then rest.Rider = nil end
 	freeRest(rest, false)
+	-- Its copy goes on in the scene: the body is given back here, no pod of its own left to do it.
+	if rider and player == LocalPlayer then WalkIn.Hold(nil) end
 	return rider
 end
 
@@ -1530,12 +1612,13 @@ ServerNetworkCutscenes.Arrival.On(beginArrival)
 ServerNetworkCutscenes.Extraction.On(beginExtraction)
 
 ServerNetworkCutscenes.Extracted.On(
-	function(runGems: number, bonus: number, share: number, mission: number, pieceId: number)
+	function(runGems: number, bonus: number, share: number, mission: number, pieceId: number, snacks: number)
 		paid.RunGems = runGems
 		paid.Bonus = bonus
 		paid.Share = share
 		paid.Mission = mission
 		paid.PieceId = pieceId
+		paid.Snacks = snacks
 		-- Read as it pays, before a whole squad home ends the run and its mission with it.
 		paid.IsMissionLeft = mission <= 0 and MissionsController.IsUndone()
 	end
@@ -1547,6 +1630,7 @@ ServerNetworkRest.Pods.On(function(players: { Player }, pods: { { At: Vector3, Y
 		local pod = pods[i]
 		if pod then addRest(player, PodCore.Frame(pod.At, pod.Yaw), landAt) end
 	end
+	blockPods()
 end)
 
 -- The mission done in the rest itself (a crystal shot down in it): EXTRACT's tip drops its warning, KEEP GOING's

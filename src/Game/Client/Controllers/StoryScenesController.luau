@@ -126,6 +126,8 @@ local playing: TPlaying? = nil
 local black = source(0)
 -- os.clock the hand over's black began to lift at; nil while there is none.
 local liftedAt: number? = nil
+-- os.clock the music comes back up at after a scene, once its last sound has rung out; nil with none owed.
+local musicAt: number? = nil
 local remains: Instance? = nil
 -- Whose they are (its InstanceId).
 local remainsOf = 0
@@ -373,7 +375,12 @@ local function finish(scene: TPlaying, isOut: boolean)
 	followMarks()
 	EnemiesController.HideCrowd(false)
 	showBodies()
-	MusicController.Duck(1, Tune.MUSIC_UP_SECONDS)
+	local ring = if isOut then StoryScenesCore.Ring(scene.Scene) else 0
+	if ring > 0 then
+		musicAt = os.clock() + ring
+	else
+		MusicController.Duck(1, Tune.MUSIC_UP_SECONDS)
+	end
 	StoryScenesController.IsPlaying(false)
 	MissionsController.SetHidden(false)
 	CutsceneController.End()
@@ -401,8 +408,9 @@ local function finish(scene: TPlaying, isOut: boolean)
 		black(0)
 		return
 	end
+	-- For as long as the match is still held: its last sound rings on into it.
 	black(1)
-	liftedAt = os.clock()
+	liftedAt = os.clock() + ring
 	-- Under the black, which lifts off it, and a frame after the scene is put away: both in one were a phone's 0.36 s.
 	-- (task.delay(0) runs in this same frame's Heartbeat).
 	RunService.PreRender:Once(function()
@@ -481,6 +489,7 @@ local function take(sceneId: number, instanceId: number, stage: CFrame, pods: { 
 	-- A run's opening plays round what the mission stands there (Bravo's crystals); the rest were filmed on bare ground.
 	if kind ~= "Opening" or hasLanded then MissionsController.SetHidden(true) end
 	UiFade.Cut(true)
+	musicAt = nil
 	MusicController.Duck(Tune.MUSIC_DUCK, Tune.MUSIC_DOWN_SECONDS)
 	EnemiesController.HideCrowd(true)
 	hideBodies()
@@ -511,6 +520,10 @@ end
 
 local function step(dt: number)
 	stepReady()
+	if musicAt and os.clock() >= musicAt then
+		musicAt = nil
+		MusicController.Duck(1, Tune.MUSIC_UP_SECONDS)
+	end
 	local scene = playing
 	if not scene then
 		missionDusk.Step(dt)
@@ -604,7 +617,9 @@ ServerNetworkMissions.StoryGo.On(go)
 
 CutsceneController.OnSkipped:Connect(function()
 	local scene = playing
-	if scene and not scene.SkippedAt then scene.SkippedAt = os.clock() end
+	if not scene or scene.SkippedAt then return end
+	scene.SkippedAt = os.clock()
+	storyScene.Hush(PodCore.SKIP_FADE_SECONDS)
 end)
 
 -- The pods' word may beat an opening's last frame here. The screen is theirs from now on.

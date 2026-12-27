@@ -84,10 +84,10 @@ leaderboards; anything that helps their run takes them off. Yours comes off eith
 | `goto <who>` | Go to where a player stands (moderators too) |
 | `gear give <piece\|all> [who]` | Give equipment |
 | `gear cosmetic <cosmetic\|all> [who]` | Give a cosmetic and put it on |
-| `gear clear` | Clear your equipment |
+| `gear clear` | Clear your equipment (GOOBER teaches the first boss piece again: `gear give Spider Legs`, then CHARACTER, EQUIPMENT) |
 | `crown kills\|wave\|both\|donations\|clear` | Wear a champion's crown and aura (donations: the Money Aura alone) |
 | `donate <robux>` | Studio only: donate as a tier's receipt would, into your save and onto TOP DONATORS, with the room's money show and your receipt, and the Donor Shades with the first |
-| `achievements finish <name\|all>` | Finish an achievement (or all) and pay it, with its notice in a match or its moment on the ORDERS screen's tab (no badge) |
+| `achievements finish <name\|all>` | Finish an achievement (or all), with its notice in a match; its prizes come as the ORDERS screen's tab shows it (no badge) |
 | `achievements unsee` / `achievements clear` | Play every finished one again on the tab's next look / forget them all |
 | `emote give <emote\|all> [who]` / `emote slot [who]` / `emote clear` | Give emotes for good, open the wheel's next slot, or take back all but what the save earns |
 | `emote luck <super\|mega>` | Your next dap comes out as that one |
@@ -97,7 +97,7 @@ leaderboards; anything that helps their run takes them off. Yours comes off eith
 | `plus on\|off\|reset` | Count as a Roblox Plus member or not |
 | `premium on\|off\|reset` | Count as Premium or not (AFK Gems) |
 | `trial on\|off\|reset` | Count as on Roblox's own free trial of COLORS for this session, or not |
-| `starterpack <seconds>\|clear` | How long your Starter Pack is still offered (its badge in the lobby, its card in the shop); `clear` forgets its clock, which starts again in the next lobby you load into. Holding it already, `take offer` it first |
+| `starterpack <seconds>\|clear` | How long your Starter Pack is still offered (its badge in the lobby, its card in the shop); `clear` forgets its clock (the badge shows its price instead), which starts again in the next lobby you load into after a match. Holding it already, `take offer` it first |
 | `trials end\|clear` | End your free trial of COLORS (TRY on its card) now, its question coming in the lobby; `clear` also forgets it, so it can be tried again |
 | `policy on\|off\|reset` | Paid random items off (on) or allowed (off) |
 | `gift <thing> ... [who]` | Give something to keep: `weapon`, `class`, `gear` or `cosmetic` `<name\|all>`, `shards <type\|all> <amount>`, `potion <name\|all> <rarity\|random> <count>`, `order <daily\|weekly\|all> <place 1-5, or 0 for every one>` (finished and paid), `offer <name>` (a store bundle, pass or pack, shown as a gift from you), `achievement <name\|all>` (finished and paid as if earned, with its Roblox badge), `mission <mission\|all> <difficulty>` (open up to that difficulty whatever their level and bosses, the missions before it finished), `title <title\|all>`, `emote <emote\|all>`, `goldskins`, `everything` (every mission open to Hell, every weapon and class at the top level, all gear, cosmetics, gold skins, emotes, titles, passes and bundles with their Gems; not the champions' crowns and auras) |
@@ -142,7 +142,7 @@ leaderboards; anything that helps their run takes them off. Yours comes off eith
 | `pause enemies\|spawns\|all\|reset` | Toggle a pause |
 | `timescale <scale>` / `timescale reset` | Speed the match up or down |
 | `tactics normal\|hard\|nightmare\|hell` | Make the crowd hunt as cleverly as that difficulty does (timed swings, cutting runners off, aiming ahead and covering escapes), the run's own difficulty and records left as they were |
-| `boss <name>` | Bring a boss on; `boss broken` and `boss crystal` are the T-Rex of Rescue Bravo and of Defeat the T-Rex, `boss redqueen` Guard the Drill's. A Queen comes in her scene the first time in a run and in the Spider Cave alone, else in her Intro. Refused while a scene plays (the pods' arrival too) |
+| `boss <name>` | Bring a boss on; `boss due` fills the run's own boss's bar, and he comes as he would in play, once nothing holds him; `boss broken` and `boss crystal` are the T-Rex of Rescue Bravo and of Defeat the T-Rex, `boss redqueen` Guard the Drill's. A Queen comes in her scene the first time in a run and in the Spider Cave alone, else in her Intro. Refused while a scene plays (the pods' arrival too) |
 | `bossmove <move>` | Make the boss do a move next; refused with no boss up that has it |
 | `execute` | Die to the boss to see its execution |
 | `enemy spawn <name> [amount] [random]` | Spawn enemies round you (`true`: anywhere) |
@@ -202,6 +202,7 @@ leaderboards; anything that helps their run takes them off. Yours comes off eith
 | `levels pass` | Give or take the premium pass |
 | `levels reset` | Unclaim every level reward |
 | `box <action> [count] [box]` | A cosmetic box with no screen, by the real rules, kept from players or not: `open` up to 10 and read what came out, `snacks` gives BOX SNACKS as a free prize does, `show` its counts, `clear` starts it over (its counts, the snacks, everything it gives) |
+| `photo` | The squad's old photo with you in it, captured by Roblox and shown with SHARE and SAVE, to see what they open on this device; what Roblox answers is written on it. In Studio its window has to be on show; what comes after Roblox's own question is seen only in the real app. On your client alone |
 | `comeback <days> [day]` | Come back as after that many days away, on that day of the daily streak: WELCOME BACK opens once nothing covers the lobby (3 days or more; the 14 days between two gifts are forgotten) |
 | `tutorial on` / `tutorial off` / `tutorial run` (the Lobby's) | Play the tutorial's lobby part again, a made-up tutorial's results first, then from its first gift: your Revolver and your Decoy's levels go back to a new player's, everything else is kept / end it / all of it as a new player has it: sent to its run at once, then back here for the gifts. The run itself is the Game place's `tutorial` |
 | `titles give <title\|all> [who]` | Own a title without its goal (its name without spaces: `armyofone`) |

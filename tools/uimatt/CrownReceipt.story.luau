@@ -10,6 +10,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
+local BakedLooks = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.BakedLooks)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local Receipt = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.ShopController.Receipt)
 local Receipts = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.ShopController.Receipts)
@@ -48,6 +49,9 @@ local SWAPS = {
 	[Icons.SHOWCASE] = ROOT .. "Showcase.png",
 	[Icons.SHOWCASE_FLOOR] = ROOT .. "ShowcaseFloor.png",
 }
+for page, image in BakedLooks.Pages do
+	SWAPS[image] = `file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/baked/BakedPage{page}.png`
+end
 
 local function swapImages(root: Instance)
 	local function swapNow(instance: ImageLabel | ImageButton)

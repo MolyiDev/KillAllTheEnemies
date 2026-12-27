@@ -65,3 +65,12 @@ event DeleteOutfit {
 	call: SingleAsync,
 	data: u8
 }
+
+-- GOOBER's lesson on a boss's piece, a step on: taught (his prize is given), its prize shown, or skipped. Answered with a
+-- Looks and a Sync. (EquipmentCore.EGuideTold)
+event Guide {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: u8
+}

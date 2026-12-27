@@ -9,6 +9,7 @@
 local equipmentPieces = require(script.Parent.Parent.Parent.Utils.equipmentPieces)
 local roarPose = require(script.Parent.Parent.Parent.Utils.roarPose)
 local springStep = require(script.Parent.Parent.Parent.Utils.springStep)
+local Antennas = require(script.Parent.Antennas)
 local Brood = require(script.Parent.Brood)
 local BullTail = require(script.Parent.BullTail)
 local Crown = require(script.Parent.Crown)
@@ -112,6 +113,8 @@ type TLink = {
 export type TRig = {
 	Tail: { TLink },
 	Jaw: TLink?,
+	-- GOOBER's Head's antennas (Antennas), nil for none.
+	Antennas: Antennas.TRig?,
 	-- The Brood set's legs, abdomen and fangs (Brood), nil for none.
 	Brood: Brood.TRig?,
 	-- The Phylactery's float, lid, skull, fire and chain, and the Trophy Belt's skulls and ring; nil for none.
@@ -197,6 +200,7 @@ function Joints.Rig(parts: { equipmentPieces.TPiece }): TRig?
 		tail[index] = linkOf(piece, pivot)
 		count = math.max(count, index)
 	end
+	local antennas = Antennas.Rig(parts)
 	local brood = Brood.Rig(parts)
 	local phylactery = Phylactery.Rig(parts)
 	local trophies = Trophies.Rig(parts)
@@ -209,6 +213,7 @@ function Joints.Rig(parts: { equipmentPieces.TPiece }): TRig?
 	if
 		count == 0
 		and not jaw
+		and not antennas
 		and not brood
 		and not phylactery
 		and not trophies
@@ -239,6 +244,7 @@ function Joints.Rig(parts: { equipmentPieces.TPiece }): TRig?
 	return {
 		Tail = chain,
 		Jaw = jaw,
+		Antennas = antennas,
 		Brood = brood,
 		Phylactery = phylactery,
 		Trophies = trophies,
@@ -463,6 +469,8 @@ function Joints.Step(rig: TRig, dt: number, now: number, root: BasePart, beat: W
 	if #rig.Tail > 0 then stepTail(rig, dt, now, velocity, speed, turned) end
 	local jaw = rig.Jaw
 	if jaw then stepJaw(rig, jaw, dt, now) end
+	local antennas = rig.Antennas
+	if antennas then Antennas.Step(antennas, dt, now, root, turned) end
 	local brood = rig.Brood
 	if brood then Brood.Step(brood, dt, now, root) end
 	local phylactery = rig.Phylactery

@@ -140,6 +140,8 @@ local Tune = table.freeze({
 	AIR_LOOKS = 2,
 	-- For the first of a show, looked for a slice a frame.
 	FIRST_LOOKS = 16,
+	-- She lies at least this long, whatever is shot off her meanwhile (Wake).
+	LIES_LEAST = 1,
 	-- Out of reach for as long as this, and let go as she hits the floor.
 	FALL_IMMUNITY = 1e9,
 	CRASH_IMMUNITY = 0.05,
@@ -232,6 +234,8 @@ export type TQueen = {
 	Flights: { [any]: { From: vector, To: vector, At: number } },
 	-- The enemy clock her eggs are whole again at; 0 when they are.
 	GrownAt: number,
+	-- The enemy clock she last came to rest on the floor at, dazed.
+	LiesFrom: number,
 }
 
 type TPatch = { Center: vector, Radius: number, From: number, Until: number }
@@ -247,7 +251,8 @@ export type TBody = {
 	Guards: { [any]: number },
 	GuardTotal: number,
 	ShieldEndsAt: number,
-	IsShieldEarly: boolean,
+	IsRaising: boolean,
+	HeldUntil: number,
 	Patches: { TPatch },
 	Queen: TQueen?,
 }
@@ -1134,7 +1139,24 @@ local function stepFall(boss: TBody, queen: TQueen, show: TShow, now: number)
 	tools.Place(boss, at, show.FromYaw + round)
 	if elapsed < show.PhaseLength then return end
 	queen.Show = nil
+	queen.LiesFrom = now
 	boss.BusyUntil = now + queen.Swings.Daze + queen.Swings.GetUp
+	boss.HeldUntil = boss.BusyUntil
+end
+
+-- Down to her next line while she lies dazed: she is up again at once, though never before she has been seen to lie.
+-- True while she lies or gets up.
+function redQueen.Wake(boss: TBody, queen: TQueen, now: number, position: vector): boolean
+	local swings = queen.Swings
+	local wakesAt = queen.LiesFrom + swings.Daze
+	if now >= wakesAt then return now < boss.HeldUntil end
+	if now < queen.LiesFrom + Tune.LIES_LEAST then return true end
+	tools.FireMove(boss, EBossMoves.Wake, 0, position, position, swings.GetUp)
+	-- Woken once: from here on she only gets up.
+	queen.LiesFrom = -math.huge
+	boss.HeldUntil = now + swings.GetUp
+	boss.BusyUntil = boss.HeldUntil
+	return true
 end
 
 -- Her young counted, and what holds her shield told as it changes.
@@ -1195,12 +1217,15 @@ local function startShow(
 	boss.Guards, boss.GuardTotal = {}, 0
 	tools.SetBusy(boss, index, math.huge)
 	EnemyWorld:set(boss.Entity, Components.Velocity, vector.zero)
-	EnemyWorld:add(boss.Entity, Tags.Shielded)
-	if not boss.IsShieldEarly then tools.SendBareShield(boss) end
-	boss.IsShieldEarly = false
-
 	local tempo = swings.BurstTempo[quarter]
 	tools.FireMove(boss, EBossMoves.EggBurst, quarter, position, position, yaw, tempo)
+	-- Up with the first of her young thrown out: it is theirs to hold.
+	tools.Schedule(boss, now + swings.Bursts[quarter][1] * tempo, function()
+		boss.IsRaising = false
+		if queen.Show ~= show then return end
+		EnemyWorld:add(boss.Entity, Tags.Shielded)
+		tools.SendBareShield(boss)
+	end)
 	local eggs = BossesCore.RED_EGGS[quarter]
 	for i, at in swings.Bursts[quarter] do
 		tools.Schedule(boss, now + at * tempo, function()
@@ -1343,7 +1368,7 @@ end
 function redQueen.New(kit: TData.TEnemyBoss): TQueen?
 	local swings = kit.Swings
 	if not swings then return nil end
-	return { Swings = swings, Quarter = 0, Show = nil, Flights = {}, GrownAt = 0 }
+	return { Swings = swings, Quarter = 0, Show = nil, Flights = {}, GrownAt = 0, LiesFrom = -math.huge }
 end
 
 -- Makes her own move `attack` (Kind "Own"). BossService holds her for its Length; the show holds her itself, for the

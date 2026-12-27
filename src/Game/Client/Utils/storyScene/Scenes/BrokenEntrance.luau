@@ -867,6 +867,7 @@ return table.freeze({
 		{ At = 6.86, Group = "Bosses.TRexStory", Name = "BrokenRoar" },
 		{ At = 9.85, Group = "Bosses.TRexStory.Breathes", Name = "TRexStory_Breathes_1" },
 		{ At = 11.15, Group = "Bosses.TRexStory.Breathes", Name = "TRexStory_Breathes_2" },
+		{ At = 11.15, Group = "Bosses.SceneRings", Name = "BrokenEntrance" },
 	},
 	IdleAt = 2.2,
 	Field = {

@@ -34,6 +34,13 @@ PodCore.ROOT_HEIGHT = 3
 PodCore.SEAT = CFrame.new(0, 3.5, -0.4)
 -- Where a body stands as it gets out and before it gets in: its feet in the pod's frame, at the ramp's foot.
 PodCore.FOOT = Vector3.new(0, 0, -6.6)
+-- Getting in, the body walks to RAMP (its feet in the pod's frame) on its own legs, and the clip has it from there,
+-- from GET_IN_FROM seconds in: already walking (podClips' GetIn stands still at the foot before that). The server holds
+-- it once it is there: WALK_LEAST after it asked at the soonest, so it has turned to the pod, WALK_MOST at the latest.
+PodCore.GET_IN_FROM = 0.3
+PodCore.RAMP = Vector3.new(0, 0, -6.17)
+PodCore.WALK_LEAST = 0.5
+PodCore.WALK_MOST = 2
 -- A pod's foot on the floor: its legs stand this far from its middle.
 PodCore.RADIUS = 5.6
 
@@ -90,6 +97,13 @@ local SEERS: { TSeer } = table.freeze({
 	table.freeze({ Across = 9.9, Out = 12.4, Turn = 0.8, Step = 1.8 }),
 	table.freeze({ Across = -2.7, Out = 12.8, Turn = -0.35, Step = 1 }),
 })
+
+-- Whether a root at `position` has come to the ramp of the pod at `frame`, within `near` flat studs of where the clip
+-- takes it from.
+function PodCore.IsAtRamp(frame: CFrame, position: Vector3, near: number): boolean
+	local off = frame:PointToObjectSpace(position) - PodCore.RAMP
+	return Vector2.new(off.X, off.Z).Magnitude <= near
+end
 
 -- Slot `index` of `count`'s turn round the arc (radians, 0 the middle).
 local function turnOf(index: number, count: number): number

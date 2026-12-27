@@ -1,8 +1,8 @@
 -- The range's dummies drawn as a match draws its monsters: the stand-in monster's own skinned rig, one of its looks
 -- (ReplicatedStorage.Models.Enemies; RangeCore.TDummy.Enemy) placed by its Root bone, playing its set's Idle and
 -- Attack clips, and killed into a ragdoll (GlobalClient.Utils.ragdoll) that falls, lies and sinks with a match corpse's
--- numbers (EnemiesController's Tune: copy a change made there). A corpse's head can be taken to be eaten (the Queen's
--- Fangs), as EnemiesController.TakeHead takes a match's.
+-- numbers (EnemiesController's Tune: copy a change made there). A corpse can be taken whole to be eaten (the Queen's
+-- Fangs), as EnemiesController.HoldCorpse gives a match's.
 --
 -- Skinned meshes anchored near each other are one FastCluster, and parenting, destroying or changing the Transparency
 -- of one rebuilds all of it (performance/17). So a rig is anchored at a home of the range's own, far from every other
@@ -51,8 +51,6 @@ local Tune = table.freeze({
 	ASH_COLOR = Color3.fromRGB(38, 36, 42),
 	ASH_TRANSPARENCY = 0.35,
 	ASH_SECONDS = 0.3,
-	-- A body taken to be eaten when its type gives no skin.
-	SKIN = Color3.fromRGB(120, 150, 95),
 	-- Homes (New): the first this far off the origin, the next each this much further along, this many rigs a home
 	-- (EnemiesController's: under 256 studs apart rigs still shared a cluster, 1024 apart never did).
 	HOME_START = Vector3.new(4096, 0, 4096),
@@ -66,8 +64,6 @@ export type TKit = {
 	Enemy: TData.TEnemy,
 	Template: Model,
 	Skin: Ragdoll.TSkinRig,
-	-- Where its head is at rest, in the rest space the ragdoll's frames map from.
-	HeadRest: Vector3,
 	Idle: Animation?,
 	Attack: Animation?,
 	Folder: Folder,
@@ -118,8 +114,6 @@ export type TCorpse = {
 	-- How far the ash has come over it; -1 until its flash is spent.
 	AshShare: number,
 	AshColor: Color3?,
-	-- Its head taken to be eaten (Behead).
-	IsBeheaded: boolean,
 }
 
 local Rigs = {}
@@ -145,10 +139,6 @@ function Rigs.Kit(enemy: TData.TEnemy, look: string?): TKit?
 	if not template or not template:IsA("Model") then return nil end
 	local skin = Ragdoll.MeasureRig(template)
 	if not skin then return nil end
-	local head = (template.PrimaryPart :: any).Root.Torso:FindFirstChild("Head")
-	local headRest = if head and head:IsA("Bone")
-		then head.WorldPosition
-		else skin.shape.TorsoCenter + Vector3.yAxis * skin.shape.HeadTop
 
 	local animations = ReplicatedStorage:FindFirstChild("Animations")
 	local sets = if animations then animations:FindFirstChild("Enemies") else nil
@@ -169,7 +159,6 @@ function Rigs.Kit(enemy: TData.TEnemy, look: string?): TKit?
 		Enemy = stand,
 		Template = template,
 		Skin = skin,
-		HeadRest = headRest,
 		Idle = find("Idle"),
 		Attack = find("Attack"),
 		Folder = folder :: Folder,
@@ -403,7 +392,6 @@ function Rigs.Fall(kit: TKit, rig: TRig, from: Vector3?, feet: CFrame, launch: l
 		FlashLeft = Tune.FLASH_TIME,
 		AshShare = -1,
 		AshColor = nil,
-		IsBeheaded = false,
 	}
 	if launch then launches.Fly(launch, body) end
 	-- A blast of fire (a fireball's) throws it burning, and it chars to embers instead of ash.
@@ -480,18 +468,17 @@ function Rigs.CenterOf(corpse: TCorpse): Vector3
 	return Ragdoll.Center(corpse.Body)
 end
 
--- The corpse's head taken off to be eaten (EquipmentTricksController's Local.THead), as EnemiesController.TakeHead
--- takes a match's: where it was and the body's skin, the corpse falling on headless.
-function Rigs.Behead(kit: TKit, corpse: TCorpse): { At: Vector3, Color: Color3 }
-	local skin = kit.Skin
-	corpse.IsBeheaded = true
-	local torso = corpse.Rig.Root:FindFirstChild("Torso")
-	local head = if torso then torso:FindFirstChild("Head") else nil
-	if head and head:IsA("Bone") then head.Transform = CFrame.new(0, -skin.shape.HeadTop * 0.75, 0) end
-	-- The template's head, never posed, mapped by the ragdoll's own frame: the rig's bones may not be written yet.
+-- The corpse as the Queen's Fangs' silk is spun round it (EquipmentTricksController's Local.TBody), as
+-- EnemiesController.HoldCorpse gives a match's. `release` takes it away whole.
+function Rigs.BodyOf(kit: TKit, corpse: TCorpse, release: () -> ())
+	local shape = kit.Skin.shape
+	local height = shape.TorsoCenter.Y + shape.HeadTop
 	return {
-		At = Ragdoll.TorsoFrame(corpse.Body) * kit.HeadRest,
-		Color = if kit.Enemy.Colors then kit.Enemy.Colors.Skin else Tune.SKIN,
+		Height = height,
+		Frame = function(): CFrame
+			return Ragdoll.TorsoFrame(corpse.Body) * CFrame.new(0, height / 2, 0)
+		end,
+		Release = release,
 	}
 end
 

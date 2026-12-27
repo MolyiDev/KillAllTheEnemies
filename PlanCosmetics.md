@@ -45,7 +45,8 @@ What is still a rule for changes (the rest is built and in Architecture.md, Equi
 - **Slot counts are a budget**: three HEAD and three EXTRAS hold only while a full lobby still paints its nearest
   players (editable images share about 78 MiB) and stays within triangles. Measure before changing them.
 - **Stats and looks stay apart**: EQUIPMENT sets stats, COSMETICS what is drawn; equipping a piece puts its look in an
-  empty slot, after that only COSMETICS decides.
+  empty slot, and unequipping it takes its look off (the user, 2026-12-27: a player took one left on for a piece that
+  would not come off). In between only COSMETICS decides, and it can wear the look of a piece that is not equipped.
 - **A gradient** mixes two `ColorsCore.Ramp`s in OKLab by each pixel's height over its slot's own height range (the
   paint maps' `Heights`, 0-63), worked out once a slot. Proven offline:
   `Assets/ui/equipment/preview/locker/gradient_paint.luau`. A model whose gradient should run along it (wings, a tail)
@@ -98,7 +99,7 @@ and swatch-name `Colors` keys are left unread (a swatch name still decodes to it
 What the build decided, **not yet put to the user** (say so when they review it):
 
 - Look slots and `FOLLOWS` (a slot never set draws its piece's look), equipping swapping a look in where the old
-  piece's was drawn; unequipping leaves what is drawn.
+  piece's was drawn; unequipping takes the look off too (2026-12-27; it was left drawn before).
 - Wings worn with the plain walk stand in their rest pose.
 - Borrowed parts: a Gargoyle with no wings is lent them for a cast's cue (`WingsCue`, 1.2 s past it), a Midnight Ride
   caster riding no broom one for the ride.
@@ -166,3 +167,8 @@ The Stampede and the Toad Ride were built 2026-12-16 (Animations.md 62 and 63).
   Mandrake's looks, in the places; played in a Lobby playtest by probe. Open: the Mandrake's shop show has no toad in it.
 - Later, if wanted: an aura for each bundle beside the Lich's, each with its own shapes and beat (no two auras differ
   in colour only).
+
+## 9. The first cosmetic is a gift (2026-12-27)
+
+GOOBER's Head (Epic, Head), given and put on in his lesson on the first boss piece, so that nobody meets COSMETICS with nothing to wear. Only the lesson gives it; who skips it goes without. How it is worn: Architecture.md,
+"GOOBER's Head is a head closed all round".

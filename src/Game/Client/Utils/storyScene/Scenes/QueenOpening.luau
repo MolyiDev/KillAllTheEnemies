@@ -824,5 +824,6 @@ return table.freeze({
 		{ At = 14.2, Group = "Bosses.QueenStory", Name = "EyesOnUs" },
 		{ At = 15, Group = "Bosses.QueenStory", Name = "EyesDie" },
 		{ At = 17.35, Group = "Bosses.QueenStory", Name = "WaveComes" },
+		{ At = 17.35, Group = "Bosses.SceneRings", Name = "QueenOpening" },
 	},
 })

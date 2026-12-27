@@ -10,7 +10,6 @@ local data: TData.TEmote = {
 	Enabled = true,
 	Title = "ROCK, PAPER, SCISSORS",
 	Rarity = "Uncommon",
-	Description = "Hold a fist out and play whoever comes. Somebody always wins.",
 	Icon = EIcons.EmoteRps,
 	Kind = "Pair",
 	CanWalk = true,

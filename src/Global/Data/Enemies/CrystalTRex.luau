@@ -47,6 +47,17 @@ kit.Armor = table.freeze({
 })
 
 local data: TData.TEnemy = table.clone(TRex)
+data.Pieces = {
+	Of = "Bone",
+	Bricks = {
+		Color3.fromRGB(233, 213, 170),
+		Color3.fromRGB(64, 214, 86),
+		Color3.fromRGB(198, 174, 132),
+		Color3.fromRGB(140, 246, 130),
+		Color3.fromRGB(64, 214, 86),
+	},
+	Hero = Color3.fromRGB(64, 214, 86),
+}
 data.Id = EEnemiesIds.CrystalTRex
 data.VersionOf = EEnemiesIds.TRex
 data.Name = "Crystal T-Rex"

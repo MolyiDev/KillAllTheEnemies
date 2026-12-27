@@ -14,10 +14,16 @@ local data: TData.TEnemy = {
 	ModelName = "MummyGold",
 	AnimationSet = "Mummy",
 	Sounds = { Group = "Enemies.Mummy", Idle = "Idle", Death = "Death" },
-	Colors = {
-		Skin = Color3.fromRGB(250, 210, 90),
-		Top = Color3.fromRGB(238, 178, 54),
-		Legs = Color3.fromRGB(212, 142, 36),
+	Pieces = {
+		Of = "Linen",
+		Hue = Color3.fromRGB(238, 178, 54),
+		Bricks = {
+			Color3.fromRGB(192, 128, 36),
+			Color3.fromRGB(228, 164, 46),
+			Color3.fromRGB(238, 178, 54),
+			Color3.fromRGB(228, 164, 46),
+		},
+		Hero = Color3.fromRGB(238, 178, 54),
 	},
 	Glow = Color3.fromRGB(255, 190, 40),
 	CollisionSize = Vector3.new(2, 5, 1.4),

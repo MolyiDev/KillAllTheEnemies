@@ -251,30 +251,29 @@ local function newThrower()
 		return emitter
 	end
 
-	-- What was in the egg, thrown the way it opens: near solid, or lit red over the cave's blue rock is pink.
-	local gush = layer("Gush", SPRITES.BLOCK)
-	gush.SpreadAngle = Vector2.new(27, 27)
-	gush.Lifetime = NumberRange.new(0.55, 1.05)
-	gush.Speed = NumberRange.new(20, 52)
-	gush.Drag = 1.5
-	gush.Acceleration = Vector3.new(0, -66, 0)
-	gush.Size = numbers({ 0, 0.8, 0.2, 1.35, 0.7, 1, 1, 0 })
-	gush.Color = ramp(C.RED_HOT, C.RED, C.RED_DEEP, C.RED_DARK)
-	gush.LightEmission = 0.12
-	gush.Brightness = 1.9
+	-- The egg's shell in bits, thrown the way it opens: dry, never what was in it (red bits out of it read as blood).
+	local bits = layer("Shell", SPRITES.BLOCK)
+	bits.SpreadAngle = Vector2.new(27, 27)
+	bits.Lifetime = NumberRange.new(0.55, 1.05)
+	bits.Speed = NumberRange.new(20, 52)
+	bits.Drag = 1.5
+	bits.Acceleration = Vector3.new(0, -66, 0)
+	bits.Size = numbers({ 0, 0.8, 0.2, 1.35, 0.7, 1, 1, 0 })
+	bits.Color = ramp(C.SILK, C.BONE, C.BONE_DEEP)
+	bits.LightEmission = 0
 
-	-- Strings of it, long and thick, gone before they turn down.
-	local ropes = layer("Ropes", SPRITES.BLOCK)
-	ropes.SpreadAngle = Vector2.new(34, 34)
-	ropes.Orientation = Enum.ParticleOrientation.VelocityParallel
-	ropes.Squash = numbers({ 0, -3, 1, -1.8 })
-	ropes.Lifetime = NumberRange.new(0.14, 0.24)
-	ropes.Speed = NumberRange.new(42, 78)
-	ropes.Drag = 3
-	ropes.Size = numbers({ 0, 1.15, 1, 0.4 })
-	ropes.Color = ramp(C.RED_HOT, C.RED, C.RED_DEEP)
-	ropes.LightEmission = 0.6
-	ropes.Brightness = 1.8
+	-- Its silk torn open: long and thick, gone before it turns down.
+	local torn = layer("Silk", SPRITES.BLOCK)
+	torn.SpreadAngle = Vector2.new(34, 34)
+	torn.Orientation = Enum.ParticleOrientation.VelocityParallel
+	torn.Squash = numbers({ 0, -3, 1, -1.8 })
+	torn.Lifetime = NumberRange.new(0.14, 0.24)
+	torn.Speed = NumberRange.new(42, 78)
+	torn.Drag = 3
+	torn.Size = numbers({ 0, 1.15, 1, 0.4 })
+	torn.Color = ramp(C.SILK, C.SILK, C.SILK_DEEP)
+	torn.LightEmission = 0.6
+	torn.Brightness = 1.8
 
 	local heart = layer("Heart", SPRITES.SOFT)
 	heart.Lifetime = NumberRange.new(0.18, 0.24)
@@ -295,17 +294,16 @@ local function newThrower()
 	stirred.LightEmission = 1
 	stirred.ZOffset = 1.2
 
-	local drip = layer("Drip", SPRITES.BLOCK)
-	drip.SpreadAngle = Vector2.new(80, 80)
-	drip.Lifetime = NumberRange.new(0.4, 0.7)
-	drip.Speed = NumberRange.new(4, 13)
-	drip.Acceleration = Vector3.new(0, -48, 0)
-	drip.Size = numbers({ 0, 0.5, 0.3, 0.62, 1, 0 })
-	drip.Color = ramp(C.RED, C.RED_DEEP, C.RED_DARK)
-	drip.LightEmission = 0.12
-	drip.Brightness = 1.8
+	local flakes = layer("Flakes", SPRITES.BLOCK)
+	flakes.SpreadAngle = Vector2.new(80, 80)
+	flakes.Lifetime = NumberRange.new(0.4, 0.7)
+	flakes.Speed = NumberRange.new(4, 13)
+	flakes.Acceleration = Vector3.new(0, -48, 0)
+	flakes.Size = numbers({ 0, 0.5, 0.3, 0.62, 1, 0 })
+	flakes.Color = ramp(C.BONE, C.BONE_DEEP)
+	flakes.LightEmission = 0
 
-	-- Its warm breath, left hanging over the cup.
+	-- Its dust, left hanging over the cup.
 	local steam = layer("Steam", SPRITES.PUFF)
 	steam.SpreadAngle = Vector2.new(24, 24)
 	steam.Lifetime = NumberRange.new(0.7, 1.2)
@@ -313,20 +311,19 @@ local function newThrower()
 	steam.Drag = 2.2
 	steam.Size = numbers({ 0, 0.9, 0.4, 2.3, 1, 3.2 })
 	steam.Transparency = numbers({ 0, 0.3, 0.5, 0.6, 1, 1 })
-	steam.Color = ramp(C.RED, C.RED_DEEP, C.RED_DARK)
+	steam.Color = ramp(C.SILK, C.BONE, C.BONE_DEEP)
 	steam.LightEmission = 0.1
 
 	-- What one of them lands in: thrown low and out over the floor, with the floor's own dust.
-	local splash = layer("Splash", SPRITES.BLOCK)
-	splash.SpreadAngle = Vector2.new(74, 74)
-	splash.Lifetime = NumberRange.new(0.35, 0.65)
-	splash.Speed = NumberRange.new(12, 26)
-	splash.Drag = 1.4
-	splash.Acceleration = Vector3.new(0, -62, 0)
-	splash.Size = numbers({ 0, 0.6, 0.25, 0.95, 1, 0 })
-	splash.Color = ramp(C.RED, C.RED_DEEP, C.RED_DARK)
-	splash.LightEmission = 0.12
-	splash.Brightness = 1.8
+	local scatter = layer("Scatter", SPRITES.BLOCK)
+	scatter.SpreadAngle = Vector2.new(74, 74)
+	scatter.Lifetime = NumberRange.new(0.35, 0.65)
+	scatter.Speed = NumberRange.new(12, 26)
+	scatter.Drag = 1.4
+	scatter.Acceleration = Vector3.new(0, -62, 0)
+	scatter.Size = numbers({ 0, 0.6, 0.25, 0.95, 1, 0 })
+	scatter.Color = ramp(C.BONE, C.BONE_DEEP)
+	scatter.LightEmission = 0
 
 	local dust = layer("Dust", SPRITES.PUFF)
 	dust.SpreadAngle = Vector2.new(80, 80)
@@ -700,21 +697,21 @@ local function burst(egg: TEgg)
 	flashLamp(mouth + way * 1.5, 0.8, 0.3)
 	local layers = throwAt(mouth, way)
 	fxBudget.Emit(layers.Heart, 1, mouth)
-	fxBudget.Emit(layers.Gush, 30, mouth)
-	fxBudget.Emit(layers.Ropes, 14, mouth)
+	fxBudget.Emit(layers.Shell, 30, mouth)
+	fxBudget.Emit(layers.Silk, 14, mouth)
 	fxBudget.Emit(layers.Steam, 4, mouth)
 	creatureFx.Burst("Core", 1, mouth + way * 0.6)
 	creatureFx.Burst("Bone", 7, mouth, way)
 	throwShell(mouth, way, floorY, 6)
 	redQueenSounds.Play(`EggBurst{egg.Size}`, mouth)
 	creatureFx.Shake(mouth, 1.3, 70)
-	-- A second, smaller gush as the rest of it comes up.
+	-- A second, smaller burst as the rest of it comes up.
 	creatureFx.Later(0.09, function()
 		if egg.State ~= "Open" then return end
 		local again = egg.Frame * Vector3.new(0, own.Tall * 0.35, 0)
 		local second = throwAt(again, egg.Frame.UpVector)
-		fxBudget.Emit(second.Gush, 11, again)
-		fxBudget.Emit(second.Drip, 8, again)
+		fxBudget.Emit(second.Shell, 11, again)
+		fxBudget.Emit(second.Flakes, 8, again)
 	end)
 end
 
@@ -853,7 +850,7 @@ local function stir(egg: TEgg, hard: number)
 	fxBudget.Emit(layers.Stir, 1, at)
 	redQueenSounds.Play("EggStir", at, nil, { Volume = 0.6 + 0.4 * hard })
 	if hard < 0.4 then return end
-	fxBudget.Emit(layers.Drip, 2, at)
+	fxBudget.Emit(layers.Flakes, 2, at)
 	fxBudget.Emit(layers.Steam, 1, at)
 end
 
@@ -894,7 +891,7 @@ local function stepFlight(egg: TEgg, petal: TPetal, flight: TFlight, dt: number)
 				flight.Spin *= 0.5
 				redQueenSounds.Play("ShellLands", flight.At)
 				local layers = throwAt(flight.At, nil)
-				fxBudget.Emit(layers.Splash, 5, flight.At)
+				fxBudget.Emit(layers.Scatter, 5, flight.At)
 				fxBudget.Emit(layers.Dust, 1, flight.At)
 			end
 		end
@@ -925,7 +922,7 @@ local function stepOpen(egg: TEgg, dt: number)
 	shine(egg, Tune.HOT * (1 - cool) ^ 2)
 	if age < 1.4 and random:NextNumber() < dt * 9 * (1 - age / 1.4) then
 		local at = cupOf(egg)
-		fxBudget.Emit(throwAt(at, egg.Frame.UpVector).Drip, 2, at)
+		fxBudget.Emit(throwAt(at, egg.Frame.UpVector).Flakes, 2, at)
 	end
 end
 
@@ -1037,7 +1034,7 @@ local function stepYoung(it: TYoung, dt: number): boolean
 		redQueenSounds.Play("YoungLands", it.Spot)
 		local spot = it.Spot + UP * 0.3
 		local layers = throwAt(spot, nil)
-		fxBudget.Emit(layers.Splash, 15, spot)
+		fxBudget.Emit(layers.Scatter, 15, spot)
 		fxBudget.Emit(layers.Dust, 6, spot)
 		creatureFx.Burst("Gravel", 4, spot)
 		creatureFx.Shake(spot, 0.5, 30)
@@ -1045,7 +1042,7 @@ local function stepYoung(it: TYoung, dt: number): boolean
 		-- What it was born in comes off it: trailing in the air, shaken off on the floor.
 		it.NextShed = clock + Tune.SHED_EVERY
 		local layers = throwAt(it.Last, nil)
-		fxBudget.Emit(if it.HasLanded then layers.Splash else layers.Drip, 2, it.Last)
+		fxBudget.Emit(if it.HasLanded then layers.Scatter else layers.Flakes, 2, it.Last)
 	end
 	return true
 end

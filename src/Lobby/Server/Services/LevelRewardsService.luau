@@ -51,7 +51,9 @@ local function pay(
 	isRestricted: boolean
 ): (number, boolean)
 	if from > to then return 0, false end
-	local paid = prizes.Grant(profile, LevelRewardsCore.PrizesOf(row, from, to, isRestricted))
+	-- What the premium row gives was paid for.
+	local paid =
+		prizes.Grant(profile, LevelRewardsCore.PrizesOf(row, from, to, isRestricted), { IsPaid = row == "Premium" })
 	return paid.Gems, PrizesCore.AmountOf(paid.Prizes, "OutfitSlots") > 0
 end
 

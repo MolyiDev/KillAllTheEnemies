@@ -936,14 +936,14 @@ local function buttons(view: TView, actions: Types.TReceiptActions): { Instance 
 	return {
 		button(view, "Equip", "EQUIP", "Go", equip.Button, actions.Equip),
 		button(view, "Continue", word, "Violet", place.Button, actions.Continue),
-		Label({
+		-- Lettered, as it stands on the dimmed lobby with nothing behind it.
+		Lettered.Words({
 			Name = "Where",
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromOffset(equip.Note.X, equip.Note.Y),
-			Size = UDim2.fromOffset(Layout.NOTE_WIDTH, Layout.NOTE),
-			TextSize = Layout.NOTE_TEXT,
-			TextXAlignment = Enum.TextXAlignment.Center,
-			TextYAlignment = Enum.TextYAlignment.Center,
+			Size = Layout.NOTE_TEXT,
+			MaxWidth = Layout.NOTE_WIDTH,
+			Color = Palette.Gold,
 			Text = Receipts.WhereOf(wears),
 			TextTransparency = function(): number
 				local shown = decelerate(Progress(view.Now(), view.Plan().ButtonAt, Look.BUTTON_IN))

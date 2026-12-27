@@ -10,19 +10,26 @@ local MAX_TALL_STUDS = 1.24
 
 local headFit = {}
 
--- By head asset (a description's Head), and by the mesh it draws on R6 (its SpecialMesh's MeshId), which a copy of a
--- body carries and its Humanoid's description does not.
-local byAsset: { [number]: boolean } = {}
-local byMesh: { [string]: boolean } = {}
+-- How much of its size each is drawn at to be no bigger than the round head, 1 for one that is not: by head asset (a
+-- description's Head), and by the mesh it draws on R6 (its SpecialMesh's MeshId), which a copy of a body carries and its
+-- Humanoid's description does not.
+local byAsset: { [number]: number } = {}
+local byMesh: { [string]: number } = {}
 
 -- What is known of the head drawing `meshId`: nil while not measured. R6's own round head draws no file.
 function headFit.Of(meshId: string): boolean?
-	if meshId == "" then return true end
+	local share = headFit.ShareOf(meshId)
+	return if share then share >= 1 else nil
+end
+
+-- The share of its size at which the head drawing `meshId` is no bigger than the round one, 1 at most; nil while not measured.
+function headFit.ShareOf(meshId: string): number?
+	if meshId == "" then return 1 end
 	return byMesh[meshId]
 end
 
 -- Nothing reports an R6 head's mesh size; the same head on R15 is a MeshPart as big as its mesh.
-local function measureAsync(assetId: number): boolean?
+local function measureAsync(assetId: number): number?
 	local alone = Instance.new("HumanoidDescription")
 	alone.Head = assetId
 	local built, model =
@@ -34,7 +41,8 @@ local function measureAsync(assetId: number): boolean?
 	local size = if head and head:IsA("BasePart") then head.Size else Vector3.zero
 	model:Destroy()
 
-	return size.X <= MAX_ACROSS_STUDS and size.Z <= MAX_ACROSS_STUDS and size.Y <= MAX_TALL_STUDS
+	local across = math.max(size.X, size.Z, 1e-3)
+	return math.min(MAX_ACROSS_STUDS / across, MAX_TALL_STUDS / math.max(size.Y, 1e-3), 1)
 end
 
 -- Measures the head `humanoid`'s description wears, drawn as `meshId`; nil when it cannot tell (no head asset, the web
@@ -46,16 +54,16 @@ function headFit.MeasureAsync(humanoid: Humanoid, meshId: string): boolean?
 	local read, description = pcall(humanoid.GetAppliedDescription, humanoid)
 	if not read or description.Head == 0 then return nil end
 	local assetId = description.Head
-	local isFitting = byAsset[assetId]
-	if isFitting == nil then
+	local share = byAsset[assetId]
+	if not share then
 		local measured = measureAsync(assetId)
-		if measured == nil then return nil end
+		if not measured then return nil end
 		byAsset[assetId] = measured
-		isFitting = measured
+		share = measured
 	end
-	byMesh[meshId] = isFitting
+	byMesh[meshId] = share
 
-	return isFitting
+	return share >= 1
 end
 
 return headFit

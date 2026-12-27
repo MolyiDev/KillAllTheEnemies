@@ -45,6 +45,10 @@ This is the part that makes the game: keep its rules when the enemies change. Ar
   `EnemiesCore.ATTACK_CLIP_IMPACT` and is sped to the attack's Delay.
 - **Clip switches are blended, never crossfaded or left to run out** (`GlobalClient.Utils.inertialBlend`, Animations.md
   17): a one-shot that runs out drops its pose in one frame. A hand-over the camera holds on is authored into the clip.
+- **A blow over the whole crowd is a burst, never one frame** (`MissionsService/Bursts` for a mission's, `EnemiesService`'s fronts for the
+  nuke and the revive's): its edge kills whom it reaches, a few a step, whole (not overkill), the client draws the same edge with
+  `blasts.Roll`, and the boss its kills call waits till the last has fallen. Past the ragdolls and clips a body falls stiff
+  (`Tomb.Topple`): none on screen is ever only gone.
 - **A kill ragdolls** on the client, its corpse keeping its own Highlight. **Nothing may raycast or overlap-query an
   enemy**: ask `EnemiesCore.EnemiesSpatialHash`.
 - **A boss is a giant under fire** (VFX.md 41), **never spins on idle feet** (Animations.md 16), and **every boss

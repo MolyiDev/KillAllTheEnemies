@@ -204,7 +204,7 @@ function Moves.Rush(show, beat)
 				zombie.CaughtFrom = show.ZombiesModule.GroundFrame(zombie.Feet, zombie.Facing)
 				zombie.CaughtAt = t
 				if #heap % 2 == 1 then
-					fx.Gore(zombie.Feet + UP * 2.5, way)
+					fx.Take(zombie.Feet + UP * 2.5, way)
 					show.Cue("Ability", "BullRushGore", zombie.Feet)
 				end
 				-- No hit-stop a body: a heap of them stuttered the charge.

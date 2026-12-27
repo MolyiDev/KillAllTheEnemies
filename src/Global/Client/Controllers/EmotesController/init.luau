@@ -43,6 +43,8 @@ local IS_MATCH = game.PlaceId == EPlaceIds.Game
 local WALK_SECONDS = 0.12
 -- How far from the local player the copies of ShowDancers stand (studs).
 local DANCERS_AWAY = 7
+-- When the hands would meet on a screen's stage (Preview): long enough for the hand held out to be seen first.
+local PREVIEW_MEETS = table.freeze({ Dap = 1.5, Game = 0.7 })
 -- How long after a mega dap's hands meet a boss's death is still its doing: from there, not from the blast, as the kill
 -- may come before a slow client has seen the drawn frames through.
 local LAUNCH_SECONDS = 2.7
@@ -170,13 +172,19 @@ local function dropPair(pair: Types.TPair)
 	end
 end
 
-local function start(player: Player, emote: TData.TEmote)
-	finish(player)
-	local held: Types.TPlaying = { Player = player, Emote = emote, Clock = 0, Pair = nil }
+local function begin(player: Player, emote: TData.TEmote, seconds: number): Types.TPlaying
+	local held: Types.TPlaying = { Player = player, Emote = emote, Clock = 0, EndsAt = seconds, Pair = nil }
 	playing[player] = held
 	Bodies.Start(held)
 	Show.Start(held)
-	EmotesController.OnStarted:Fire(held)
+
+	return held
+end
+
+local function start(player: Player, emote: TData.TEmote)
+	finish(player)
+	local seconds = if emote.Kind == "Pair" then EmotesCore.OFFER_SECONDS else emote.Seconds
+	EmotesController.OnStarted:Fire(begin(player, emote, seconds))
 end
 
 local function wayBetween(one: Player, two: Player): Vector3
@@ -185,6 +193,32 @@ local function wayBetween(one: Player, two: Player): Vector3
 	local way = if first and second then (second.Position - first.Position) * Vector3.new(1, 0, 1) else Vector3.zero
 
 	return if way.Magnitude > 0.1 then way.Unit else Vector3.xAxis
+end
+
+local function pairOf(
+	one: Player,
+	two: Player,
+	emote: TData.TEmote,
+	middle: Vector3,
+	way: Vector3,
+	seconds: number,
+	luck: number,
+	throws: { number }
+): Types.TPair
+	local ink = if #throws == 0 then EmotesCore.INK else 0
+	return {
+		One = one,
+		Two = two,
+		Emote = emote,
+		Middle = middle,
+		Way = way,
+		Clock = 0,
+		MeetsAt = seconds,
+		EndsAt = seconds + ink + EmotesCore.PairSeconds(emote, throws),
+		Luck = luck,
+		Throws = throws,
+		IsMine = one == LocalPlayer or two == LocalPlayer,
+	}
 end
 
 -- Both players' emote from here on is the pair of them.
@@ -199,22 +233,9 @@ local function join(
 ): Types.TPair
 	finish(one)
 	finish(two)
-	local ink = if #throws == 0 then EmotesCore.INK else 0
-	local pair: Types.TPair = {
-		One = one,
-		Two = two,
-		Emote = emote,
-		Middle = middle,
-		Way = wayBetween(one, two),
-		Clock = 0,
-		MeetsAt = seconds,
-		EndsAt = seconds + ink + EmotesCore.PairSeconds(emote, throws),
-		Luck = luck,
-		Throws = throws,
-		IsMine = one == LocalPlayer or two == LocalPlayer,
-	}
-	playing[one] = { Player = one, Emote = emote, Clock = 0, Pair = pair }
-	playing[two] = { Player = two, Emote = emote, Clock = 0, Pair = pair }
+	local pair = pairOf(one, two, emote, middle, wayBetween(one, two), seconds, luck, throws)
+	playing[one] = { Player = one, Emote = emote, Clock = 0, EndsAt = math.huge, Pair = pair }
+	playing[two] = { Player = two, Emote = emote, Clock = 0, EndsAt = math.huge, Pair = pair }
 	table.insert(pairsPlaying, pair)
 	Bodies.Meet(pair)
 	Show.Meet(pair)
@@ -223,8 +244,12 @@ local function join(
 	return pair
 end
 
--- A copy of `one`'s body, its root anchored and it not in the world yet, and what stands in for its Player: a table with
--- what the emotes' pieces read of one. Nil for a body that cannot be copied now.
+-- What stands in for the Player of `body`, a copy of `one`'s: a table with what the emotes' pieces read of one.
+local function standIn(one: Player, body: Model?): any
+	return { Name = one.Name, DisplayName = one.DisplayName, UserId = -1, Character = body, Parent = Players }
+end
+
+-- A copy of `one`'s body, its root anchored and it not in the world yet, and what stands in for its Player. Nil for a body that cannot be copied now.
 local function copyOf(one: Player): (any?, Model?)
 	local character = one.Character
 	local copy = if character then copyCharacter(character) else nil
@@ -233,14 +258,7 @@ local function copyOf(one: Player): (any?, Model?)
 	copy.PrimaryPart = copyRoot
 	copyRoot.Anchored = true
 
-	return {
-		Name = one.Name,
-		DisplayName = one.DisplayName,
-		UserId = -1,
-		Character = copy,
-		Parent = Players,
-	},
-		copy
+	return standIn(one, copy), copy
 end
 
 -- `one` and a copy of their own body, running at them from beyond `middle`. False for a body that cannot be copied now.
@@ -317,6 +335,39 @@ function EmotesController.DropDancers()
 	finish(LocalPlayer)
 end
 
+-- Plays emote `id` once on `body`, a screen's copy of the local player's avatar, as the world has it: its moves, what it
+-- throws and how it sounds. Of a pair it is one's own half, met by nobody. Nothing is sent. The function handed back ends
+-- it before its time.
+function EmotesController.Preview(body: Model, id: number): () -> ()
+	local emote = DataCore.Emotes.ById[id]
+	local root = body:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local player = standIn(LocalPlayer, body)
+	if not emote or not root then
+		return function() end
+	end
+	if emote.Kind ~= "Pair" then
+		begin(player, emote, Bodies.OnceSeconds(emote))
+		return function()
+			finish(player)
+		end
+	end
+
+	local way = (root.CFrame.LookVector * Vector3.new(1, 0, 1)).Unit
+	local middle = root.Position + way * EmotesCore.APART / 2
+	local isGame = id == EEmotesIds.RockPaperScissors
+	local throws = if isGame then { EmotesCore.SCISSORS, EmotesCore.PAPER } else {}
+	local seconds = if isGame then PREVIEW_MEETS.Game else PREVIEW_MEETS.Dap
+	local pair = pairOf(player, standIn(LocalPlayer, nil), emote, middle, way, seconds, EDapLuck.Plain, throws)
+	playing[player] = { Player = player, Emote = emote, Clock = 0, EndsAt = math.huge, Pair = pair }
+	table.insert(pairsPlaying, pair)
+	Bodies.MeetAlone(pair)
+	Show.Meet(pair)
+
+	return function()
+		dropPair(pair)
+	end
+end
+
 -- Carries a pair's copy to its mark as the other player's own client would.
 local function stepCopy(pair: Types.TPair)
 	local copy = copies[pair]
@@ -354,8 +405,7 @@ local function step(dt: number)
 		held.Clock += dt
 		Bodies.Step(held, dt)
 		Show.Step(held, dt)
-		local seconds = if held.Emote.Kind == "Pair" then EmotesCore.OFFER_SECONDS else held.Emote.Seconds
-		if held.Clock >= seconds then finish(player) end
+		if held.Clock >= held.EndsAt then finish(player) end
 	end
 
 	-- Walked off, or a shot fired, from one that cannot walk. Till then its player's view goes round them.

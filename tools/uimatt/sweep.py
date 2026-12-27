@@ -71,7 +71,7 @@ def run(projects, path, moment, place, out_dir):
                 ["rur-native", "sequence", "--headless", "--offline", "--rojo", projects[attempt], *mount, "--story", path,
                  "--viewport", "1920x1080", "--scale", "1", "--from", "0", "--to", "3.5", "--fps", "10", "--no-png",
                  "--no-video", "--controls", controls, "--dir", out_dir],
-                cwd=ROOT, capture_output=True, text=True, timeout=300)
+                cwd=ROOT, capture_output=True, text=True, timeout=1800)  # its wait in the shared queue counts
             output = result.stdout + result.stderr
             if '"status":"' in output:
                 break

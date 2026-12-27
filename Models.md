@@ -200,7 +200,7 @@ with no animation:
 - **Proportion carries the role before any detail does**: a big arm read as "a normal zombie beside a big arm" until
   the head sank below the big shoulder, the small side shrank and the lean went from 16 to 28 degrees.
 - **Something on the back is invisible from the front** (a brood sac needed a crown over the head, one lumpy mass: two
-  points read as cat ears). **Show the weak side** (one wound patch on a navy back).
+  points read as cat ears). **Show the weak side** (one hollow with crystals on a navy back).
 - **A structure needs a face** (Textures.md section 4) and must not stack like a cake (offset and yaw each tier).
 - A hard hat is dome + crown step + peak (a brim all round reads as a bucket); a robe split per leg reads as shorts
   until the hem is below the knee; a hole is a ring of boxes proud of a dark box; a tear is a recess, not paint.
@@ -214,7 +214,7 @@ for the Brute's hands:
 
 - **A fist block about as wide as the forearm, chunky finger blocks hanging below it** (each about half the fist wide,
   at different angles, curling toward the palm and splaying), and ONE chunky thumb on the inner side tipped out. All in
-  the arm's own skin, blood thickening toward the tips, the tip row a tone darker. No nail colour.
+  the arm's own skin, the tip row a tone darker. No nail colour.
 - **Count the fingers at the scale of the hand**: 4 on a big fist, 3 on a medium one (4 merged into a lump at
   distance), 2 on a thin arm.
 - **The fingers curl INWARD (28 and 42 degrees), under the inner part of the fist**: the arm's outward tilt carries them
@@ -234,10 +234,10 @@ for the Brute's hands:
 
 ### Bones out
 
-- **Give each zombie 1-3 bare-bone parts, asymmetric** (a forearm and hand, a leg, a spine and ribs in a back wound):
+- **Give each zombie 1-3 bare-bone parts, asymmetric** (a forearm and hand, a leg, a spine and ribs in a dark hollow in the back; never a wound, VFX.md 142):
   it is what gives the originals their zombie read.
 - **A bone part is about 2/3 as thick as the flesh it replaces** and ends in a bone hand or foot. Painting: Textures.md
-  sections 3 and 4 (ridge lines; bone over near-black, never over blood).
+  sections 3 and 4 (ridge lines; bone over near-black, never over red).
 
 ### Posing with baked rotations
 
@@ -2027,7 +2027,7 @@ version of the head is still in `make_brood.py` (`visor_cubes`, `fangs_and_eyes_
 
 The Minotaur bundle's tier 4 Mythic: a labrys, `GunSources/DoubleAxe/make_doubleaxe.py` (docstring: shape, paint,
 grips). 8 studs long in the hand (`LENGTH_STUDS`, picked off `preview/sizes.png`), head 3.9 across, a pixel 0.068 studs.
-Only the default wrap ("blood") went in; the others in `preview/variants.png` were not uploaded. `check_winding.py
+Only the default wrap ("blood" in the generator: plain dark red leather) went in; the others in `preview/variants.png` were not uploaded. `check_winding.py
 DoubleAxe` gives 0 findings with `keep_winding` (a blade's notches face its own middle).
 
 - **Its mask is its edges** (ground edges, spike, pommel, the skull's eyes), tint ember orange, lit by its holder's rage
@@ -6797,7 +6797,7 @@ python3 tools/pixel_density.py --units 8 --scale 1 Assets/models/Enemies/Zombie/
 - **No claws and no toes** (the user's: "the claws like these don't really go with this", then of a block of toes
   out of each leg's front, "Having toes doesn't really go with the style"). A limb ends as R6's does, its end
   bevelled: the right arm's end is the hand, its fingers two rows of paint; a leg's end is the foot. The left arm
-  is bitten to the bone under a sleeve torn off at the shoulder: the flesh ends in a ragged V, its two bones bare,
+  is bare bone under a sleeve torn off at the shoulder: the skin ends in a ragged V, dark inside and never red, its two bones bare,
   a hand of bone with its finger gaps painted. **What R6 does not have (fingers, toes, claws) is not added as
   shape.**
 - **The model's depth is painted from the model** (`shade`, the kit's `Picture.shade` asked half a pixel off the
@@ -8306,11 +8306,11 @@ python3 Assets/models/Lobby/Sky/deep.py               # the meshes and maps the 
   crystals among them. A mesh of its own, because it turns: its light is painted from straight over its plane, so it holds at any turn.
 - **Moon** (1,541): 38 pale plates, seven of them hit: a crater is a ring of broken stones standing on its OWN plate (a long slope out, a
   steep wall in, no two as high, one gone) with the floor painted deep under the light's side. A ring standing in a sunk cell read as a nut in a
-  hole. Its wound is three plates gone, the meteor's crystals out of a violet heart whose light dies along the seams with distance
+  hole. Its hole is three plates gone, the meteor's crystals out of a violet heart whose light dies along the seams with distance
   (`block.hot`). **MoonShards** (192): what was blown out, drifting on a mesh of its own.
 - **The break is picked by its shortest seam** (the meteor's rule): plates push each other apart round a ball, about the fixed ones (the craters),
   each taking its own room (`spread`).
-- **A wound goes on the dark side**: the lit side shows the craters, the dark one the light.
+- **The hole goes on the dark side**: the lit side shows the craters, the dark one the light.
 - **The pixel** is the kit's 8 a stud on worlds 13 and 10 studs across, which is about 2 screen pixels each where they hang, as a crystal's are in a
   match. At 6 a stud on smaller balls (round 2) a plate had no room for its marks.
 - The place's light is even (Ambient 250), so the light is painted, from over the viewer's left shoulder; the giant and the moon never turn.
@@ -8944,7 +8944,7 @@ python3 icons.py [number or name ...]                                     # Asse
   how far the octagon reaches toward a direction; a wound bar takes a bend at every corner it passes
   (22.62 and 67.38 degrees past each quarter) so each stretch lies along one flat, a fifth of a unit into it (Bloodroot's
   root, Bone Ward's ribs). A tag on a cone lies along the slope (`tag(..., slope=)`), its BACK given, never its middle:
-  hung plumb it went into Blood Magic's cone.
+  hung plumb it went into Dark Magic's cone.
 - **A small thing grows out of the thing it is on at that thing's width**: a leaf starts inside the stem at the stem's
   width (two plates laid across it read as stuck on); a rod thinner than the ring it leaves goes into the ring's bar;
   a collar is the flange's own lathe at full width from the flange's top, with no glass under it; a bow's ends start
@@ -8975,7 +8975,7 @@ python3 icons.py [number or name ...]                                     # Asse
 - **Kept**: round 1 (8 a stud) and round 2 in `versions/round1/`, `versions/round2/`.
 - **Renamed after the icons** (the user's, 2026-12-20: "readable even for a child"): 17 recipes' `Name`s became plain
   words (Second Wind is Quick Feet, Bone Ward Bone Shield, Vault Guard Gold Lock...; Blood Magic, Archmage, Rune Armor
-  and Gold Rush kept), saved names moved by `DatabaseService`'s migration 1 -> 2. The generator, the model and icon
+  and Gold Rush kept), saved names moved by `DatabaseService`'s migration 1 -> 2. Blood Magic is Dark Magic since 2026-12-27 (5 -> 6, with the relic Red Moon). The generator, the model and icon
   files, `EIcons` and `EPotionsIds` keep the first names, as a gun keeps its pack's.
 
 Before building the next one: place from the outline, grow from the width, hold every stone, whole-pixel steps, marks
@@ -9138,7 +9138,11 @@ python3 upload.py DonorShades && sh build.sh && python3 paint_map.py blocky/expo
 - The locker's picture: `live/capture.py look_donor_shades`, `LookDonorShades`. Mesh 103778769089292, colour Image
   121485206971309 (`asset_ids.json`).
 
-## 127. The zombie's own head cut off and held up by its hair, a prop the client builds from its ids (the photo's trophy): uploaded, built by `trophyHead` (2026-12-20)
+## 127. The zombie's own head cut off and held up by its hair, a prop the client builds from its ids (the photo's trophy until 2026-12-27, when a plastic mask took its place): uploaded, built by `zombieMask` (`trophyHead` until then; 2026-12-20)
+
+**No longer in the game** (no severed heads: VFX.md 142). `zombieMask` builds `Assets/models/Enemies/Zombie/mask/` now (`mask.py`, `upload.py`, `head_ids.json`): a zombie
+mask of thin plastic with eye holes, a mouth and a white inside, two meshes on a 32 x 80 map (334 triangles), its hair apart so `StationController/PhotoMask` can swing it; its
+amber elastic is that module's, twelve small blocks. Kane creeps up in it and pulls it off for the photo. The Grip below is the same. The rest is how the head was made.
 
 `Assets/models/Enemies/Zombie/head/`, asked for as "upload a zombie head from the zombie model for it" (a trooper of
 Bravo holds it up in the squad's photo, Scene 12; the whole mummy rig held before sank into him).
@@ -9148,13 +9152,13 @@ cd Assets/models/Enemies/Zombie/head
 python3 head.py [preview]     # ZombieHead.bbmodel, tex/, head.json (Grip, SIZE, CENTRE); its checks; preview/*.png
 python3 export.py             # export/ (one mesh in the game's frame about the Grip), meshes/ for ror; winding checked
 TO_FBX_EXPORT=$PWD/export blender -b --factory-startup --python ../../../Abilities/Witch/to_fbx.py
-python3 upload.py --go        # head_ids.json; a changed mesh: `model` out of it, upload.rbxm deleted, ids into trophyHead
+python3 upload.py --go        # head_ids.json; a changed mesh: `model` out of it, upload.rbxm deleted, ids into zombieMask
 python3 ../../../../../tools/uimatt/strip.py export/ZombieHead/upload.rbxm export/ZombieHead/upload_stripped.rbxm Tags
 cd ../../../../.. && lune run Assets/models/Enemies/Zombie/head/build_head.luau [local]   # zombie_head.rbxm / _local.rbxmx
 ```
 
 - **It is the zombie's head, built by `zombie.py` itself** (imported, design 2's `hair` over design 1's `hang` jaw, its
-  ramps, painters and checks), at the body's size, 8 a stud. What a severed head adds is built with the same helpers:
+  ramps, painters and checks), at the body's size, 8 a stud. What it had under the chin (history: never a severed head again) was built with the same helpers:
   the chin ends on a flat and a sixteen-sided **neck** comes out of it, cut across in a ragged V (`torn`), its axis
   where R6's neck joint is (1.2 px back: centred under the face it was 0.13 px from the hanging jaw); out of the cut the
   spine's bone and a crystal of the infection; a **hank** gathered out of the mop, tapering to the fist (the hair
@@ -9171,8 +9175,7 @@ cd ../../../../.. && lune run Assets/models/Enemies/Zombie/head/build_head.luau 
 - **Built on the client from its ids, no place holding it** (`AssetService:CreateMeshPartAsync` on the uploaded mesh,
   then a `TextureID`): a script cannot give that MeshPart Pixelated sampling, so the map is also uploaded eight times
   up by nearest (`color_big`) and stays hard under smooth sampling. The first `New` yields for the mesh; `Warm` fetches
-  it ahead. A `ReplicatedStorage.Models.TrophyHead` is cloned instead where one is (an offline run with the local copy
-  mounted: ree checked the contract on it, the head 0.9935 under a Grip pivoted to y 10).
+  it ahead.
 - 426 triangles, one mesh, a 32 x 96 map, no glow map (the family has none). `check.py` 0 to look at, its five
   `.allow` lines the mouth's gap, the bone out of the cut, the two round flats' diagonals and the zombie's own missing
   tooth; nothing wound to look in. Mesh 124636249551430 (Model 124426949390679), map 85377928895616, big map
@@ -9279,6 +9282,7 @@ python3 face/faces.py             # face/mini_goober_face.png (16 x 10 a cell), 
 cd Assets/models/Hands
 python3 hands.py            # the twelve pieces: export/, meshes/ (ror), Hands.bbmodel, pieces.json; its own checks
 python3 poses.py            # is any finger inside another or the palm, a shape at a time; `seat <Shape>` finds a thumb
+python3 holes.py            # can the worn hand be seen into from anywhere, in any shape or change
 python3 poses.py write      # shapes, joints and piece sizes into fingerHands.luau (then stylua): change them here only
 blender -b --factory-startup --python to_fbx.py && python3 upload.py --go   # take `model` out of ids.json for a new mesh
 cd ../../.. && lune run Assets/models/Hands/build_local.luau                # hands_local.rbxmx, for offline films
@@ -9300,6 +9304,13 @@ Assets/models/Hands/turns.sh <label> [bare|kit]; Assets/models/Hands/sheet.sh fi
   bare fingers from the knuckle read at 30 pixels.
 - **A bone's top is drawn on every one, the last ones too** (the user, 2026-12-25, of a fist at the lens: "some of the fingers have transparent parts"): the four tips and the thumb's had none, and folded into a fist
   they are seen into from the knuckle, in the game as in ror. Closed (2 triangles each), uploaded again, read back. A piece that turns is judged open to the air in EVERY shape, not hung straight.
+- **From the front `Fist` is four long fingers with the thumb standing on top, and was read as paper** (the user, 2026-12-26). The thumb's bones are too short to
+  reach over the fingers from its root, so a shape may slide them (`Slide` in poses.py: the fingers into the palm, the thumb's root; pixels): `Rock` is the fist
+  of rock, paper, scissors, its thumb over the first two fingers. Every other shape slides by 0 and is as it was. Never solved by turning the arm.
+- **What joins an R6 arm is made for the arm Roblox draws: its end is cut 0.065 all round.** The bare wrist was a mesh with no top, as wide as the whole
+  arm, so past the cut one looked down into it: "invisible holes from the wrist" (the user, 2026-12-27). It is a plain block now, standing inside the cut and up into
+  the arm, over the palm's open top, and a block stops the palm (its corner comes out for a tenth of a second as the hand turns). `holes.py` shoots rays at the
+  arm and hand from all round, in every shape, turn and change: a face met from its back is a hole. Run it after any change to a piece, a shape or a turn.
 
 ## 131. The relics again, one maker a relic, in the bosses' paint: real shapes, the house's points, no bare face (the relics' round 5): the first six called "awesome", all 33 made, passed and in the game (2026-12-22)
 
@@ -9571,6 +9582,22 @@ user's answer to the first showing: "I Really like them". On the rig, clips and 
 - **Many standing in a row are a few patches, not many stones** (the lean review): what the breath leaves is three patches of six stones on the stones' own map, what is under the floor left out, 24 for a sweep; it looks fuller than 150 single ones and is 44 parts at most. And
   **a mesh is surveyed over its new clips too, with what is always there around it** (`story/lean_review.py`, `trim.py`): lean on its own bone's faces alone it still had 3% nobody sees.
 
+### A margin of its own round every island (2026-12-26, the user: "in the edges it has like a green glow")
+The GPU shades a face's outermost screen pixels at places just PAST its edge, and far away reads smaller copies of the map: what lies beside an island in the map
+is seen as a dashed line along the model's edges. `rexkit.pack` grew each picture by a pixel only inside its own box, so along a straight edge there was none: 24% of
+the body's painted pixels lay against another colour, bone beside lit crystal. `story/repad.py <Name>` packs a built mesh's islands again with 2 pixels of their own
+colour round each and moves every map laid out as it is (colour, glow, dark, floods) the same way, no pixel of the look changed (asserted). Done for the body (`Remade`).
+
+**Any uploaded set: `tools/models/margins.py`** does the same to its FBX (only its UV numbers change) and its maps. All 402 maps the places wear on a mesh were measured (2026-12-27,
+`Assets/wip/playtest_2026-12-26/models/9_margins_every_map.txt`): it is seen from about 5% of a map's edges up. 63 sets are mended, in the Game and Lobby places since 2026-12-27 (AFK left; `ship.py` there places them, reads them back and puts them back) and kept in `Assets/models/margins/` (his armors,
+heart, crystals and wreck, the Red Queen, the Lich's bones, 24 guns...): `ship.py` there uploads and places them, and says what it would do without a flag. **What Rojo serves is changed in its file as well: `served.py`** (28 files of these sets; the places alone went back to the old ids when they were opened again), and `served.py --sources` gives the new ids to what the builders read. Until its pictures are
+mended too, **a set built again from its kit loses its margins: run the mender last**. What it cost to learn:
+- Two meshes can have the very same UVs and be mirrored (a crab's legs): a mesh is told by its shape as well.
+- Roblox gives many maps back as palette pictures: `convert("RGB")` before reading a pixel, or numbers are taken for colours.
+- A gun's paint map (`paintMaps/Gun<Name>`) lies on its sheet pixel for pixel: it moves with the map, its slots copied, never counted again. Its unused texels
+  and its `Seams` are worked out again by `GunSources/Gold/paint_maps.py`'s own rule for the new layout: margins leave a few (slanted faces), and old ones name old texels.
+- A painted gun is drawn at `1024 // its longest side`, 4 at most: `mend(..., most=256)` keeps a gun's sheet short enough for 4, or its paint looks softer up close.
+
 ### Into the game (2026-12-24, `Assets/models/Bosses/TRex/story/game/`)
 `make.py` (npz to FBX: `Crystal` and `Wreck` on the rig, `Loose`, `Ground`), `shards.py` (what flies off him: the armor's own stones broken off by the foot, and four of his bones, whole all round on one map), `paints.py` (the violet as a ramp of its own, tone for tone the green's; the flood's steps), `upload.py`, `place.py`, `place_loose.py`,
 `place_set.py`, `packs.py`, `heads.py` (his two pictures). Everything is in `ids.json`; the importer turns a file's (x, y, z) to (-x, z, y), a rig or not, so a place in the file is a place in the game by that alone.
@@ -9677,3 +9704,30 @@ miniboss at a boss's detail about 1,700 (Long Neck, was 3,053); a boss's young 3
 - **What it came to** (`lean2/tools/waste.py`, `lean2/COST.txt` a line a body): 29 bodies 21,001 to 12,419 triangles and 33,537 to 21,849 vertices. Audited after the upload: no face lying unseen, no idle bone but Root, 11 triangles in all too thin to show (on faces, left),
   vertices within 3 to 20% of what shape and light alone need. What is over it is paint that differs from flat to flat; the one outlier is the Crystal Eye's eye (115), left because eyes are not touched.
 
+## 142. The bought pack's guns remade: THE STYLE OF A GUN (the SCAR is its example): the real gun's shape and proportions from a photo, the pack's own paint (2026-12-27: six of twelve as previews, not uploaded)
+
+**The style, the method and every correction are in `Assets/models/GunSources/PackRemade/README.md`: read it before any gun made after a real one**, with `Scar/src/Scar.py` and `Scar/preview/Scar/three.png` open. The user on the SCAR: "I'm liking this style". It replaces sections 18
+and 20's "few plain boxes" for those twelve; their paint, scale (20 pixels a stud) and moving pieces stand.
+
+- **The photo's proportions, part by part, never stretched**: a height is at most a fifth over the photo's. A gun made taller "so it is not thin in the hand" was "too thick vertically, a lot" (1.6 times the photo) and held no better. `PackRemade/three.py` sets the gun in the game, the new one and the photo side by side and prints their thickness.
+- **Flat sides, square shapes, one small bevel on every long edge**, sights and gas block too; round only the barrel.
+- **What is one flat side on the real gun is one here**, the line painted; a stock and its boot are one plate.
+- **Two sides that meet are level or half a pixel apart, never a sliver** (`tools/models/seams.py` says 0); what stands on a thing is narrower than it; a cut end is never seen. Every pair of parts is looked at (`PackRemade/joins.py`).
+- **Few colours, uneven by hand, as dark as the bought gun**: its four close tones and near blacks, its marks read off its faces as tables. A light edge on every part, even rows and one rule everywhere is what "AI" looked like; lifted greys were "too gray".
+- **The bought gun's best part keeps its share** (the Double Barrel's long black barrels). A part that reads as another goes. A small detail stays half a pixel.
+- **Normals stay flat** (soft ones shown and refused). A side that narrows is laid with square pixels (`tools/models/bent.py`).
+- **Tried painted and held before it is shown** (`review.py`, `hand.py`).
+
+## 143. A head worn over the head with the wearer's face in it (GOOBER's Head, the prize of his lesson on equipment): built, uploaded, in the game (2026-12-27)
+
+`Assets/models/Equipment/GooberHead` (`goober_head.py` on the Mini GOOBER's kit, `icon.py`): 166 triangles, a box closed but for its screen, two antennas on bones of their own, a bowed pane.
+
+- **The user's idea beat a new hat**: "makes your head be like a tv but with your face". The face is the wearer's own head, drawn; the box is cut to hold the round head's 1.2 studs and it is drawn 1.75 px up, so the eyes stand in the
+  middle of the screen (`HeadLift`, in the data and the generator alike). Tried on five heads in Studio: a blocky, a round and a big one show their faces, a headless one a dark screen.
+- **Whatever else is worn on the head comes through a closed box**: hidden while it is on, never moved.
+- **The pane is a mesh with its own picture** (`pictures` in the export's json, an empty `Faces` folder so it is never painted): a few lit pixels in a corner say glass; a pane over the whole face greyed it.
+- **Two things that mirror are two pictures** when light falls on them: one picture on both sides had its light side turned.
+- **Its margins are laid by its own export** (`export.py`, `with_margins`), so a model built again keeps them. `margins.py` run on the whole FBX fails it and `--mend` spoils it: the pane, which has a picture of its own, is
+  read there as one patch as big as the map, and every other patch rides on it ("1 islands"). A model with a mesh of its own picture is measured and mended without that mesh. After it: mesh and maps uploaded together, the
+  pack, `build.sh`, `paint_map.py` (Textures.md, "Bleeding edges").
+- **Its icon has the grey dummy's plain head in it**, or it is an empty box, and is drawn in the box's icon style (`Assets/ui/cosmetic_boxes/icons/README.md`), never as a bare render of the model.

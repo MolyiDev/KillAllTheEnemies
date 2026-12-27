@@ -1,9 +1,10 @@
 -- What a blow sounds and looks like on an enemy body: one shared palette for every type, tiered by how hard the blow
 -- was (a hit, a kill, an overkill, and a wipe layer over the top), since a round is one kind of creature dying hundreds
--- of times and the eye and ear have to be told how hard, not what. A type that names its own clips (TEnemy.Sounds)
--- speaks on top. A burst is glowing pixels of the body's skin and stud pieces in its own colours knocked off it
--- (TEnemy.Colors; the pieces are GlobalClient/Utils/thrownPieces). Its look is authored on templates at
--- ReplicatedStorage.Effects.EnemyFx, a place instance, not Rojo, made by Assets/effects/enemy (its README.md).
+-- of times and the eye and ear have to be told how hard. A type that names its own clips (TEnemy.Sounds) speaks on top.
+-- A monster breaks as a toy made of a dry material (TEnemy.Pieces, MATERIALS), into voxels and stud bricks: nothing
+-- flies red and no part of a body comes off, which the game's age rating rests on. Bricks are Parts, never a mesh each.
+-- The look is authored on templates at ReplicatedStorage.Effects.EnemyFx, a place instance, not Rojo, made by
+-- Assets/effects/enemy.
 --
 -- Every entry point is an event already capped upstream (EnemiesController's per-body hit debounce, one cry per
 -- volley, the bursts' own cap a frame), so the cross-module call is paid a handful of times a frame, never per body.
@@ -13,7 +14,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local thrownPieces = require(script.Parent.Parent.Parent.GlobalClient.Utils.thrownPieces)
-local voxels = require(script.Parent.Parent.Parent.GlobalClient.Utils.voxels)
+local heldFx = require(script.Parent.heldFx)
 local TData = require(ReplicatedStorage.Types.TData)
 local fxBudget = require(script.Parent.fxBudget)
 
@@ -25,11 +26,13 @@ local MASS_VOICES_EACH = 2
 local HIT_GROUP = "Enemies"
 local KILL_GROUP = "Enemies.Kills"
 local DEATH_SOUND_VOLUME_SCALE = 0.6
--- Kills on one frame past which the gore stops saying how big the moment was and a wipe layer plays over it, once.
+-- Kills on one frame past which the bursts stop saying how big the moment was and a wipe layer plays over it, once.
 local MASS_KILL_BIG = 8
 local MASS_KILL_HUGE = 18
 
 local KIT = "EnemyFx"
+-- The one of its bricks that is a big brick (Tune.HERO_*).
+local BIG_BRICK = "Big"
 local ONE = NumberRange.new(1)
 local WHITE = Color3.new(1, 1, 1)
 
@@ -43,6 +46,8 @@ local Tune = table.freeze({
 	MAX_HIT_BURSTS_PER_FRAME = 4,
 	MAX_KILL_BURSTS_PER_FRAME = 4,
 	MAX_END_BURSTS_PER_FRAME = 6,
+	-- What an overkill's burst throws, less than half of which reads as nothing.
+	END_BURST_PARTICLES = 24,
 	-- No burst further than this from the camera, at a graphics scale of 1 (fxBudget.Scale moves it).
 	BURST_RANGE = 250,
 	-- A boss's blows a frame: a shotgun's pellets each land their own light on a body that big.
@@ -68,61 +73,96 @@ local Tune = table.freeze({
 	-- sees), and leans this much back that way off straight up.
 	SURFACE_SHARE = 0.7,
 	SPRAY_LEAN = 0.45,
-	-- A blow's pieces start within this of its burst, and are the skin's colour this often, else the top's.
+	-- A blow's pieces start within this of its burst.
 	PIECE_JITTER = 0.4,
-	BLOW_SKIN_CHANCE = 0.5,
 	-- A body coming apart throws its pieces from within this share of its half width round its middle.
 	WHOLE_SPREAD = 0.5,
-	-- An R6 body by height: legs to here, head from here; between them a piece is the top's, or an arm's skin this
-	-- often. A body coming apart throws each slice in what it wears.
-	LEGS_SHARE = 0.4,
-	HEAD_SHARE = 0.8,
-	ARM_CHANCE = 0.3,
 	-- A piece is thrown at least this share of its tier's Side, so none drops straight down through the body.
 	SIDE_LEAST = 0.3,
-	-- Pixels are paint in the body's own skin (VFX.md 68): born white-hot, this far toward white for a blink
-	-- (HOT_SHARE), the full skin by SKIN_SHARE, and its deep tone by DEEP_SHARE, ending in its dark while still solid.
-	-- A puff is paler, since it is dust and not a piece of the body.
+	-- Its voxels are paint in what it is made of (VFX.md 68): born white-hot, lit for a blink (HOT_SHARE), the full hue
+	-- by HUE_SHARE and its deep tone by DEEP_SHARE, ending in its dark while still solid. A puff is paler: it is dust.
 	HOT = Color3.fromRGB(255, 248, 215),
 	HOT_SHARE = 0.1,
-	PIXEL_LIGHTEN = 0.25,
-	SKIN_SHARE = 0.32,
+	HUE_SHARE = 0.32,
 	DEEP_SHARE = 0.74,
-	PUFF_LIGHTEN = 0.5,
-	-- The skin's deep tone (Assets/effects/pistol's deep_of): its own hue, this saturated at least and at most, at
-	-- this share of its brightness; DARK_VALUE for what a ramp ends in. A warm hue cools toward red as it darkens.
-	-- Near black, a pixel reads as dirt (a black box over the floor): a dark skin's deep tone is held at
-	-- DEEP_LEAST and DARK_LEAST brightness, or the skin's own times DEEP_KEEP and DARK_KEEP when it is darker still.
-	DEEP_SATURATION_LEAST = 0.72,
-	DEEP_SATURATION_MOST = 0.88,
-	DEEP_VALUE = 0.6,
-	DARK_VALUE = 0.37,
-	DEEP_LEAST = 0.45,
-	DARK_LEAST = 0.3,
-	DEEP_KEEP = 0.9,
-	DARK_KEEP = 0.68,
-	-- Sparks cool from white-hot through the skin's light to the full skin by SPARK_SKIN_SHARE, then its deep tone.
+	PUFF_LIGHTEN = 0.3,
+	-- Sparks cool from white-hot through the hue's light to the full hue by SPARK_HUE_SHARE, then its deep tone.
 	SPARK_LIT_SHARE = 0.25,
-	SPARK_SKIN_SHARE = 0.55,
-	-- An overkill's flash is its own picture: the body's pieces and its head fly out this long after it.
+	SPARK_HUE_SHARE = 0.55,
+	-- A hue of a type's own (TEnemyPieces.Hue): its light this far to white, its deep and dark tones this much of it.
+	OWN_LIGHT = 0.35,
+	OWN_DEEP = 0.62,
+	OWN_DARK = 0.4,
+	-- A body about to be eaten (KeepsBricks) keeps this many of the bricks its killing blow would throw, for its bite
+	-- to throw: never more bricks out than for a body nobody eats. One nobody bites in KEPT_WAIT seconds throws them
+	-- then.
+	KEPT_PIECES = NumberRange.new(5, 6),
+	KEPT_WAIT = 0.2,
+	-- The bite (Crunch): the bricks it throws beside the kept ones, or in all when it was not eaten whole; how fast
+	-- they go across the jaws, out of them and up (studs a second); and the big one, up, out and to the side it came in
+	-- on, where whoever bit sees it land.
+	CRUNCH_PIECES = 1,
+	CRUNCH_ALONE = NumberRange.new(3, 4),
+	CRUNCH_SIDE = 12,
+	CRUNCH_OUT = NumberRange.new(-3, 11),
+	CRUNCH_LIFT = NumberRange.new(14, 27),
+	SPIT_UP = NumberRange.new(19, 21),
+	SPIT_OUT = NumberRange.new(3, 5),
+	SPIT_SIDE = NumberRange.new(4, 5.5),
+	-- An overkill's flash is its own picture: the body's bricks and its big one fly out this long after it.
 	WHOLE_PIECES_SECONDS = 0.045,
-	NO_COLORS = Color3.fromRGB(150, 150, 150),
-	-- An overkill's head: one brick in the skin's colour off the top of the body, thrown highest of everything (studs a
-	-- second up, away from the blow and across), so the eye has one piece of the body to follow. It bounces BOUNCES
-	-- times keeping BOUNCE of its speed, lies REST seconds, then sinks, and trails the skin's pixels one every
-	-- TRAIL_EVERY studs through its first TRAIL_BOUNCES bounces. Its own copies of the pixel layer, taken in turn.
-	HEAD_UP = NumberRange.new(34, 40),
-	HEAD_OUT = NumberRange.new(6, 10),
-	HEAD_ACROSS = 4,
-	HEAD_BOUNCE = 0.62,
-	HEAD_BOUNCES = 3,
-	HEAD_REBOUND_MAX = 30,
-	HEAD_REST = 1.2,
-	HEAD_TRAIL_EVERY = 0.7,
-	HEAD_TRAIL_BOUNCES = 2,
-	HEAD_TRAIL_SIZE = 0.9,
-	HEAD_TRAILS = 4,
+	-- An overkill's big brick (TEnemyPieces.Hero its colour), off the body at FROM of its height, so the eye has one
+	-- piece to follow. UP studs a second, UP_FAR more by FAR studs from the eye (over the crowd's heads; NEAR it stays
+	-- under the top of the view), in HERO_GRAVITY of the bricks' fall, a little AWAY from the blow and ACROSS the
+	-- player's view, turning end over end SPIN radians a second. BOUNCES times, keeping BOUNCE of its speed and
+	-- knocking KNOCK voxels off its floor each time (from KNOCKS copies, taken in turn), then it stands the right way
+	-- up for REST seconds.
+	HERO_FROM = 0.9,
+	HERO_UP = NumberRange.new(14, 16.5),
+	HERO_UP_FAR = 9,
+	HERO_NEAR = 12,
+	HERO_FAR = 30,
+	HERO_AWAY = NumberRange.new(-1, 3),
+	HERO_ACROSS = NumberRange.new(4, 6.5),
+	HERO_GRAVITY = 0.62,
+	HERO_SPIN = 9,
+	HERO_BOUNCE = 0.6,
+	HERO_BOUNCES = 3,
+	HERO_REBOUND_MAX = 20,
+	HERO_REST = 0.75,
+	HERO_KNOCK = 2,
+	HERO_KNOCKS = 4,
 })
+
+-- What a monster's voxels, dust and sparks are coloured by: what it is made of. Every dark is a brown, a bronze or a
+-- slate and never a red.
+type TMaterial = { Light: Color3, Hue: Color3, Deep: Color3, Dark: Color3 }
+local rgb = Color3.fromRGB
+local function material(light: Color3, hue: Color3, deep: Color3, dark: Color3): TMaterial
+	return table.freeze({ Light = light, Hue = hue, Deep = deep, Dark = dark })
+end
+local MATERIALS: { [string]: TMaterial } = table.freeze({
+	Bone = material(rgb(255, 242, 208), rgb(240, 216, 166), rgb(180, 146, 96), rgb(122, 98, 68)),
+	-- Bone that cools like a coal: the Red Queen's.
+	Ember = material(rgb(238, 224, 191), rgb(233, 213, 170), rgb(140, 84, 39), rgb(86, 52, 24)),
+	Stone = material(rgb(212, 210, 224), rgb(152, 148, 170), rgb(100, 98, 120), rgb(68, 66, 86)),
+	Linen = material(rgb(255, 246, 220), rgb(244, 226, 190), rgb(168, 136, 92), rgb(112, 88, 62)),
+	-- The miners' orange.
+	Cloth = material(rgb(255, 214, 130), rgb(248, 166, 58), rgb(180, 118, 48), rgb(118, 80, 46)),
+	-- Struck steel: brass sparks off slate.
+	Metal = material(rgb(255, 236, 178), rgb(236, 190, 104), rgb(112, 118, 140), rgb(68, 72, 92)),
+	Crystal = material(rgb(246, 252, 255), rgb(200, 226, 250), rgb(122, 152, 198), rgb(78, 98, 140)),
+	Silk = material(rgb(255, 252, 244), rgb(244, 236, 220), rgb(188, 178, 170), rgb(132, 124, 126)),
+	Clay = material(rgb(255, 214, 158), rgb(234, 164, 98), rgb(172, 116, 70), rgb(114, 80, 56)),
+	Earth = material(rgb(196, 166, 130), rgb(146, 116, 86), rgb(100, 80, 62), rgb(68, 56, 46)),
+})
+
+-- What has no Pieces is grey stone.
+local PLAIN: TData.TEnemyPieces = table.freeze({
+	Of = "Stone",
+	Bricks = { rgb(150, 150, 150) },
+	Hero = rgb(150, 150, 150),
+} :: TData.TEnemyPieces)
 
 -- One rung of the ladder: which template it throws and how many of each layer (a range, so no two bursts match; an
 -- emitter has no burst count of its own), and its stud pieces: how many off a REFERENCE_HEIGHT body and how fast,
@@ -139,11 +179,10 @@ type TTier = {
 	Out: NumberRange,
 	Lift: NumberRange,
 	IsWhole: boolean,
-	-- The pieces (and an overkill's head) wait Tune.WHOLE_PIECES_SECONDS after the light, or fly with it.
+	-- The bricks (and an overkill's big one) wait Tune.WHOLE_PIECES_SECONDS after the light, or fly with it.
 	PiecesLater: boolean?,
 }
 
--- A third of a blow's pixels are the skin's deep tone (Shade): swapped out of its bright ones, never added.
 local HIT_LAYERS = table.freeze({ Core = ONE, Pixels = NumberRange.new(4, 6), Shade = NumberRange.new(2, 3) })
 local TIERS: { [string]: TTier } = table.freeze({
 	Hit = table.freeze({
@@ -160,7 +199,11 @@ local TIERS: { [string]: TTier } = table.freeze({
 	Kill = table.freeze({
 		Burst = "Kill",
 		Template = "Hit",
-		Layers = table.freeze({ Core = ONE, Pixels = NumberRange.new(6, 8), Shade = NumberRange.new(3, 4) }),
+		Layers = table.freeze({
+			Core = ONE,
+			Pixels = NumberRange.new(6, 8),
+			Shade = NumberRange.new(3, 4),
+		}),
 		Pieces = NumberRange.new(5, 6),
 		Side = 11,
 		Out = NumberRange.new(0, 9),
@@ -246,20 +289,20 @@ local TIERS: { [string]: TTier } = table.freeze({
 })
 
 -- One copy of a template under Workspace.Terrain (where an attachment's CFrame is its world CFrame, so there is no
--- host part to move): its emitters in the pool's layer order, the ones recoloured per body beside the look's colour
--- each takes (TINTED), and what it was last sized and coloured for.
+-- host part to move): its emitters in the pool's layer order, and what each was last sized and coloured for.
 type TBurst = {
 	Attachment: Attachment,
 	Emitters: { ParticleEmitter },
+	-- The layers in the body's colours and the tone each takes (TTones' fields), and the tones and scale last written.
 	Tinted: { ParticleEmitter },
 	Tints: { string },
+	Tones: TTones?,
 	Scale: number,
-	Look: TBodyLook?,
 }
 
 -- Copies of one template, taken in turn, made on their first use. Its layers are parallel arrays (name, fewest and
--- most thrown), so a burst is a plain loop of Emit calls with nothing looked up by name. Sizes holds each layer's
--- Size sequence at each body scale, built the first time a body of that scale is hit: a copy that changes scale
+-- most thrown), so a burst is a plain loop of Emit calls with nothing looked up by name. Sizes holds each
+-- layer's Size sequence at each body scale, built the first time a body of that scale is hit: a copy that changes scale
 -- writes a sequence it already has.
 type TBurstPool = {
 	Template: Attachment,
@@ -271,26 +314,23 @@ type TBurstPool = {
 	Next: number,
 }
 
--- The kit's templates, found once.
-type TKit = { Bricks: { BasePart }, Head: BasePart?, Pools: { [string]: TBurstPool } }
+-- The kit's templates, found once: the stud bricks, the big one, and the bursts.
+type TKit = { Bricks: { BasePart }, Big: BasePart?, Pools: { [string]: TBurstPool } }
 
--- A trail an overkill's head leaves (Tune.HEAD_*): one emitter on its own attachment, so two heads in one frame never
--- share one (an emitter moved and fired twice a frame draws one burst), and how far its head went since its last pixel.
-type THeadTrail = { Attachment: Attachment, Emitter: ParticleEmitter, Travel: number }
+-- A hue's tones as its layers take them (TINTED), over a particle's life.
+type TTones = { Pixels: ColorSequence, Puffs: ColorSequence, Shade: ColorSequence, Sparks: ColorSequence }
 
--- A type's body as its bursts draw it: its colours (TEnemy.Colors) and its scale against REFERENCE_HEIGHT.
+-- A type's body as its bursts draw it: its voxels' tones, its bricks' colours (from the feet up), its big one's (by
+-- look where one differs), and its scale against REFERENCE_HEIGHT.
 type TBodyLook = {
-	Pixels: ColorSequence,
-	Puffs: ColorSequence,
-	Shade: ColorSequence,
-	Sparks: ColorSequence,
-	Skin: Color3,
-	Top: Color3,
-	Legs: Color3,
+	Tones: TTones,
+	Bricks: { Color3 },
+	Hero: Color3,
+	LookHeroes: { [string]: Color3 }?,
 	Scale: number,
 }
 
--- The layers recoloured per body, and which of the look's colours each takes (TBodyLook's fields). A template from
+-- The layers recoloured per body, and which of its material's tones each takes (TTones' fields). A template from
 -- before a layer was added has no such emitter, and is drawn as it was.
 local TINTED = table.freeze({
 	Pixels = "Pixels",
@@ -301,7 +341,7 @@ local TINTED = table.freeze({
 	Flecks = "Sparks",
 })
 
--- A burst whose pieces wait for its flash (TTier.PiecesLater): what they are thrown for, and when.
+-- Bricks still to fly: of a burst whose flash goes first (TTier.PiecesLater), or kept in a body (Tune.KEPT_PIECES).
 type TLaterPieces = {
 	At: number,
 	Tier: TTier,
@@ -310,6 +350,22 @@ type TLaterPieces = {
 	Aim: vector,
 	From: Vector3?,
 	Frame: CFrame,
+	-- How many bricks, off a REFERENCE_HEIGHT body.
+	Count: number,
+	-- Whether the big brick flies with them, and the body's rig, whose look may have one of its own.
+	HasBig: boolean,
+	ModelName: string?,
+}
+
+-- A body killed a moment ago, for whatever eats it (EquipmentTricksController's Bite). At is its middle.
+export type TKilled = {
+	At: Vector3,
+	Data: TData.TEnemy,
+	Aim: vector,
+	ModelName: string?,
+	KilledAt: number,
+	-- The bricks its killing blow left in it, until they are thrown.
+	Kept: TLaterPieces?,
 }
 
 local EnemyImpacts = {}
@@ -345,67 +401,52 @@ local cameraPosition = Vector3.zero
 local kit: TKit? = nil
 local hasWarned = false
 local looks: { [number]: TBodyLook } = {}
--- The heads' trails, taken in turn.
-local headTrails: { THeadTrail } = {}
-local nextHeadTrail = 1
+-- Each material's tones, made the first time a body of it is struck.
+local tonesByMaterial: { [string]: TTones } = {}
+-- What a big brick knocks off its floor (Tune.HERO_KNOCK): copies of the hit's voxel, taken in turn, so two in one
+-- frame never share one (an emitter moved and fired twice a frame draws one burst).
+local knocks: { { At: Attachment, Voxel: ParticleEmitter } } = {}
+local nextKnock = 1
 -- A boss's look at each bullet's scale: its colours, sized by the shot.
 local bossLooks: { [number]: { [number]: TBodyLook } } = {}
--- The heads an overkill kept rather than threw (KeepsHead): where each was, its skin and when. And every killed body's
--- skin, where and when (SkinNear).
-local keptHeads: { { At: Vector3, Color: Color3, KeptAt: number } } = {}
+-- Every body killed in the last REMEMBER_SECONDS, in the order they were (nothing asks for one after that).
+local killed: { TKilled } = {}
+local REMEMBER_SECONDS = 1
 -- Bursts whose pieces are still to fly, in the order they were thrown.
 local laterPieces: { TLaterPieces } = {}
-local killedSkins: { { At: Vector3, Color: Color3, KeptAt: number } } = {}
--- Either list keeps what is no older than this (nothing asks after a second).
-local REMEMBER_SECONDS = 1
+-- Bodies whose bricks wait to be bitten out of them (Tune.KEPT_WAIT), in that order: each has its Kept.
+local uneaten: { TKilled } = {}
 
--- Notes `at` and `color` now in `list`, letting go of what is too old to be asked after (in time order).
-local function remember(list: { { At: Vector3, Color: Color3, KeptAt: number } }, at: Vector3, color: Color3)
+local function remember(enemyData: TData.TEnemy, at: Vector3, aim: vector, modelName: string?): TKilled
 	local now = os.clock()
-	while list[1] and now - list[1].KeptAt > REMEMBER_SECONDS do
-		table.remove(list, 1)
+	while killed[1] and now - killed[1].KilledAt > REMEMBER_SECONDS do
+		table.remove(killed, 1)
 	end
-	table.insert(list, { At = at, Color = color, KeptAt = now })
+	local body: TKilled = { At = at, Data = enemyData, Aim = aim, ModelName = modelName, KilledAt = now, Kept = nil }
+	table.insert(killed, body)
+	return body
 end
 
--- Asked as an overkill would throw its head from `at`: true keeps it where it is to be taken (TakeKeptHead) instead,
--- the Queen's Fangs' legs spearing it (EquipmentTricksController's Bite).
-EnemyImpacts.KeepsHead = nil :: ((at: Vector3) -> boolean)?
+-- Asked as a killing blow would throw the bricks of the body at `at` (Tune.KEPT_PIECES of them, and an overkill's big
+-- one): true leaves them for whoever asks for the body (TakeKilled) and throws them later (Crunch).
+EnemyImpacts.KeepsBricks = nil :: ((at: Vector3) -> boolean)?
 
--- The skin of a body killed within `reach` of `at` (across the floor) in the last `seconds`, or nil: what a head
--- taken from it is drawn in when nothing else says.
-function EnemyImpacts.SkinNear(at: Vector3, reach: number, seconds: number): Color3?
+-- The last body killed within `reach` of `at` (across the floor) in the last `seconds`, forgotten as it is taken; nil
+-- when there is none.
+function EnemyImpacts.TakeKilled(at: Vector3, reach: number, seconds: number): TKilled?
 	local now = os.clock()
-	for index = #killedSkins, 1, -1 do
-		local killed = killedSkins[index]
-		if now - killed.KeptAt > seconds then
-			table.remove(killedSkins, index)
-			continue
-		end
-		local offset = killed.At - at
-		if offset.X * offset.X + offset.Z * offset.Z <= reach * reach then return killed.Color end
+	for index = #killed, 1, -1 do
+		local body = killed[index]
+		if now - body.KilledAt > seconds then break end
+		local offset = body.At - at
+		if offset.X * offset.X + offset.Z * offset.Z > reach * reach then continue end
+		table.remove(killed, index)
+		local waiting = table.find(uneaten, body)
+		if waiting then table.remove(uneaten, waiting) end
+		return body
 	end
 
 	return nil
-end
-
--- An overkill's head kept within `reach` of `at` (across the floor) in the last `seconds`, taken: where it was and its
--- skin. nil when none was.
-function EnemyImpacts.TakeKeptHead(at: Vector3, reach: number, seconds: number): (Vector3?, Color3?)
-	local now = os.clock()
-	for index = #keptHeads, 1, -1 do
-		local kept = keptHeads[index]
-		if now - kept.KeptAt > seconds then
-			table.remove(keptHeads, index)
-			continue
-		end
-		local offset = kept.At - at
-		if offset.X * offset.X + offset.Z * offset.Z > reach * reach then continue end
-		table.remove(keptHeads, index)
-		return kept.At, kept.Color
-	end
-
-	return nil, nil
 end
 
 -- What the stud pieces bounce on; nil is Workspace.Arena. The lobby's range names its own hall.
@@ -432,8 +473,8 @@ function EnemyImpacts.PlayCrit(heardFrom: Vector3, volumeScale: number?)
 	SoundsCore.PlayPooledRandom(critPools, heardFrom, nil, volumeScale)
 end
 
--- The gore plays under a type's own death cry, not instead of it: the cry says what died, the gore what the blow did.
--- An overkill has its own, bigger take in place of the kill's.
+-- The palette plays under a type's own death cry, not instead of it: the cry says what died, the palette what the blow
+-- did. An overkill has its own, bigger take in place of the kill's.
 function EnemyImpacts.PlayDeath(
 	enemyData: TData.TEnemy?,
 	position: Vector3,
@@ -490,7 +531,6 @@ local function newPool(template: Attachment, layers: { [string]: NumberRange }, 
 		most[index] = count.Max
 		sizes[index] = if sizeShare == 1 then emitter.Size else scaledSequence(emitter.Size, sizeShare)
 	end
-
 	return {
 		Template = template,
 		Names = names,
@@ -517,15 +557,14 @@ local function kitOf(): TKit?
 		return nil
 	end
 
-	local bricks = {}
-	-- An overkill's head is the kit's Brick.
-	local head = nil
+	local bricks, big = {}, nil
 	local debris = templates:FindFirstChild("Debris")
-	if debris then
-		for _, child in debris:GetChildren() do
-			if not child:IsA("BasePart") then continue end
-			bricks[#bricks + 1] = child
-			if child.Name == "Brick" then head = child end
+	for _, child in if debris then debris:GetChildren() else {} do
+		if not child:IsA("BasePart") then continue end
+		if child.Name == BIG_BRICK then
+			big = child
+		else
+			table.insert(bricks, child)
 		end
 	end
 
@@ -537,50 +576,53 @@ local function kitOf(): TKit?
 		pools[tier.Burst] = newPool(template, tier.Layers, tier.SizeShare or 1)
 	end
 
-	local found = { Bricks = bricks, Head = head, Pools = pools }
+	local found = { Bricks = bricks, Big = big or bricks[#bricks], Pools = pools }
 	kit = found
 	return found
 end
 
--- `color`'s deep tone at `value` of its brightness (no darker than `least`, or `keep` of its own): its own hue, more
--- saturated (a grey stays grey), a warm one turned toward red. The effect generators' deep_of, so a template's own
--- deep tones match it.
-local function deepOf(color: Color3, value: number, least: number, keep: number): Color3
-	local hue, saturation, brightness = color:ToHSV()
-	if saturation > 0.15 then
-		saturation = math.clamp(saturation, Tune.DEEP_SATURATION_LEAST, Tune.DEEP_SATURATION_MOST)
-	end
-	if hue < 75 / 360 then
-		hue *= 0.65
-	end
-	return Color3.fromHSV(hue, saturation, math.max(brightness * value, math.min(least, brightness * keep)))
+-- The tones of what `made` is made of, or of its own hue.
+local function tonesOf(made: TData.TEnemyPieces): TTones
+	local own = made.Hue
+	local known = if own then nil else tonesByMaterial[made.Of]
+	if known then return known end
+
+	local paint = if own
+		then material(
+			own:Lerp(WHITE, Tune.OWN_LIGHT),
+			own,
+			own:Lerp(Color3.new(), 1 - Tune.OWN_DEEP),
+			own:Lerp(Color3.new(), 1 - Tune.OWN_DARK)
+		)
+		else MATERIALS[made.Of]
+	local tones = {
+		Pixels = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Tune.HOT),
+			ColorSequenceKeypoint.new(Tune.HOT_SHARE, paint.Light),
+			ColorSequenceKeypoint.new(Tune.HUE_SHARE, paint.Hue),
+			ColorSequenceKeypoint.new(Tune.DEEP_SHARE, paint.Deep),
+			ColorSequenceKeypoint.new(1, paint.Dark),
+		}),
+		Puffs = ColorSequence.new(paint.Hue:Lerp(WHITE, Tune.PUFF_LIGHTEN)),
+		Shade = ColorSequence.new(paint.Deep, paint.Dark),
+		Sparks = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Tune.HOT),
+			ColorSequenceKeypoint.new(Tune.SPARK_LIT_SHARE, paint.Light),
+			ColorSequenceKeypoint.new(Tune.SPARK_HUE_SHARE, paint.Hue),
+			ColorSequenceKeypoint.new(1, paint.Deep),
+		}),
+	}
+	if not own then tonesByMaterial[made.Of] = tones end
+	return tones
 end
 
 local function newLook(enemyData: TData.TEnemy, scale: number): TBodyLook
-	local colors = enemyData.Colors
-	local skin = if colors then colors.Skin else Tune.NO_COLORS
-	local lit = skin:Lerp(WHITE, Tune.PIXEL_LIGHTEN)
-	local deep = deepOf(skin, Tune.DEEP_VALUE, Tune.DEEP_LEAST, Tune.DEEP_KEEP)
-	local dark = deepOf(skin, Tune.DARK_VALUE, Tune.DARK_LEAST, Tune.DARK_KEEP)
+	local made = enemyData.Pieces or PLAIN
 	return {
-		Pixels = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, Tune.HOT),
-			ColorSequenceKeypoint.new(Tune.HOT_SHARE, lit),
-			ColorSequenceKeypoint.new(Tune.SKIN_SHARE, skin),
-			ColorSequenceKeypoint.new(Tune.DEEP_SHARE, deep),
-			ColorSequenceKeypoint.new(1, dark),
-		}),
-		Puffs = ColorSequence.new(skin:Lerp(WHITE, Tune.PUFF_LIGHTEN)),
-		Shade = ColorSequence.new(deep, dark),
-		Sparks = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, Tune.HOT),
-			ColorSequenceKeypoint.new(Tune.SPARK_LIT_SHARE, lit),
-			ColorSequenceKeypoint.new(Tune.SPARK_SKIN_SHARE, skin),
-			ColorSequenceKeypoint.new(1, deep),
-		}),
-		Skin = skin,
-		Top = if colors then colors.Top else Tune.NO_COLORS,
-		Legs = if colors then colors.Legs else Tune.NO_COLORS,
+		Tones = tonesOf(made),
+		Bricks = made.Bricks,
+		Hero = made.Hero,
+		LookHeroes = made.LookHeroes,
 		Scale = scale,
 	}
 end
@@ -619,13 +661,14 @@ local function newBurst(pool: TBurstPool): TBurst
 	local emitters = table.create(#pool.Names)
 	for index, name in pool.Names do
 		emitters[index] = emitterNamed(attachment, name) :: ParticleEmitter
+		heldFx.Add(emitters[index])
 	end
 
 	local tinted, tints = {}, {}
-	for name, tint in TINTED do
-		local emitter = emitterNamed(attachment, name)
-		if not emitter then continue end
-		tinted[#tinted + 1] = emitter
+	for index, name in pool.Names do
+		local tint = TINTED[name]
+		if not tint then continue end
+		tinted[#tinted + 1] = emitters[index]
 		tints[#tints + 1] = tint
 	end
 
@@ -634,8 +677,8 @@ local function newBurst(pool: TBurstPool): TBurst
 		Emitters = emitters,
 		Tinted = tinted,
 		Tints = tints,
+		Tones = nil,
 		Scale = 1,
-		Look = nil,
 	}
 	attachment.Parent = Workspace.Terrain
 	return burst
@@ -657,7 +700,7 @@ local function sizesAt(pool: TBurstPool, scale: number): { NumberSequence }
 end
 
 -- Throws the pool's next copy at `frame` (+Y is the way its layers fly), sized and coloured for the body. A copy
--- writes its sizes and colours only when the body differs from its last one's.
+-- writes its sizes and colours only when the body differs from its last one's: a material's types share their tones.
 local function fire(pool: TBurstPool, look: TBodyLook, frame: CFrame)
 	local slot = pool.Next
 	pool.Next = slot % Tune.SLOTS + 1
@@ -667,6 +710,7 @@ local function fire(pool: TBurstPool, look: TBodyLook, frame: CFrame)
 		pool.Slots[slot] = burst
 	end
 
+	burst.Attachment.CFrame = frame
 	local emitters = burst.Emitters
 	if burst.Scale ~= look.Scale then
 		burst.Scale = look.Scale
@@ -675,20 +719,18 @@ local function fire(pool: TBurstPool, look: TBodyLook, frame: CFrame)
 			emitter.Size = sizes[i]
 		end
 	end
-	if burst.Look ~= look then
-		burst.Look = look
+	local tones = look.Tones
+	if burst.Tones ~= tones then
+		burst.Tones = tones
 		local tints = burst.Tints
 		for i, emitter in burst.Tinted do
-			emitter.Color = (look :: any)[tints[i]]
+			emitter.Color = (tones :: any)[tints[i]]
 		end
 	end
-
-	burst.Attachment.CFrame = frame
 	local least, most = pool.Least, pool.Most
-	local at = burst.Attachment.WorldPosition
 	for i, emitter in emitters do
 		local low, high = least[i], most[i]
-		fxBudget.Emit(emitter, if low == high then low else random:NextInteger(low, high), at)
+		fxBudget.Emit(emitter, if low == high then low else random:NextInteger(low, high), frame.Position)
 	end
 end
 
@@ -698,33 +740,38 @@ local function facing(position: Vector3, up: Vector3): CFrame
 	return CFrame.fromMatrix(position, side:Cross(up).Unit, up)
 end
 
--- What the body wears at `share` of its height.
-local function colorAt(look: TBodyLook, share: number): Color3
-	if share < Tune.LEGS_SHARE then return look.Legs end
-	if share > Tune.HEAD_SHARE or random:NextNumber() < Tune.ARM_CHANCE then return look.Skin end
-	return look.Top
+-- Straight across the floor from `from`, where a blow came from, to the body at `chest`; nil from right over it, or
+-- with nobody dealing it.
+local function awayFrom(from: Vector3?, chest: Vector3): Vector3?
+	if not from then return nil end
+	local flat = Vector3.new(chest.X - from.X, 0, chest.Z - from.Z)
+	return if flat.Magnitude > 0.1 then flat.Unit else nil
 end
 
--- `tier`'s stud pieces off a body whose burst was thrown at `frame`, in what it wears: `chest` and `aim` are the
+local function roll(range: NumberRange): number
+	return random:NextNumber(range.Min, range.Max)
+end
+
+-- `tier`'s stud bricks off a body whose burst was thrown at `frame`, in what it is made of, `bodyCount` off one of
+-- REFERENCE_HEIGHT: `chest` and `aim` are the
 -- body's aim point and shape (EnemiesCore.AimShape: chest height, height, half width), `from` where the blow came
 -- from when somebody dealt it.
 local function throwPieces(
 	tier: TTier,
 	found: TKit,
-	enemyData: TData.TEnemy,
+	look: TBodyLook,
 	frame: CFrame,
 	chest: Vector3,
 	aim: vector,
-	from: Vector3?
+	from: Vector3?,
+	bodyCount: number
 )
 	local distance = (cameraPosition - chest).Magnitude
-	local look = lookOf(enemyData, aim.y)
-	local flat = if from then Vector3.new(chest.X - from.X, 0, chest.Z - from.Z) else Vector3.zero
-	local away = if flat.Magnitude > 0.1 then flat.Unit else nil
-	local bricks = found.Bricks
-	local wanted = math.round(random:NextInteger(tier.Pieces.Min, tier.Pieces.Max) * look.Scale)
+	local wanted = math.round(bodyCount * look.Scale)
 	local count = thrownPieces.Allowed(pieces, wanted, distance)
+	local bricks, colors = found.Bricks, look.Bricks
 	if count == 0 or #bricks == 0 then return end
+	local away = awayFrom(from, chest)
 
 	-- The body stands on its floor, so no piece looks for one until it comes down.
 	local feet = chest.Y - aim.x
@@ -734,17 +781,17 @@ local function throwPieces(
 	for i = 1, count do
 		local position, color
 		if tier.IsWhole then
-			-- A piece from each slice of the body, bottom to top.
+			-- A piece from each slice of the body, bottom to top, of what it is there.
 			local share = (i - random:NextNumber()) / count
 			position = Vector3.new(
 				chest.X + random:NextNumber(-spread, spread),
 				feet + share * aim.y,
 				chest.Z + random:NextNumber(-spread, spread)
 			)
-			color = colorAt(look, share)
+			color = colors[math.clamp(math.ceil(share * #colors), 1, #colors)]
 		else
 			position = origin + random:NextUnitVector() * Tune.PIECE_JITTER
-			color = if random:NextNumber() < Tune.BLOW_SKIN_CHANCE then look.Skin else look.Top
+			color = colors[random:NextInteger(1, #colors)]
 		end
 
 		local turn = random:NextNumber(0, math.pi * 2)
@@ -758,16 +805,24 @@ local function throwPieces(
 	end
 end
 
--- One burst of `tier` on a body, and its pieces (now, or once its flash has gone: TTier.PiecesLater).
-local function burstOn(tier: TTier, enemyData: TData.TEnemy, chest: Vector3, aim: vector, from: Vector3?)
+-- One burst of `tier` on a body, and its pieces (now, or once its flash has gone: TTier.PiecesLater). `killedBody`: the
+-- body it killed, which keeps some of them where `isKept`.
+local function burstOn(
+	tier: TTier,
+	enemyData: TData.TEnemy,
+	chest: Vector3,
+	aim: vector,
+	from: Vector3?,
+	killedBody: TKilled?,
+	isKept: boolean?
+)
 	local found = kitOf()
 	if not found then return end
 	local distance = (cameraPosition - chest).Magnitude
 	if distance > Tune.BURST_RANGE * fxBudget.Scale() then return end
 
 	local look = lookOf(enemyData, aim.y)
-	local flat = if from then Vector3.new(chest.X - from.X, 0, chest.Z - from.Z) else Vector3.zero
-	local away = if flat.Magnitude > 0.1 then flat.Unit else nil
+	local away = awayFrom(from, chest)
 	-- A body going whole bursts from its middle, its ring flat like the floor's studs. A blow bursts on the side it
 	-- came from and fountains up and back that way, where whoever dealt it sees it instead of the body's back.
 	local frame = CFrame.new(chest)
@@ -778,99 +833,147 @@ local function burstOn(tier: TTier, enemyData: TData.TEnemy, chest: Vector3, aim
 	local pool = found.Pools[tier.Burst]
 	if pool then fire(pool, look, frame) end
 
-	if tier.PiecesLater then
-		table.insert(laterPieces, {
-			At = os.clock() + Tune.WHOLE_PIECES_SECONDS,
-			Tier = tier,
-			Data = enemyData,
-			Chest = chest,
-			Aim = aim,
-			From = from,
-			Frame = frame,
-		})
+	local count = random:NextInteger(tier.Pieces.Min, tier.Pieces.Max)
+	local isLater = tier.PiecesLater
+	if not isLater and not isKept then
+		throwPieces(tier, found, look, frame, chest, aim, from, count)
 		return
 	end
-	throwPieces(tier, found, enemyData, frame, chest, aim, from)
+
+	local later: TLaterPieces = {
+		At = heldFx.Now() + Tune.WHOLE_PIECES_SECONDS,
+		Tier = tier,
+		Data = enemyData,
+		Chest = chest,
+		Aim = aim,
+		From = from,
+		Frame = frame,
+		Count = count,
+		HasBig = tier.IsWhole and killedBody ~= nil,
+		ModelName = if killedBody then killedBody.ModelName else nil,
+	}
+	if killedBody and isKept then
+		local kept = table.clone(later)
+		kept.At = heldFx.Now() + Tune.KEPT_WAIT
+		kept.Count = math.min(random:NextInteger(Tune.KEPT_PIECES.Min, Tune.KEPT_PIECES.Max), count)
+		killedBody.Kept = kept
+		table.insert(uneaten, killedBody)
+		later.Count -= kept.Count
+		later.HasBig = false
+	end
+	if isLater then
+		table.insert(laterPieces, later)
+	else
+		throwPieces(tier, found, look, frame, chest, aim, from, later.Count)
+	end
 end
 
-local function headTrailOf(found: TKit): THeadTrail?
-	local trail = headTrails[nextHeadTrail]
-	if not trail then
+-- What knocks a few voxels off the floor where a big brick of `look` strikes it; nil without the kit's.
+local function knockOf(found: TKit, look: TBodyLook): ((at: Vector3) -> ())?
+	local knock = knocks[nextKnock]
+	if not knock then
 		local pool = found.Pools.Hit
-		local pixels = if pool then emitterNamed(pool.Template, "Pixels") else nil
-		if not pixels then return nil end
-		local attachment = Instance.new("Attachment")
-		attachment.Name = "HeadTrail"
-		local emitter = pixels:Clone()
-		emitter.Speed = NumberRange.new(0)
-		emitter.Acceleration = Vector3.zero
-		emitter.Drag = 0
-		emitter.Lifetime = NumberRange.new(0.25, 0.35)
-		emitter.Parent = attachment
-		attachment.Parent = Workspace.Terrain
-		trail = { Attachment = attachment, Emitter = emitter, Travel = 0 }
-		headTrails[nextHeadTrail] = trail
+		local pattern = if pool then emitterNamed(pool.Template, "Pixels") else nil
+		if not pattern then return nil end
+		local at = Instance.new("Attachment")
+		at.Name = "BrickKnock"
+		local voxel = pattern:Clone()
+		heldFx.Add(voxel)
+		voxel.Parent = at
+		at.Parent = Workspace.Terrain
+		knock = { At = at, Voxel = voxel }
+		knocks[nextKnock] = knock
 	end
-	nextHeadTrail = nextHeadTrail % Tune.HEAD_TRAILS + 1
-	return trail
+	nextKnock = nextKnock % Tune.HERO_KNOCKS + 1
+
+	knock.Voxel.Color = look.Tones.Sparks
+	return function(at: Vector3)
+		knock.At.WorldPosition = at
+		fxBudget.Emit(knock.Voxel, Tune.HERO_KNOCK, at)
+	end
 end
 
--- The piece an overkill's head is drawn as (the kit's Brick), to copy; nil until the kit is in the place.
-function EnemyImpacts.HeadTemplate(): BasePart?
-	local found = kitOf()
-	return if found then found.Head else nil
-end
-
-local function throwHead(enemyData: TData.TEnemy, chest: Vector3, aim: vector, from: Vector3?)
-	local found = kitOf()
-	if not found then return end
-	local look = lookOf(enemyData, aim.y)
-	local feet = chest.Y - aim.x
-	local head = Vector3.new(chest.X, feet + aim.y * (Tune.HEAD_SHARE + 1) / 2, chest.Z)
-	local keeps = EnemyImpacts.KeepsHead
-	if keeps and keeps(head) then
-		remember(keptHeads, head, look.Skin)
-		return
-	end
-	local distance = (cameraPosition - chest).Magnitude
-	if thrownPieces.Allowed(pieces, 1, distance) == 0 then return end
-	local brick = found.Head
-	if not brick then return end
-	local flat = if from then Vector3.new(chest.X - from.X, 0, chest.Z - from.Z) else Vector3.zero
-	local away = if flat.Magnitude > 0.1 then flat.Unit else Vector3.xAxis
-	local across = Vector3.yAxis:Cross(away)
-	local velocity = away * random:NextNumber(Tune.HEAD_OUT.Min, Tune.HEAD_OUT.Max)
-		+ across * random:NextNumber(-Tune.HEAD_ACROSS, Tune.HEAD_ACROSS)
-		+ Vector3.new(0, random:NextNumber(Tune.HEAD_UP.Min, Tune.HEAD_UP.Max), 0)
-
-	local trail = headTrailOf(found)
-	local moved = nil
-	if trail then
-		local emitter = trail.Emitter
-		emitter.Color = look.Pixels
-		local size = Tune.HEAD_TRAIL_SIZE * look.Scale * voxels.Grown(emitter)
-		emitter.Size = NumberSequence.new(size, 0)
-		trail.Travel = 0
-		moved = function(position: Vector3, travelled: number)
-			trail.Travel += travelled
-			local count = trail.Travel // Tune.HEAD_TRAIL_EVERY
-			if count < 1 then return end
-			trail.Travel -= count * Tune.HEAD_TRAIL_EVERY
-			trail.Attachment.WorldPosition = position
-			fxBudget.Emit(emitter, count, position)
-		end
-	end
-	thrownPieces.ThrowHero(pieces, brick, look.Skin, head, velocity, feet, {
-		Bounce = Tune.HEAD_BOUNCE,
-		Bounces = Tune.HEAD_BOUNCES,
-		ReboundMax = Tune.HEAD_REBOUND_MAX,
-		Rest = Tune.HEAD_REST,
-		Moved = moved,
-		MovedBounces = Tune.HEAD_TRAIL_BOUNCES,
+-- The big brick of a body of `look` (its rig's name `modelName`), turned over and over and set down the right way up.
+-- `struck` is told each time it strikes its floor.
+local function launchHero(
+	found: TKit,
+	look: TBodyLook,
+	modelName: string?,
+	position: Vector3,
+	velocity: Vector3,
+	floor: number,
+	struck: ((at: Vector3) -> ())?
+)
+	local template = found.Big
+	if not template then return end
+	local own = if look.LookHeroes and modelName then look.LookHeroes[modelName] else nil
+	local right = Workspace.CurrentCamera.CFrame.RightVector
+	thrownPieces.ThrowHero(pieces, template, own or look.Hero, position, velocity, floor, {
+		Bounce = Tune.HERO_BOUNCE,
+		Bounces = Tune.HERO_BOUNCES,
+		ReboundMax = Tune.HERO_REBOUND_MAX,
+		Rest = Tune.HERO_REST,
+		Gravity = Tune.HERO_GRAVITY,
+		Struck = struck,
+		-- Across the view, so it is seen going over.
+		Axis = if math.abs(right.X) > math.abs(right.Z) then Vector3.xAxis else Vector3.zAxis,
+		Spin = Tune.HERO_SPIN,
 	})
 end
 
--- A blow that landed: a white-hot pixel, pixels of the body's skin and a few of its stud pieces knocked off.
+-- The big brick off a body come apart.
+local function throwHero(found: TKit, look: TBodyLook, later: TLaterPieces)
+	local chest, aim = later.Chest, later.Aim
+	if thrownPieces.Allowed(pieces, 1, (cameraPosition - chest).Magnitude) == 0 then return end
+
+	local feet = chest.Y - aim.x
+	local at = Vector3.new(chest.X, feet + aim.y * Tune.HERO_FROM, chest.Z)
+	local toChest = chest - cameraPosition
+	local far = math.clamp((toChest.Magnitude - Tune.HERO_NEAR) / (Tune.HERO_FAR - Tune.HERO_NEAR), 0, 1)
+	local up = roll(Tune.HERO_UP) + Tune.HERO_UP_FAR * far
+	-- To the side of the view it is nearer the middle on, so it lands in it.
+	local right = Workspace.CurrentCamera.CFrame.RightVector
+	local side = if toChest:Dot(right) > 0 then -1 else 1
+	local velocity = (awayFrom(later.From, chest) or Vector3.xAxis) * roll(Tune.HERO_AWAY)
+		+ Vector3.new(right.X, 0, right.Z).Unit * (side * roll(Tune.HERO_ACROSS))
+		+ Vector3.new(0, up, 0)
+	launchHero(found, look, later.ModelName, at, velocity, feet, knockOf(found, look))
+end
+
+-- `body` (TakeKilled's) crunched at `at` with the jaws facing `out`: what it was made of flies out of them, and with
+-- `isWhole` (all of it went in) its big brick is spat out after, to the `side` (1 the jaws' right, -1 left).
+function EnemyImpacts.Crunch(body: TKilled, at: Vector3, out: Vector3, isWhole: boolean, side: number)
+	local found = kitOf()
+	if not found or #found.Bricks == 0 then return end
+	local distance = (cameraPosition - at).Magnitude
+	local look = lookOf(body.Data, body.Aim.y)
+	local kept = body.Kept
+	local wanted = if isWhole
+		then Tune.CRUNCH_PIECES + (if kept then math.round(kept.Count * look.Scale) else 0)
+		else random:NextInteger(Tune.CRUNCH_ALONE.Min, Tune.CRUNCH_ALONE.Max)
+
+	local floor = thrownPieces.FloorUnder(at, pieces.FloorParams)
+	local flat = Vector3.new(out.X, 0, out.Z)
+	local ahead = if flat.Magnitude > 0.1 then flat.Unit else Vector3.zAxis
+	local right = ahead:Cross(Vector3.yAxis)
+	local bricks, colors = found.Bricks, look.Bricks
+	for _ = 1, thrownPieces.Allowed(pieces, wanted, distance) do
+		local velocity = right * random:NextNumber(-Tune.CRUNCH_SIDE, Tune.CRUNCH_SIDE)
+			+ ahead * roll(Tune.CRUNCH_OUT)
+			+ Vector3.new(0, roll(Tune.CRUNCH_LIFT), 0)
+		local color = colors[random:NextInteger(1, #colors)]
+		thrownPieces.Throw(pieces, bricks[random:NextInteger(1, #bricks)], color, at, velocity, floor)
+	end
+
+	if not isWhole or thrownPieces.Allowed(pieces, 1, distance) == 0 then return end
+	local spat = ahead * roll(Tune.SPIT_OUT)
+		+ right * (side * roll(Tune.SPIT_SIDE))
+		+ Vector3.new(0, roll(Tune.SPIT_UP), 0)
+	-- (it knocks nothing off its floor: the bite throws its own particles)
+	launchHero(found, look, body.ModelName, at, spat, floor, nil)
+end
+
+-- A blow that landed: a white-hot pixel in its warm light, voxels of what it is made of, and a few pieces knocked off.
 function EnemyImpacts.EmitHit(enemyData: TData.TEnemy, chest: Vector3, aim: vector, from: Vector3?)
 	if hitBursts >= Tune.MAX_HIT_BURSTS_PER_FRAME then return end
 	hitBursts += 1
@@ -885,20 +988,34 @@ function EnemyImpacts.EmitCrit(enemyData: TData.TEnemy, chest: Vector3, aim: vec
 end
 
 -- The killing blow: a hit's light, and more of the body coming off as it falls.
-function EnemyImpacts.EmitKill(enemyData: TData.TEnemy, chest: Vector3, aim: vector, from: Vector3?)
-	remember(killedSkins, chest, lookOf(enemyData, aim.y).Skin)
+-- `modelName`: its rig's (TEnemy.Looks), for what that look wears.
+function EnemyImpacts.EmitKill(enemyData: TData.TEnemy, chest: Vector3, aim: vector, from: Vector3?, modelName: string?)
+	local body = remember(enemyData, chest, aim, modelName)
 	if killBursts >= Tune.MAX_KILL_BURSTS_PER_FRAME then return end
 	killBursts += 1
-	burstOn(TIERS.Kill, enemyData, chest, aim, from)
+	local keeps = EnemyImpacts.KeepsBricks
+	burstOn(TIERS.Kill, enemyData, chest, aim, from, body, keeps ~= nil and keeps(chest))
+end
+
+-- Whether an overkill's burst would be drawn now: one more this frame, with room for its particles.
+function EnemyImpacts.CanBurst(): boolean
+	return endBursts < Tune.MAX_END_BURSTS_PER_FRAME and fxBudget.HasRoom(Tune.END_BURST_PARTICLES)
 end
 
 -- A blow worth several times the body's health: the whole body comes apart in pieces under a flash and a square
 -- shockwave. It stands in for the killing blow's burst and for the vanish.
-function EnemyImpacts.EmitOverkill(enemyData: TData.TEnemy, chest: Vector3, aim: vector, from: Vector3?)
-	remember(killedSkins, chest, lookOf(enemyData, aim.y).Skin)
+function EnemyImpacts.EmitOverkill(
+	enemyData: TData.TEnemy,
+	chest: Vector3,
+	aim: vector,
+	from: Vector3?,
+	modelName: string?
+)
+	local body = remember(enemyData, chest, aim, modelName)
 	if endBursts >= Tune.MAX_END_BURSTS_PER_FRAME then return end
 	endBursts += 1
-	burstOn(TIERS.Overkill, enemyData, chest, aim, from)
+	local keeps = EnemyImpacts.KeepsBricks
+	burstOn(TIERS.Overkill, enemyData, chest, aim, from, body, keeps ~= nil and keeps(chest))
 end
 
 -- A body that goes on the spot (blown up, or past the corpse cap): puffs hide that it popped out of the world, and a
@@ -935,7 +1052,7 @@ function EnemyImpacts.EmitBossHit(hit: TBossHit, out: Vector3)
 	local pool = found.Pools[tier.Burst]
 	if pool then fire(pool, look, facing(at, out)) end
 
-	local bricks = found.Bricks
+	local bricks, colors = found.Bricks, look.Bricks
 	local count = thrownPieces.Allowed(pieces, random:NextInteger(tier.Pieces.Min, tier.Pieces.Max), distance)
 	if count == 0 or #bricks == 0 then return end
 
@@ -948,18 +1065,35 @@ function EnemyImpacts.EmitBossHit(hit: TBossHit, out: Vector3)
 			+ away * random:NextNumber(tier.Out.Min, tier.Out.Max)
 			+ Vector3.new(0, random:NextNumber(tier.Lift.Min, tier.Lift.Max), 0)
 		local position = at + random:NextUnitVector() * Tune.PIECE_JITTER
-		thrownPieces.Throw(pieces, bricks[random:NextInteger(1, #bricks)], look.Skin, position, velocity, floorY)
+		local color = colors[random:NextInteger(1, #colors)]
+		thrownPieces.Throw(pieces, bricks[random:NextInteger(1, #bricks)], color, position, velocity, floorY)
 	end
 end
 
--- The pieces (and an overkill's head) of every burst whose flash has gone, in the order they were thrown.
-local function throwLaterPieces(now: number)
+local function throwLater(later: TLaterPieces)
 	local found = kitOf()
+	if not found then return end
+	local look = lookOf(later.Data, later.Aim.y)
+	throwPieces(later.Tier, found, look, later.Frame, later.Chest, later.Aim, later.From, later.Count)
+	if later.HasBig then throwHero(found, look, later) end
+end
+
+-- The bricks of every burst whose flash has gone, in the order they were thrown.
+local function throwLaterPieces(now: number)
 	while laterPieces[1] and laterPieces[1].At <= now do
-		local later = table.remove(laterPieces, 1) :: TLaterPieces
-		if not found then continue end
-		throwPieces(later.Tier, found, later.Data, later.Frame, later.Chest, later.Aim, later.From)
-		if later.Tier == TIERS.Overkill then throwHead(later.Data, later.Chest, later.Aim, later.From) end
+		throwLater(table.remove(laterPieces, 1) :: TLaterPieces)
+	end
+end
+
+-- The bricks of every body nobody came to eat.
+local function throwUneaten(now: number)
+	while uneaten[1] do
+		local body = uneaten[1]
+		local kept = body.Kept :: TLaterPieces
+		if kept.At > now then return end
+		table.remove(uneaten, 1)
+		body.Kept = nil
+		throwLater(kept)
 	end
 end
 
@@ -973,8 +1107,9 @@ function EnemyImpacts.BeginFrame()
 	endBursts = 0
 	bossBursts = 0
 	cameraPosition = Workspace.CurrentCamera.CFrame.Position
-	if laterPieces[1] then throwLaterPieces(os.clock()) end
-	thrownPieces.Step(pieces)
+	if laterPieces[1] then throwLaterPieces(heldFx.Now()) end
+	if uneaten[1] then throwUneaten(heldFx.Now()) end
+	thrownPieces.Step(pieces, heldFx.Scale())
 end
 
 return EnemyImpacts

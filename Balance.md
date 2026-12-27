@@ -741,7 +741,7 @@ stall's cards, relics from chests, boss chests and the stall, a class's casts; a
 today's rules to wave 200: a Basic took 0.43 s at wave 60, 0.70 at 100 and 0.98 at 150; Gems an hour were 2,800 over
 waves 1 to 20, 1,450 over 60 to 100 and 890 over 150 to 200; Gold did not pile up for a buyer (chests 1.75M of 4.0M).
 
-- **Run weapon levels** (`GunsCore.RunLevelPrice`, `WeaponService`'s `buyLevel`): past the ladder's top the HUD's weapon
+- **Run weapon levels** (these prices until 2026-12-27; now "The Gold past the ladder" below) (`GunsCore.RunLevelPrice`, `WeaponService`'s `buyLevel`): past the ladder's top the HUD's weapon
   card sells DAMAGE +6%, +12%, ... of the gun in hand for the rest of the run, the n-th for 100,000 + 300 n² Gold. Measured
   over five runs (`PLAY_SEED` 1 to 5) against the same player with no levels: the first is bought about wave 106 by a
   player buying the chests and the stall as they come, so the first hundred waves are as they were (the boss at 100 5.9
@@ -762,6 +762,47 @@ waves 1 to 20, 1,450 over 60 to 100 and 890 over 150 to 200; Gold did not pile u
   12) and a regular (25) earn the same, a good one (45) about 5% more a day; nothing else was lowered for it, as the
   levels alone cut a deep run's Gems (5,969 -> 4,983 by 200: faster waves see fewer events, which come by time).
 - DOUBLE YOUR GEMS' tiers (section 18) keep a deep run's doubling from being a pack's worth for 33 Robux.
+
+### The Gold past the ladder (2026-12-27)
+
+A new player on the weapon card after the Minigun: "this price jump from 3500 is a lot, only for a 6% damage increase"
+($100,300, DAMAGE +6%). They were right. The card came up at wave 17, a player has made about 30,000 Gold by wave 30,
+and the first level was bought about wave 60 to 75: a regular (wave 25) or a good player (45) never could. A chest gave
+65 to 80 times the damage a Gold at wave 30, 4 times at 100. And since chests went to half price without a climb
+(2026-12-25) late bosses had stopped lasting: 4 minutes at wave 200 where the old prices gave 20 (188 relics
+against 73). **The levels and the relics' prices are one balance**, so both changed together:
+
+- **Weapon levels follow the ladder**: +10% of the gun's own damage each (added, never multiplied by each other), 10,000
+  Gold and 1.8 times more each (10,000, 18,000, 32,400, 58,300, 105,000), then from the 6th 166,500 + 500 n²: 5/3 of the
+  old price for 5/3 of the old damage, so Gold with no end always has something to buy and late Gold buys what it did.
+- **A relic climbs past wave 40** (`ChestsCore.RelicClimb`): its price in waves of Gold, once more for every 30 waves (2 times at
+  70, 3 at 100, 6.3 at 200), in a chest and on the stall's counter alike. To wave 40 nothing moved. What a relic sells
+  for does not climb. Cards (they have a most), one-use abilities and the dice keep their prices.
+- **The card from the second level on reads DAMAGE, +10% → +20%**: a bare total read as what the buy adds.
+
+Ten runs each (`PLAY_SEED` 1 to 10, the Spider Cave, medians, minutes a boss takes):
+
+| Player | Prices | 40 | 60 | 100 | 140 | 200 | 240 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| The free guns, solo | before | 1.9 | 2.8 | 3.1 | 3.2 | 3.8 | 4.0 |
+| | now | 1.6 | 2.4 | 3.6 | 5.5 | 11.7 | 20.1 |
+| The same, chests always first (`BUYER=chests`) | before | 1.9 | 2.5 | 2.9 | 3.5 | 4.0 | 4.5 |
+| | now | 1.7 | 2.5 | 3.8 | 5.8 | 11.7 | 19.1 |
+| Four of them | before | 1.6 | 2.4 | 2.6 | 2.6 | 3.2 | 3.4 |
+| | now | 1.4 | 2.0 | 3.1 | 4.6 | 9.6 | 16.4 |
+| The best without Robux (no boss set) | before | 0.7 | 0.7 | 0.8 | 0.8 | 0.9 | 0.8 |
+| | now | 0.6 | 0.7 | 0.8 | 0.9 | 1.3 | 1.9 |
+
+The first level comes at wave 28 (62 before); 5 by wave 100 and 16 by 200 (3 and 17). Relics at wave 200: 81 (156).
+
+- **Refused**: levels that multiply each other with the old price as their most (bosses got shorter with depth: 1.1 to
+  2.3 minutes at 200); the same with no most (about 1.4 million Gold unspent on the best kit); a climb every 60 or 120 waves (6.8 and
+  4.8 minutes at 200) and every 15 (14.0). One run moves a boss by half either way: never judge by three.
+- **`deep.luau` was wrong and is mended**: it added a level to the Damage cards, where the game multiplies the lot. It also
+  buys a relic now only while that is the better buy a Gold (`BUYER=even`), as a player who reads the card would.
+- **To watch**: nobody has played it. Half the relics late is also half the armour and healing they bring (the tool's
+  player is never hurt). A Legendary on the counter at wave 200 is 910,000, worse than three levels; at 100 it is 121,000, a real choice. The best kit
+  still has no wall by wave 240. The tables of "The highest wave" below are from before the half price and this.
 
 ### The highest wave (2026-12-22)
 
@@ -795,7 +836,7 @@ four draws of the run's luck (`PLAY_SEED` 1, 2, 3, 7: which relics and cards tur
 - **Gems**: the best player with Robux before the run earns about 5,000 Gems an hour on Normal all the way down (wave 300
   in 3:14 pays 16,718; Hell 50,000), twice a run to 45, so deep play pays (section 18); its doubling is the 999 tier.
 - Left out, each of them more reach: the class's abilities and ultimate and the set's tricks on a boss (the gun and
-  Doom alone), the relics `relics.luau` does not play (Blood Moon, Boom Barrel, Ghost Lamp, Poison Flower,
+  Doom alone), the relics `relics.luau` does not play (Red Moon, Boom Barrel, Ghost Lamp, Poison Flower,
   Toxic Crystal, Bug Jar, Bitten Coin and Purse, Dragon Gold), the one-use abilities of the stall and the Mythic Chest,
   redeals and the dice. A boss's harder moves than its BaseDamage are left out of the blows.
 - **The Brood set cannot be had today**: the Spider Queen is a boss only on Baseplate, and the lobby sends nobody
@@ -1054,7 +1095,8 @@ in hand, no abilities, bosses not fought (four seeds; the same run but for the c
 
 - **No: to wave 40 it hardly moves**, and a slow or medium player still ends under a full map. The user fell at wave 42 of the other game with
   about 19 relics, where ours now has 17 to 20. **Past wave 60 is where it adds up** (6.9 times the gun's power against 4.0): if deep
-  runs prove too easy, a small `PRICE_CLIMB` is the number to bring back. Paid guns, levelled classes and squads were not played.
+  runs prove too easy, a small `PRICE_CLIMB` is the number to bring back (they did; a climb by wave was picked: "The Gold past the
+  ladder"). Paid guns, levelled classes and squads were not played.
 
 ### Warnings that threaten who does not look (2026-12-25)
 
@@ -1406,6 +1448,7 @@ day 7 of week 2):
 
 - **Every week climbs the same** on days 1 to 6, its climb at our prices, about a tenth of its (its Laser Cannon
   250,000, ours 21,000). Six days pay about twelve solo runs to wave 30 (`RoundCore`: 6 Gems a wave, 60 a boss wave).
+- **Day 5 of each week is a BOX SNACK in place of its 1,000 Gems** (2026-12-26, PlanCosmeticBoxes.md 5b); with 50 held it pays them.
 - **Day 7**: a gun found nowhere else in week 1 (the Rocket Launcher, `TGun.IsDailyPrize`, section 2; its Gems once
   owned, as the 28 days start again), then growing Gem prizes. Never a gun also sold for Gems.
 - **Days missed cost a week, never the streak** (the owner's, 2026-12-22): a gap over 2 days puts it 7 days back, never
@@ -2129,7 +2172,7 @@ after the first month (the runs again on 2026-12-19, with the growing wave Gems 
   Mandrake's, 2,400, 3,450 and 4,575 the Lich's). That is 36% of the levels of the classes sold (35,175), 4.5% of everything Gems sell, about
   two days of a regular player's Gems. The tables above are without it. A head start of at most 3 would take 6,675.
 - **The lab's Gem slot** is 100,000 (500,000 before, twice everything else Gems sell).
-- **A spin** averages 146 Gems (66 before; bundles count one as 150): 2,500, 400, 200, 100 and 50.
+- **A spin** averages 146 Gems (66 before; bundles count one as 150): 2,500, 400, 200, 100 and 50. **With the cosmetic boxes (2026-12-26) 2% is a BOX SNACK, out of the 50 Gems' 28%**: 165 counting it as its 1,000.
 - **DOUBLE LUCK is a true double** (2026-12-21, `tools/lune/luck.luau`): each lucky spin prize and each potion from Epic up
   comes up twice as often, the rest giving up the room (`Utils/luckyOdds`). Doubling the weights
   alone made it 1.7 times while the card said twice. A spin averages 214 Gems with it (193 before), Epic or better potions

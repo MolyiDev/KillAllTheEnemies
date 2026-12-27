@@ -124,6 +124,7 @@ local OPTIONAL_TYPES: { [string]: string } = table.freeze({
 	Titles = "table",
 	FreeRewards = "table",
 	AchievementsSeen = "table",
+	Waiting = "table",
 	Feats = "table",
 	Cheated = "table",
 	BossKills = "table",
@@ -691,6 +692,58 @@ local MIGRATIONS: DocumentService.Migrations = {
 				moved[was] = nil
 				migrated[key] = moved
 			end
+			return migrated
+		end),
+	},
+	-- 5 -> 6: the word blood left the game (2026-12-26): the relic Blood Moon is the Red Moon, the potion Blood Magic is
+	-- Dark Magic. The relic is saved by its Name as 3 -> 4 says; the potion in the bag, in Found, as "Potions:<Name>" in
+	-- the index's paid prizes and as "Brew:<Name>" in what commands gave. A save holding both names keeps the two's sum.
+	{
+		backwardsCompatible = false,
+		migrate = guarded(function(data: any): any
+			local RELIC, RED = "Blood Moon", "Red Moon"
+			local POTION, DARK = "Blood Magic", "Dark Magic"
+
+			-- `held` with what is under `was` moved to `now`, added to what is there: a count, or an entry's `count`.
+			local function moved(held: any, was: string, now: string, count: string?): any
+				if type(held) ~= "table" or held[was] == nil then return held end
+				local copy = table.clone(held)
+				local old, new = held[was], held[now]
+				copy[was] = nil
+				copy[now] = old
+				if new == nil then return copy end
+				if type(old) == "number" and type(new) == "number" then
+					copy[now] = old + new
+				elseif count and type(old) == "table" and type(new) == "table" then
+					local both = table.clone(new)
+					both[count] = (tonumber(old[count]) or 0) + (tonumber(new[count]) or 0)
+					copy[now] = both
+				end
+				return copy
+			end
+
+			local migrated = table.clone(data)
+			migrated.Relics = moved(data.Relics, RELIC, RED, "Found")
+			migrated.IndexClaimed =
+				moved(moved(data.IndexClaimed, `Relics:{RELIC}`, `Relics:{RED}`), `Potions:{POTION}`, `Potions:{DARK}`)
+			migrated.Cheated =
+				moved(moved(data.Cheated, `Relic:{RELIC}`, `Relic:{RED}`), `Brew:{POTION}`, `Brew:{DARK}`)
+			local mutation = data.Mutation
+			if type(mutation) ~= "table" then return migrated end
+
+			local lab = table.clone(mutation)
+			lab.Found = moved(mutation.Found, POTION, DARK, "Brewed")
+			if type(mutation.Potions) == "table" then
+				local potions: { any } = table.clone(mutation.Potions)
+				for index, potion in potions do
+					if type(potion) ~= "table" or potion.Name ~= POTION then continue end
+					local copy = table.clone(potion)
+					copy.Name = DARK
+					potions[index] = copy
+				end
+				lab.Potions = potions
+			end
+			migrated.Mutation = lab
 			return migrated
 		end),
 	},

@@ -40,6 +40,15 @@ BossesCore.POUNCE_ARC_SHARE = 0.22
 -- A brood's drop leaves it dazed this long after its BroodDrop clip ends: the party's window.
 BossesCore.BROOD_DAZE = 1.5
 
+-- The Web Storm's clip seconds (spider_clips.py). STORM_REARS: up on its hind legs, too far to simply step down. STORM_FALL:
+-- its front blades start to fall back to the floor. A spray given up goes on from STORM_OVER, its last heave: the end of the
+-- sweep swings home, the spray runs dry, and it falls under its own weight. STORM_DOWN: it has landed and taken the weight,
+-- so another move can start out of the crouch.
+BossesCore.STORM_REARS = 0.8
+BossesCore.STORM_OVER = 5.1
+BossesCore.STORM_FALL = 5.55
+BossesCore.STORM_DOWN = 6.25
+
 -- An arena part with a face over this many studs both ways is a wall to a scene's camera (an intro's, an execution's):
 -- too big to take out of a shot, so the camera comes in front of it. Anything smaller in a shot is faded out for the
 -- client watching (Client/Utils/clearView), so to the server's picks it costs VIEW_PROP_COST of a wall.
@@ -758,20 +767,22 @@ local crawled: { number }? = nil
 -- A boss's execution as the player it finishes sees it (TEnemyExecution; BossController's Execution), in the boss's
 -- own frame as it stands for the scene: +X its left, +Z ahead, studs. Each ending is the whole scene, and both open
 -- on the same keys (to the trigger), since the ending is not known until just before it. These are followed through
--- Client/Utils/cameraPath, not eased key to key: a key is somewhere the camera passes, so they carry no ease. Both
--- bosses' were picked by the user from rendered variants (2026-11-28,
--- Assets/models/Bosses/execution_variants.py: the Spider Queen's A, the T-Rex's B); an escape's last key is where the
--- player's own camera takes the view back (CameraController.ReturnPose at the default zoom), so it hands back
--- without a cut.
+-- Client/Utils/cameraPath, not eased key to key: a key is somewhere the camera passes, so they carry no ease. An
+-- escape's last key is where the player's own camera takes the view back (CameraController.ReturnPose at the default
+-- zoom), so it hands back without a cut.
 
--- The Spider Queen's (the body lying 13.4 ahead, her trigger at 2.75): out to her right as she prods, low, and up
--- with the body in profile, so it and her jaws stand side by side.
+-- The Spider Queen's (the body lying 13.4 ahead, her trigger at 2.75): from before the body, as the haul leaves it, round to
+-- her right, low, and up with it, so it and her jaws stand side by side with the web she charges between them. All one
+-- slow turn of three seconds, no quicker than any after it: half of it in the first second read as a jump.
 local function profile(): { TShotKey }
 	return {
-		key(0, V(-4, 2.2, 25), V(0, 3.4, 9), 56),
-		key(1.3, V(-12.5, 2.6, 19), V(0, 2.6, 10.5), 52),
-		key(2.25, V(-13.5, 5.6, 15), V(0, 6.6, 9.4), 48),
-		key(2.75, V(-13, 7, 13.5), V(0, 8, 8.8), 46),
+		key(0, V(-2.8, 2.1, 27.1), V(0, 3.6, 8), 58),
+		key(0.4, V(-3.1, 2.1, 25.1), V(0, 3.4, 8), 57.4),
+		key(0.85, V(-4.8, 2.2, 24), V(0, 3.2, 8.5), 56),
+		key(1.3, V(-7.2, 2.5, 22.8), V(0, 3.4, 9), 54.5),
+		key(1.8, V(-10, 3.7, 21.1), V(0, 4.9, 9.4), 53),
+		key(2.3, V(-12.2, 5.2, 19.1), V(0, 6.8, 9.6), 51.5),
+		key(2.75, V(-13.3, 6.2, 17.6), V(0, 7.8, 9.8), 50),
 	}
 end
 
@@ -827,24 +838,35 @@ BossesCore.EXECUTION_SHOTS = likeTRex({
 		}),
 	}),
 	Spider = table.freeze({
-		-- In profile for the bite; down under the blade she threw with, which lies across her face, as the fangs come
-		-- down on the head; the thrown body goes off behind her. It outlasts her clip (4.9 s).
+		-- In profile as the silk is wound and drunk through; backing off as the cocoon comes round at the lens, looking up as
+		-- it goes over her back, and low before her as it comes down across her front with all of her behind it. One way
+		-- round, no cut. It outlasts her clip (9 s).
 		Kill = table.freeze({
 			extended(profile(), {
-				key(3.14, V(-12.2, 7.6, 12.6), V(0, 8.4, 8.6), 44),
-				key(3.8, V(-10.5, 6.4, 13.4), V(0.6, 6.6, 8.4), 42),
-				key(4.3, V(-9.5, 2.2, 16.5), V(1.4, 5, 8.4), 44),
-				key(5, V(-9.6, 2.3, 17.2), V(1, 4.9, 8), 46),
-				key(5.8, V(-12, 3.5, 23), V(0, 5.2, 6), 56),
+				key(3.25, V(-13.4, 6.4, 17.1), V(0, 7.9, 10), 48),
+				key(3.8, V(-13.2, 5.7, 17.7), V(0, 7, 10.2), 48),
+				key(4.4, V(-13.1, 4.8, 18.7), V(0, 6.6, 10.2), 50),
+				key(4.95, V(-14.6, 4, 20.6), V(0.4, 6.8, 10.4), 54),
+				key(5.3, V(-16.8, 4.6, 23), V(0.8, 7.6, 11), 57),
+				key(5.7, V(-17.8, 5.4, 26), V(0, 10.6, 11), 60),
+				key(6.05, V(-16.6, 5.2, 28.4), V(0, 12.6, 9.6), 61),
+				key(6.4, V(-14.6, 3.6, 30), V(0, 8.4, 12.6), 60),
+				key(6.62, V(-13.6, 3, 30.6), V(0, 5, 13.8), 57),
+				key(7.2, V(-12.6, 3.9, 31), V(0, 4.4, 13), 53),
+				key(8.2, V(-12, 5, 31.6), V(0, 4.6, 11.4), 52),
+				key(9.6, V(-12.8, 6, 33), V(0, 4.6, 10.8), 53),
 			}),
 		}),
 		-- In profile for the shots into her mouth, back as she rears, and round behind the player as they land.
 		Escape = table.freeze({
 			extended(profile(), {
-				key(3.5, V(-12.6, 7.2, 13.4), V(0, 7.8, 9), 46),
-				key(4.4, V(-12, 7.4, 13.6), V(0, 8.4, 8.6), 46),
-				key(4.9, V(-10.5, 6, 19.5), V(0, 7.5, 10), 56),
-				key(5.45, V(0, 6.28, 27), V(0, 4.28, 15), 70),
+				key(3.25, V(-13.2, 6.4, 17.6), V(0, 7.9, 10), 49),
+				key(3.7, V(-12.1, 6.5, 18.7), V(0, 7.9, 9.8), 50),
+				key(4.1, V(-10.6, 6.6, 20.4), V(0, 7.8, 9.8), 52),
+				key(4.5, V(-8.5, 6.6, 22.6), V(0, 7.4, 10.2), 56),
+				key(4.9, V(-5.4, 6.5, 24.8), V(0, 6.4, 11.4), 61),
+				key(5.3, V(-2.2, 6.4, 26.3), V(0, 5.1, 13.3), 66),
+				key(5.75, V(0, 6.28, 27), V(0, 4.28, 15), 70),
 			}),
 		}),
 	}),
@@ -853,8 +875,7 @@ BossesCore.EXECUTION_SHOTS = likeTRex({
 -- An execution's beats of slow motion for the whole match (TimeService.SlowMotion), on the scene's clock: asked at
 -- At, the match eased to Scale over In, held Hold and let go over Out (real seconds). Open's are asked as the scene
 -- starts, the ending's once it is settled (the kit's Trigger less its Lock), so a beat in both endings after that is
--- written in both. Picked by the user from rendered previews (2026-11-28, execution_first_person.py's SLOW): the
--- same beats in every player's view, first person or third.
+-- written in both. The same beats in every player's view, first person or third.
 BossesCore.EXECUTION_SLOW = likeTRex({
 	TRex = table.freeze({
 		-- the stamp that throws the body up
@@ -866,8 +887,8 @@ BossesCore.EXECUTION_SLOW = likeTRex({
 	}),
 	Spider = table.freeze({
 		Open = table.freeze({}),
-		-- her fangs going into the head, then shutting through it
-		Kill = table.freeze({ slowBeat(2.95, 0.3, 0.06, 0.35, 0.35), slowBeat(4.0, 0.2, 0.05, 0.55, 0.5) }),
+		-- the cocoon tipping over her back and falling, let go to full speed as it nears the floor; bursting on it
+		Kill = table.freeze({ slowBeat(6.14, 0.42, 0.1, 0.34, 0.16), slowBeat(6.5, 0.2, 0.04, 0.55, 0.5) }),
 		-- the third shot breaking her fang as she lets go and rears
 		Escape = table.freeze({ slowBeat(4.47, 0.25, 0.06, 0.5, 0.5) }),
 	}),

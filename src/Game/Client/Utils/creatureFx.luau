@@ -1,7 +1,7 @@
 -- What the Spider Queen's cave family's effects share (CreaturesController's kinds), so its nine read as one family and
--- pay for one set of emitters: its colours, its rock (dust, gravel, a flat ring, the floor broken up), its red light (a
--- flash, bars, pixels, embers), its silk, the camera's shake, and calls owed a beat later. In the house look (VFX.md 30,
--- 51, 69). Stepped by CreaturesController on the enemies' clock. What only one of them throws is its own kind's.
+-- pay for one set of emitters: its colours, its rock, its light (painted in each creature's own, LIGHTS), its silk, the
+-- camera's shake, and calls owed a beat later. In the house look (VFX.md 30, 51, 69). Stepped by CreaturesController on
+-- the enemies' clock. What only one of them throws is its own kind's.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 -- Up through PlayerScripts (this module runs there), the copies that run (see HudController).
@@ -49,6 +49,66 @@ creatureFx.COLORS = table.freeze({
 local C = creatureFx.COLORS
 local SPRITES = creatureFx.SPRITES
 
+-- What the lit bursts (LIT) are drawn in, one for each creature: red cubes out of a body or left dripping read as blood,
+-- whatever threw them, and the game's age rating rests on there being none. Each is born Hot, cools through Full and Deep
+-- and dies Dark; Else is the unlit burst its pixels and embers go as while another's are still in the air. Queen is her
+-- own red light: the Red Queen's and the Crystal Eye's ray, never for what comes off a body.
+type TLight = { Hot: Color3, Full: Color3, Deep: Color3, Dark: Color3, Else: string? }
+creatureFx.LIGHTS = table.freeze({
+	Queen = { Hot = C.RED_HOT, Full = C.RED, Deep = C.RED_DEEP, Dark = C.RED_DARK },
+	-- The Burst Tick's: the house fire.
+	Fire = {
+		Hot = houseFire.Flame.Hot,
+		Full = houseFire.Flame.Amber,
+		Deep = houseFire.Flame.Orange,
+		Dark = Color3.fromRGB(96, 46, 26),
+		Else = "Sparks",
+	},
+	-- The Nest Walker's: a lantern's light through an egg's shell.
+	Egg = {
+		Hot = Color3.fromRGB(255, 251, 236),
+		Full = Color3.fromRGB(255, 208, 116),
+		Deep = Color3.fromRGB(214, 156, 88),
+		Dark = C.BONE_DEEP,
+		Else = "Bone",
+	},
+	-- The Cave Scorpion's: its violet shell.
+	Shell = {
+		Hot = Color3.fromRGB(238, 230, 255),
+		Full = C.SHELL_PALE,
+		Deep = C.SHELL,
+		Dark = C.SHELL_DEEP,
+		Else = "Gravel",
+	},
+	-- The Rock Worm's: the cave's stone struck.
+	Rock = {
+		Hot = Color3.fromRGB(226, 240, 250),
+		Full = C.ROCK_PALE,
+		Deep = C.ROCK,
+		Dark = C.ROCK_DEEP,
+		Else = "Gravel",
+	},
+	-- The Cart Crab's: its iron, cooling grey.
+	Iron = {
+		Hot = C.STEEL_HOT,
+		Full = C.STEEL,
+		Deep = Color3.fromRGB(132, 116, 108),
+		Dark = Color3.fromRGB(58, 62, 74),
+		Else = "Sparks",
+	},
+	-- The Web Spinner's: its silk.
+	Silk = {
+		Hot = Color3.new(1, 1, 1),
+		Full = C.SILK,
+		Deep = C.SILK_DEEP,
+		Dark = Color3.fromRGB(98, 92, 102),
+		Else = "Silk",
+	},
+} :: { [string]: TLight })
+-- The lit bursts and the longest any of each is in the air; the ones that linger past a flash.
+local LIT: { [string]: number } = table.freeze({ Glow = 0.3, Core = 0.1, Bars = 0.17, Pixels = 0.5, Embers = 1.3 })
+local LINGERS = table.freeze({ Pixels = true, Embers = true })
+
 local Tune = table.freeze({
 	RING_WAYS = 8,
 	SHAKE_ROUGHNESS = 9,
@@ -62,6 +122,10 @@ local Tune = table.freeze({
 
 local particles = scaledEmitters.New()
 local bursts: { [string]: ParticleEmitter } = {}
+-- The light each lit burst is painted in now, when the last of it is out of the air, and each light's ramps, made once.
+local painted: { [string]: string } = {}
+local litUntil: { [string]: number } = {}
+local ramps: { [string]: { [string]: ColorSequence } } = {}
 local ringThrows: { [string]: { ParticleEmitter } } = {}
 local ringScales: { [string]: number } = {}
 local anchor: Attachment? = nil
@@ -144,7 +208,7 @@ local function build(): Attachment
 	gravel.Color = ramp(C.ROCK_PALE, C.ROCK, C.ROCK_DEEP)
 	gravel.LightEmission = 0
 
-	-- A soft red light, biggest on its first frame.
+	-- A soft light, biggest on its first frame.
 	local glow = newBurst("Glow", SPRITES.SOFT, made)
 	glow.Lifetime = NumberRange.new(0.22, 0.3)
 	glow.Speed = NumberRange.new(0)
@@ -178,7 +242,7 @@ local function build(): Attachment
 	bars.LightEmission = 1
 	bars.Brightness = 1.8
 
-	-- Red pixels that swell as they fly, hang and pop.
+	-- Pixels that swell as they fly, hang and pop.
 	local pixels = newBurst("Pixels", SPRITES.BLOCK, made)
 	pixels.EmissionDirection = Enum.NormalId.Top
 	pixels.SpreadAngle = Vector2.new(80, 80)
@@ -215,11 +279,12 @@ local function build(): Attachment
 	sparks.Drag = 8
 	sparks.Acceleration = Vector3.new(0, -30, 0)
 	sparks.Size = numbers({ 0, 0.5, 1, 0.15 })
-	sparks.Color = ramp(C.STEEL_HOT, C.STEEL, C.RED_DEEP)
+	sparks.Color = ramp(C.STEEL_HOT, C.STEEL, C.BONE_DEEP)
 	sparks.LightEmission = 1
 	sparks.Brightness = 1.6
 
-	-- Chips of bone and shell.
+	-- Chips of bone and shell: what a blow knocks off one of the family. Never its red (Pixels): red bits off a struck body
+	-- read as blood, and the game's age rating rests on there being none.
 	local chips = newBurst("Bone", SPRITES.BLOCK, made)
 	chips.EmissionDirection = Enum.NormalId.Top
 	chips.SpreadAngle = Vector2.new(60, 60)
@@ -281,26 +346,63 @@ local function buildRing(): Part
 		attachment.CFrame = CFrame.Angles(0, (way - 1) / Tune.RING_WAYS * 2 * math.pi, 0)
 		attachment.Parent = holder
 		newThrow("RingRock", C.ROCK_PALE, C.ROCK_DEEP, 0, 0.6, attachment)
-		newThrow("RingRed", C.RED, C.RED_DEEP, 0.5, 0.5, attachment)
+		-- (Soot, and never fire: a coloured puff reads as smoke that changed colour.)
+		newThrow("RingSoot", houseFire.Flame.Soot, C.ROCK_DEEP, 0, 0.6, attachment)
 	end
 	holder.Parent = Workspace.Terrain
 	return holder
 end
 
+-- A light's ramp for each lit burst, made once.
+local function rampsOf(light: string): { [string]: ColorSequence }
+	local found = ramps[light]
+	if found then return found end
+	local own = creatureFx.LIGHTS[light]
+	local warm = ramp(own.Hot, own.Full, own.Deep)
+	local made = {
+		Glow = warm,
+		Core = ramp(own.Hot, own.Full),
+		Bars = warm,
+		Pixels = ramp(own.Hot, own.Full, own.Deep, own.Dark),
+		Embers = warm,
+	}
+	ramps[light] = made
+	return made
+end
+
+-- The lit burst `name` in `light`: the one emitter there is, painted when the light changes and nothing of it is in the air
+-- (a Color turns what is already thrown). Still in the air in another's: a flash, gone in a third of a second, takes the
+-- new light; pixels and embers go as the material the light names (Else); and the Queen's red is never laid over
+-- another's, hers go in the colour that is there.
+local function litBurst(name: string, light: string): ParticleEmitter
+	local emitter = bursts[name]
+	if painted[name] ~= light then
+		local isBusy = clock < (litUntil[name] or 0)
+		local other = creatureFx.LIGHTS[light].Else
+		if isBusy and LINGERS[name] and other then return bursts[other] end
+		if not isBusy or light ~= "Queen" then
+			emitter.Color = rampsOf(light)[name]
+			painted[name] = light
+		end
+	end
+	litUntil[name] = clock + LIT[name]
+	return emitter
+end
+
 -- `count` of the shared burst `name` (Dust, Gravel, Glow, Core, Bars, Pixels, Embers, Sparks, Bone, Silk) at `at`, thrown
--- up or along `direction`. An emitter fired at two places in one frame draws only one of them: a kind that throws the
--- same burst twice a frame staggers them (Later) or makes its own.
-function creatureFx.Burst(name: string, count: number, at: Vector3, direction: Vector3?)
+-- up or along `direction`; a lit one (LIT) in `light` (LIGHTS, or the Queen's). An emitter fired at two places in one
+-- frame draws only one of them: a kind that throws the same burst twice a frame staggers them (Later) or makes its own.
+function creatureFx.Burst(name: string, count: number, at: Vector3, direction: Vector3?, light: string?)
 	if count <= 0 then return end
 	local made = anchor or build()
 	anchor = made
 	made.WorldCFrame = if direction and direction.Magnitude > 1e-3
 		then CFrame.lookAt(at, at + direction) * CFrame.Angles(-math.pi / 2, 0, 0)
 		else CFrame.new(at)
-	fxBudget.Emit(bursts[name], count, at)
+	fxBudget.Emit(if LIT[name] then litBurst(name, light or "Queen") else bursts[name], count, at)
 end
 
--- A flat ring thrown out over the floor round `at`: "RingRock" or "RingRed", `count` from each of its eight throws,
+-- A flat ring thrown out over the floor round `at`: "RingRock" or "RingSoot", `count` from each of its eight throws,
 -- `scale` its reach (1 is about 12 studs). A new scale is a write an emitter: keep to a few.
 function creatureFx.Ring(name: string, count: number, at: Vector3, scale: number)
 	if count <= 0 then return end

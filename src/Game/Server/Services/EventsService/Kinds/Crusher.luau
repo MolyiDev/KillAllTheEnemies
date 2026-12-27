@@ -339,6 +339,12 @@ local function finish(crusher: TCrusher, outcome: number)
 	end
 end
 
+-- Nothing left to crush: a slam on nobody pays nothing, so it is over as its plate next lets go of the floor.
+function Crusher.Hurry()
+	local crusher = active
+	if crusher and crusher.Phase == "Cycle" then finish(crusher, EOutcome.Done) end
+end
+
 -- Recalled now, what it paid kept (the console's `event clear`).
 function Crusher.Sink()
 	local crusher = active

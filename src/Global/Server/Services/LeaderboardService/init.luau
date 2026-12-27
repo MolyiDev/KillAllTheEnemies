@@ -15,8 +15,8 @@
 -- again counts once. A lobby that grants one puts the donor's rows right on its own boards at once and tells everybody
 -- (Leaderboards.Donated), keeping the figure over a read that comes before the write lands.
 --
--- Reading: one board every READ_SECONDS in turn (GetSortedAsync is the tightest budget there is: 5 a minute and 2 a
--- player for a server), sent to everybody only when it changed, each player told where they stand on it. Each all-time
+-- Reading: a board every READ_SECONDS (GetSortedAsync is the tightest budget there is: 5 a minute and 2 a player for a
+-- server), a period's kills and wave in one turn (TURNS), sent to everybody only when it changed, each player told where they stand on it. Each all-time
 -- board's #1 stands as a statue on its plinth (the #1 donor's in the room's middle); clients dress the two side statues
 -- in the grand look when one player is #1 on both.
 --
@@ -572,10 +572,10 @@ local function keepDonated(
 	return rows.UserIds, rows.Names, rows.Values
 end
 
--- Reads board `index` and sends it on if it changed. Yields.
-local function read(index: number)
+-- Reads board `index` and sends it on if it changed. Returns whether it was read. Yields.
+local function read(index: number): boolean
 	local stat, period = LeaderboardsCore.Board(index)
-	if not stat or not period or not isOn() then return end
+	if not stat or not period or not isOn() then return false end
 	local name = LeaderboardsCore.StoreName(stat, period)
 	local floor = LeaderboardsCore.Floor(period, os.time())
 	health.Reads += 1
@@ -587,7 +587,7 @@ local function read(index: number)
 	if not ok then
 		health.ReadFailures += 1
 		report(name, page)
-		return
+		return false
 	end
 
 	-- A player just taken off may still be on a sorted page read soon after.
@@ -613,18 +613,41 @@ local function read(index: number)
 		boards[index] = board
 		sendBoard(nil, index, board)
 	end
-	showBoard(index, board :: TBoard)
+
+	return true
+end
+
+-- The boards read in one turn: a period's MOST KILLS and HIGHEST WAVE together, so whoever a run made #1 on both is given
+-- both crowns, and the grand one, in the same moment (one board a turn, the wave's came 45 s after the kills'); each
+-- donations board alone.
+local TURNS: { { number } } = {}
+for _, period in LeaderboardsCore.PERIODS do
+	table.insert(TURNS, { LeaderboardsCore.Index("Kills", period), LeaderboardsCore.Index("Wave", period) })
+	table.insert(TURNS, { LeaderboardsCore.Index("Donations", period) })
+end
+
+-- Every board of `turn` read, then shown once all are in. Yields.
+local function readTurn(turn: { number })
+	local fresh: { number } = {}
+	for _, index in turn do
+		if read(index) then table.insert(fresh, index) end
+	end
+	for _, index in fresh do
+		local board = boards[index]
+		if board then showBoard(index, board) end
+	end
 end
 
 local function readForever()
-	for index = 1, LeaderboardsCore.COUNT do
-		read(index)
+	for _, turn in TURNS do
+		readTurn(turn)
 	end
-	local index = 0
 	while true do
-		task.wait(Tune.READ_SECONDS)
-		index = index % LeaderboardsCore.COUNT + 1
-		read(index)
+		for _, turn in TURNS do
+			-- As many reads a minute however many a turn takes.
+			task.wait(Tune.READ_SECONDS * #turn)
+			readTurn(turn)
+		end
 	end
 end
 

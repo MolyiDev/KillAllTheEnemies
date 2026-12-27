@@ -1,7 +1,9 @@
 -- The tutorial's crystal field (PlanTutorial.md section 1): the meteor's violet crystals stood over the dig, every one
 -- the meteor shower's own model at a size of its own, and Bravo's four back to back by the pit, between it and the
--- landing. Laid from one seed, so the field is the same every run. Each crystal walls the floor under it (navFoot) and
--- holds it (mapRoom), so the crowd walks round them and nothing lands on one; the client draws them (TutorialController).
+-- landing, and the one that raises the dig's first hand (digStone). The rest come from one seed, but not to the same
+-- places every run: a weapon pad or the landing refuses one, and every draw after it moves. What a scene films is placed,
+-- never picked from them. Each crystal walls the floor under it (navFoot) and holds it (mapRoom), so the crowd walks
+-- round them and nothing lands on one; the client draws them (TutorialController).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 local Foot = require(ServerScriptService.Server.Utils.navFoot)
@@ -32,6 +34,10 @@ local Tune = table.freeze({
 	BRAVO_CLEAR = 17,
 	-- Clear of the T-Rex's crack from the pit to Bravo (TutorialCore.DigCrack; studs either side of it).
 	CHARGE_CLEAR = 11,
+	-- The first hand's crystal, turned this many degrees about Mira where the floor straight out from her is taken; and
+	-- how far from the hand any other's edge stands, so hers alone is in that shot and lit by it (Dig's HAND_CRYSTAL).
+	STONE_TURNS = { 0, -8, 8, -16, 16, -24, 24, -32, 32, -40, 40 },
+	HAND_CLEAR = 18,
 	-- Studs between two crystals' edges, at the least.
 	GAP = 5,
 	-- Sizes (the meteor shower's is 1); a few stand bigger.
@@ -259,6 +265,35 @@ local function bravoAt(pit: vector, landing: vector): vector?
 	return nil
 end
 
+-- The crystal that raises the dig's first hand, and the hand's place (TutorialCore.DigPlaces): always as far from Mira,
+-- `stand`, off to a side where `keepsClear` or something standing on the map refuses the way she looks. With no side free,
+-- that way all the same: the scene needs it more than what is there. Floor only held (mapRoom) is no bar: straight out
+-- from her the map keeps its room for a rest's pods, which the tutorial has none of, and turned from it the shot is
+-- another one, the rest of the four in it.
+local function digStone(stand: CFrame, keepsClear: (feet: vector, foot: number) -> boolean): (TCrystal, vector)
+	local size = TutorialCore.DIG_STONE_SIZE
+	local floorY = stand.Y
+	local facing = math.atan2(-stand.LookVector.X, -stand.LookVector.Z)
+	local function madeAt(feet: vector, turn: number): TCrystal
+		local yaw = facing + turn + TutorialCore.DIG_STONE_TURN
+		return { At = feet, Yaw = yaw, Size = size, Look = TutorialCore.DIG_STONE_LOOK }
+	end
+	for _, degrees in Tune.STONE_TURNS do
+		local turn = math.rad(degrees)
+		local handAt, stoneAt = TutorialCore.DigPlaces(stand, turn)
+		local hand = levelFloor(handAt.X, handAt.Z, floorY, 0.5)
+		local stone = levelFloor(stoneAt.X, stoneAt.Z, floorY, size)
+		if not hand or not stone or not keepsClear(stone, Tune.FOOT * size) then continue end
+		local reach = Tune.FOOT * size
+		if not Foot.IsOpen(stone, reach) or not Foot.IsOpen(hand, 1) then continue end
+		if not mapRoom.IsBare(stone, Vector3.new(reach * 2, Tune.HEIGHT * size, reach * 2), 0.6) then continue end
+		if mapRoom.IsBare(hand, Vector3.new(4, 6, 4), 0.6) then return madeAt(stone, turn), hand end
+	end
+	local handAt, stoneAt = TutorialCore.DigPlaces(stand, 0)
+	warn("[TutorialService] nowhere clear for the first hand's crystal: stood straight out from Mira")
+	return madeAt(vector.create(stoneAt.X, floorY, stoneAt.Z), 0), vector.create(handAt.X, floorY, handAt.Z)
+end
+
 -- The floor under the crystal `i` walled and held.
 local function wall(field: TField, i: number)
 	local crystal = field.Crystals[i]
@@ -298,8 +333,9 @@ function Field.Build(landing: CFrame): TField?
 		})
 	end
 
+	local hand: vector? = nil
 	-- Whether one of the field's crystals of this `foot` at `feet` stands clear of the landing, of the ground before its
-	-- door, of the pit, of Bravo and of the T-Rex's crack at them.
+	-- door, of the pit, of Bravo, of the T-Rex's crack at them and of the first hand (once it has its place).
 	local function keepsClear(feet: vector, foot: number): boolean
 		if flat(feet, landingAt) < Tune.LANDING_CLEAR + foot then return false end
 		local away = vector.create(feet.x - landingAt.x, 0, feet.z - landingAt.z)
@@ -308,8 +344,14 @@ function Field.Build(landing: CFrame): TField?
 		if distance < Tune.FRONT + foot and cosine > math.cos(Tune.FRONT_HALF) then return false end
 		if flat(feet, pit) < Tune.REACH_MIN - 1e-3 then return false end
 		if flat(feet, bravo) < Tune.BRAVO_CLEAR + foot then return false end
+		if hand and flat(feet, hand) < Tune.HAND_CLEAR + foot then return false end
 		return fromCrack(feet, crack) >= Tune.CHARGE_CLEAR + foot
 	end
+
+	local mira = TutorialCore.BravoSpots(bravoAt3, pitAt3)[TutorialCore.MIRA]
+	local stone, handAt = digStone(CFrame.lookAt(mira.At, mira.At + mira.Out), keepsClear)
+	table.insert(crystals, stone)
+	hand = handAt
 
 	local random = Random.new(Tune.SEED)
 	for _ = 1, Tune.TRIES do

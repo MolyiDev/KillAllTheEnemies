@@ -120,7 +120,7 @@ local state: Types.TShopState = {
 	IsOpen = source(false),
 	ToggledAt = source(-math.huge),
 	Owned = source({} :: { [string]: boolean }),
-	StarterEndsAt = source(0),
+	StarterEndsAt = source(nil :: number?),
 	IsStarterOver = source(false),
 	Trying = source({} :: { [string]: boolean }),
 	IsRestricted = source(true),
@@ -241,10 +241,22 @@ function ShopController.Owns(name: string): boolean
 	return state.Owned()[name] == true
 end
 
--- When the Starter Pack stops being offered to the player, os.time(); 0 while there is none to offer: its clock not
--- started (their first match), over, held already or off sale. Reads vide sources.
-function ShopController.StarterEndsAt(): number
-	return if ShopController.IsOffering(ShopCore.STARTER) then state.StarterEndsAt() else 0
+-- Whether offer `name` is on show for the player at all, theirs already or not (a pack of snacks there is no room for).
+-- Reads vide sources.
+function ShopController.IsShowing(name: string): boolean
+	return Parts.IsOffered(state, ShopCore.ByName[name])
+end
+
+-- When the Starter Pack stops being offered to the player, os.time(), 0 while its clock has not started (their first
+-- match does); nil while there is none to offer: over, held already, off sale, or the server has not said yet. Reads
+-- vide sources.
+function ShopController.StarterEndsAt(): number?
+	return if ShopController.IsOffering(ShopCore.STARTER) then state.StarterEndsAt() else nil
+end
+
+-- Whether the player's time for the Starter Pack has run out. Reads a vide source.
+function ShopController.IsStarterOver(): boolean
+	return state.IsStarterOver()
 end
 
 -- Whether offer `name` may be offered to the player now: not theirs, and on sale to them. Reads vide sources.
@@ -741,12 +753,12 @@ end
 -- The section `step` on from the one in view, round past the end (the pad's shoulders).
 function ShopController.TurnTab(step: number)
 	if not state.IsOpen() then return end
-	local count = #Parts.SECTIONS
+	local sections = Parts.SectionsOn(state)
 	local at = 1
-	for index, section in Parts.SECTIONS do
+	for index, section in sections do
 		if section.Key == state.Section() then at = index end
 	end
-	actions.PickSection(Parts.SECTIONS[(at - 1 + step) % count + 1].Key)
+	actions.PickSection(sections[(at - 1 + step) % #sections + 1].Key)
 end
 
 -- ============================== The receipt ==============================
@@ -1039,7 +1051,7 @@ local function step(now: number)
 	-- The Starter Pack's time running out: its card goes from the shop, and leaves if it is the one up over the lobby.
 	local endsAt = state.StarterEndsAt()
 	if
-		endsAt > 0
+		endsAt
 		and not state.IsStarterOver()
 		and ShopCore.IsOver(ShopCore.STARTER, endsAt, Workspace:GetServerTimeNow())
 	then

@@ -262,6 +262,7 @@ local modules: { [string]: any } = {
 		MakeRoom = function()
 			return true
 		end,
+		HoldBossArrival = function() end,
 		IsBossTime = function()
 			return isBoss
 		end,
@@ -370,6 +371,7 @@ local modules: { [string]: any } = {
 	TData = {},
 }
 modules.Raises = load("src/Game/Server/Services/MissionsService/Raises.luau", modules)
+modules.Bursts = load("src/Game/Server/Services/MissionsService/Bursts.luau", modules)
 local drill = load("src/Game/Server/Services/MissionsService/Kinds/Drill.luau", modules)
 
 -- ============================== The run

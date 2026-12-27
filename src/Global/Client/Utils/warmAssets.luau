@@ -6,8 +6,9 @@
 -- to next (WeaponRunController), the run's events in play (EventsController), its next boss (BossIntroController) and
 -- what each place plays whoever is in it (MatchController, LobbyController). Only what comes next, never all of a
 -- kind: a staged copy holds its meshes and textures for good and Refresh fetches a held sound again every countdown
--- (performance/load-2026-12-13). Each warm is a group a run lets go of once it is past (a gun climbed past, an event
--- over, a boss fallen).
+-- (performance/load-2026-12-13). The lobby's screens are the exception: any gun or look may be the next one picked, so
+-- all of them are fetched behind the player's back (Shown), their models alone. Each warm is a group a run lets go of
+-- once it is past (a gun climbed past, an event over, a boss fallen).
 local ContentProvider = game:GetService("ContentProvider")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -21,6 +22,7 @@ local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local GargoyleCore = require(ReplicatedStorage.GlobalShared.Core.GargoyleCore)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local LichCore = require(ReplicatedStorage.GlobalShared.Core.LichCore)
+local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local podClips = require(ReplicatedStorage.GlobalShared.Utils.podClips)
 local builtAhead = require(script.Parent.builtAhead)
@@ -152,6 +154,8 @@ type TPlace = {
 	Fetched: { { string } },
 	Drawn: { { string } },
 	Clips: { string }?,
+	-- A scene waits for its models to be drawn whole (IsDrawn): their paint is fetched and waited for too.
+	IsPainted: boolean?,
 }
 local PLACES = table.freeze({
 	Game = {
@@ -359,8 +363,8 @@ local PLACES = table.freeze({
 		},
 	},
 	-- The tutorial's intro, a set for each stretch of it in the order it plays (StationController, FETCH_ORDER). Its dig,
-	-- which the loading screen waits for: the cues, what is said in it, and the meteor's blow. Of Bravo's 31 lines most are
-	-- their rescue's: a new player waited for all of them.
+	-- which the loading screen waits for: the cues, what is said in it, the meteor (it came down white, 2026-12-26), its
+	-- blow and the green shard it carries. Of Bravo's 31 lines most are their rescue's: a new player waited for all of them.
 	Dig = {
 		Sounds = {},
 		Effects = { "TRexFx" },
@@ -371,7 +375,25 @@ local PLACES = table.freeze({
 			},
 		},
 		Fetched = { { "Sounds", "Station", "Dig" } },
-		Drawn = {},
+		Drawn = {
+			{ "Models", "Events", "Meteor", "green" },
+			{ "Models", "Events", "MeteorCrystal", "green" },
+			{ "Models", "Shards", "TRex" },
+		},
+		IsPainted = true,
+	},
+	-- The crystals that burst up out of the sand as it hits.
+	Crystals = {
+		Sounds = {},
+		Effects = {},
+		Picked = {},
+		Fetched = {},
+		Drawn = {
+			{ "Models", "Events", "MeteorCrystal", "violet" },
+			{ "Models", "Events", "MeteorCrystal", "pink" },
+			{ "Models", "Events", "MeteorCrystal", "cyan" },
+		},
+		IsPainted = true,
 	},
 	-- Their stand: the dead climbing out and the T-Rex bursting up.
 	Stand = {
@@ -395,6 +417,7 @@ local PLACES = table.freeze({
 			{ "Models", "Enemies", "MummyCat" },
 			{ "Models", "Enemies", "TRex" },
 		},
+		IsPainted = true,
 	},
 	-- The station: its room (its meshes and its studs), its cues, the commander's footsteps and headset, what hangs in its
 	-- windows (and in the photo's), and the pod they sit in.
@@ -435,6 +458,7 @@ local PLACES = table.freeze({
 			{ "Models", "Planet" },
 			{ "Models", "PlanetSpread" },
 		},
+		IsPainted = true,
 	},
 	-- The landing and the dark pod (dropPodShow's Events cues). A skip cuts straight to it, past the Deck's: what both play
 	-- is in both.
@@ -453,7 +477,8 @@ local PLACES = table.freeze({
 		Drawn = { { "Models", "Events", "DropPod" } },
 	},
 	-- The tutorial's story on the dig (TutorialController, StationController's Cannon): the caller and the satellite,
-	-- the ray's kit (Lich's, recoloured on the client) and the Cannon's beam, and the sounds the Cannon's scene layers.
+	-- the ray's kit (Lich's, recoloured on the client) and the Cannon's beam, the sounds the Cannon's scene layers, and
+	-- GOOBER for the photo.
 	-- Fetched as the field is laid, minutes before they are wanted: drawn only as needed, the satellite came in late.
 	Tutorial = {
 		-- Fetched again on the field: GOOBER's lines there come minutes after the station's fetch.
@@ -469,7 +494,9 @@ local PLACES = table.freeze({
 		Drawn = {
 			{ "Models", "Satellite" },
 			{ "Models", "OrbitalCaller" },
+			{ "Models", "Stall", "TraderRobot" },
 		},
+		IsPainted = true,
 	},
 	-- The AFK world is the lobby's code.
 	Lobby = {
@@ -727,8 +754,11 @@ type TGroup = {
 	Wait: "Now" | "Later",
 	-- Every Sound of it has been asked for (hearOnce): with none still waiting, all of it is here.
 	IsAsked: boolean,
-	-- Everything of it but its Sounds has been fetched, and its copies staged.
+	-- Everything of it but its Sounds has been fetched, and its copies staged; and when (os.clock).
 	IsIn: boolean,
+	InAt: number,
+	-- The loading screen waits for it (InOrder's at-once): its copies stand before the lens under that cover.
+	IsOpening: boolean,
 }
 local groups: { [string]: TGroup } = {}
 -- Instances already sent to PreloadAsync, for good (families and kits are shared between classes and guns), and the
@@ -745,6 +775,8 @@ local setWaiters: { [string]: { () -> () } } = {}
 local warming: { Model } = {}
 -- How far each staged copy reaches from its pivot (half its box's diagonal).
 local reach: { [Model]: number } = {}
+-- The copies of what the loading screen waits for: before the lens under it, not behind (placeStaged).
+local opening: { [Model]: true } = {}
 local stage: Folder? = nil
 -- When each leaves the camera (os.clock): on its own, or a place's hundreds were all moved every frame until the last.
 local stagedUntil: { [Model]: number } = {}
@@ -785,6 +817,8 @@ type TOrdered = {
 local ordered: TOrdered? = nil
 -- The next goes on after this long whatever is still missing: one picture that never comes holds up nothing.
 local ORDER_SECONDS = 10
+-- A staged copy counts as painted this long after it was put by the lens, its images here.
+local PAINT_SECONDS = 0.6
 -- The instances staged in this frame's turns, and who waits for the next one's.
 local stagedNow = 0
 local waitingNext: { thread } = {}
@@ -847,6 +881,8 @@ local function newGroup(name: string, isBank: boolean?): TGroup?
 		Wait = if HANDS[string.match(name, "^%a+") or ""] then "Now" else "Later",
 		IsAsked = false,
 		IsIn = false,
+		InAt = math.huge,
+		IsOpening = false,
 	}
 	groups[name] = group
 	return group
@@ -866,6 +902,7 @@ local function forget(name: string)
 		local index = table.find(warming, holder)
 		if index then table.remove(warming, index) end
 		reach[holder] = nil
+		opening[holder] = nil
 		stagedUntil[holder] = nil
 		holder:Destroy()
 	end
@@ -1000,9 +1037,12 @@ local function stageFolder(): Folder
 	return made
 end
 
--- `holder` behind the camera at `view`, parked with none.
+-- `holder` behind the camera at `view`, parked with none. What the loading screen waits for stands before the lens while
+-- that covers it: a texture is only sure to be ready once it is drawn, and only there does nobody see it.
 local function placeStaged(holder: Model, view: CFrame?)
-	holder:PivotTo(if view then view * CFrame.new(0, 0, STAGE.BEHIND + (reach[holder] or 0)) else STAGE.PARKED)
+	local away = STAGE.BEHIND + (reach[holder] or 0)
+	if opening[holder] and not LoadingGate.IsLifted then away = -away end
+	holder:PivotTo(if view then view * CFrame.new(0, 0, away) else STAGE.PARKED)
 end
 
 local function stepStage()
@@ -1043,6 +1083,7 @@ local function stageCopies(drawn: { Instance }, group: TGroup)
 		local middle, size = holder:GetBoundingBox()
 		holder.WorldPivot = middle
 		reach[holder] = size.Magnitude / 2
+		if group.IsOpening then opening[holder] = true end
 		local camera = Workspace.CurrentCamera
 		placeStaged(holder, if camera then camera.CFrame else nil)
 		holder.Parent = stageFolder()
@@ -1251,9 +1292,11 @@ local function start(group: TGroup, run: () -> ())
 	local function whole()
 		if group.IsHeld then run() end
 		group.IsIn = true
+		group.InAt = os.clock()
 	end
 	local list = ordered
-	if not list or placeIn(list.AtOnce, group.Name) then
+	group.IsOpening = list ~= nil and placeIn(list.AtOnce, group.Name) ~= nil
+	if not list or group.IsOpening then
 		task.spawn(whole)
 		return
 	end
@@ -1261,20 +1304,56 @@ local function start(group: TGroup, run: () -> ())
 	if not list.IsRunning then task.spawn(runOrdered, list) end
 end
 
+-- The pictures the models under `drawn` are painted with, each once: PreloadAsync passes a SurfaceAppearance over, and
+-- nothing says when one has come, but as a picture it is fetched and waited for like any other. `hasGlows`: the masks
+-- of what glows on them too.
+function warmAssets.PaintsOf(drawn: { Instance }, hasGlows: boolean?): { string }
+	local pictures: { string } = {}
+	local seen: { [string]: true } = {}
+	local function add(picture: string?)
+		if not picture or seen[picture] then return end
+		seen[picture] = true
+		table.insert(pictures, picture)
+	end
+	for _, model in drawn do
+		for _, paint in model:GetDescendants() do
+			if not paint:IsA("SurfaceAppearance") then continue end
+			-- Not ColorMap: a game's script may not read that one.
+			add(paint.ColorMapContent.Uri)
+			if hasGlows then add(paint.EmissiveMaskContent.Uri) end
+		end
+	end
+	return pictures
+end
+
+-- `pictures` (content ids) added to `asked` for preload.
+local function addPictures(pictures: { string }, asked: { any })
+	for _, picture in pictures do
+		if picture == "" then continue end
+		-- Never as a bare id: PreloadAsync fails those (preloadAssets).
+		local label = Instance.new("ImageLabel")
+		label.Image = picture
+		table.insert(asked, label)
+	end
+end
+
 -- Every sound among `assets` is fetched by hearOnce. PreloadAsync walks the rest's descendants for their content (a
 -- model's meshes, a kit's particle textures) unless they were sent before, then the models in `drawn` (all among
 -- `assets`) are staged for `group`, unless it was let go meanwhile. It yields, so it runs on its own thread, a piece a
--- turn (takeTurn); a failed fetch is only fetched again on first use.
-local function fetch(assets: { Instance }, drawn: { Instance }, group: TGroup)
+-- turn (takeTurn); a failed fetch is only fetched again on first use. `isPainted`: something waits for it to be drawn
+-- (IsDrawn), so it is in only once its paint is, and what another group has asked for already is waited for too.
+local function fetch(assets: { Instance }, drawn: { Instance }, group: TGroup, isPainted: boolean?)
 	start(group, function()
 		-- On its turn: what a group far back in an order had marked as sent, an earlier one would have gone without.
 		local sounds = ReplicatedStorage:FindFirstChild("Sounds")
 		local rest: { Instance } = {}
 		for _, asset in assets do
-			if asset:IsA("Sound") or (sounds and asset:IsDescendantOf(sounds)) or sent[asset] then continue end
+			if asset:IsA("Sound") or (sounds and asset:IsDescendantOf(sounds)) then continue end
+			if sent[asset] and not isPainted then continue end
 			sent[asset] = true
 			table.insert(rest, asset)
 		end
+		if isPainted then addPictures(warmAssets.PaintsOf(drawn), rest) end
 
 		hearOnce(assets, group)
 		preload(rest)
@@ -1403,6 +1482,64 @@ end
 -- Lets go of gun `gunId` in look `look` (nil: every look), as warmAssets.Gun was given them.
 function warmAssets.ForgetGun(gunId: number, look: number?)
 	forget(gunGroup(gunId, look))
+end
+
+-- How many of Shown's models are fetched at once: the line is shared with the place's own.
+local SHOWN_AT_ONCE = 4
+
+-- Fetches the model of everything the lobby's screens put on show, once, a few at a time: every gun in the order the
+-- weapons screen deals them, then every look of the locker's, then the guns' golds. Fetched only as it was picked, a gun
+-- left its plinth empty for a second or more (a player's report, 2026-12-27). No sounds, no kits: what is held, worn or
+-- tried brings its own (Gun, Class). A copy of each stands in the scene, which draws a texture pack no script can ask for
+-- (SurfaceAppearance.TexturePack), and is held; on Low, where a phone is short of memory, and of the golds, only until its
+-- files are down.
+function warmAssets.Shown()
+	local group = newGroup("Shown", true)
+	if not group then return end
+
+	local models: { Instance } = {}
+	local golds: { Instance } = {}
+	for _, guns in LoadoutCore.ByTier do
+		for _, gun in guns do
+			addOnce(GunsCore.GetModel(gun), models)
+			for each, skin in gun.Skins or {} do
+				addOnce(GunsCore.GetModel(GunsCore.Look(gun, each)), if skin.IsGold then golds else models)
+			end
+		end
+	end
+	local equipment = folderAt({ "Models", "Equipment" })
+	local animals = folderAt({ "Models", "AnimalBox" })
+	for _, look in EquipmentCore.Looks do
+		local animal = EquipmentCore.AnimalOf(look)
+		if animal then
+			addOnce(if animals then animals:FindFirstChild(animal) else nil, models)
+		elseif look.ModelName ~= "" then
+			addOnce(if equipment then equipment:FindFirstChild(look.ModelName) else nil, models)
+		end
+	end
+	local heldTo = #models
+	table.move(golds, 1, #golds, heldTo + 1, models)
+
+	local nextUp = 1
+	local function work()
+		while nextUp <= #models do
+			local index = nextUp
+			nextUp += 1
+			local model = models[index]
+			sent[model] = true
+			local asked: { any } = { model }
+			addPictures(warmAssets.PaintsOf({ model }, true), asked)
+			preload(asked)
+			-- Asked each time: an Automatic client may drop to Low on the way.
+			local isHeld = index <= heldTo and GraphicsQualityController.Tier() > GraphicsQualityController.LOW
+			local passing = if isHeld then nil else newGroup(`Shown {index}`, true)
+			stageCopies({ model }, passing or group)
+			if passing then task.delay(STAGE.SECONDS, forget, passing.Name) end
+		end
+	end
+	for _ = 1, SHOWN_AT_ONCE do
+		task.spawn(work)
+	end
 end
 
 -- Only the sounds of a show that draws its own models (the SHOP's theatre), as group `Show <name>`: class `classId`'s
@@ -1589,13 +1726,7 @@ function warmAssets.Set(
 	start(group, function()
 		task.spawn(hearOnce, sounds or {}, group)
 		local asked: { any } = table.clone(assets)
-		for _, picture in pictures do
-			if picture == "" then continue end
-			-- Never as a bare id: PreloadAsync fails those (preloadAssets).
-			local label = Instance.new("ImageLabel")
-			label.Image = picture
-			table.insert(asked, label)
-		end
+		addPictures(pictures, asked)
 		preload(asked)
 		stageCopies(shown, group)
 		setsReady[key] = true
@@ -1636,6 +1767,13 @@ end
 function warmAssets.IsIn(name: string): boolean
 	local group = groups[name]
 	return group ~= nil and group.IsIn and isHeard(group)
+end
+
+-- Whether the models of group `name` can be shown whole: here, and their copies drawn long enough to be painted
+-- (PAINT_SECONDS). Its Sounds are not counted.
+function warmAssets.IsDrawn(name: string): boolean
+	local group = groups[name]
+	return group ~= nil and os.clock() - group.InAt >= PAINT_SECONDS
 end
 
 -- From now until all of it is in, what is fetched comes one group after another: those whose names start with one of
@@ -1835,7 +1973,7 @@ function warmAssets.Place(name: string)
 		addClip(id, assets)
 	end
 
-	fetch(assets, drawn, group)
+	fetch(assets, drawn, group, place.IsPainted)
 end
 
 -- Fetches what `pieces` (worn equipment) play as their tricks go off (TRICK_EXTRAS).
@@ -1854,6 +1992,27 @@ function warmAssets.Pieces(pieces: { TData.TEquipment })
 		end
 		local drawn: { Instance } = {}
 		if extra.Drawn then addDrawn(folderAt({ "Models", "Equipment", extra.Drawn }), assets, drawn) end
+		fetch(assets, drawn, group)
+	end
+end
+
+-- Fetches the Animal Box's looks among `looks` (worn by somebody here, or just out of the box): each one's model, its kit and what it is
+-- heard with. Put on with nothing of it here, it stood bare until its texture came.
+function warmAssets.Animals(looks: { EquipmentCore.TLook })
+	for _, look in looks do
+		-- The bats are an aura (their one model BatSwarm): every other look has its own name.
+		local name = EquipmentCore.AnimalOf(look)
+			or if look.Cosmetic and look.Cosmetic.Aura == "Bats" then "BatSwarm" else nil
+		local group = if name then newGroup(`Animal {name}`) else nil
+		if not name or not group then continue end
+		-- The four cats share a kit and their sounds.
+		local kind = string.split(name, "_")[1]
+		local assets: { Instance } = {}
+		local drawn: { Instance } = {}
+		addDrawn(folderAt({ "Models", "AnimalBox", name }), assets, drawn)
+		if name == "TurtleSurf" then addDrawn(folderAt({ "Models", "AnimalBox", "TurtleWave" }), assets, drawn) end
+		addOnce(folderAt({ "Effects", "AnimalBox", kind }), assets)
+		addOnce(folderAt({ "Sounds", "Cosmetics", kind }), assets)
 		fetch(assets, drawn, group)
 	end
 end

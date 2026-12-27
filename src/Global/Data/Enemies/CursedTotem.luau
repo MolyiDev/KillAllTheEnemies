@@ -18,10 +18,14 @@ local data: TData.TEnemy = {
 	Sounds = { Group = "Events", Hit = "TotemHit" },
 	-- Its model's stone, bone and basalt (Assets/models/Events/CursedTotem/totem.py's MATERIALS), for the chips a blow
 	-- knocks off it.
-	Colors = {
-		Skin = Color3.fromRGB(98, 82, 95),
-		Top = Color3.fromRGB(232, 212, 172),
-		Legs = Color3.fromRGB(64, 53, 74),
+	Pieces = {
+		Of = "Stone",
+		Bricks = {
+			Color3.fromRGB(98, 82, 95),
+			Color3.fromRGB(232, 212, 172),
+			Color3.fromRGB(64, 53, 74),
+		},
+		Hero = Color3.fromRGB(232, 212, 172),
 	},
 	-- Its aim (EnemiesCore.AimShape, from this with no rig): its pole, 5.25 wide, and 18 tall to the crystal's point
 	-- floating over its skull (the thing players aim at). EventsController.Totem grows its model to this height.

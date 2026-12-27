@@ -12,7 +12,8 @@
         "IntervalSeconds": 60,
         "Gems": 2,
         "XpPercent": 0.5,
-        "PremiumGems": 2
+        "PremiumGems": 2,
+        "SnackEvery": 6000
     },
     "Disabled": {
         "Weapons": [],

@@ -19,6 +19,9 @@ export type TAfkState = {
 	-- What the session has paid, Gems and XP (percents of a level), the payouts still in the air included.
 	Gems: Source<number>,
 	Xp: Source<number>,
+	-- The BOX SNACKS found by luck, and UiClock's stamp of the last.
+	Snacks: Source<number>,
+	SnackAt: Source<number>,
 	-- os.clock() of the next payout, the interval, and what one pays this player.
 	NextAt: Source<number>,
 	Interval: Source<number>,

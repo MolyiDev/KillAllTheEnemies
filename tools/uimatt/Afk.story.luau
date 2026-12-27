@@ -101,6 +101,8 @@ return {
 			SecondsAt = source(start),
 			Gems = source(24),
 			Xp = source(6),
+			Snacks = source(1),
+			SnackAt = source(-math.huge),
 			NextAt = source(start + (if moment == "Payout" then MOMENT_AT else 23)),
 			Interval = source(60),
 			GemsPer = source(2),

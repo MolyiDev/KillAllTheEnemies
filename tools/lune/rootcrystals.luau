@@ -67,6 +67,8 @@ end
 -- ============================== The stand-ins
 
 local clock, nextId = 0, 0
+-- Whether the boss is kept waiting (RoundService.HoldBossArrival).
+local isBossHeld = false
 local bodies: { [any]: any } = {}
 local held, walls, walled = {}, 0, {}
 local removing, hitting, sent = {}, {}, {}
@@ -219,6 +221,9 @@ local modules: { [string]: any } = {
 	RoundService = {
 		Round = 3,
 		MapName = "SpiderCave",
+		HoldBossArrival = function(isHeld)
+			isBossHeld = isHeld
+		end,
 		MakeRoom = function()
 			return true
 		end,
@@ -371,6 +376,8 @@ local env = setmetatable({
 }, { __index = getfenv() })
 local RAISES = "src/Game/Server/Services/MissionsService/Raises.luau"
 modules.Raises = luau.load(fs.readFile(`{ROOT}/{RAISES}`), { debugName = RAISES, environment = env })()
+local BURSTS = "src/Game/Server/Services/MissionsService/Bursts.luau"
+modules.Bursts = luau.load(fs.readFile(`{ROOT}/{BURSTS}`), { debugName = BURSTS, environment = env })()
 local FILE = "src/Game/Server/Services/MissionsService/Kinds/Crystals.luau"
 local Crystals = luau.load(fs.readFile(`{ROOT}/{FILE}`), { debugName = FILE, environment = env })()
 
@@ -444,6 +451,58 @@ for run = 1, RUNS do
 	table.clear(bodies)
 	table.clear(walled)
 end
+
+-- A burst over 600 (MissionsService/Bursts): each as its edge gets there and the nearest first, a few a step even after a
+-- step of a whole second, the boss held till the last has fallen and the show is over.
+do
+	local Bursts = modules.Bursts
+	local doomed, distances, fallen = {}, {}, {}
+	local since = clock
+	local burst = { At = vector.zero, Since = since, Speed = 70, By = nil }
+	for index = 1, 600 do
+		local far, turn = 8 + 110 * math.sqrt(math.random()), math.random() * 2 * math.pi
+		local entity = `crowd{index}`
+		bodies[entity] = {
+			Data = { Id = 1 },
+			Position = vector.create(math.cos(turn) * far, 0, math.sin(turn) * far),
+			CurrentHealth = 100,
+			MaxHealth = 100,
+		}
+		doomed[entity], distances[entity] = burst, far
+	end
+	local most, isHitched = 0, false
+	for step = 1, 600 do
+		-- One long frame in the middle of it.
+		local dt = if step == 40 then 1 else 1 / 60
+		isHitched = isHitched or step == 40
+		clock += dt
+		Bursts.Hold(doomed, clock, since + 2)
+		local before = {}
+		for entity in doomed do
+			before[entity] = true
+		end
+		check(next(before) == nil or isBossHeld, "the boss comes with bodies still to fall")
+		Bursts.Step(doomed, clock)
+		local count, farthest = 0, 0
+		for entity in before do
+			if doomed[entity] then continue end
+			count += 1
+			farthest = math.max(farthest, distances[entity])
+			table.insert(fallen, entity)
+			check(distances[entity] <= (clock - since) * 70 + 0.01, "one died before the edge got to it")
+		end
+		for entity in doomed do
+			if count >= 10 then check(distances[entity] >= farthest, "a nearer one outlived a farther one") end
+		end
+		most = math.max(most, count)
+	end
+	Bursts.Hold(doomed, clock, since + 2)
+	check(#fallen == 600 and next(doomed) == nil, `{#fallen} of 600 fell`)
+	check(most <= 10, `{most} in one step`)
+	check(not isBossHeld, "the boss is held for good")
+	table.clear(bodies)
+end
+
 local areas = 0
 for _ in where do
 	areas += 1

@@ -22,6 +22,8 @@ local Layout = table.freeze({
 	BAND = 28,
 	OPEN = Vector2.new(960, 890),
 	OPEN_SIZE = Vector2.new(420, 98),
+	-- Where snacks come from, for whoever can feed it nothing else: over the button.
+	EARNED_Y = 796,
 	-- How many at once at its right as SPIN's is, the skip pass at its left, both one gap off it.
 	COUNT = Rect.new(1190, 844, 1404, 936),
 	SKIP = Vector2.new(684, 890),
@@ -40,7 +42,6 @@ local Layout = table.freeze({
 	-- Where a prize stands to be read, and the Gems' counter's own middle, where those paid back land.
 	MIDDLE = Vector2.new(960, 470),
 	GEMS = Vector2.new(960 + Snacks.GEMS_SHIFT - 81, 50),
-	SKIP_ROBUX = 99,
 })
 
 return Layout

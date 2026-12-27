@@ -1105,6 +1105,8 @@ Bosses/SpiderQueen/Flop/Footstep_Stone_Land_11|rbxassetid://90369114665616|1.785
 UI/Order/StampDaily|rbxassetid://91623874510220|2.493|1|UI|PlayOnRemove,RollOff=Inverse
 UI/Order/StampWeekly|rbxassetid://108138047196909|3.27|1|UI|PlayOnRemove,RollOff=Inverse
 UI/Achievements/Strike|rbxassetid://85166757921847|1.61|1|UI|PlayOnRemove,RollOff=Inverse
+UI/Achievements/StageRises|rbxassetid://82317122526013|0.9305|1|UI|PlayOnRemove,RollOff=Inverse
+UI/Achievements/StageStrike|rbxassetid://94992426481318|1.6208|1|UI|PlayOnRemove,RollOff=Inverse
 UI/InviteGift/Stamp|rbxassetid://128451580742084|1.483|1|UI|PlayOnRemove,RollOff=Inverse
 UI/Mutation/Potions|rbxassetid://136754700727536|0.875|1|UI|PlayOnRemove,RollOff=Inverse
 UI/Mutation/Soul/Soul_1|rbxassetid://112658298844574|0.995|1|UI|PlayOnRemove,RollOff=Inverse
@@ -3409,6 +3411,7 @@ Station/Photo/Out|rbxassetid://74736415908195|0.7556|1|Effects|
 Station/Deck/Headset|rbxassetid://136391822285170|1.8387|1|Effects|
 Station/Intro/Title|rbxassetid://81794158023357|1.7884|1|Effects|
 Station/Photo/Timer|rbxassetid://118523592855894|0.2285|1|Effects|
+Station/Photo/Mask|rbxassetid://94266757617579|0.858|1|Effects|
 UI/Welcome/Arrive|rbxassetid://78207810328860|1.7801|1|UI|PlayOnRemove,RollOff=Inverse
 Voices/Goober/StreakSafe|rbxassetid://80735959001975|1.122|1|Focus|
 Voices/Goober/SavedGift|rbxassetid://92404073832776|1.122|1|Focus|
@@ -4426,3 +4429,15 @@ Bosses/TRexStory/FirstRoar|rbxassetid://108658859563809|1.8228|1|Effects|
 Bosses/TRexStory/DrawsAir|rbxassetid://122323670413202|0.8027|1|Effects|
 Bosses/TRexStory/RoarBelow|rbxassetid://98088214979921|1.9317|1|Effects|
 Bosses/TRexStory/BitesThrough|rbxassetid://116510861523099|1.8121|1|Effects|
+Bosses/SceneRings/QueenEnding|rbxassetid://85723198435672|1.8855|1|Effects|
+Bosses/SceneRings/BrokenOpening|rbxassetid://108762135084063|1.446|1|Effects|
+Bosses/SceneRings/BrokenEntrance|rbxassetid://125274608397586|1.3159|1|Effects|
+Bosses/SceneRings/BrokenEnding|rbxassetid://115668382213431|1.6386|1|Effects|
+Bosses/SceneRings/CrystalOpening|rbxassetid://127327976709693|1.4155|1|Effects|
+Bosses/SceneRings/CrystalEntrance|rbxassetid://115490758009599|1.1698|1|Effects|
+Bosses/SceneRings/CrystalDeath|rbxassetid://88296626514728|1.5663|1|Effects|
+Bosses/SceneRings/QueenOpening|rbxassetid://130147678809701|1.3384|1|Effects|
+Bosses/SceneRings/QueenEntrance|rbxassetid://75452073409296|1.2984|1|Effects|
+Bosses/SceneRings/RedOpening|rbxassetid://84126559392783|1.4892|1|Effects|
+Bosses/SceneRings/RedEntrance|rbxassetid://126843564793295|1.2026|1|Effects|
+Bosses/SceneRings/RedEnding|rbxassetid://126153549494582|1.6104|1|Effects|

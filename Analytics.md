@@ -114,7 +114,7 @@ amounts.
 | `Extract` | Gems | Gameplay | | The bonus for going home after a boss |
 | `Order` | Gems | Gameplay | | Daily and weekly orders (`Mission` before 2026-12-17) |
 | `RunMission` | Gems | Gameplay | | The mission a run was for, paid as a pod takes the player home |
-| `Achievement` | Gems | Gameplay | | |
+| `Achievement` | Gems | Gameplay | | Counted as the player looks at ORDERS and gets it, as an order's |
 | `Index` | Gems | Gameplay | | |
 | `LevelReward` | Gems | Gameplay | | Both rows |
 | `Dissolve` | Shards | Shop | the shard type | A potion dissolved |

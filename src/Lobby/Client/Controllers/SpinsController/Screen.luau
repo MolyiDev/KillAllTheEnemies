@@ -473,7 +473,7 @@ local function oddsPanel(
 		local prize = SpinsCore.PRIZES[index]
 		outcomes[place] = {
 			Text = Components.Commas(prize.Amount),
-			Word = if prize.Kind == "Xp" then "XP" else "GEMS",
+			Word = Parts.WordOf(prize),
 			Picture = Parts.PictureOf(prize),
 			-- The jackpot in the palette's own violet, which its row's face is baked in.
 			Accent = if prize.IsJackpot then Palette.Violet else Parts.AccentOf(prize),

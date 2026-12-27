@@ -408,7 +408,7 @@ local function land(prizes: { number })
 		if not data then continue end
 		if data.Kind == "Gems" then
 			gems += data.Amount
-		else
+		elseif data.Kind == "Xp" then
 			xp += data.Amount
 		end
 	end
@@ -428,7 +428,8 @@ local function land(prizes: { number })
 		lastLanding = landAt
 		doneAt = math.max(doneAt, landAt + Reel.LAND_SECONDS)
 		local data = SpinsCore.PRIZES[prize]
-		if prize > 0 and data then
+		-- (A snack flies nowhere: the HUD has no counter of them.)
+		if prize > 0 and data and data.Kind ~= "Snacks" then
 			plan.PayAt = landAt + Tune.PAY_DELAY
 			plan.Pieces = Payout.Count(data)
 			if data.Kind == "Xp" then
@@ -490,6 +491,8 @@ local function soundLanding(spin: Types.TSpin)
 		uiSounds.Play("Back")
 	elseif prize.IsJackpot then
 		uiSounds.Reward("Mythic")
+	elseif prize.Kind == "Snacks" then
+		uiSounds.Reward("Legendary")
 	elseif prize.Amount >= 100 or prize.Kind == "Xp" and prize.Amount >= 50 then
 		uiSounds.Reward("Epic")
 	else

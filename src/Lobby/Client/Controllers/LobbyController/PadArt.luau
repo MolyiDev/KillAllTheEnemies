@@ -6,7 +6,14 @@
 -- stand 0.06 / 0.04 out from its sides, the X bars run inside the Z bars' ends and sit inside their height (0.02 up
 -- from the bottom, 0.03 down from the top, so the corners where they cross share no face), and the glow starts
 -- above the rim on Parts that draw nothing but their SurfaceGuis.
+--
+-- While a pad is empty and this player could take it, arrows on the floor lead up to its open side and stop short of it,
+-- a light running along them: the run's own way-to-the-pod arrow (Game's podGuide, VFX.md 100), one Texture on one flat
+-- part each. Only the lobby has them: in the AFK world the gift's and the AFK zone's rings stand where they would lie.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
+local Workspace = game:GetService("Workspace")
+local AfkCore = require(ReplicatedStorage.Shared.Core.AfkCore)
 
 local RIM_WIDTH = 0.62
 local RIM_SINK = 0.1
@@ -26,13 +33,54 @@ local TINT_INFO = TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirectio
 local FLASH_INFO = TweenInfo.new(0.55, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 local FLASH_COLOR = Color3.new(1, 1, 1)
 
+-- A Texture's colour glows past 1.
+local function glowing(color: Color3, glow: number): Color3
+	return Color3.new(color.R * glow, color.G * glow, color.B * glow)
+end
+
+local Arrow = table.freeze({
+	-- guide_arrow.py's picture and shape (Assets/effects/podguide), as big as reads from the hall's mouth.
+	IMAGE = "rbxassetid://97160171812538",
+	SIZE = Vector3.new(5.9, 0.1, 5.25),
+	-- How far off the pad's middle each lies, the furthest first (the light's way), and how see-through it is. The pad's
+	-- edge is 4.1 off: the nearest one's tip stops over a stud short of it.
+	PLACES = {
+		{ Off = 13, Transparency = 0.35 },
+		{ Off = 8, Transparency = 0.1 },
+	},
+	-- Its top over the hall's floor, which the pad's foot stands on.
+	LIFT = 0.07,
+	-- The pad's own green washes out to white on the pale floor once it glows: a deeper one.
+	COLOR = glowing(Color3.fromRGB(22, 255, 111), 1.15),
+	LIT = glowing(Color3.fromRGB(140, 255, 185), 2),
+	-- The light: a pass every WAVE seconds, each arrow LAG of a pass after the one before it, lit for SHARE of one.
+	-- Written in STEPS, and only on pads within NEAR studs of the camera.
+	WAVE = 1.8,
+	LAG = 0.14,
+	SHARE = 0.36,
+	STEPS = 12,
+	NEAR = 130,
+})
+
 export type TPadArt = {
 	Rims: { BasePart },
 	Glows: { Frame },
 	Color: Color3?,
+	-- Its arrows, the furthest first, whether they are out, and where the pad is.
+	Arrows: { TArrow },
+	IsInviting: boolean,
+	At: Vector3,
 }
 
+-- `Lit`: the step of the light it was last written with.
+type TArrow = { Texture: Texture, Transparency: number, Lit: number }
+
 local PadArt = {}
+
+-- Seconds a pass of the light along the arrows takes, and how near the camera a pad's are lit: the words over the pad
+-- (Party/Board) keep the same beat as near.
+PadArt.WAVE = Arrow.WAVE
+PadArt.NEAR = Arrow.NEAR
 
 local function bar(parent: Instance, size: Vector3, cframe: CFrame): BasePart
 	local part = Instance.new("Part")
@@ -84,6 +132,38 @@ local function wall(parent: Instance, size: Vector3, cframe: CFrame, glows: { Fr
 	end
 end
 
+-- The arrows before the pad's open side (its +Z), unseen until Invite.
+local function arrowsOf(pad: BasePart, parent: Instance): { TArrow }
+	local arrows: { TArrow } = {}
+	if AfkCore.IsAfkWorld() then return arrows end
+	local y = -pad.Size.Y / 2 + Arrow.LIFT - Arrow.SIZE.Y / 2
+	for index, place in Arrow.PLACES do
+		local part = Instance.new("Part")
+		part.Name = "Arrow"
+		part.Anchored = true
+		part.CanCollide = false
+		part.CanTouch = false
+		part.CanQuery = false
+		part.CastShadow = false
+		part.Transparency = 1
+		part.Size = Arrow.SIZE
+		-- The picture's tip lies at the part's +Z, turned to the pad.
+		part.CFrame = pad.CFrame * CFrame.new(0, y, place.Off) * CFrame.Angles(0, math.pi, 0)
+		local texture = Instance.new("Texture")
+		texture.Face = Enum.NormalId.Top
+		texture.Texture = Arrow.IMAGE
+		texture.StudsPerTileU = Arrow.SIZE.X
+		texture.StudsPerTileV = Arrow.SIZE.Z
+		texture.Color3 = Arrow.COLOR
+		texture.Transparency = 1
+		texture.Parent = part
+		part.Parent = parent
+		arrows[index] = { Texture = texture, Transparency = place.Transparency, Lit = 0 }
+	end
+
+	return arrows
+end
+
 function PadArt.Build(pad: BasePart, parent: Instance): TPadArt
 	local model = Instance.new("Model")
 	model.Name = pad.Name
@@ -123,8 +203,9 @@ function PadArt.Build(pad: BasePart, parent: Instance): TPadArt
 		)
 	end
 
+	local arrows = arrowsOf(pad, model)
 	model.Parent = parent
-	return { Rims = rims, Glows = glows, Color = nil }
+	return { Rims = rims, Glows = glows, Color = nil, Arrows = arrows, IsInviting = false, At = pad.Position }
 end
 
 -- Eases to `color`; the first tint is immediate, so a pad never fades in from white.
@@ -146,6 +227,32 @@ function PadArt.Tint(art: TPadArt, color: Color3)
 			glow.BackgroundColor3 = color
 		else
 			TweenService:Create(glow, TINT_INFO, { BackgroundColor3 = color }):Play()
+		end
+	end
+end
+
+-- Brings the pad's arrows in, or lets them go.
+function PadArt.Invite(art: TPadArt, isInviting: boolean)
+	if art.IsInviting == isInviting then return end
+	art.IsInviting = isInviting
+	for _, arrow in art.Arrows do
+		local transparency = if isInviting then arrow.Transparency else 1
+		TweenService:Create(arrow.Texture, TINT_INFO, { Transparency = transparency }):Play()
+	end
+end
+
+-- The light along the arrows that are out, at `now` (UiClock).
+function PadArt.Step(arts: { [number]: TPadArt }, now: number)
+	local eye = Workspace.CurrentCamera.CFrame.Position
+	for _, art in arts do
+		if not art.IsInviting or (art.At - eye).Magnitude > Arrow.NEAR then continue end
+		for index, arrow in art.Arrows do
+			local pass = (now / Arrow.WAVE - (index - 1) * Arrow.LAG) % 1
+			local light = if pass < Arrow.SHARE then math.sin(math.pi * pass / Arrow.SHARE) else 0
+			local lit = math.round(light * Arrow.STEPS)
+			if lit == arrow.Lit then continue end
+			arrow.Lit = lit
+			arrow.Texture.Color3 = Arrow.COLOR:Lerp(Arrow.LIT, lit / Arrow.STEPS)
 		end
 	end
 end

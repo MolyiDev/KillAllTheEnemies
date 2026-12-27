@@ -33,6 +33,7 @@ local VisitsService = require(ServerScriptService.GlobalServer.Services.VisitsSe
 local JoinData = require(ServerScriptService.GlobalServer.Utils.JoinData)
 local AbilityService = require(ServerScriptService.GlobalServer.Services.AbilityService)
 local CharacterService = require(script.Parent.CharacterService)
+local ChestsService = require(script.Parent.ChestsService)
 local CutsceneService = require(script.Parent.CutsceneService)
 local DefenseService = require(script.Parent.DefenseService)
 local EconomyService = require(script.Parent.EconomyService)
@@ -63,6 +64,7 @@ local emotesArena = require(ServerScriptService.Server.Utils.emotesArena)
 local unsavedRun = require(ServerScriptService.Server.Utils.unsavedRun)
 local arrivalTimes = require(ServerScriptService.Server.Utils.arrivalTimes)
 local watching = require(ServerScriptService.Server.Utils.watching)
+local BoxesCore = require(ReplicatedStorage.GlobalShared.Core.BoxesCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local ConfigsCore = require(ReplicatedStorage.GlobalShared.Core.ConfigsCore)
@@ -70,6 +72,7 @@ local InvitesCore = require(ReplicatedStorage.GlobalShared.Core.InvitesCore)
 local LeaderboardsCore = require(ReplicatedStorage.GlobalShared.Core.LeaderboardsCore)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local MissionsCore = require(ReplicatedStorage.GlobalShared.Core.MissionsCore)
+local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
 local RunProductsCore = require(ReplicatedStorage.GlobalShared.Core.RunProductsCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
@@ -1036,6 +1039,8 @@ local function endMatch()
 	-- The last kills and the last death are on the squad screen behind the results.
 	sendScores()
 	TimeService.SetTimeScale(0)
+	-- A boss they beat before they fell: its chests are in this run's Gems below.
+	ChestsService.PayOwed()
 	returnLeft = Tune.RETURN_TO_LOBBY_SECONDS
 	holdLeft = Tune.BUYING_HOLD_SECONDS
 	wasHeld = false
@@ -1524,6 +1529,7 @@ RestService.OnExtract:Connect(function(players: { Player }, bossesBeaten: number
 	if MatchService.State ~= EMatchState.Running then return end
 	local share = RestCore.ExtractBonus(bossesBeaten)
 	local missionGems, missionXp = MissionsService.Prize()
+	local missionName = MissionsService.DoneName()
 	for _, player in players do
 		if CharacterService.IsGone(player) then continue end
 		FeatsService.Count(player, EFeats.Extractions, 1)
@@ -1543,6 +1549,7 @@ RestService.OnExtract:Connect(function(players: { Player }, bossesBeaten: number
 		end
 		local prize = 0
 		local pieceId = 0
+		local snacks = 0
 		local userId = player.UserId
 		local isOwed = missionBy[userId] and not missionPaid[userId]
 		if isOwed and (missionGems > 0 or missionXp > 0) then
@@ -1555,6 +1562,12 @@ RestService.OnExtract:Connect(function(players: { Player }, bossesBeaten: number
 				paidXp = missionXp * ShopCore.RunXpScale(profile)
 				profile.Gems += paidGems
 				prizes.AddXp(profile, paidXp)
+				-- Once a mission, and only while there is a box to feed.
+				if missionName and BoxesCore.HasOut() and not MissionsCore.Has(profile, missionName, "HasSnack") then
+					MissionsCore.Mark(profile, missionName, "HasSnack")
+					local given = prizes.Grant(profile, { PrizesCore.Snacks(MissionsCore.FIRST_SNACKS) })
+					snacks = PrizesCore.AmountOf(given.Prizes, "Snacks")
+				end
 				AnalyticsEventsService.SetSource(profile, EEconomySources.RunMission)
 				return true
 			end)
@@ -1567,7 +1580,7 @@ RestService.OnExtract:Connect(function(players: { Player }, bossesBeaten: number
 				end
 			end
 		end
-		ServerNetworkCutscenes.Extracted.Fire(player, runGems, paid, share, prize, pieceId)
+		ServerNetworkCutscenes.Extracted.Fire(player, runGems, paid, share, prize, pieceId, snacks)
 	end
 end)
 

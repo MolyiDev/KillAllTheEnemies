@@ -133,7 +133,7 @@ return table.freeze({
 	},
 	Lamps = {
 		{
-			Color = Color3.fromRGB(255, 58, 42),
+			Color = Color3.fromRGB(255, 176, 118),
 			Range = 16,
 			Way = {
 				N = 26,
@@ -145,7 +145,7 @@ return table.freeze({
 			},
 		},
 		{
-			Color = Color3.fromRGB(255, 70, 46),
+			Color = Color3.fromRGB(255, 200, 158),
 			Range = 60,
 			Way = {
 				N = 14,
@@ -1724,7 +1724,7 @@ return table.freeze({
 			},
 			At = 2.617,
 			Till = 4.117,
-			Color = Color3.fromRGB(196, 22, 18),
+			Color = Color3.fromRGB(255, 186, 84),
 			IsLit = true,
 		},
 		{
@@ -1739,7 +1739,7 @@ return table.freeze({
 			},
 			At = 3.017,
 			Till = 4.517,
-			Color = Color3.fromRGB(196, 22, 18),
+			Color = Color3.fromRGB(255, 186, 84),
 			IsLit = true,
 		},
 		{
@@ -2773,8 +2773,8 @@ return table.freeze({
 			},
 			Colors = {
 				Color3.fromRGB(255, 255, 255),
-				Color3.fromRGB(255, 176, 160),
-				Color3.fromRGB(255, 58, 42),
+				Color3.fromRGB(255, 214, 140),
+				Color3.fromRGB(255, 132, 44),
 			},
 			Taper = 0.45,
 		},
@@ -2800,8 +2800,8 @@ return table.freeze({
 			},
 			Colors = {
 				Color3.fromRGB(255, 255, 255),
-				Color3.fromRGB(255, 176, 160),
-				Color3.fromRGB(255, 58, 42),
+				Color3.fromRGB(255, 214, 140),
+				Color3.fromRGB(255, 132, 44),
 			},
 			Taper = 0.45,
 		},
@@ -2827,8 +2827,8 @@ return table.freeze({
 			},
 			Colors = {
 				Color3.fromRGB(255, 255, 255),
-				Color3.fromRGB(255, 176, 160),
-				Color3.fromRGB(255, 58, 42),
+				Color3.fromRGB(255, 214, 140),
+				Color3.fromRGB(255, 132, 44),
 			},
 			Taper = 0.45,
 		},
@@ -2854,8 +2854,8 @@ return table.freeze({
 			},
 			Colors = {
 				Color3.fromRGB(255, 255, 255),
-				Color3.fromRGB(255, 176, 160),
-				Color3.fromRGB(255, 58, 42),
+				Color3.fromRGB(255, 214, 140),
+				Color3.fromRGB(255, 132, 44),
 			},
 			Taper = 0.45,
 		},
@@ -2881,8 +2881,8 @@ return table.freeze({
 			},
 			Colors = {
 				Color3.fromRGB(255, 255, 255),
-				Color3.fromRGB(255, 176, 160),
-				Color3.fromRGB(255, 58, 42),
+				Color3.fromRGB(255, 214, 140),
+				Color3.fromRGB(255, 132, 44),
 			},
 			Taper = 0.45,
 		},
@@ -2908,8 +2908,8 @@ return table.freeze({
 			},
 			Colors = {
 				Color3.fromRGB(255, 255, 255),
-				Color3.fromRGB(255, 176, 160),
-				Color3.fromRGB(255, 58, 42),
+				Color3.fromRGB(255, 214, 140),
+				Color3.fromRGB(255, 132, 44),
 			},
 			Taper = 0.45,
 		},
@@ -2935,8 +2935,8 @@ return table.freeze({
 			},
 			Colors = {
 				Color3.fromRGB(255, 255, 255),
-				Color3.fromRGB(255, 176, 160),
-				Color3.fromRGB(255, 58, 42),
+				Color3.fromRGB(255, 214, 140),
+				Color3.fromRGB(255, 132, 44),
 			},
 			Taper = 0.45,
 		},
@@ -2962,8 +2962,8 @@ return table.freeze({
 			},
 			Colors = {
 				Color3.fromRGB(255, 255, 255),
-				Color3.fromRGB(255, 176, 160),
-				Color3.fromRGB(255, 58, 42),
+				Color3.fromRGB(255, 214, 140),
+				Color3.fromRGB(255, 132, 44),
 			},
 			Taper = 0.45,
 		},
@@ -2989,8 +2989,8 @@ return table.freeze({
 			},
 			Colors = {
 				Color3.fromRGB(255, 255, 255),
-				Color3.fromRGB(255, 176, 160),
-				Color3.fromRGB(255, 58, 42),
+				Color3.fromRGB(255, 214, 140),
+				Color3.fromRGB(255, 132, 44),
 			},
 			Taper = 0.45,
 		},
@@ -3016,8 +3016,8 @@ return table.freeze({
 			},
 			Colors = {
 				Color3.fromRGB(255, 255, 255),
-				Color3.fromRGB(255, 176, 160),
-				Color3.fromRGB(255, 58, 42),
+				Color3.fromRGB(255, 214, 140),
+				Color3.fromRGB(255, 132, 44),
 			},
 			Taper = 0.45,
 		},
@@ -3478,5 +3478,6 @@ return table.freeze({
 		{ At = 15.35, Group = "Bosses.QueenStory", Name = "HalfFace" },
 		{ At = 16.95, Group = "Bosses.QueenStory", Name = "FiveEyes" },
 		{ At = 18.98, Group = "Bosses.QueenStory", Name = "HerWave" },
+		{ At = 19.6, Group = "Bosses.SceneRings", Name = "RedOpening" },
 	},
 })

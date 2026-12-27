@@ -1,6 +1,6 @@
 --!nonstrict
 -- The shop on his 1920 x 1080 (UIMatt.md, Robux Shop): the lobby dimmed, his panel with the section tabs
--- (every screen's tab bar) over one scroll of sections (FEATURED, BUNDLES, GEMS, GAMEPASSES, each
+-- (every screen's tab bar) over one scroll of sections (FEATURED, BUNDLES, GEMS, SNACKS, GAMEPASSES, each
 -- under his header), EXIT, and the gift list over it all. A tab glides the scroll to its section; scrolling lights the
 -- tab of the section in view. The HUD's Gems pill stays up over it.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -9,6 +9,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local ExitButton = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ExitButton)
 local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Scrollbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Scrollbar)
@@ -25,7 +26,6 @@ local Types = require(script.Parent.Types)
 local create = vide.create
 local derive = vide.derive
 local source = vide.source
-local Label = Parts.Label
 local CardLayout = Cards.Layout
 
 -- His drawn rects in px at 1080, from the screen's top left, 30 px lower at the top than his: on a phone Roblox's top
@@ -86,22 +86,23 @@ type TEntrance = { At: number, StartY: number, Enters: { [any]: number } }
 
 -- The section tabs, every screen's tab bar (TabBar) centred over the panel: a press glides the scroll to its section.
 local function tabs(state: Types.TShopState, actions: Types.TShopActions, elapsed: () -> number): { Instance }
-	local list = table.create(#Parts.SECTIONS)
-	for index, section in Parts.SECTIONS do
+	local sections = Parts.SectionsOn(state)
+	local list = table.create(#sections)
+	for index, section in sections do
 		list[index] = { Word = section.Word, Glyph = section.Glyph }
 	end
 
 	return TabBar.Build({
 		Tabs = list,
 		Picked = function(): number
-			for index, section in Parts.SECTIONS do
+			for index, section in sections do
 				if section.Key == state.Section() then return index end
 			end
 			return 1
 		end,
 		PickedAt = state.SectionAt,
 		Pick = function(index: number)
-			actions.PickSection(Parts.SECTIONS[index].Key)
+			actions.PickSection(sections[index].Key)
 		end,
 		IsOpen = state.IsOpen,
 		OpenedAt = state.ToggledAt,
@@ -134,8 +135,12 @@ local function layout(state: Types.TShopState, actions: Types.TShopActions)
 	local tops = {}
 	local y = 8
 	local half = (Layout.WIDTH - Layout.GAP) / 2
-	local function header(index: number, info: (() -> string)?)
-		local section = Parts.SECTIONS[index]
+	local sections = Parts.SectionsOn(state)
+	local function header(key: ShopCore.TSection, info: (() -> string)?)
+		local section
+		for _, one in sections do
+			if one.Key == key then section = one end
+		end
 		tops[section.Key] = y
 		table.insert(headers, { Section = section, Top = y, Info = info })
 		y += Layout.HEADER + Layout.UNDER_HEADER
@@ -152,7 +157,7 @@ local function layout(state: Types.TShopState, actions: Types.TShopActions)
 
 	-- FEATURED: the store's exclusive weapon on a card of its own, then one card across the row turning through the
 	-- class bundles.
-	header(1)
+	header("Featured")
 	if Parts.IsShown(ShopCore.ByName.SharkLauncher) then
 		place(function(spec)
 			return Cards.Shark(state, actions, spec)
@@ -173,7 +178,7 @@ local function layout(state: Types.TShopState, actions: Types.TShopActions)
 	for _, offer in offersOf(state, "Bundles") do
 		bestSaving = math.max(bestSaving, ShopCore.Saving(offer))
 	end
-	header(2, function(): string
+	header("Bundles", function(): string
 		return Translate.F("SAVE UP TO {percent}%", { percent = math.floor(bestSaving * 100) })
 	end)
 	local bundleX = 0
@@ -200,7 +205,7 @@ local function layout(state: Types.TShopState, actions: Types.TShopActions)
 	for _, offer in packs do
 		bestBonus = math.max(bestBonus, ShopCore.GemsBonus(offer))
 	end
-	header(3, function(): string
+	header("Gems", function(): string
 		return Translate.F("UP TO +{percent}% MORE GEMS", { percent = math.floor(bestBonus * 100) })
 	end)
 	for index, offer in packs do
@@ -221,8 +226,26 @@ local function layout(state: Types.TShopState, actions: Types.TShopActions)
 	end
 	y += Layout.SECTION_GAP - Layout.GAP
 
+	-- SNACKS: their packs two to a row, as the Gems'.
+	local snackPacks = offersOf(state, "Snacks")
+	if #snackPacks > 0 then
+		header("Snacks", function(): string
+			return "ONE FEEDS ANY BOX"
+		end)
+		for index, offer in snackPacks do
+			local side = (index - 1) % 2
+			place(function(spec)
+				return Cards.GemPack(state, actions, offer, spec)
+			end, side * (half + Layout.GAP), y, CardLayout.PACK)
+			if side == 1 or index == #snackPacks then
+				y += CardLayout.PACK.Y + Layout.GAP
+			end
+		end
+		y += Layout.SECTION_GAP - Layout.GAP
+	end
+
 	-- GAMEPASSES: VIP across the row (and PREMIUM REWARDS under it while the rest are odd), then the rest two by two.
-	header(4, function(): string
+	header("Passes", function(): string
 		return "YOURS FOREVER"
 	end)
 	local column = 0
@@ -255,6 +278,7 @@ end
 
 local function window(state: Types.TShopState, actions: Types.TShopActions, elapsed: () -> number): { Instance }
 	local headers, placed, tops, height = layout(state, actions)
+	local sections = Parts.SectionsOn(state)
 	local function most(): number
 		return math.max(height - windowHeight(), 0)
 	end
@@ -381,12 +405,12 @@ local function window(state: Types.TShopState, actions: Types.TShopActions, elap
 		local y = canvasY() + windowHeight() / 3
 		if UiClock.Now() - vide.untrack(state.SectionAt) < Parts.GLIDE_SECONDS then return end
 		local lit = "Featured"
-		for _, section in Parts.SECTIONS do
+		for _, section in sections do
 			local top = tops[section.Key]
 			if top and top <= y then lit = section.Key end
 		end
 		-- At the bottom the last section is lit, however short it is.
-		if canvasY() >= most() - 4 then lit = Parts.SECTIONS[#Parts.SECTIONS].Key end
+		if canvasY() >= most() - 4 then lit = sections[#sections].Key end
 		vide.untrack(function()
 			if state.Section() ~= lit then state.Section(lit) end
 		end)
@@ -502,23 +526,23 @@ end
 
 -- The line left of EXIT: a gift sent, refused or received. It drops in, as everything on the screens does, holds, and
 -- fades.
-local function message(state: Types.TShopState): TextLabel
+local function message(state: Types.TShopState): Frame
 	local shown = derive(function(): number
 		local t = state.Now() - state.MessageAt()
 		if t < Timing.MESSAGE_IN then return Motion.Out(math.clamp(t / Timing.MESSAGE_IN, 0, 1)) end
 		return 1 - math.clamp((t - Timing.MESSAGE_HOLD) / Timing.MESSAGE_IN, 0, 1)
 	end)
 
-	return Label({
+	-- Lettered: it stands under the panel, on the dimmed lobby.
+	return Lettered.Words({
 		Name = "Message",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = function()
 			return UDim2.fromOffset(Layout.MESSAGE.X, Layout.MESSAGE.Y - math.round(10 * (1 - shown())))
 		end,
-		Size = UDim2.fromOffset(640, Layout.MESSAGE_TEXT),
-		TextSize = Layout.MESSAGE_TEXT,
-		TextXAlignment = Enum.TextXAlignment.Center,
-		TextColor3 = state.MessageColor,
+		Size = Layout.MESSAGE_TEXT,
+		MaxWidth = 640,
+		Color = state.MessageColor,
 		TextTransparency = function()
 			return 1 - shown()
 		end,
@@ -526,7 +550,7 @@ local function message(state: Types.TShopState): TextLabel
 			return shown() > 0
 		end,
 		-- Said in the player's language already (a name may be in it).
-		AutoLocalize = false,
+		IsVerbatim = true,
 		Text = state.Message,
 		ZIndex = 4,
 	})

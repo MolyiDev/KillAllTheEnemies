@@ -48,9 +48,12 @@ local ROUND_HEAD_SCALE = Vector3.new(1.25, 1.25, 1.25)
 -- (applied only as the body's own children) and a copy of the head's own SpecialMesh named "Head". In the body, so a
 -- copy of it carries them and Strip can put them back.
 local PARKED_NAME = "OwnParts"
+-- The one that holds what HoldPlain did.
+local HELD_NAME = "HeldParts"
 
--- The bodies whose head plainParts is measuring, each with the parts it was last asked to draw plain.
-local headWaits: { [Model]: { [string]: boolean } } = setmetatable({}, { __mode = "k" }) :: any
+-- The bodies whose head plainParts is measuring, each with what it was last asked to draw.
+type TAsked = { Plain: { [string]: boolean }, Lift: number? }
+local headWaits: { [Model]: TAsked } = setmetatable({}, { __mode = "k" }) :: any
 
 -- A piece put on falls onto its spot from over it, small and turning, growing as it falls, still picking up speed as
 -- it lands so it knocks; then it squashes, bounces a little and jellies still. Taken off, it is flicked up turning and
@@ -387,24 +390,25 @@ local function headMeshesOf(body: Model): (SpecialMesh?, SpecialMesh?)
 	return mesh, if own and own:IsA("SpecialMesh") then own else nil
 end
 
-local function parkedFolder(body: Model): Folder
+local function parkedFolder(body: Model, name: string): Folder
 	local folder = Instance.new("Folder")
-	folder.Name = PARKED_NAME
+	folder.Name = name
 	folder.Parent = body
 	return folder
 end
 
 -- Draws each of `body`'s parts in `plain` (part name -> true) as R6's own part (its package's CharacterMesh taken off,
 -- a head bigger than the round one drawn round) and every other part as the avatar's own again. A plain head loses
--- the face its mesh draws, as a helm covers most of it. A head not yet measured (headFit) is kept and measured, and
--- the body's latest `plain` drawn again once it is.
-local function plainParts(body: Model, plain: { [string]: boolean })
+-- the face its mesh draws, as a helm covers most of it. With `lift` the head is in a screen (TCosmetic.HeadLift): it keeps
+-- its face, drawn that many studs up and, a big one, small enough to be in there. A head not yet measured (headFit) is
+-- kept and measured, and what the body was last asked for drawn again once it is.
+local function plainParts(body: Model, plain: { [string]: boolean }, lift: number?)
 	local parked = body:FindFirstChild(PARKED_NAME)
 	for _, child in body:GetChildren() do
 		if not child:IsA("CharacterMesh") then continue end
 		local part = PACKAGE_PARTS[child.BodyPart]
 		if not part or not plain[part] then continue end
-		parked = parked or parkedFolder(body)
+		parked = parked or parkedFolder(body, PARKED_NAME)
 		child.Parent = parked
 	end
 	if parked then
@@ -426,30 +430,61 @@ local function plainParts(body: Model, plain: { [string]: boolean })
 			local isMeasured = headFit.MeasureAsync(humanoid, meshId) ~= nil
 			local latest = headWaits[body]
 			headWaits[body] = nil
-			if isMeasured and latest and body:IsDescendantOf(game) then plainParts(body, latest) end
+			if isMeasured and latest and body:IsDescendantOf(game) then plainParts(body, latest.Plain, latest.Lift) end
 		end)
 	end
 	-- What the body asks for last is drawn once its head is measured.
-	if isWaiting then headWaits[body] = plain end
+	if isWaiting then headWaits[body] = { Plain = plain, Lift = lift } end
 
-	local isPlain = plain.Head == true and fits == false
-	if isPlain and not own then
+	local isPlain = plain.Head == true and fits == false and not lift
+	if (isPlain or lift) and not own then
 		local kept = mesh:Clone()
 		kept.Name = "Head"
-		kept.Parent = parked or parkedFolder(body)
+		kept.Parent = parked or parkedFolder(body, PARKED_NAME)
+		own = kept
+	end
+	if not own then return end
+
+	if isPlain then
 		-- Writing MeshId makes the mesh a FileMesh again: the type goes after it.
 		mesh.MeshId = ""
 		mesh.TextureId = ""
 		mesh.MeshType = Enum.MeshType.Head
 		-- A class's body is grown by ScaleTo, which grows the head's mesh with it.
+		mesh.Offset = own.Offset
 		mesh.Scale = ROUND_HEAD_SCALE * equipmentPieces.BodyScale(body)
-	elseif not isPlain and own then
-		mesh.MeshId = own.MeshId
-		mesh.TextureId = own.TextureId
-		mesh.MeshType = own.MeshType
+		return
+	end
+	mesh.MeshId = own.MeshId
+	mesh.TextureId = own.TextureId
+	mesh.MeshType = own.MeshType
+	if lift then
+		mesh.Offset = own.Offset + Vector3.yAxis * lift * equipmentPieces.BodyScale(body)
+		mesh.Scale = own.Scale * (headFit.ShareOf(meshId) or 1)
+	else
 		mesh.Offset = own.Offset
 		mesh.Scale = own.Scale
 		own:Destroy()
+	end
+end
+
+-- Draws the parts of `body` named in `parts` as R6's own too, whatever it wears, until told nil: under a hand with fingers,
+-- which is cut to R6's own arm (Bodies).
+function equipmentPieces.HoldPlain(body: Model, parts: { [string]: boolean }?)
+	local held = body:FindFirstChild(HELD_NAME)
+	if not parts then
+		if not held then return end
+		for _, mesh in held:GetChildren() do
+			mesh.Parent = body
+		end
+		held:Destroy()
+		return
+	end
+
+	for _, child in body:GetChildren() do
+		if not child:IsA("CharacterMesh") or not parts[PACKAGE_PARTS[child.BodyPart]] then continue end
+		held = held or parkedFolder(body, HELD_NAME)
+		child.Parent = held
 	end
 end
 
@@ -457,12 +492,14 @@ end
 -- rest again; draws each body part a piece sits on (`sitsOn`: the attachments of every look on, covering or not) as
 -- R6's own, which the pieces are cut to, and the rest as the avatar's own (plainParts). A hidden handle's transparency
 -- is kept in `kept` to be put back; without `kept` (a copy of a body) a shown one is opaque, as an avatar's accessories
--- are.
+-- are. `lift`: the head is in a look's screen, this far up
+-- (EquipmentCore.LiftOf).
 function equipmentPieces.CoverAvatar(
 	body: Model,
 	attachments: { [string]: boolean },
 	sitsOn: { [string]: boolean },
-	kept: { [BasePart]: number }?
+	kept: { [BasePart]: number }?,
+	lift: number?
 )
 	local plain = {}
 	for name in sitsOn do
@@ -470,7 +507,7 @@ function equipmentPieces.CoverAvatar(
 		local part = if attachment then attachment.Parent else nil
 		if part then plain[part.Name] = true end
 	end
-	plainParts(body, plain)
+	plainParts(body, plain, lift)
 
 	for _, accessory in body:GetChildren() do
 		if not accessory:IsA("Accessory") then continue end
@@ -513,6 +550,7 @@ function equipmentPieces.Strip(body: Model)
 		if accessory then accessory:Destroy() end
 	end
 
+	equipmentPieces.HoldPlain(body, nil)
 	equipmentPieces.CoverAvatar(body, {}, {})
 end
 

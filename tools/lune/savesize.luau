@@ -149,7 +149,9 @@ local function fullest(times: number, codes: number): { [string]: any }
 		end
 	end
 	local longestOrder = ""
+	local orders = {}
 	for name in OrdersCore.ByName do
+		table.insert(orders, name)
 		if #name > #longestOrder then longestOrder = name end
 	end
 	local function board(): any
@@ -172,6 +174,27 @@ local function fullest(times: number, codes: number): { [string]: any }
 		{ At = AT, Place = "Tutorial", Seconds = 99999, Log = {}, Skipped = 999, Device = "Computer 65535x65535" }
 	for line = 1, VisitsCore.Limits.MAX_LINES do
 		VisitsCore.Add(stay, line * 60, string.rep("W", 200))
+	end
+	-- Every order there is and every achievement finished with none got yet.
+	local function waitingFor(prizes: { any }?): (any) -> any
+		return function(thing: any): any
+			return {
+				Name = if type(thing) == "string" then thing else thing.Name,
+				Prizes = prizes,
+				Period = 99999,
+				Times = LONG,
+				IsGiven = true,
+			}
+		end
+	end
+	local waitingOrders, waitingAchievements = {}, {}
+	local counted = { { Kind = "Gems", Amount = LONG }, { Kind = "Xp", Amount = LONG } }
+	for _, waiting in named(orders, times, waitingFor(counted)) do
+		table.insert(waitingOrders, waiting)
+	end
+	-- An achievement pays what its data says, whatever is played.
+	for _, waiting in named(AchievementsCore.LIST, times, waitingFor()) do
+		table.insert(waitingAchievements, waiting)
 	end
 	local offers = named(ShopCore.OFFERS, times, yes)
 	local gift = { Id = string.rep("9", 40), Offer = string.rep("O", 24), UserId = ID, Name = string.rep("W", 20) }
@@ -207,6 +230,7 @@ local function fullest(times: number, codes: number): { [string]: any }
 			Adjust = named(looks, times, always(fill(#EquipmentCore.ADJUSTS, -100))),
 			Outfits = outfits,
 			OutfitSlots = EquipmentCore.OUTFITS,
+			Guide = "Done",
 		},
 		Emotes = {
 			Layout = named(fill(1, "1"), EmotesCore.SLOTS, always(longest)),
@@ -274,6 +298,11 @@ local function fullest(times: number, codes: number): { [string]: any }
 		},
 		FreeRewards = named(fill(1, "FreeRewardStep"), 20, yes),
 		Achievements = named(AchievementsCore.LIST, times, always(AT)),
+		Waiting = {
+			Daily = waitingOrders,
+			Weekly = waitingOrders,
+			Achievements = waitingAchievements,
+		},
 		AchievementsSeen = named(AchievementsCore.LIST, times, always(LONG)),
 		Feats = named(EFeats, times, always(LONG)),
 		Records = records,

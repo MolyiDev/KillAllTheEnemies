@@ -26,10 +26,15 @@ local data: TData.TEnemy = {
 	HasLegIK = true,
 	-- Only its voice at rest here: every other sound of its fight is BossController's (Client/Utils/spiderSounds).
 	Sounds = { Group = "Bosses.SpiderQueen", Idle = "Idle" },
-	Colors = {
-		Skin = Color3.fromRGB(233, 213, 170),
-		Top = Color3.fromRGB(255, 58, 42),
-		Legs = Color3.fromRGB(229, 232, 237),
+	Pieces = {
+		Of = "Bone",
+		Bricks = {
+			Color3.fromRGB(190, 198, 216),
+			Color3.fromRGB(233, 213, 170),
+			Color3.fromRGB(233, 213, 170),
+			Color3.fromRGB(233, 213, 170),
+		},
+		Hero = Color3.fromRGB(233, 213, 170),
 	},
 	CollisionSize = Vector3.new(14, 9, 14),
 	-- The thorax and head, then the raised abdomen behind.
@@ -237,11 +242,13 @@ local data: TData.TEnemy = {
 			HealthBelow = 0.5,
 			AnimationName = "PounceCrouch",
 		},
-		-- Its abdomen raised, a glob of web spat at every player in range each beat; each leaves a sticky patch.
+		-- Its abdomen raised, a glob of web spat over its head at every player in range each beat, its nearest before it; each
+		-- leaves a sticky patch.
 		{
 			Kind = "Slam",
 			Radius = 5,
 			IsVolley = true,
+			Facing = "Front",
 			Flight = 0.8,
 			Lead = 0.85,
 			Range = 90,
@@ -260,6 +267,7 @@ local data: TData.TEnemy = {
 			Kind = "Slam",
 			Radius = 5,
 			IsVolley = true,
+			Facing = "Front",
 			Flight = 0.8,
 			Lead = 0.85,
 			Range = 90,
@@ -385,22 +393,20 @@ local data: TData.TEnemy = {
 		-- Its own escalation: quicker on its legs and its web slower to go as its health does.
 		LateWalkScale = 1.25,
 		LatePatchScale = 2,
-		-- Picked up in its front blades, the head bitten off and the body thrown aside; or three shots into its open
+		-- Picked up in its front blades, wound into a cocoon and slammed into bricks; or three shots into its open
 		-- mouth and the player dropped clear. Times and frames from anim/clips.json (ExecuteKill, ExecuteEscape),
 		-- which is already in this frame.
 		Execution = {
 			Trigger = 2.75,
 			Lock = 0.3,
-			KillLength = 4.9,
-			EscapeLength = 7.18,
+			KillLength = 9,
+			EscapeLength = 8.3,
 			-- Face down, its feet toward her: as her line brings it in. Her prod turns it over.
 			Lie = CFrame.new(0, 0.5, 13.4, -1, 0, 0, 0, 0, 1, 0, 1, 0),
 			Heal = 0.1,
-			HealAt = 3.14,
-			Tear = 3.14,
-			Snap = 4.04,
-			LandAt = 4.279,
-			Land = CFrame.new(16.36, 0.6, 14.49),
+			HealAt = 4.03,
+			LandAt = 6.52,
+			Land = CFrame.new(0, 0.6, 17.6),
 			Draw = 3.46,
 			Shots = { 3.9, 4.2, 4.5 },
 			Free = 4.54,

@@ -42,6 +42,7 @@ local AfkCore = require(ReplicatedStorage.Shared.Core.AfkCore)
 local LairCore = require(ReplicatedStorage.Shared.Core.LairCore)
 local PadsCore = require(ReplicatedStorage.Shared.Core.PadsCore)
 local RangeCore = require(ReplicatedStorage.Shared.Core.RangeCore)
+local cosmeticBox = require(script.Parent.Parent.Utils.cosmeticBox)
 
 local Cases = {}
 
@@ -388,6 +389,15 @@ local function addShows(cases: { Types.TCase })
 		end,
 	})
 	table.insert(cases, {
+		Name = "show/equipment guide",
+		Before = tidy,
+		Phases = {
+			{ Name = "comes in", Seconds = 4, Run = LobbyController.BenchEquipmentGuide },
+			{ Name = "EQUIP lit", Seconds = 3 },
+		},
+		After = LobbyController.CloseClasses,
+	})
+	table.insert(cases, {
 		Name = "show/locker emotes",
 		Before = function()
 			tidy()
@@ -510,6 +520,40 @@ local function addShows(cases: { Types.TCase })
 		},
 		IsUp = BoxesController.IsOpen,
 		After = BoxesController.Close,
+	})
+	-- Somebody's opening out in the plaza as the rest see it, the player standing by the box: ten with a Legendary, then
+	-- the Mythic. Nothing is opened.
+	table.insert(cases, {
+		Name = "show/box crowd",
+		Before = function()
+			tidy()
+			for _, box in DataCore.Boxes.Every do
+				if not BoxesCore.IsOut(box) then continue end
+				Kit.Stand(cosmeticBox.CORNER * CFrame.new(2, 3, -17))
+				return nil
+			end
+			return "no box is out here"
+		end,
+		Phases = {
+			{ Name = "by the box", Seconds = 3 },
+			{
+				Name = "ten and a legendary",
+				Seconds = 16,
+				Run = function()
+					BoxesController.BenchCrowd({ 2, -10, -11, 12, -13, 10, -6, 7, -5, 11 }, 10)
+				end,
+			},
+			{
+				Name = "the mythic",
+				Seconds = 18,
+				Run = function()
+					BoxesController.BenchCrowd({ 1 }, 0)
+				end,
+			},
+		},
+		After = function()
+			Kit.Stand(spawnFrame())
+		end,
 	})
 	-- The lab for somebody who never brewed: GOOBER in with his shards, up to the card he lights and waits at. Nothing is
 	-- given nor saved.
@@ -750,6 +794,7 @@ end
 
 function Cases.Build(): { Types.TCase }
 	hasRange = nil
+	EquipmentController.LetGoLesson()
 	local cases: { Types.TCase } = {}
 	for _, spot in spots() do
 		table.insert(cases, {

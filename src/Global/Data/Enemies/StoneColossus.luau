@@ -19,10 +19,17 @@ local data: TData.TEnemy = {
 	IndexSilhouette = EIcons.EnemyStoneColossusSilhouette,
 	AnimationSet = "MummyColossus",
 	Sounds = { Group = "Enemies.StoneColossus", Idle = "Idle", Attack = "Attack", Death = "Death", IsBloodless = true },
-	Colors = {
-		Skin = Color3.fromRGB(155, 134, 141),
-		Top = Color3.fromRGB(125, 105, 117),
-		Legs = Color3.fromRGB(186, 122, 30),
+	Pieces = {
+		Of = "Stone",
+		Hue = Color3.fromRGB(176, 150, 156),
+		Bricks = {
+			Color3.fromRGB(160, 134, 140),
+			Color3.fromRGB(114, 92, 98),
+			Color3.fromRGB(160, 134, 140),
+			Color3.fromRGB(160, 134, 140),
+			Color3.fromRGB(238, 178, 54),
+		},
+		Hero = Color3.fromRGB(160, 134, 140),
 	},
 	CollisionSize = Vector3.new(4.4, 10.6, 3.7),
 	Mass = 10,

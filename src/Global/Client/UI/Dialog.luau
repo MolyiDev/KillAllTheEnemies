@@ -48,8 +48,11 @@ export type TSpec = {
 	-- Lines of body words to make room for: his two, more for a longer answer (more again where the player's language
 	-- wraps the words to more).
 	BodyLines: number?,
-	-- The way back: its word and what a press (or the dim) does.
-	Back: string,
+	-- Px from the body's foot to the buttons, his 74 unless said: less under words that already fill the panel.
+	ButtonsGap: number?,
+	-- The left button and what a press of it (or of the dim) does: a word for the quiet way back, or a button of the
+	-- owner's own, built as Answer is (one that is held).
+	Back: string | (props: { [any]: any }) -> GuiObject,
 	OnBack: () -> (),
 	-- The answer's button, built placed by its middle and sized to `props` (Dialog.Slab, or the settings' own).
 	Answer: (props: { [any]: any }) -> GuiObject,
@@ -143,13 +146,13 @@ local function linesOf(words: string): number
 	return math.ceil(bounds.Y / Layout.BODY_LINE - 0.25)
 end
 
--- Where each piece stands for a tile of `tileSize` and `lines` of body: the title's, the body's and the buttons' tops,
--- and the whole height.
-local function placesOf(tileSize: number, lines: number): (number, number, number, number, number)
+-- Where each piece stands for a tile of `tileSize`, `lines` of body and `buttonsGap` under it: the title's, the body's and
+-- the buttons' tops, and the whole height.
+local function placesOf(tileSize: number, lines: number, buttonsGap: number): (number, number, number, number, number)
 	local titleY = Layout.TILE_TOP + tileSize + Layout.TITLE_GAP
 	local bodyY = titleY + Layout.BODY_GAP
 	local bodyHeight = Layout.BODY_LINE * 2 + (lines - 2) * Layout.BODY_LINE_STEP
-	local buttonsY = bodyY + bodyHeight + Layout.BUTTONS_GAP
+	local buttonsY = bodyY + bodyHeight + buttonsGap
 	local height = buttonsY + Layout.ANSWER_SIZE.Y + Layout.BOTTOM
 
 	return titleY, bodyY, bodyHeight, buttonsY, height
@@ -224,7 +227,12 @@ end
 
 -- His dark way back: a quiet panel beside the answer, its top `buttonsUp` px over the window's foot. Under the hand its
 -- edge and its word come alight.
-local function backButton(spec: TSpec, buttonsUp: number): TextButton
+local function backButton(spec: TSpec, buttonsUp: number): GuiObject
+	local back = spec.Back
+	local position = UDim2.new(0, Layout.CANCEL_X + Layout.CANCEL_SIZE.X / 2, 1, -buttonsUp + Layout.CANCEL_SIZE.Y / 2)
+	local size = UDim2.fromOffset(Layout.CANCEL_SIZE.X, Layout.CANCEL_SIZE.Y)
+	if type(back) == "function" then return back({ Position = position, Size = size }) end
+
 	local events, isHovered, isPressed = Hand.Track()
 	local hover = Hand.Spring(function()
 		return if isHovered() then 1 else 0
@@ -236,8 +244,8 @@ local function backButton(spec: TSpec, buttonsUp: number): TextButton
 	return Components.Button({
 		Name = "Cancel",
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.new(0, Layout.CANCEL_X + Layout.CANCEL_SIZE.X / 2, 1, -buttonsUp + Layout.CANCEL_SIZE.Y / 2),
-		Size = UDim2.fromOffset(Layout.CANCEL_SIZE.X, Layout.CANCEL_SIZE.Y),
+		Position = position,
+		Size = size,
 		BackgroundTransparency = 1,
 		Activated = spec.OnBack,
 		events,
@@ -318,15 +326,16 @@ end
 function Dialog.Build(spec: TSpec): Frame
 	local tileSize = spec.Tile.Size or Layout.TILE_SIZE
 	local width = Layout.WIDTH
+	local buttonsGap = spec.ButtonsGap or Layout.BUTTONS_GAP
 	local title, body = text(spec.Title), text(spec.Body)
 	local lines = derive(function(): number
 		return math.max(spec.BodyLines or Layout.BODY_LINES, linesOf(body()))
 	end)
-	local titleY, bodyY, _, buttonsY, height = placesOf(tileSize, Layout.BODY_LINES)
+	local titleY, bodyY, _, buttonsY, height = placesOf(tileSize, Layout.BODY_LINES, buttonsGap)
 	-- The buttons stand this far over the window's foot, however many lines the body takes.
 	local buttonsUp = height - buttonsY
 	local function sized(): (number, number)
-		local _, _, bodyHeight, _, total = placesOf(tileSize, lines())
+		local _, _, bodyHeight, _, total = placesOf(tileSize, lines(), buttonsGap)
 		return bodyHeight, total
 	end
 

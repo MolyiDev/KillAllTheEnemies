@@ -1,32 +1,33 @@
--- The squad's old photo as a thing (scene 12, PlanTutorial.md): an instant print on worn paper, held in the commander's
--- hand (New: its picture, its back with what is written on it, the light that slides over it) and the same paper drawn
--- round the lens for the first instant its moment comes alive (Paper, Photo's). Painted on one grid, a held thing's 20
--- pixels a stud: the paper is CELLS of them, a pixel round the picture and three under it.
+-- The squad's old photo as a thing: an instant print on worn paper, its picture, its back with what is written on it
+-- and the light that slides over it. In the tutorial it is held in the commander's hand (scene 12, PlanTutorial.md;
+-- StationController/Escape), and the same paper is drawn round the lens for the first instant its moment comes alive
+-- (Paper, for StationController/Photo). Painted on one grid, a held thing's 20 pixels a stud: the paper is CELLS of
+-- them, a pixel round the picture and three under it.
 -- The picture is the moment's last frame without the commander (Assets/cinematics/photo/photo.sh picture, uploaded by
 -- picture_upload.py: after a change to the moment's end, take it again), and the commander is drawn over it from the
--- player's own avatar in a viewport on the same lens: nobody stands in front of them in it.
+-- player's own avatar in a viewport on the same lens (Figure): nobody stands in front of them in it.
 local ContentProvider = game:GetService("ContentProvider")
 local Players = game:GetService("Players")
 local StarterPlayer = game:GetService("StarterPlayer")
-local fingerHands = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fingerHands)
+local HeldPictures = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.HeldPictures)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 
-local Print = {}
+local SquadPrint = {}
 
 local CELLS = Vector2.new(23, 18)
 local PICTURE = Vector2.new(21, 14)
 local STUDS_A_CELL = 0.05
 
 -- The picture's width over its height, and the paper round it in shares of its height.
-Print.ASPECT = PICTURE.X / PICTURE.Y
-Print.SIDE = 1 / PICTURE.Y
-Print.TOP = 1 / PICTURE.Y
-Print.BOTTOM = (CELLS.Y - PICTURE.Y - 1) / PICTURE.Y
-Print.SIZE = Vector3.new(CELLS.X * STUDS_A_CELL, CELLS.Y * STUDS_A_CELL, STUDS_A_CELL)
+SquadPrint.ASPECT = PICTURE.X / PICTURE.Y
+SquadPrint.SIDE = 1 / PICTURE.Y
+SquadPrint.TOP = 1 / PICTURE.Y
+SquadPrint.BOTTOM = (CELLS.Y - PICTURE.Y - 1) / PICTURE.Y
+SquadPrint.SIZE = Vector3.new(CELLS.X * STUDS_A_CELL, CELLS.Y * STUDS_A_CELL, STUDS_A_CELL)
 -- The picture's height and its middle over the print's own, in studs.
-Print.TALL = PICTURE.Y * STUDS_A_CELL
-Print.RISE = (CELLS.Y / 2 - 1 - PICTURE.Y / 2) * STUDS_A_CELL
-Print.PICTURE = "rbxassetid://81548044539912"
+SquadPrint.TALL = PICTURE.Y * STUDS_A_CELL
+SquadPrint.RISE = (CELLS.Y / 2 - 1 - PICTURE.Y / 2) * STUDS_A_CELL
+SquadPrint.PICTURE = "rbxassetid://106684695244261"
 
 local Tune = table.freeze({
 	PAPER = Color3.fromRGB(240, 231, 208),
@@ -41,6 +42,9 @@ local Tune = table.freeze({
 	-- Texels a cell on each side's canvas: the picture's fine, the back's few enough that its words (TextScaled stops at
 	-- 100) are as tall as they are written.
 	FRONT_TEXELS = 44,
+	-- How wide its picture is held ready (pixels), as large as the lens comes to see it: held small, it came up blurred
+	-- for half a second (2026-12-26).
+	HELD = 1024,
 	BACK_TEXELS = 14,
 	-- How much of the cabin's light the print takes: enough to sit in it, its picture still readable in the dark.
 	LIT = 0.3,
@@ -159,7 +163,7 @@ end
 
 -- The front's paper round `root`, whose own box is the picture: its four strips, its wear and its words. Every piece of
 -- it, for whoever fades it.
-function Print.Paper(root: GuiObject): { GuiObject }
+function SquadPrint.Paper(root: GuiObject): { GuiObject }
 	local cell = Vector2.new(1 / PICTURE.X, 1 / PICTURE.Y)
 	local pieces: { GuiObject } = {}
 	local function put(
@@ -186,13 +190,11 @@ function Print.Paper(root: GuiObject): { GuiObject }
 	return pieces
 end
 
--- Its picture fetched ahead. Fetched is not drawn: an image comes in only once something draws it, so Print.New draws
--- it too (a dark square in their hand for half a second, 2026-12-21).
--- And what else the moment needs ahead: the fingers of Mira's V.
-function Print.Warm()
-	fingerHands.Warm()
+-- Its picture fetched ahead. Fetched is not drawn: an image comes in only once something draws it, so New draws it too
+-- (a dark square in their hand for half a second, 2026-12-21).
+function SquadPrint.Warm()
 	task.spawn(function()
-		ContentProvider:PreloadAsync({ Print.PICTURE })
+		ContentProvider:PreloadAsync({ SquadPrint.PICTURE })
 	end)
 end
 
@@ -200,9 +202,9 @@ export type TCard = {
 	-- Moved each frame; everything else rides it.
 	Part: Part,
 	Folder: Model,
-	-- Its picture's side, in the PlayerGui, and the picture drawn unseen under the letterbox from the start.
+	-- Its picture's side, in the PlayerGui, and the picture held ready from the start (HeldPictures).
 	Front: SurfaceGui,
-	Ahead: ScreenGui,
+	Ahead: { ImageLabel },
 	Figure: ViewportFrame,
 	Gleam: UIGradient,
 	GleamAt: number,
@@ -255,10 +257,10 @@ local function face(sheet: Part, side: Enum.NormalId, texels: number): (Frame, S
 end
 
 -- The print to hold: its Part's -Z is its picture's side. Not in the world until it is shown (Show).
-function Print.New(): TCard
+function SquadPrint.New(): TCard
 	local card = Instance.new("Model")
 	card.Name = "Photo"
-	local size = Print.SIZE
+	local size = SquadPrint.SIZE
 	-- Two boxes, so its corners are a pixel short; the faces are drawn on a clear sheet over both.
 	local main = plate(card, "Card", size - Vector3.new(2 * STUDS_A_CELL, 0, 0), nil)
 	plate(card, "Wide", size - Vector3.new(0, 2 * STUDS_A_CELL, 0), main)
@@ -268,12 +270,12 @@ function Print.New(): TCard
 	local front, gui = face(sheet, Enum.NormalId.Front, Tune.FRONT_TEXELS)
 	local cell = Vector2.new(1 / CELLS.X, 1 / CELLS.Y)
 	local root = frame(front, "Picture", Tune.SHADE, 1, cell, PICTURE * cell)
-	Print.Paper(root)
+	SquadPrint.Paper(root)
 	local picture = Instance.new("ImageLabel")
 	picture.Name = "Squad"
 	picture.BackgroundTransparency = 1
 	picture.Size = UDim2.fromScale(1, 1)
-	picture.Image = Print.PICTURE
+	picture.Image = SquadPrint.PICTURE
 	picture.ZIndex = 1
 	picture.Parent = root
 	local figure = Instance.new("ViewportFrame")
@@ -307,19 +309,6 @@ function Print.New(): TCard
 	local glow = frame(front, "Glow", Tune.WARM, 7, cell, PICTURE * cell)
 	glow.BackgroundTransparency = 1
 
-	local ahead = Instance.new("ScreenGui")
-	ahead.Name = "StationPhotoAhead"
-	ahead.ResetOnSpawn = false
-	ahead.ScreenInsets = Enum.ScreenInsets.None
-	-- Under the scene's bars (Overlay's, 50).
-	ahead.DisplayOrder = 40
-	local drawn = picture:Clone()
-	drawn.AnchorPoint = Vector2.new(0.5, 0)
-	drawn.Position = UDim2.fromScale(0.5, 0)
-	drawn.Size = UDim2.fromOffset(6, 4)
-	drawn.Parent = ahead
-	ahead.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
-
 	local back = face(sheet, Enum.NormalId.Back, Tune.BACK_TEXELS)
 	for _, wear in BACK do
 		frame(back, "Wear", wear[5], 2, Vector2.new(wear[1], wear[2]) * cell, Vector2.new(wear[3], wear[4]) * cell)
@@ -330,7 +319,7 @@ function Print.New(): TCard
 		Part = main,
 		Folder = card,
 		Front = gui,
-		Ahead = ahead,
+		Ahead = HeldPictures.Hold({ SquadPrint.PICTURE }, Tune.HELD),
 		Figure = figure,
 		Gleam = gleam,
 		GleamAt = -1,
@@ -340,20 +329,20 @@ function Print.New(): TCard
 end
 
 -- In the world, or out of it (nil).
-function Print.Show(card: TCard, parent: Instance?)
+function SquadPrint.Show(card: TCard, parent: Instance?)
 	if card.Folder.Parent == parent then return end
 	card.Folder.Parent = parent
 	card.Front.Enabled = parent ~= nil
 end
 
-function Print.Destroy(card: TCard)
+function SquadPrint.Destroy(card: TCard)
 	card.Front:Destroy()
-	card.Ahead:Destroy()
+	HeldPictures.LetGo(card.Ahead)
 	card.Folder:Destroy()
 end
 
 -- The commander put in its picture: `model` as it stands (Photo.Figure), seen from the photo's own lens.
-function Print.Figure(card: TCard, model: Model, lens: CFrame, fov: number)
+function SquadPrint.Figure(card: TCard, model: Model, lens: CFrame, fov: number)
 	model.Parent = card.Figure
 	local camera = Instance.new("Camera")
 	camera.CFrame = lens
@@ -363,7 +352,7 @@ function Print.Figure(card: TCard, model: Model, lens: CFrame, fov: number)
 end
 
 -- The light sliding over it: `share` of its way across (0 before it, 1 past it).
-function Print.SetGleam(card: TCard, share: number)
+function SquadPrint.SetGleam(card: TCard, share: number)
 	share = math.round(math.clamp(share, 0, 1) * 200) / 200
 	if share == card.GleamAt then return end
 	card.GleamAt = share
@@ -373,11 +362,11 @@ function Print.SetGleam(card: TCard, share: number)
 end
 
 -- Its picture filling with a warm light (0 to 1): what comes alive in it is behind that.
-function Print.SetGlow(card: TCard, share: number)
+function SquadPrint.SetGlow(card: TCard, share: number)
 	share = math.round(math.clamp(share, 0, 1) * 50) / 50
 	if share == card.GlowAt then return end
 	card.GlowAt = share
 	card.Glow.BackgroundTransparency = 1 - share
 end
 
-return Print
+return SquadPrint

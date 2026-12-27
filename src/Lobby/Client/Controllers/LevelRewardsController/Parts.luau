@@ -37,6 +37,8 @@ Parts.Layout = table.freeze({
 	RULE = Vector2.new(31, 96),
 	RULE_WIDTH = 1256,
 	INFO = Vector2.new(1287, 48),
+	-- What waits in ORDERS, left of them with room for the longest level.
+	WAITING = Vector2.new(920, 48),
 	-- The columns' heads under the rule: their middle line, UNLOCK's size, its Robux glyph and words.
 	HEADS_Y = 139,
 	UNLOCK_SIZE = Vector2.new(236, 56),
@@ -128,8 +130,9 @@ function Parts.RewardOf(state: Types.TLevelsState, level: number, row: Types.TRo
 	return LevelRewardsCore.RewardAt(level, row, state.IsRestricted())
 end
 
--- A reward's picture: its Gems' pile by how many, the spin, the brew, the outfit slot.
+-- A reward's picture: its Gems' pile by how many, the snack, the spin, the brew, the outfit slot.
 function Parts.PictureOf(reward: LevelRewardsCore.TReward): string
+	if reward.Kind == "Snacks" then return EIcons.BoxSnack end
 	if reward.Kind == "Spins" then return EIcons.SpinPlus end
 	if reward.Kind == "Brews" then return EIcons.PotionBottle end
 	if reward.Kind == "OutfitSlots" then return EIcons.Hanger end
@@ -143,6 +146,9 @@ end
 -- A reward's words, how many of what, in the player's language.
 function Parts.TitleOf(reward: LevelRewardsCore.TReward): string
 	local amount = reward.Amount
+	if reward.Kind == "Snacks" then
+		return if amount == 1 then Translate.T("1 BOX SNACK") else Translate.F("{count} BOX SNACKS", { count = amount })
+	end
 	if reward.Kind == "Spins" then
 		return if amount == 1 then Translate.T("1 SPIN") else Translate.F("{count} SPINS", { count = amount })
 	end

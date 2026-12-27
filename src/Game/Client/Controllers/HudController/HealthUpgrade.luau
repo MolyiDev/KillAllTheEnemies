@@ -1,6 +1,6 @@
 --!nonstrict
 -- The show of a bought HEALTH level, over the rest of the HUD: the first-aid kit leaves its card (Upgrades), is
--- thrown out and pulled into the health bar, the bar takes the hit and its new cells (HealthBar), the gain is
+-- thrown out and pulled into the health bar, the bar takes the hit and its new part (PlayerBar), the gain is
 -- stamped over it and the price comes off the money plate. Every piece runs off state.Vital.BoughtAt and Timing, so
 -- the card, the bar and these stay in step.
 -- The kit is its model rendered (EIcons.HealthKit, made by Assets/models/Upgrades/health_kit.py).
@@ -32,7 +32,7 @@ HealthUpgrade.Timing = table.freeze({
 	-- are on the same beat: move one and move them all.
 	THROW = 0.16,
 	LAND = 0.5,
-	-- From the landing the bar is struck (HealthBar) and its cells narrow to fit the new ones over this long.
+	-- From the landing the bar is struck (PlayerBar) and its parts narrow to fit the new one over this long.
 	GROW = 0.34,
 	-- The next level deals up into the card, and its price counts up from nothing.
 	DEAL_AT = 0.3,

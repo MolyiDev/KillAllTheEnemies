@@ -135,7 +135,9 @@ return {
 		-- His numbers: wave 21, 2,013 kills, 13:40, 7.6K Gems of 16,365, 0/2 voted, 20 seconds.
 		local results = {
 			IsOpen = source(true),
-			ToggledAt = source(if moment == "Open" or moment == "MissionLost" or moment == "Friends" or isEmpty then at else -math.huge),
+			ToggledAt = source(
+				if moment == "Open" or moment == "MissionLost" or moment == "Friends" or isEmpty then at else -math.huge
+			),
 			Clock = source(if moment == "Rest" then math.huge else os.clock()),
 			Beat = source(if moment == "Rest" then REST_CLOCK else os.clock()),
 			Wave = source(if isEmpty then 1 else 21),

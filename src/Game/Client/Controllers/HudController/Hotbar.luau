@@ -10,21 +10,21 @@ local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lett
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Charges = require(script.Parent.Charges)
 local Gold = require(script.Parent.Gold)
-local HealthBar = require(script.Parent.HealthBar)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local PlayerBar = require(script.Parent.PlayerBar)
 local Types = require(script.Parent.Types)
 
 local create = vide.create
 local Palette = Theme.Palette
 
--- First person's health bar at 1080: the overhead bar's shape (HealthBar), drawn bigger, at one length whatever the max
+-- First person's health bar at 1080: the overhead bar (PlayerBar), drawn bigger, at one length whatever the max
 -- health. Its left edge is the UPGRADES column's, and it lies along the screen's bottom, low enough to clear a phone's
 -- thumbstick at rest (which ends 56 over the bottom).
 local Health = table.freeze({
 	LEFT = 40,
 	BOTTOM = 16,
 	WIDTH = 400,
-	HEIGHT = 30,
+	HEIGHT = 36,
 })
 -- A price leaving the Gold counter (Hotbar.Spend): its text and how far it rises.
 local SPEND_TEXT = 34
@@ -34,7 +34,8 @@ local Hotbar = {}
 
 -- The bought abilities' slots (mounted in a root of their own: they move on their own clock).
 Hotbar.Charges = Charges
--- The middle of the first-person health bar, for what flies to it.
+-- First person's health bar: its size, and its middle for what flies to it.
+Hotbar.HEALTH_SIZE = Vector2.new(Health.WIDTH, Health.HEIGHT)
 Hotbar.HEALTH = UDim2.new(0, Health.LEFT + Health.WIDTH / 2, 1, -Health.BOTTOM - Health.HEIGHT / 2)
 
 -- A price leaving the Gold counter as it drops by it, for the show of a buy. `since` is the seconds since that buy,
@@ -81,11 +82,10 @@ function Hotbar.Build(state: Types.THudState): Frame
 		Visible = function()
 			return state.Phase() ~= "Ended"
 		end,
-		HealthBar.Build(state, {
+		PlayerBar.Own(state, Health.WIDTH, Health.HEIGHT, state.IsFirstPerson, {
 			Name = "Health",
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = Hotbar.HEALTH,
-			Size = UDim2.fromOffset(Health.WIDTH, Health.HEIGHT),
 			Visible = state.IsFirstPerson,
 		}),
 	})

@@ -1,16 +1,16 @@
 -- The daily spins' rules, the same on both sides (SpinsService decides, SpinsController shows): two free spins a UTC
--- day, more bought with Robux (PRODUCTS), up to MAX_COUNT spun at once, each landing on one of seven prizes drawn by weight.
--- The reel shows the seven in this order, over and over; the server draws which one it stops on.
+-- day, more bought with Robux (PRODUCTS), up to MAX_COUNT spun at once, each landing on one of eight prizes drawn by weight.
+-- The reel shows them in this order, over and over; the server draws which one it stops on.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local luckyOdds = require(ReplicatedStorage.GlobalShared.Utils.luckyOdds)
 local EProducts = require(ReplicatedStorage.Types.Enums.EProducts)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 
--- A prize: Gems, or XP as the level plate counts it (PrizesCore.XpOf), and how often it is drawn against the
+-- A prize: Gems, XP as the level plate counts it (PrizesCore.XpOf) or a BOX SNACK, and how often it is drawn against the
 -- others. `IsJackpot` is the rare one, drawn in his violet and celebrated harder. `IsLucky`: the Luck pass makes it
 -- that many times as likely (ShopCore.Luck).
 export type TPrize = {
-	Kind: "Gems" | "Xp",
+	Kind: "Gems" | "Xp" | "Snacks",
 	Amount: number,
 	Weight: number,
 	IsJackpot: boolean?,
@@ -36,7 +36,8 @@ SpinsCore.PRODUCTS = table.freeze({
 } :: { [number]: number })
 SpinsCore.MAX_COUNT = 5
 
--- The reel's order, left to right as it rests (his seven cards: the violet one first, the blue ones fourth and last).
+-- The reel's order, left to right as it rests (his seven cards: the violet one first, the blue ones fourth and last; then
+-- the snack, which the Luck pass leaves alone as it does everything of the cosmetic boxes).
 -- Weights are percent.
 SpinsCore.PRIZES = table.freeze({
 	table.freeze({ Kind = "Gems", Amount = 2500, Weight = 2, IsJackpot = true, IsLucky = true }),
@@ -44,8 +45,9 @@ SpinsCore.PRIZES = table.freeze({
 	table.freeze({ Kind = "Gems", Amount = 200, Weight = 14 }),
 	table.freeze({ Kind = "Xp", Amount = 50, Weight = 8, IsLucky = true }),
 	table.freeze({ Kind = "Gems", Amount = 400, Weight = 8, IsLucky = true }),
-	table.freeze({ Kind = "Gems", Amount = 50, Weight = 28 }),
+	table.freeze({ Kind = "Gems", Amount = 50, Weight = 26 }),
 	table.freeze({ Kind = "Xp", Amount = 25, Weight = 18 }),
+	table.freeze({ Kind = "Snacks", Amount = 1, Weight = 2 }),
 } :: { TPrize })
 
 -- Free spins left on UTC day `today` for a player with `spins` (nil: never spun), out of `perDay` (FREE_PER_DAY plus
@@ -66,7 +68,7 @@ function SpinsCore.Draw(random: Random, luck: number): number
 	return luckyOdds.Pick(SpinsCore.PRIZES, luck, random:NextNumber())
 end
 
--- The prize the reel's slot `slot` holds: the seven repeat along the reel, slot 1 holding the first.
+-- The prize the reel's slot `slot` holds: they repeat along the reel, slot 1 holding the first.
 function SpinsCore.PrizeAt(slot: number): number
 	return (slot - 1) % #SpinsCore.PRIZES + 1
 end

@@ -208,7 +208,7 @@ local function boardOf(kind: string, run, player, runsADay: number, days: number
 		groups[order.Group] = group
 		group.Count += 1
 		if done >= order.Goal then
-			group.Gems += OrdersCore.GemsOf(order)
+			group.Gems += PrizesCore.AmountOf(order.Prizes, "Gems")
 			group.Xp += PrizesCore.AmountOf(order.Prizes, "Xp")
 		end
 	end

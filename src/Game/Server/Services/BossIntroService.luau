@@ -263,7 +263,7 @@ local function tryStart()
 	-- Played, it is let go of there: what plays it again makes it again, and says so again.
 	table.clear(readyFor)
 	-- Skipped while it waited: nothing starts.
-	if CutsceneService.SetLeft(StoryScenesCore.Seconds(held.Scene)) then
+	if CutsceneService.SetLeft(StoryScenesCore.HeldSeconds(held.Scene)) then
 		ServerNetworkMissions.StoryGo.FireList(watching.All())
 	end
 end
@@ -290,7 +290,7 @@ function BossIntroService.PlayScene(
 		pods or {},
 		riders or {}
 	)
-	CutsceneService.Play(StoryScenesCore.READY_SECONDS + StoryScenesCore.Seconds(sceneId), secondsAfterSkip)
+	CutsceneService.Play(StoryScenesCore.READY_SECONDS + StoryScenesCore.HeldSeconds(sceneId), secondsAfterSkip)
 	-- After Play: a scene it ended clears this.
 	waiting = { Scene = sceneId, Left = StoryScenesCore.READY_SECONDS }
 	tryStart()

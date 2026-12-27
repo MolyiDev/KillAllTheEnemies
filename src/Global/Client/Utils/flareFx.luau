@@ -18,6 +18,7 @@ local GraphicsQualityController = require(script.Parent.Parent.Controllers.Graph
 local burstLayers = require(script.Parent.burstLayers)
 local flareAction = require(script.Parent.flareAction)
 local fxLater = require(script.Parent.fxLater)
+local heldFx = require(script.Parent.heldFx)
 local kitLayers = require(script.Parent.kitLayers)
 local DebuffsCore = require(ReplicatedStorage.GlobalShared.Core.DebuffsCore)
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
@@ -242,7 +243,7 @@ type TLeap = {
 	IsCatch: boolean,
 }
 
-local kit = kitLayers.New({})
+local kit = heldFx.Kit(kitLayers.New({}))
 local flying: { TFlare } = {}
 local stuck: { TFlare } = {}
 local cases: { TCase } = {}
@@ -261,7 +262,7 @@ local parked: { BasePart } = {}
 local spareCases: { [BasePart]: { BasePart } } = {}
 local folder: Folder? = nil
 local random = Random.new()
-local lastStep = os.clock()
+local lastStep = heldFx.Now()
 -- Scratch: the burning bodies near enough this frame, nearest first, and how near.
 local ranked: { TBurning } = {}
 local rankDistance: { [TBurning]: number } = {}
@@ -584,7 +585,7 @@ function flareFx.Shot(
 	if host and host:IsA("BasePart") and handle:IsA("BasePart") then
 		local ratio = host.Size.Magnitude / handle.Size.Magnitude
 		local action = flareAction.Tune
-		local now = os.clock()
+		local now = heldFx.Now()
 		local hostPart = host
 		local back = (sourceRest.Position - toolMuzzle.Position).Unit
 		-- From the case's middle to its back (the chamber's mouth), at the held tool's size.
@@ -647,7 +648,11 @@ function flareFx.Shot(
 		part = candidate
 		break
 	end
-	part = part or ready:Clone()
+	if not part then
+		-- Added on the copy: the one it is copied from throws nothing.
+		part = ready:Clone()
+		heldFx.AddAll(part)
+	end
 	part.Transparency = 0
 	part.Parent = parentFolder()
 	local unit = offset / length
@@ -677,7 +682,7 @@ function flareFx.Shot(
 		Unit = unit,
 		Length = length,
 		Speed = gun.ProjectileSpeed or 150,
-		Born = os.clock(),
+		Born = heldFx.Now(),
 		IsTrailing = false,
 		StuckAt = 0,
 		OutAt = seconds,
@@ -883,6 +888,7 @@ local function newCarrier(name: string, light: Color3?, hasStreak: boolean): TCa
 		emitter.Enabled = false
 		emitters[#emitters + 1] = emitter
 		rates[#emitters] = emitter.Rate
+		heldFx.Add(emitter)
 	end
 	copy.Parent = part
 	part.Parent = parentFolder()
@@ -918,6 +924,9 @@ local function dropCarrier(body: TBurning)
 	body.Carrier = nil
 	body.Rate = -1
 	setRates(carrier, 0)
+	for _, emitter in carrier.Emitters do
+		heldFx.LetGo(emitter)
+	end
 	setLight(carrier, 0)
 	spareCarriers[#spareCarriers + 1] = carrier
 end
@@ -1028,7 +1037,7 @@ function flareFx.Leap(fromId: number, toIds: { number }, isCatch: boolean)
 			From = start,
 			To = toPoint,
 			Last = to,
-			Born = os.clock(),
+			Born = heldFx.Now(),
 			Seconds = seconds,
 			IsCatch = isCatch,
 		}
@@ -1055,7 +1064,7 @@ end
 
 -- Each frame, after everything shot that frame. `enemyNow` is the enemy clock the burns run on.
 function flareFx.Step(enemyNow: number)
-	local now = os.clock()
+	local now = heldFx.Now()
 	local dt = math.min(now - lastStep, 0.1)
 	lastStep = now
 	local rateScale = GraphicsQualityController.Scale()
@@ -1109,7 +1118,7 @@ function flareFx.Step(enemyNow: number)
 	end
 	local nearest: Vector3? = nil
 	if next(burning) ~= nil then
-		stepBurning(enemyNow, now, rateScale)
+		if not heldFx.IsResting() then stepBurning(enemyNow, now, rateScale) end
 		local first = ranked[1]
 		nearest = if first then first.Chest else nil
 	end

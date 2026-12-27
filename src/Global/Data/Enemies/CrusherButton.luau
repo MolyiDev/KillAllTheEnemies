@@ -18,10 +18,14 @@ local data: TData.TEnemy = {
 	-- Its own clank on each blow (a stream: SoundsCore's CROWD_EVENTS), never flesh.
 	Sounds = { Group = "Events", Hit = "CrusherButtonHit", IsBloodless = true },
 	-- The button's red, its collar's yellow and the hull's navy, for the chips a blow knocks off it.
-	Colors = {
-		Skin = Color3.fromRGB(255, 56, 56),
-		Top = Color3.fromRGB(255, 190, 60),
-		Legs = Color3.fromRGB(34, 40, 62),
+	Pieces = {
+		Of = "Metal",
+		Bricks = {
+			Color3.fromRGB(78, 86, 112),
+			Color3.fromRGB(255, 190, 60),
+			Color3.fromRGB(128, 134, 152),
+		},
+		Hero = Color3.fromRGB(255, 190, 60),
 	},
 	CollisionSize = Vector3.new(0.2, 0.2, 0.2),
 	AimPieces = {

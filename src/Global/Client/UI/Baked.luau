@@ -110,7 +110,8 @@ local function report(key: string, frame: Frame)
 end
 
 -- The baked look of `key` laid over another at `strength` (a source, 0 to 1): how a face warms from one colour to the
--- next without being drawn live. Nothing at 0, or where it has no picture.
+-- next without being drawn live. Nothing at 0, or where it has no picture. In a frame that sizes itself it goes beside
+-- the baked picture, never in it as Baked.Face's `overlay` (Components' tagPlate).
 function Baked.Layer(key: string, strength: () -> number): Instance?
 	local look = looks[key]
 	if Baked.IsBaking then return nil end

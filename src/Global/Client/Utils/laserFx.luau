@@ -9,6 +9,7 @@
 -- No --!native: this is engine calls end to end.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
+local heldFx = require(script.Parent.heldFx)
 local kitLayers = require(script.Parent.kitLayers)
 local rayShape = require(script.Parent.rayShape)
 local burstLayers = require(script.Parent.burstLayers)
@@ -210,7 +211,7 @@ type TBeam = {
 	StartedAt: number,
 	TickAt: number,
 	SteppedAt: number,
-	-- os.clock it was let go, 0 while on.
+	-- heldFx.Now it was let go, 0 while on.
 	EndedAt: number,
 	Heat: number,
 	-- Each continuous layer's share of a particle still owed, by its emitter.
@@ -221,7 +222,7 @@ type TBeam = {
 	BurnNormal: Vector3,
 	ScorchOwed: number,
 	BricksOwed: number,
-	-- os.clock of its last landing (LAND_SECONDS) and of its next pulse.
+	-- heldFx.Now of its last landing (LAND_SECONDS) and of its next pulse.
 	LandedAt: number,
 	PulseAt: number,
 	-- The held loop riding the gun while it is on (nil: not in the place's sounds) and its Volume as authored.
@@ -238,7 +239,7 @@ type TBeam = {
 type TMark = { At: Vector3, Up: Vector3, Born: number }
 
 -- Only the crystal's layers are ever grown (MuzzleClose), and none of them lies on a surface.
-local kit = kitLayers.New({})
+local kit = heldFx.Kit(kitLayers.New({}))
 local beams: { [Model]: TBeam } = {}
 local spareRigs: { TRig } = {}
 local random = Random.new()
@@ -272,7 +273,7 @@ local liveMarks: { TMark } = table.create(Tune.MARKS)
 -- (not checked in the engine; copies that never turn are right either way). As many a normal as a frame lays.
 local markCopies: { [number]: { burstLayers.TLayers } } = {}
 local markTurns: { [number]: number } = {}
-local steppedAt = os.clock()
+local steppedAt = heldFx.Now()
 -- The stud bricks (made on the first one thrown) and the templates they are copies of.
 local pieces: thrownPieces.TPool? = nil
 local bricks: { BasePart } = {}
@@ -545,7 +546,7 @@ function laserFx.Tick(
 	local folder = templates()
 	if not folder then return false end
 
-	local now = os.clock()
+	local now = heldFx.Now()
 	local current = beams[shooter]
 	local isNew = current == nil or current.EndedAt > 0
 	local beam: TBeam
@@ -931,7 +932,7 @@ local function stepTrail(now: number, dt: number)
 end
 
 function laserFx.Step()
-	local now = os.clock()
+	local now = heldFx.Now()
 	local dt = math.min(now - steppedAt, 0.1)
 	steppedAt = now
 	for shooter, beam in beams do

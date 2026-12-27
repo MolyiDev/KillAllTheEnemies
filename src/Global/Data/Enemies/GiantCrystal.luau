@@ -16,10 +16,15 @@ local data: TData.TEnemy = {
 	AnimationSet = "EggSac",
 	Sounds = { Group = "Events", Hit = "CrystalHit", IsBloodless = true },
 	-- Its crystal's three colours (meteorLayouts' colourways), for the chips a blow knocks off it.
-	Colors = {
-		Skin = Color3.fromRGB(168, 96, 255),
-		Top = Color3.fromRGB(255, 104, 214),
-		Legs = Color3.fromRGB(84, 206, 255),
+	Pieces = {
+		Of = "Crystal",
+		Hue = Color3.fromRGB(168, 96, 255),
+		Bricks = {
+			Color3.fromRGB(168, 96, 255),
+			Color3.fromRGB(220, 190, 255),
+			Color3.fromRGB(168, 96, 255),
+		},
+		Hero = Color3.fromRGB(220, 190, 255),
 	},
 	-- Its aim (EnemiesCore.AimShape, from this with no rig): the cluster's body, the meteor crystal's 6 x 8 grown as
 	-- MissionsController/Kinds/Crystals draws it (SCALE).

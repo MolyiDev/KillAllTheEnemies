@@ -1,6 +1,7 @@
 -- Scalable energy domes in the house look (Assets/effects/dome, VFX.md 89): half a ball of flat facets with a glowing
 -- rim on the floor, a honeycomb painted whole over the shell's own UVs (dome/seamless: no line ever breaks, and the
--- shell turns to move it) and a climbing scanline `Sweep`, stepped one whole pixel at a time. It rises on a snappy
+-- shell turns to move it) and a line of light running down it from its crown to the floor, rings of the `Sweep` tile
+-- stepped one whole pixel at a time. It rises on a snappy
 -- spring with a floor shockwave, shimmers with hexagonal impact ripples when shots or abilities strike it from inside,
 -- blinks faster over its last seconds, and bursts outward in a shockwave when it drops.
 --
@@ -23,7 +24,7 @@ local domeFx = {}
 
 local UP = Vector3.yAxis
 local WHITE = Color3.new(1, 1, 1)
--- The scanline runs only on the 4 side faces, so it climbs the walls instead of cutting sideways across the ceiling.
+-- The scanline's tile lies only on the 4 side faces: on the top it would cut sideways across the ceiling.
 local SIDE_FACES = table.freeze({
 	Enum.NormalId.Front,
 	Enum.NormalId.Back,
@@ -49,7 +50,16 @@ local HONEY_SIZES = table.freeze({ 14, 28, 56 })
 -- The scanline's tile (Assets/effects/dome/dome.py): its height in pixels, and its shape.
 local SWEEP_PX_V = 96
 local SWEEP_STUDS_U, SWEEP_STUDS_V = 3.2, 19.2
-local RIM_OUT = 1.02
+-- The rim is two rings, one each side of the shell's foot: with the outer one alone, whoever stood inside saw the
+-- honeycomb's last half a stud, and the floor under it, before the light. The inner clears the shell's flats, whose
+-- middles stand in at 0.991 of its radius.
+local RIM_OUT, RIM_IN = 1.008, 0.988
+-- The scanline on a standing dome: rings that slide down the ball, each keeping its own rows of the tile (its bar, then
+-- its dots thinning behind it), so it runs from the crown to the floor; the shell's own flat sides end 0.57 of the way
+-- up. { rows from the tile's top, how many }.
+local SWEEP_RINGS = table.freeze({ { 0, 2 }, { 2, 4 }, { 6, 4 }, { 10, 4 } })
+-- The tile's rows with anything on them.
+local SWEEP_TAIL = 14
 
 local Tune = table.freeze({
 	-- Rise: snaps up from the floor on a back-out spring, stretching slightly tall before settling.
@@ -69,10 +79,12 @@ local Tune = table.freeze({
 	TURN_SPEED = 0.05,
 	GLOW = 0.8,
 	GLOW_FLASH = 1.6,
-	-- The scanline's climb, a whole pixel at a time (pixels a second).
-	SWEEP_SPEED_V = 42,
+	-- The scanline's run down the ball, a whole pixel of its arc at a time (pixels a second), and how long it is gone
+	-- between two runs (pixels).
+	SWEEP_SPEED_V = 56,
+	SWEEP_REST = 14,
 	SWEEP_WARN_BOOST = 1.4,
-	-- The scanline fades out over these shares of the dome's height (SweepFade).
+	-- A scanline laid flat on a shell's sides (NewShell) fades out over these shares of its height (SweepFade).
 	SWEEP_FADE_FROM = 0.36,
 	SWEEP_FADE_TO = 0.56,
 	-- Subtle rim breath (Hz, amplitude) and sparse ambient rim sparks per second (at reference radius).
@@ -122,18 +134,18 @@ export type TDome = {
 	Model: Model,
 	Shell: BasePart,
 	Rim: BasePart,
+	RimIn: BasePart,
 	Light: PointLight,
 	Look: SurfaceAppearance?,
-	Sweeps: { Texture },
-	SweepTexelV: number,
-	-- How far the shell has turned (radians) and the scanline climbed (tile pixels), and what was last written of each.
+	Sweeps: { TSweepRing },
+	-- How far the shell has turned (radians) and the scanline run down from the crown (tile pixels), and what was last
+	-- written of each.
 	Turn: number,
 	SweepV: number,
 	LastTurn: number,
 	LastSweepV: number,
-	-- The scanline's see-through as the look asks it, and as written with its fade.
+	-- The scanline's see-through as the look asks it.
 	SweepTrans: number,
-	LastSweepTrans: number,
 	-- Lifecycle clocks (domeFx's match-scaled clock).
 	BornAt: number,
 	BurstAt: number?,
@@ -154,6 +166,15 @@ export type TDome = {
 	LastRimColor: Color3?,
 	LastLight: number,
 	IsDone: boolean,
+}
+
+type TSweepRing = {
+	Part: BasePart,
+	Tiles: { Texture },
+	-- How far behind the bar it runs and how tall it is, in the tile's pixels.
+	Behind: number,
+	Rows: number,
+	LastTrans: number,
 }
 
 type TRipple = {
@@ -437,12 +458,17 @@ local function trexScaleFor(radius: number): number
 end
 
 local function applyTileSizes(dome: TDome, radius: number)
-	-- A tile as tall as the dome, so one bar climbs it at a time; its pixels square.
+	-- A tile as tall as the dome, its pixels square. On a mesh it starts at the part's middle, so the middle of a ring's
+	-- own rows is brought up there.
 	local sweepU, sweepV = radius * SWEEP_STUDS_U / SWEEP_STUDS_V, radius
-	dome.SweepTexelV = sweepV / SWEEP_PX_V
-	for _, texture in dome.Sweeps do
-		texture.StudsPerTileU = sweepU
-		texture.StudsPerTileV = sweepV
+	for i, ring in dome.Sweeps do
+		local rows = SWEEP_RINGS[i]
+		local offset = (rows[1] + rows[2] / 2) * sweepV / SWEEP_PX_V
+		for _, texture in ring.Tiles do
+			texture.StudsPerTileU = sweepU
+			texture.StudsPerTileV = sweepV
+			texture.OffsetStudsV = offset
+		end
 	end
 end
 
@@ -464,8 +490,11 @@ local function placeGeometry(dome: TDome, radius: number, height: number, rimHei
 		dome.LastRimRadius = radius
 		dome.LastRimHeight = rimHeight
 		local rimAcross = 2 * radius * RIM_OUT
+		local rimInside = 2 * radius * RIM_IN
 		dome.Rim.Size = Vector3.new(rimAcross, rimHeight, rimAcross)
 		dome.Rim.CFrame = CFrame.new(at.X, at.Y + rimHeight * 0.5, at.Z)
+		dome.RimIn.Size = Vector3.new(rimInside, rimHeight, rimInside)
+		dome.RimIn.CFrame = dome.Rim.CFrame
 	end
 	if moved then dome.LastAt = at end
 end
@@ -488,11 +517,13 @@ local function setLook(
 	if dome.LastRimTrans ~= rimTrans then
 		dome.LastRimTrans = rimTrans
 		dome.Rim.Transparency = rimTrans
+		dome.RimIn.Transparency = rimTrans
 	end
 	local rimColor = if flash > 0.01 then dome.Color:Lerp(WHITE, flash * 0.75) else dome.Color
 	if dome.LastRimColor ~= rimColor then
 		dome.LastRimColor = rimColor
 		dome.Rim.Color = rimColor
+		dome.RimIn.Color = rimColor
 	end
 
 	if look then
@@ -503,8 +534,10 @@ local function setLook(
 	end
 	local sweepColor = brightColor(dome.Color, Tune.SWEEP_BRIGHT + flash * 1.0, 0.2 + flash * 0.6)
 	dome.SweepTrans = sweepTrans
-	for _, texture in dome.Sweeps do
-		texture.Color3 = sweepColor
+	for _, ring in dome.Sweeps do
+		for _, texture in ring.Tiles do
+			texture.Color3 = sweepColor
+		end
 	end
 	if dome.LastLight ~= lightBrightness then
 		dome.LastLight = lightBrightness
@@ -549,9 +582,42 @@ end
 
 -- ============================== Public API
 
--- A shell with the honeycomb for `radius` painted on it and its scanline's four Textures, not yet in the world; nothing
--- with no dome kit in the place.
-function domeFx.NewShell(radius: number): (BasePart?, SurfaceAppearance?, { Texture })
+local function layTiles(source: Texture, part: BasePart): { Texture }
+	local tiles = table.create(#SIDE_FACES)
+	for i, face in SIDE_FACES do
+		local texture = source:Clone()
+		texture.Face = face
+		texture.Parent = part
+		tiles[i] = texture
+	end
+	return tiles
+end
+
+-- The rings of a dome's scanline, unseen but for the tile on them. Loose parts in the dome's own model: a Size written
+-- there rebuilds nothing else (performance/17).
+local function newSweeps(template: any, parent: Instance): { TSweepRing }
+	local rings = table.create(#SWEEP_RINGS)
+	for i, rows in SWEEP_RINGS do
+		local part = template.Rim:Clone() :: BasePart
+		still(part)
+		part.Name = "SweepRing"
+		part.Material = Enum.Material.SmoothPlastic
+		part.Transparency = 1
+		rings[i] = {
+			Part = part,
+			Tiles = layTiles(template.Sweep, part),
+			Behind = rows[1],
+			Rows = rows[2],
+			LastTrans = -1,
+		}
+		part.Parent = parent
+	end
+	return rings
+end
+
+-- A shell with the honeycomb for `radius` painted on it and, unless `isBare`, its scanline's four Textures, not yet in
+-- the world; nothing with no dome kit in the place.
+function domeFx.NewShell(radius: number, isBare: boolean?): (BasePart?, SurfaceAppearance?, { Texture })
 	local template = templateOf() :: any
 	if not template then return nil, nil, {} end
 	local shell = template.Shell:Clone() :: BasePart
@@ -559,14 +625,7 @@ function domeFx.NewShell(radius: number): (BasePart?, SurfaceAppearance?, { Text
 	shell.Material = Enum.Material.SmoothPlastic
 	local look = template[`Honey{honeyFor(radius)}`]:Clone() :: SurfaceAppearance
 	look.Parent = shell
-	local sweeps = table.create(#SIDE_FACES)
-	for i, face in SIDE_FACES do
-		local texture = template.Sweep:Clone() :: Texture
-		texture.Face = face
-		texture.Parent = shell
-		sweeps[i] = texture
-	end
-	return shell, look, sweeps
+	return shell, look, if isBare then {} else layTiles(template.Sweep, shell)
 end
 
 -- How far gone the scanline is (0 to 1) with its bar at `share` of the shell's height: it is flat tiles on the four
@@ -623,11 +682,11 @@ function domeFx.New(spec: TDomeSpec): TDome
 	local shell: BasePart
 	local rim: BasePart
 	local look: SurfaceAppearance? = nil
-	local sweeps: { Texture } = {}
+	local sweeps: { TSweepRing } = {}
 
 	if template then
-		local made, madeLook, madeSweeps = domeFx.NewShell(radius)
-		shell, look, sweeps = made :: BasePart, madeLook, madeSweeps
+		local made, madeLook = domeFx.NewShell(radius, true)
+		shell, look, sweeps = made :: BasePart, madeLook, newSweeps(template, model)
 		rim = (template:FindFirstChild("Rim") :: BasePart):Clone()
 	else
 		local fallbackShell = Instance.new("Part")
@@ -650,6 +709,9 @@ function domeFx.New(spec: TDomeSpec): TDome
 	rim.Material = Enum.Material.Neon
 	rim.Transparency = Tune.RIM_TRANSPARENCY
 	rim.Parent = model
+	local rimIn = rim:Clone()
+	rimIn.Name = "RimIn"
+	rimIn.Parent = model
 
 	local light = Instance.new("PointLight")
 	light.Name = "Glow"
@@ -669,16 +731,15 @@ function domeFx.New(spec: TDomeSpec): TDome
 		Model = model,
 		Shell = shell,
 		Rim = rim,
+		RimIn = rimIn,
 		Light = light,
 		Look = look,
 		Sweeps = sweeps,
-		SweepTexelV = 0.2,
 		Turn = 0,
 		SweepV = 0,
 		LastTurn = -1,
 		LastSweepV = -1,
 		SweepTrans = 1,
-		LastSweepTrans = -1,
 		BornAt = clock,
 		BurstAt = nil,
 		WarnLeft = nil,
@@ -856,23 +917,30 @@ end
 
 local function stepUv(dome: TDome, dt: number, sweepBoost: number)
 	dome.Turn = (dome.Turn + dt * Tune.TURN_SPEED) % (2 * math.pi)
-	dome.SweepV = (dome.SweepV + dt * Tune.SWEEP_SPEED_V * sweepBoost) % SWEEP_PX_V
-
+	-- From the crown to the floor along the ball, its last dots after it, then gone a moment.
+	local arc = SWEEP_PX_V * math.pi / 2
+	dome.SweepV = (dome.SweepV + dt * Tune.SWEEP_SPEED_V * sweepBoost) % (arc + SWEEP_TAIL + Tune.SWEEP_REST)
 	local sweepV = math.floor(dome.SweepV)
-	if sweepV ~= dome.LastSweepV then
-		dome.LastSweepV = sweepV
-		local offV = -sweepV * dome.SweepTexelV
-		for _, texture in dome.Sweeps do
-			texture.OffsetStudsV = offV
+	local isMoved = sweepV ~= dome.LastSweepV
+	dome.LastSweepV = sweepV
+
+	local at, radius, height = dome.At, dome.LastShellRadius, dome.LastShellHeight
+	local texel = radius / SWEEP_PX_V
+	for _, ring in dome.Sweeps do
+		local down = sweepV - ring.Behind
+		local isOut = down < 1 or down > arc
+		local trans = if isOut then 1 else dome.SweepTrans
+		if trans ~= ring.LastTrans then
+			ring.LastTrans = trans
+			for _, texture in ring.Tiles do
+				texture.Transparency = trans
+			end
 		end
-	end
-	local fade = domeFx.SweepFade(sweepV / SWEEP_PX_V)
-	local trans = math.round((dome.SweepTrans + (1 - dome.SweepTrans) * fade) * 40) / 40
-	if trans ~= dome.LastSweepTrans then
-		dome.LastSweepTrans = trans
-		for _, texture in dome.Sweeps do
-			texture.Transparency = trans
-		end
+		if isOut or not isMoved then continue end
+		local angle = down / SWEEP_PX_V
+		local across, tall = 2 * radius * math.sin(angle), ring.Rows * texel
+		ring.Part.Size = Vector3.new(across, tall, across)
+		ring.Part.CFrame = CFrame.new(at.X, at.Y + height * math.cos(angle) + tall * 0.5, at.Z)
 	end
 end
 

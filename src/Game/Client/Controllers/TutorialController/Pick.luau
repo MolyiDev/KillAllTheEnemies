@@ -37,9 +37,13 @@ local Tune = table.freeze({
 	KEEP = 0.97,
 	-- The parts of its height looked for on the screen, and how far in front of the lens at the least.
 	PARTS = table.freeze({ 0.1, 0.5, 0.9 }),
+	-- It is on the screen with this much of its reach to a side there: up close its middle is off the edge while the rest
+	-- of it fills a third of the view.
+	WIDE = 0.6,
 	NEAREST = 2,
-	-- One this far behind the body is between it and the lens: seen, and never shot from the head. One picked is let go
-	-- of only this much further behind it.
+	-- One further behind the body than this, and than it is beside it, is between it and the lens: seen, and never shot from
+	-- the head. One beside it is as good as one ahead (the user's, 2026-12-26: a crystal filled the left of the screen, 2
+	-- studs behind them, and the arrows led to one far off). One picked is let go of only this much further behind it.
 	BEHIND = 1,
 	BEHIND_KEEP = 4,
 	-- One on another floor (the dig's decks) is this much further for each stud up or down past STEP.
@@ -83,14 +87,16 @@ end
 -- Whether some of `spot` is on the screen inside `share` of it, and in front of the body.
 function Pick.IsSeen(view: TView, spot: TSpot, share: number): boolean
 	local behind = if share > Tune.ENTER then Tune.BEHIND + Tune.BEHIND_KEEP else Tune.BEHIND
-	if (spot.At - view.Feet):Dot(aheadOf(view)) < -behind then return false end
+	local ahead, off = aheadOf(view), (spot.At - view.Feet) * FLAT
+	local back = -off:Dot(ahead)
+	if back > behind and back > (off + ahead * back).Magnitude + behind - Tune.BEHIND then return false end
 	local reachX, reachY = view.TanX * share, view.TanY * share
 	for _, part in Tune.PARTS do
 		local to = spot.At + Vector3.new(0, spot.Height * part, 0) - view.Eye
 		local depth = to:Dot(view.Look)
 		if
 			depth >= Tune.NEAREST
-			and math.abs(to:Dot(view.Right)) <= depth * reachX
+			and math.abs(to:Dot(view.Right)) <= depth * reachX + spot.Foot * Tune.WIDE
 			and math.abs(to:Dot(view.Up)) <= depth * reachY
 		then
 			return true

@@ -252,8 +252,20 @@ Parts.SECTIONS = table.freeze({
 	table.freeze({ Key = "Featured", Word = "FEATURED", Glyph = EIcons.Star, Accent = Palette.Pink }),
 	table.freeze({ Key = "Bundles", Word = "BUNDLES", Glyph = EIcons.GiftBox, Accent = Palette.Gold }),
 	table.freeze({ Key = "Gems", Word = "GEMS", Glyph = EIcons.Gem, Accent = Palette.Violet }),
+	table.freeze({ Key = "Snacks", Word = "SNACKS", Glyph = EIcons.BoxSnack, Accent = Palette.Gold }),
 	table.freeze({ Key = "Passes", Word = "GAMEPASSES", Glyph = EIcons.Ticket, Accent = Palette.Green }),
 } :: { { Key: ShopCore.TSection, Word: string, Glyph: string, Accent: Color3 } })
+
+-- The sections with something in them for this player: SNACKS only while there is a box to feed and they may buy them.
+-- Reads vide sources.
+function Parts.SectionsOn(state: Types.TShopState): typeof(Parts.SECTIONS)
+	local list = {}
+	for _, section in Parts.SECTIONS do
+		if section.Key == "Snacks" and not Parts.IsOffered(state, ShopCore.ByName.Snacks3) then continue end
+		table.insert(list, section)
+	end
+	return list :: any
+end
 
 -- Each offer's accent, its picture and the Showcase look it stands in, by offer Name. A picture is the offer's own:
 -- none is drawn for two offers.
@@ -274,11 +286,16 @@ Parts.LOOKS = table.freeze({
 	GemsLarge = { Accent = Palette.Violet, Picture = EIcons.GemHeap, Art = "Rays" },
 	GemsHuge = { Accent = Palette.Gold, Picture = EIcons.GemChest, Art = "Rays" },
 	GemsMega = { Accent = Palette.Pink, Picture = EIcons.GemVault, Art = "Rays" },
+	Snacks3 = { Accent = Palette.Steel, Picture = EIcons.BoxSnacks3, Art = "Dots" },
+	Snacks8 = { Accent = Palette.Green, Picture = EIcons.BoxSnacks8, Art = "Dots" },
+	Snacks17 = { Accent = Palette.Violet, Picture = EIcons.BoxSnacks17, Art = "Rays" },
+	Snacks38 = { Accent = Palette.Gold, Picture = EIcons.BoxSnacks38, Art = "Rays" },
 	Vip = { Accent = Palette.Gold, Picture = EIcons.Crown, Art = "Rays" },
 	DoubleGems = { Accent = Palette.Pink, Picture = EIcons.GemDouble, Art = "Dots" },
 	DoubleXp = { Accent = Palette.Violet, Picture = EIcons.XpWings, Art = "Dots" },
 	DoubleShards = { Accent = Palette.Gold, Picture = EIcons.ShardDouble, Art = "Dots" },
 	ExtraSpin = { Accent = Palette.Green, Picture = EIcons.SpinPlus, Art = "Orbit" },
+	BoxSkip = { Accent = Palette.Pink, Picture = EIcons.Skip, Art = "Orbit" },
 	Luck = { Accent = Palette.Green, Picture = EIcons.Clover, Art = "Dots" },
 	PotionSlot = { Accent = Palette.Pink, Picture = EIcons.PotionRack, Art = "Orbit" },
 	ExtraBrew = { Accent = Palette.Violet, Picture = EIcons.Cauldron, Art = "Orbit" },
@@ -680,6 +697,8 @@ function Parts.Price(
 	local isWaiting = derive(function(): boolean
 		return state.PressedAt()[offer.Name] ~= nil
 	end)
+	-- A pack of snacks is never owned: there is no room for so many more (ShopCore.IsOwned).
+	local ownedWord = if offer.Section == "Snacks" then "FULL" else "OWNED"
 	-- 0 showing the price, 1 showing OWNED; the turn waits for the flash to peak.
 	local owned = derive(function(): number
 		if not isOwned() then return 0 end
@@ -788,7 +807,7 @@ function Parts.Price(
 						TextTransparency = function()
 							return 1 - owned()
 						end,
-						Text = "OWNED",
+						Text = ownedWord,
 						ZIndex = 5,
 					}),
 				}),

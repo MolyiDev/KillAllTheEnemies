@@ -127,6 +127,8 @@ type TBody = {
 	WasInAir: boolean,
 	Skipped: number,
 	IsHidden: boolean,
+	-- A copy a screen stands up (Stage): heard by nobody.
+	IsStaged: boolean,
 }
 
 local animalBox = {}
@@ -138,6 +140,8 @@ animalBox.OnCue = nil :: ((root: BasePart, name: string, what: string) -> ())?
 animalBox.OnSeat = nil :: ((character: Model, isSeated: boolean) -> ())?
 
 local bodies: { [Model]: TBody } = {}
+-- The staged copies whose end is watched for.
+local watched: { [Model]: true } = setmetatable({}, { __mode = "k" }) :: any
 local isBoss = false
 local seeds = 0
 
@@ -182,19 +186,27 @@ local function bodyOf(model: Model, scale: number): TBody?
 		WasInAir = false,
 		Skipped = 0,
 		IsHidden = true,
+		IsStaged = false,
 	}
 	bodies[model] = made
 	return made
 end
 
--- Look `name` on `model`, drawn in `folder` on a body `scale` times an avatar's own size. False when the place lacks its model.
-function animalBox.Wear(model: Model, name: string, folder: Instance, scale: number): boolean
+-- Look `name`'s model and where its joints are told, nil when the place lacks one.
+local function sourceOf(name: string): (Model?, ModuleScript?)
 	local models = ReplicatedStorage:FindFirstChild("Models")
 	local box = if models then models:FindFirstChild("AnimalBox") else nil
 	local template = if box then box:FindFirstChild(name) else nil
 	local told = script.Told:FindFirstChild(name)
+	if not template or not template:IsA("Model") or not told then return nil, nil end
+	return template, told :: ModuleScript
+end
+
+-- Look `name` on `model`, drawn in `folder` on a body `scale` times an avatar's own size. False when the place lacks its model.
+function animalBox.Wear(model: Model, name: string, folder: Instance, scale: number): boolean
+	local template, told = sourceOf(name)
 	local motion = script.Motions:FindFirstChild(motionOf(name))
-	if not template or not template:IsA("Model") or not told or not motion then return false end
+	if not template or not told or not motion then return false end
 	local body = bodyOf(model, scale)
 	if not body then return false end
 
@@ -219,7 +231,7 @@ function animalBox.Wear(model: Model, name: string, folder: Instance, scale: num
 	pin.Parent = fx
 	body.With[motionOf(name)] = true
 	local function copyOf(extra: string): Model?
-		local found = box:FindFirstChild(extra)
+		local found = (template.Parent :: Instance):FindFirstChild(extra)
 		return if found and found:IsA("Model") then found:Clone() else nil
 	end
 	local stage = {
@@ -238,7 +250,9 @@ function animalBox.Wear(model: Model, name: string, folder: Instance, scale: num
 		Beat = function(what: string)
 			local onCue = animalBox.OnCue
 			-- What a loop's end says is always passed on (a body put away as it ran).
-			if onCue and (not body.IsHidden or string.sub(what, -3) == "Off") then onCue(root, motionOf(name), what) end
+			if onCue and not body.IsStaged and (not body.IsHidden or string.sub(what, -3) == "Off") then
+				onCue(root, motionOf(name), what)
+			end
 		end,
 	}
 	local piece: TPiece = { Name = name, Rig = rig, Motion = Motion, State = Motion.New(rig, stage) }
@@ -289,7 +303,7 @@ local LOOPS =
 	table.freeze({ TurtleSurf = "SurfOff", SnakeBody = "SlitherOff", GhostFox = "FlameOff" }) :: { [string]: string }
 local function hushLoop(body: TBody, name: string)
 	local onCue, what = animalBox.OnCue, LOOPS[name]
-	if onCue and what then onCue(body.Limbs.HumanoidRootPart, name, what) end
+	if onCue and what and not body.IsStaged then onCue(body.Limbs.HumanoidRootPart, name, what) end
 end
 
 -- Look `name` off `model`; nil `name` takes them all.
@@ -317,6 +331,53 @@ function animalBox.Shed(model: Model, name: string?)
 	if #body.Pieces > 0 then return end
 	body.Fx:Destroy()
 	bodies[model] = nil
+end
+
+-- Look `name` on `model`, a copy of a body that a screen stands up in the world: moved as a player's is, unheard, until it is Shed or the
+-- copy is destroyed.
+function animalBox.Stage(model: Model, name: string, folder: Instance, scale: number): boolean
+	local body = bodyOf(model, scale)
+	if not body then return false end
+	body.IsStaged = true
+	if not watched[model] then
+		watched[model] = true
+		model.Destroying:Once(function()
+			animalBox.Shed(model)
+		end)
+	end
+	if animalBox.Wear(model, name, folder, scale) then return true end
+	-- Nothing of it on: nothing of it kept.
+	if #body.Pieces == 0 then animalBox.Shed(model) end
+	return false
+end
+
+-- The ride `model` (Stage's) is on is `name` now: nil, or a movement that is none of the box's, takes it off.
+function animalBox.StageRide(model: Model, name: string?, folder: Instance, scale: number)
+	local body = bodies[model]
+	local ride = if body then body.Ride else nil
+	local on = if ride then ride.Piece.Name else nil
+	local wanted = if name and RIDES[name] then name else nil
+	if on == wanted then return end
+	if on then animalBox.Shed(model, on) end
+	if wanted then animalBox.Stage(model, wanted, folder, scale) end
+end
+
+-- Look `name` hung at rest on `model`, a copy in a still picture: nothing moves it, and it goes with `folder`.
+function animalBox.Hang(model: Model, name: string, folder: Instance, scale: number): boolean
+	local template, told = sourceOf(name)
+	if not template or not told then return false end
+	local limbs: { [string]: BasePart } = {}
+	for limbName in Rig.LIMBS do
+		local limb = model:FindFirstChild(limbName)
+		if limb and limb:IsA("BasePart") then limbs[limbName] = limb end
+	end
+	local copy = template:Clone()
+	if not Rig.New(copy, require(told) :: any, limbs, scale) then
+		copy:Destroy()
+		return false
+	end
+	copy.Parent = folder
+	return true
 end
 
 function animalBox.Resize(model: Model, scale: number)

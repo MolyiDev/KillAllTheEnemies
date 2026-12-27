@@ -52,11 +52,16 @@ export type TTimeline = {
 	ReleasedFill: () -> number,
 	-- math.huge until the prompt goes through.
 	DoneAt: () -> number,
+	-- -math.huge until what it asked for is refused, and when the plate began to open for the words that say so (one
+	-- refused again while it stands open stays open).
+	RefusedAt: () -> number,
+	OpenedAt: () -> number,
 	-- The events, each at a time on `Now`'s clock.
 	Arrive: (at: number) -> (),
 	Hold: (at: number, seconds: number) -> (),
 	Release: (at: number) -> (),
 	Trigger: (at: number) -> (),
+	Refuse: (at: number) -> (),
 	Leave: (at: number) -> (),
 }
 -- The prompt's words and keys, a picture (an EIcons name) if it gives one, how wide its words are (`Measure`),
@@ -74,6 +79,10 @@ export type TSpec = {
 	Price: (() -> TPrice?)?,
 	PriceLead: string?,
 	PriceRoom: number?,
+	-- Why it was just refused, in the place of the words under the title while it says it (nil: not now).
+	Refusal: (() -> string?)?,
+	-- How wide that is: past the room the words have, the plate opens for it, only while it is said.
+	RefusalWidth: (() -> number)?,
 	Key: Enum.KeyCode,
 	PadKey: Enum.KeyCode,
 	Picture: string?,
@@ -111,7 +120,13 @@ local prices: { [ProximityPrompt]: (TPrice?) -> TPrice? } = setmetatable({}, { _
 -- The weapon each prompt gives (SetGun), the same way.
 local guns: { [ProximityPrompt]: (TData.TGun?) -> TData.TGun? } = setmetatable({}, { __mode = "k" }) :: any
 
+-- How wide each refusal's words are drawn, once measured, in the player's language.
+local refusalWidths: { [string]: number } = {}
+-- How each prompt whose plate is up is refused (Refuse).
+local refusers: { [ProximityPrompt]: (word: string) -> () } = setmetatable({}, { __mode = "k" }) :: any
+
 local WHITE = Palette.White
+local REFUSED = Color3.fromRGB(255, 92, 84)
 local GOLD = Palette.Gold
 local GOLD_HOT = Color3.fromRGB(255, 236, 170)
 local VIOLET = Palette.Violet
@@ -199,6 +214,14 @@ local Timing = table.freeze({
 	THUMP = 0.3,
 	DONE_RING = 0.55,
 	DONE_HOLD = 1,
+	-- Refused: it shakes its head REFUSED_PX to a side and flushes red, and says why this long.
+	REFUSED_SHAKE = 0.42,
+	REFUSED_PX = 16,
+	REFUSED_FLUSH = 0.7,
+	REFUSED_WORD = 1.5,
+	-- For a word longer than its own, the plate opens this fast and shuts again after it.
+	REFUSED_OPEN = 0.12,
+	REFUSED_SHUT = 0.2,
 	-- A spark off a charge's front every this many seconds; the longest any spark lives.
 	TRAIL_EVERY = 0.03,
 	SPARK_LIFE = 0.7,
@@ -232,6 +255,8 @@ function WorldPrompt.Timeline(now: () -> number, stir: ((number) -> ())?): TTime
 		ReleasedAt = source(-math.huge),
 		ReleasedFill = source(0),
 		DoneAt = source(math.huge),
+		RefusedAt = source(-math.huge),
+		OpenedAt = source(-math.huge),
 		Arrive = function(at: number)
 			tl.ShownAt(at)
 			keep(at + Timing.SHEEN_FIRST + Timing.SHEEN)
@@ -258,8 +283,21 @@ function WorldPrompt.Timeline(now: () -> number, stir: ((number) -> ())?): TTime
 			keep(at + Timing.DRAIN + Timing.SPARK_LIFE)
 		end,
 		Trigger = function(at: number)
+			-- It went through after all: no word of the press refused before it.
+			tl.RefusedAt(-math.huge)
 			tl.DoneAt(at)
 			keep(at + Timing.DONE_HOLD + Timing.DRAIN)
+		end,
+		-- What charge it had drains back off it: nothing went through.
+		Refuse = function(at: number)
+			local fill = WorldPrompt.Fill(tl, at)
+			tl.DoneAt(math.huge)
+			tl.HeldAt(math.huge)
+			tl.ReleasedFill(fill)
+			tl.ReleasedAt(at)
+			if at - tl.RefusedAt() >= Timing.REFUSED_WORD then tl.OpenedAt(at) end
+			tl.RefusedAt(at)
+			keep(at + Timing.REFUSED_WORD + Timing.REFUSED_SHUT)
 		end,
 		Leave = function(at: number)
 			tl.HiddenAt(at)
@@ -295,6 +333,13 @@ function WorldPrompt.Measure(title: string, sub: string, hasSubLead: boolean?): 
 end
 
 -- ===== The plate's motion, read off the timeline =====
+
+-- How much wider the plate stands to say why it was refused, `extra` px at most.
+local function openOf(tl: TTimeline, t: number, extra: number): number
+	if extra <= 0 then return 0 end
+	local open = Motion.Out(Progress(t, tl.OpenedAt(), Timing.REFUSED_OPEN))
+	return extra * open * (1 - Motion.Out(Progress(t, tl.RefusedAt() + Timing.REFUSED_WORD, Timing.REFUSED_SHUT)))
+end
 
 -- 0 to 1: how far the hand has pressed it in. It pops back out as the prompt goes through.
 local function pressOf(tl: TTimeline, t: number): number
@@ -643,12 +688,15 @@ local function arrivalOf(tl: TTimeline, line): () -> number
 	end)
 end
 
--- A line of the prompt's words (`line`: Text, Size, Font, Color, Y, Width, Delay, and Lead, a picture before them),
--- sliding in from the left as it arrives.
+-- A line of the prompt's words (`line`: Text, Size, Font, Color, Y, Width, Delay, and Lead, a picture before them, out
+-- of the way while IsBare), sliding in from the left as it arrives.
 local function words(tl: TTimeline, line): { Instance }
 	local arrived = arrivalOf(tl, line)
 	local lead = line.Lead
-	local leadRoom = if lead then Layout.SUB_LEAD_ROOM else 0
+	local isBare = line.IsBare
+	local function leadRoom(): number
+		return if lead and not (isBare and isBare()) then Layout.SUB_LEAD_ROOM else 0
+	end
 	local function slide(): number
 		return -20 * (1 - Motion.Decelerate(arrived()))
 	end
@@ -663,9 +711,9 @@ local function words(tl: TTimeline, line): { Instance }
 	local label = create("TextLabel")({
 		AnchorPoint = Vector2.new(0, 0.5),
 		Position = function()
-			return UDim2.fromOffset(Layout.WORDS_LEFT + leadRoom + slide(), line.Y)
+			return UDim2.fromOffset(Layout.WORDS_LEFT + leadRoom() + slide(), line.Y)
 		end,
-		Size = UDim2.fromOffset(line.Width - leadRoom, line.Size),
+		Size = UDim2.fromOffset(line.Width - (if lead then Layout.SUB_LEAD_ROOM else 0), line.Size),
 		BackgroundTransparency = 1,
 		FontFace = line.Font,
 		TextSize = line.Size,
@@ -692,7 +740,7 @@ local function words(tl: TTimeline, line): { Instance }
 			ImageTransparency = faded,
 			-- Never a coin with no number (a boss's chest is free to its player).
 			Visible = function(): boolean
-				return said() ~= ""
+				return said() ~= "" and leadRoom() > 0
 			end,
 			ZIndex = 10,
 		}),
@@ -820,11 +868,13 @@ local function heads(fill: () -> number, isFront: () -> boolean): Frame
 end
 
 -- The price on a plate's far end, `width` by `height`, slamming in with the plate and as it changes.
-local function priceWords(spec: TSpec, width: number, height: number, tl: TTimeline): Frame
+local function priceWords(spec: TSpec, width: () -> number, height: number, tl: TTimeline): Frame
 	local price = spec.Price :: () -> TPrice?
 	local lettered = WorldWords.new({ Name = "Price", Size = Layout.PRICE, Lead = spec.PriceLead, ZIndex = 12 })
 	lettered.Root.AnchorPoint = Vector2.new(1, 0.5)
-	lettered.Root.Position = UDim2.fromOffset(width - Layout.WORDS_RIGHT, height / 2)
+	vide.effect(function()
+		lettered.Root.Position = UDim2.fromOffset(width() - Layout.WORDS_RIGHT, height / 2)
+	end)
 	vide.effect(function()
 		local current = price()
 		local isGone = tl.HiddenAt() < math.huge
@@ -890,6 +940,17 @@ function WorldPrompt.Plate(spec: TSpec, tl: TTimeline): TextButton
 	local flash = derive(function(): number
 		return flashOf(now(), tl.DoneAt(), Timing.FLASH)
 	end)
+	local flush = derive(function(): number
+		return flashOf(now(), tl.RefusedAt(), Timing.REFUSED_FLUSH)
+	end)
+	local openWidth = derive(function(): number
+		local extra = if spec.RefusalWidth then spec.RefusalWidth() - spec.WordsWidth else 0
+		return width + openOf(tl, now(), extra)
+	end)
+	local refusal = derive(function(): string?
+		local isSaid = spec.Refusal and now() - tl.RefusedAt() < Timing.REFUSED_WORD
+		return if isSaid and spec.Refusal then spec.Refusal() else nil
+	end)
 	-- What it gives comes in last, swells with the charge and is punched as the prompt goes through.
 	local pictureScale = derive(function(): number
 		local t = now()
@@ -901,10 +962,15 @@ function WorldPrompt.Plate(spec: TSpec, tl: TTimeline): TextButton
 		Name = "Body",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = derive(function(): UDim2
-			local offset = trembleOf(tl, now(), fill())
-			return UDim2.new(0.5, offset.X, 0.5, offset.Y)
+			local t = now()
+			local offset = trembleOf(tl, t, fill())
+			local refusedAt = tl.RefusedAt()
+			local shake = Timing.REFUSED_PX * Motion.Shake(Progress(t, refusedAt, Timing.REFUSED_SHAKE), refusedAt)
+			return UDim2.new(0.5, offset.X + shake, 0.5, offset.Y)
 		end),
-		Size = UDim2.fromOffset(width, height),
+		Size = function()
+			return UDim2.fromOffset(openWidth(), height)
+		end,
 		BackgroundTransparency = 1,
 		create("UIScale")({
 			Scale = derive(function(): number
@@ -944,6 +1010,20 @@ function WorldPrompt.Plate(spec: TSpec, tl: TTimeline): TextButton
 				end),
 				BackgroundTransparency = function()
 					return 1 - 0.55 * flash() ^ 1.6
+				end,
+				create("UICorner")({ CornerRadius = UDim.new(0, Layout.CORNER) }),
+			}),
+			create("Frame")({
+				Name = "Flush",
+				Size = UDim2.fromScale(1, 1),
+				BackgroundColor3 = REFUSED,
+				BorderSizePixel = 0,
+				ZIndex = 6,
+				Visible = derive(function(): boolean
+					return flush() > 0
+				end),
+				BackgroundTransparency = function()
+					return 1 - 0.6 * flush()
 				end,
 				create("UICorner")({ CornerRadius = UDim.new(0, Layout.CORNER) }),
 			}),
@@ -998,18 +1078,25 @@ function WorldPrompt.Plate(spec: TSpec, tl: TTimeline): TextButton
 			Y = function(): number
 				local given = spec.Sub
 				local sub = if type(given) == "function" then given() else given
-				return if sub == "" then height / 2 else Layout.TITLE_Y
+				return if sub == "" and not refusal() then height / 2 else Layout.TITLE_Y
 			end,
 			Width = spec.WordsWidth,
 			Delay = 0.1,
 		}),
 		words(tl, {
-			Text = spec.Sub,
+			Text = function(): string
+				local given = spec.Sub
+				return refusal() or if type(given) == "function" then given() else given
+			end,
 			Lead = spec.SubLead,
+			IsBare = refusal,
 			ChangedAt = spec.ChangedAt,
 			Size = Layout.SUB,
 			Font = Font.Display,
-			Color = WHITE,
+			Color = function(): Color3
+				-- White on the flush, red as it clears.
+				return if refusal() then REFUSED:Lerp(WHITE, flush()) else WHITE
+			end,
 			Y = Layout.SUB_Y,
 			Width = spec.WordsWidth,
 			Delay = 0.15,
@@ -1023,7 +1110,12 @@ function WorldPrompt.Plate(spec: TSpec, tl: TTimeline): TextButton
 			}, {
 				Name = "Gun",
 				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromOffset(width - Layout.GUN.X / 2 + Layout.GUN_OUT, height / 2 - Layout.PICTURE_UP),
+				Position = function()
+					return UDim2.fromOffset(
+						openWidth() - Layout.GUN.X / 2 + Layout.GUN_OUT,
+						height / 2 - Layout.PICTURE_UP
+					)
+				end,
 				Size = UDim2.fromOffset(Layout.GUN.X, Layout.GUN.Y),
 				ZIndex = 11,
 				create("UIScale")({ Scale = pictureScale }),
@@ -1031,16 +1123,18 @@ function WorldPrompt.Plate(spec: TSpec, tl: TTimeline): TextButton
 			elseif spec.Picture then Components.Picture(spec.Picture, {
 				Name = "Picture",
 				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromOffset(
-					width - Layout.PICTURE / 2 + Layout.PICTURE_OUT,
-					height / 2 - Layout.PICTURE_UP
-				),
+				Position = function()
+					return UDim2.fromOffset(
+						openWidth() - Layout.PICTURE / 2 + Layout.PICTURE_OUT,
+						height / 2 - Layout.PICTURE_UP
+					)
+				end,
 				Size = UDim2.fromOffset(Layout.PICTURE, Layout.PICTURE),
 				ZIndex = 11,
 				create("UIScale")({ Scale = pictureScale }),
 			})
 			else nil,
-		if spec.Price then priceWords(spec, width, height, tl) else nil,
+		if spec.Price then priceWords(spec, openWidth, height, tl) else nil,
 		sparkLayer,
 	})
 
@@ -1094,6 +1188,14 @@ function WorldPrompt.SetPrice(prompt: ProximityPrompt, price: TPrice?)
 	local old = current()
 	if old == price or (old and price and old.Text == price.Text and old.Accent == price.Accent) then return end
 	current(price)
+end
+
+-- `prompt`'s press refused on its plate, where the eye is (a word in the world stood behind the plate and its tip): it
+-- shakes, flushes red and says `word` (source words) under its title, in the place of the press's flash and thump,
+-- opened out for it when it is longer than the plate's own. Nothing for a prompt with no plate up.
+function WorldPrompt.Refuse(prompt: ProximityPrompt, word: string)
+	local refuse = refusers[prompt]
+	if refuse then refuse(word) end
 end
 
 -- The weapon `prompt` gives, in the place of its plate's picture: set before the prompt first shows (its plate is laid
@@ -1173,6 +1275,21 @@ function WorldPrompt.Show(prompt: ProximityPrompt, picture: string?, placement: 
 	local title = source(prompt.ActionText)
 	local sub = source(prompt.ObjectText)
 	local changedAt = source(-math.huge)
+	local refusal = source(nil :: string?)
+	local refusalWidth = source(0)
+	local function refuse(word: string)
+		refusal(word)
+		refusalWidth(refusalWidths[word] or 0)
+		tl.Refuse(UiClock.Now())
+		if refusalWidths[word] then return end
+		-- Its first time it is still to be measured, a frame or so away.
+		task.spawn(function()
+			local width = WorldPrompt.Measure("", word)
+			refusalWidths[word] = width
+			if refusal() == word then refusalWidth(width) end
+		end)
+	end
+	refusers[prompt] = refuse
 	local scale = source(Theme.HudScale(Workspace.CurrentCamera.ViewportSize.Y))
 	local at = source(UDim2.fromScale(0.5, 0.5))
 	local isOnScreen = source(false)
@@ -1194,6 +1311,8 @@ function WorldPrompt.Show(prompt: ProximityPrompt, picture: string?, placement: 
 			Price = price,
 			PriceLead = if placement then placement.PriceLead else nil,
 			PriceRoom = priceRoom,
+			Refusal = refusal,
+			RefusalWidth = refusalWidth,
 			Key = prompt.KeyboardKeyCode,
 			PadKey = prompt.GamepadKeyCode,
 			Picture = picture,
@@ -1254,7 +1373,8 @@ function WorldPrompt.Show(prompt: ProximityPrompt, picture: string?, placement: 
 			local size = scale()
 			local view = camera.ViewportSize
 			-- The plate's middle stays this far from each edge, so all of it is inside the screen.
-			local rim = half * size + Vector2.one * (Layout.EDGE * size)
+			local open = openOf(tl, UiClock.Now(), refusalWidth() - wordsWidth) / 2
+			local rim = (half + Vector2.new(open, 0) + Vector2.one * Layout.EDGE) * size
 			local isFootAhead = foot.Z > 0
 			local x = math.clamp(if isFootAhead then foot.X else shown.X, rim.X, math.max(view.X - rim.X, rim.X))
 			local y = math.clamp(
@@ -1295,9 +1415,14 @@ function WorldPrompt.Show(prompt: ProximityPrompt, picture: string?, placement: 
 	local actionChanged = prompt:GetPropertyChangedSignal("ActionText"):Connect(retext)
 	local objectChanged = prompt:GetPropertyChangedSignal("ObjectText"):Connect(retext)
 	local triggered = prompt.Triggered:Connect(function()
-		tl.Trigger(UiClock.Now())
-		-- It has no button, so it plays the click a button's press makes.
-		if prompt.HoldDuration > 0 then SoundsCore.PlayClick() end
+		-- Once whoever answers the press has: they may refuse it, before or after this listener.
+		task.defer(function()
+			local t = UiClock.Now()
+			if tl.RefusedAt() >= t then return end
+			tl.Trigger(t)
+			-- It has no button, so it plays the click a button's press makes.
+			if prompt.HoldDuration > 0 then SoundsCore.PlayClick() end
+		end)
 	end)
 
 	local stopResize = Theme.OnScreenChanged(function()
@@ -1308,6 +1433,7 @@ function WorldPrompt.Show(prompt: ProximityPrompt, picture: string?, placement: 
 	return function()
 		if isHidden then return end
 		isHidden = true
+		if refusers[prompt] == refuse then refusers[prompt] = nil end
 		tl.Leave(UiClock.Now())
 		stopResize()
 		holdBegan:Disconnect()

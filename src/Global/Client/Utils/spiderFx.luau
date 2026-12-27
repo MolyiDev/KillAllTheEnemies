@@ -22,6 +22,7 @@ local keptPictures = require(script.Parent.keptPictures)
 local fxLater = require(script.Parent.fxLater)
 local fxBudget = require(script.Parent.fxBudget)
 local trexFx = require(script.Parent.trexFx)
+local voxels = require(script.Parent.voxels)
 
 local spiderFx = {}
 
@@ -94,6 +95,8 @@ local FLOOR_LAYERS = {
 	Dust = { To = Color3.fromRGB(150, 135, 115), Share = 0.35 },
 	DustFlat = { To = Color3.fromRGB(150, 135, 115), Share = 0.35 },
 	FloorPixels = { To = WHITE, Share = 0.2 },
+	-- The stone a blow broke, darker than the floor it lay in.
+	Shade = { To = Color3.fromRGB(60, 52, 52), Share = 0.55 },
 }
 -- The layers lying on the floor, grown by a copy's size itself; the rest are thrown that much faster.
 local FLOOR_SIZED = {
@@ -120,6 +123,7 @@ local Tune = table.freeze({
 	WARM_SLABS = 200,
 	WARM_A_FRAME = 2,
 	RED = Color3.fromRGB(255, 58, 42),
+	EMBER = Color3.fromRGB(255, 140, 36),
 	-- A crack: a glowing square lying on the floor every STEP studs of the cut, each thrown SWAY aside so it is no
 	-- ruler line, the first the biggest, laid along the line over the cut's own seconds. Pixels rise off it this many
 	-- a second for this long; a chunk of floor is pushed up either side of every square at this chance, this far out.
@@ -127,8 +131,10 @@ local Tune = table.freeze({
 	CRACK_SQUARES = 10,
 	CRACK_SWAY = 0.3,
 	CRACK_LIFT = 0.06,
-	EMBER_RATE = 14,
+	EMBER_RATE = 11,
 	EMBER_SECONDS = 0.9,
+	-- What glows in a floor it cut open, and its light: the kit's FLAME.
+	FLAME = Color3.fromRGB(255, 122, 34),
 	CRACK_SLAB_CHANCE = 0.45,
 	CRACK_SLAB_OUT = 2.1,
 	CRACK_SLAB_HOLD = 1.4,
@@ -220,6 +226,8 @@ local Tune = table.freeze({
 	SLAM_DUST = NumberRange.new(12, 15),
 	SLAM_FLOOR_PIXELS = NumberRange.new(12, 16),
 	SLAM_BRICKS = NumberRange.new(7, 10),
+	-- Of a thin slam's: the caller's own burst is over them.
+	SLAM_THIN = table.freeze({ Molten = 0.4, Dust = 0.6 }),
 	SLAM_CRATER = 0.7,
 	SLAM_CRATER_HOLD = 2.2,
 	SLAM_FOOT_CUT = NumberRange.new(2.5, 4.5),
@@ -271,9 +279,8 @@ local Tune = table.freeze({
 	SPLAT_SHREDS = NumberRange.new(7, 10),
 	SPLAT_PUFF = NumberRange.new(5, 7),
 	-- A patch: how far out its template's outer thread is drawn (a particle's Size is half its width: its spokes' ends are 13
-	-- studs out, WORN.WEB_DRAWN) and the seconds it is baked to, a glisten off it this often, wisps as it goes.
+	-- studs out, WORN.WEB_DRAWN), a glisten off it this often, wisps as it goes.
 	PATCH_DRAWN = 11.5,
-	PATCH_SECONDS = 6,
 	PATCH_GLISTEN_RATE = 1.6,
 	PATCH_END = 0.5,
 	PATCH_END_SHREDS = 6,
@@ -354,6 +361,17 @@ local Tune = table.freeze({
 	-- wound or 48 while it flies, and 108 for each body a web holds.
 	SILK_THREADS = 900,
 	SILK_BALLS = 56,
+	-- The plain boxes a cocoon is wound in, and what they are shaded toward for the ridges they have not.
+	PLAIN_THREADS = 120,
+	PLAIN_SHADE = Color3.fromRGB(168, 174, 190),
+	-- What a cocoon's burst and its Slam throw from, and how many copies of each one frame asks for (WarmBurst). Its dust
+	-- ring (Front) takes as many as its size makes.
+	BURST_COPIES = table.freeze({
+		table.freeze({ Name = "Bind", Count = 4 :: number?, IsSized = false }),
+		table.freeze({ Name = "Slam", Count = 1 :: number?, IsSized = true }),
+		table.freeze({ Name = "Front", Count = nil :: number?, IsSized = true }),
+		table.freeze({ Name = "Snap", Count = 1 :: number?, IsSized = false }),
+	}),
 	-- All SILK_THREADS are built ahead while it is up, SILK_WARM_FRAME a frame (about a second of its intro): a
 	-- Brood's sacs took 640 in a playtest, and a body a web holds 108 more.
 	SILK_WARM_FRAME = 15,
@@ -407,11 +425,85 @@ local Tune = table.freeze({
 	LACE_TURNS = 2.5,
 	LACE_LENGTHS = 18,
 	LACE_WISP_RATE = 2,
+	-- A whole body wound shut (Cocoon), in its root's frame. SHELL is its silk, a ball each: how high, half its height,
+	-- how wide and how deep: the trunk, the shoulders, the head, the knees. The balls swell out of it from GROW of the
+	-- winding on; the first and the third hold still, the others are pushed out from inside BUMP studs, one push every
+	-- KICK seconds. Two threads wind on from its two ends, TURNS round in LENGTHS lengths each, WOUND times as wide as
+	-- the silk under them and LOOSE times that as they start. A pull at it (CocoonPull) draws it in by PULL and out
+	-- longer by PULL_LONG for PULL_SECONDS, and a gulp leaves it DRAINED thinner. Flying, it is stretched up to STRETCH
+	-- by STRETCH_AT studs a second. Burst, its thread is flung BIND_BURST_WIDE as wide; what flies counts per spot of
+	-- SPOTS (heights up it).
+	COCOON = table.freeze({
+		SHELL = table.freeze({
+			table.freeze({ Y = -0.25, Tall = 2.95, Wide = 1.6, Deep = 1.38 }),
+			table.freeze({ Y = 0.6, Tall = 1.65, Wide = 2.05, Deep = 1.5 }),
+			table.freeze({ Y = 1.75, Tall = 1.15, Wide = 1.12, Deep = 1.05 }),
+			table.freeze({ Y = -1.4, Tall = 1.7, Wide = 1.5, Deep = 1.35 }),
+		}),
+		GROW = 0.32,
+		TURNS = 4.5,
+		LENGTHS = 36,
+		-- Burst, FLUNG lengths of each thread fly off it, two frames behind the flash.
+		FLUNG = 16,
+		WOUND = 1.09,
+		LOOSE = 1.5,
+		THICK = 0.13,
+		-- The thread goes on up to here on its body, past the crown of the silk.
+		HIGH = 2.75,
+		BUMP = 0.2,
+		KICK = 0.15,
+		PULL = 0.24,
+		PULL_SECONDS = 0.26,
+		PULL_LONG = 0.12,
+		DRAINED = 0.07,
+		STRETCH = 0.16,
+		STRETCH_AT = 220,
+		SPOTS = table.freeze({ -1.6, 0.4, 2 }),
+		PIXELS = NumberRange.new(6, 8),
+		SHREDS = NumberRange.new(3, 4),
+		PUFF = NumberRange.new(1, 2),
+		PIECES = NumberRange.new(4, 6),
+		PIECES_AT = 0.02,
+	}),
+	-- The web she charges in her mouth (WebBall): a ball RADIUS studs when full, in pumps (each GROWS it over itself and
+	-- LIGHTs it), hung AHEAD of her mouth and DROP under it, between her fang tips: her eyes glare over it. Its heart is
+	-- HEART of it and gives its own light, under a studded crust of silk always being laid on it (CRUST a second), with a
+	-- soft GLOW a second and a lamp that never goes under EMBER while it is held. Each pump pulls THREADS threads in,
+	-- BLADES of them off her own blade tips and the rest from FROM studs all round, turned SWIRL round on their way: each a
+	-- curve as wide as WIDE at the ball and nothing at its far end, IN seconds from air to ball, its front there by CATCH
+	-- of that, all of them away within APART. Full, it trembles by TREMBLE. A pop of it throws PIECES, OUT and LIFT studs
+	-- a second.
+	WEB_BALL = table.freeze({
+		RADIUS = 1.3,
+		GROWS = 0.26,
+		AHEAD = 0.35,
+		DROP = 0.05,
+		HEART = 0.52,
+		CRUST = 74,
+		GLOW = 10,
+		EMBER = 0.16,
+		THREADS = 8,
+		BLADES = 2,
+		FROM = NumberRange.new(4.5, 6.5),
+		IN = 0.25,
+		APART = 0.06,
+		CATCH = 0.5,
+		WIDE = 0.2,
+		SWIRL = 1.25,
+		TREMBLE = 0.05,
+		LIGHT = 0.35,
+		PIXELS = NumberRange.new(3, 4),
+		PIECES = NumberRange.new(5, 7),
+		OUT = NumberRange.new(4, 8),
+		LIFT = NumberRange.new(6, 12),
+	}),
 	-- A line it hauls on (Line): LINE_NEAR lengths for its stretches between its jaws and its blades, then a cord of
 	-- LINE_LENGTHS to what it holds, which ends in three hairs from LINE_SPLIT of that stretch. Yanked tight it rings
 	-- LINE_BOW aside at LINE_HZ, dying out over LINE_RING. A bead of light slides off it LINE_BEAD_RATE times a second.
 	LINE_NEAR = 3,
 	LINE_LENGTHS = 8,
+	-- A thread thick enough to hang a body on (Line's `thick`) hardly bows: fewer lengths.
+	LINE_PLAIN_LENGTHS = 4,
 	LINE_THICK = 0.1,
 	LINE_SPLIT = 0.9,
 	LINE_FAN = 0.45,
@@ -562,38 +654,20 @@ local Tune = table.freeze({
 	THUD_FLOOR_PIXELS = NumberRange.new(4, 7),
 	THUD_BODY_PIXELS = NumberRange.new(5, 8),
 	-- Its open jaws, a second.
-	MAW_GLOW_RATE = 30,
-	MAW_DROOL_RATE = 16,
-	MAW_BREATH_RATE = 20,
-	-- The bite; then what it holds shaken, a second; then the neck giving.
-	BITE_SPARKS = NumberRange.new(14, 18),
-	BITE_BODY_PIXELS = NumberRange.new(14, 18),
-	BITE_PIXELS = NumberRange.new(8, 12),
-	WORRY_PIXELS_RATE = 46,
-	WORRY_SPARKS_RATE = 16,
-	TEAR_SPARKS = NumberRange.new(10, 14),
-	TEAR_PIXELS = NumberRange.new(18, 24),
-	TEAR_BRICKS = NumberRange.new(4, 6),
-	-- The meal going down: pixels a frame behind the bead; at its core BEATS heartbeats BEAT apart, the first the
-	-- biggest; motes rising off its whole body this many a second for RISE, up to WIDE studs off its spine.
-	FEED_TRAIL = NumberRange.new(2, 3),
-	FEED_BURST = NumberRange.new(16, 22),
-	FEED_BEATS = 3,
-	FEED_BEAT = 0.32,
-	FEED_RISE = 1.3,
-	FEED_RISE_RATE = 60,
-	FEED_RISE_WIDE = 3,
-	-- What its fangs burst (Crunch): bricks out to the sides, barely lifted, since they start head high.
-	CRUNCH_BRICKS = NumberRange.new(9, 12),
+	MAW_DROOL_RATE = 14,
+	MAW_BREATH_RATE = 8,
+	-- A gulp going down: its pixels a second, and what its core throws as it takes it in.
+	SIP_TRAIL_RATE = 150,
+	SIP_BURST = NumberRange.new(16, 22),
+	-- Chips off its fangs: out to the sides, barely lifted, since they start head high.
 	CRUNCH_OUT = NumberRange.new(10, 26),
 	CRUNCH_LIFT = NumberRange.new(2, 14),
-	CRUNCH_PIXELS = NumberRange.new(22, 28),
 	-- The thrown body's wake, a second.
-	FLUNG_PIXELS_RATE = 50,
+	FLUNG_PIXELS_RATE = 32,
 	-- A shot into its jaws, at size 1; from BREAK up chips of its fangs are thrown and the screen blinks.
-	MAW_HIT_PIXELS = NumberRange.new(10, 14),
+	MAW_HIT_PIXELS = NumberRange.new(4, 6),
 	MAW_HIT_SPARKS = NumberRange.new(8, 11),
-	MAW_HIT_BONE = NumberRange.new(4, 6),
+	MAW_HIT_BONE = NumberRange.new(10, 14),
 	MAW_HIT_BREAK = 2,
 	MAW_HIT_BONES = NumberRange.new(3, 5),
 	-- Its jaws smouldering after, a second.
@@ -678,6 +752,7 @@ local WORN = table.freeze({
 	STAB_SIZE = 0.38,
 	-- A blade going into a body: her jaws' hit at this size.
 	HIT_SIZE = 0.35,
+	HIT_PIXELS = NumberRange.new(10, 14),
 	-- The impale's rear: a glint on every blade as it is raised (her wind-up, read on the body), at this size.
 	GLINT_SIZE = 0.6,
 	-- The impale: her landing at the size that puts its shock's corners on the reach (Slam's square shock stands
@@ -693,6 +768,9 @@ local WORN = table.freeze({
 	WAVE_SPEED = 55,
 	-- A body eaten: her crunch at this size; a meal's bead at FEED_SIZE, its trail this many a frame.
 	CRUNCH_SIZE = 0.3,
+	-- A bundle's own silk (WornSilk): its size to a player's bonds', and its shreds as it is torn.
+	SILK_SIZE = 1.1,
+	SHREDS = NumberRange.new(9, 11),
 	FEED_SIZE = 0.3,
 	FEED_TRAIL = 1,
 	-- How long the kit may go unstepped before the tricks step it themselves (the lobby).
@@ -854,8 +932,9 @@ type TCrack = {
 	Paint: fxPaint.TPaint?,
 }
 -- A blade whose swing is drawn: where its edge was last frame.
-type TSwing = { Edge: () -> (Vector3?, Vector3?), EndsAt: number, Root: Vector3?, Tip: Vector3? }
-type TSlash = { Mover: motorParts.TMover, Age: number, IsCooled: boolean }
+-- `Color`: what its slash cools to.
+type TSwing = { Edge: () -> (Vector3?, Vector3?), EndsAt: number, Root: Vector3?, Tip: Vector3?, Color: Color3 }
+type TSlash = { Mover: motorParts.TMover, Age: number, IsCooled: boolean, Color: Color3 }
 type TWave = { Center: Vector3, Radius: number, Max: number, Speed: number, Owed: number, Paint: fxPaint.TPaint? }
 -- Strings tying a sac to the floor: each from the sac (`From`) to the floor (`Out`, where it pins), when it is shot
 -- out, and since when the whole set twangs or is gone, one string every Stagger. IsStill: pinned and rung out, so
@@ -951,6 +1030,8 @@ type TStorm = {
 	-- newest last.
 	Rope: { motorParts.TMover }?,
 	Thrown: { { At: number, From: Vector3, Way: Vector3 } },
+	-- Its last moments, thinning to nothing (StormRunsDry): how long they are.
+	DryFor: number?,
 }
 -- The ball it winds between its front blade tips (what `Tips` answers), swelling From to To studs of radius over
 -- Seconds. LastLeft and LastRight: where each tip was off the ball's middle when it last laid a loop of thread.
@@ -992,6 +1073,11 @@ type TLine = {
 	Key: any,
 	Points: () -> { Vector3 }?,
 	Movers: { motorParts.TMover },
+	-- Of the cord, and how thick it is.
+	Lengths: number,
+	Thick: number,
+	-- Its lengths are a cocoon's plain boxes, not her thread's mesh.
+	IsPlain: boolean,
 	From: Vector3?,
 	To: Vector3?,
 	RungAt: number,
@@ -1081,15 +1167,78 @@ type TRide = {
 	EndsAt: number,
 	-- The colour its BodyPixels are thrown in, when it rides a body.
 	Body: Color3?,
+	Paint: fxPaint.TPaint?,
 }
--- A meal going down (Feed): where the swallow is by how far along its back (0 its jaws, 1 its core), how long it
--- takes to get there, and how many heartbeats its core has given since.
-type TFeed = {
+-- A body wound shut (Cocoon), nearly as TWind's ball is. Share: how much of its winding this device draws. Pulls: the gulps
+-- taken out of it. Last and Speed: its body's frame, last seen, and how fast that goes.
+type TCocoon = {
+	Key: any,
+	Body: () -> CFrame?,
+	Seconds: number,
+	Balls: { motorParts.TMover },
+	Threads: { motorParts.TMover },
+	Lengths: number,
+	Share: number,
+	-- Frames since it burst.
+	GoneFrames: number,
+	-- Its thread in its body's frame as it was last wound, how long each length is, how wide that was (0: not yet), and
+	-- how much of that width its lengths are drawn for now.
+	Laid: { CFrame },
+	LaidLong: { number },
+	LaidWide: number,
+	LaidDrawn: number,
+	-- How big its silk is drawn (-1: not yet, since it starts at nothing).
+	ShellWide: number,
+	ShellTall: number,
+	Age: number,
+	PulledAt: number,
+	Pulls: number,
+	GoneAge: number?,
+	Last: CFrame,
+	Speed: number,
+	FleckOwed: number,
+}
+
+-- A thread pulled through the air into a ball: `Near` its end at it.
+type TPull = { Beam: Beam, Near: Attachment, Far: Attachment }
+
+-- A web charged in a mouth (WebBall): `Mouth` answers where it is (Z out of it), `Tips` the blade tips silk is pulled off.
+-- A thread on its way in (Drawn) comes from From, a place off the ball, round by Side, since At. LitAt: from when its lamp
+-- may be lit again.
+type TWebBall = {
+	Key: any,
+	Mouth: () -> CFrame?,
+	Tips: () -> (Vector3?, Vector3?),
+	Pumps: { number },
+	Age: number,
+	Pumped: number,
+	Ball: motorParts.TMover?,
+	Pulls: { TPull },
+	Drawn: { { From: Vector3, Side: Vector3, At: number } },
+	At: Attachment,
+	Crust: ParticleEmitter,
+	Glow: ParticleEmitter,
+	LitAt: number,
+	Center: Vector3?,
+	-- Let go of: where to, how long that takes, and since when.
+	To: Vector3?,
+	Flight: number,
+	ShotAt: number,
+	ShotFrom: Vector3?,
+	Paint: fxPaint.TPaint?,
+}
+
+-- A gulp going down (Sip): where it is by how far along its way (1 the core), how long it takes to get there, how big it
+-- is drawn (1: seen from close), and the pixels it owes.
+type TSip = {
 	Along: (share: number) -> Vector3?,
 	Seconds: number,
+	Size: number,
 	Age: number,
-	Beats: number,
 	Owed: number,
+	-- The last of a row: its core's pixels are out in half a second.
+	IsLast: boolean,
+	Paint: fxPaint.TPaint?,
 }
 
 local random = Random.new()
@@ -1101,6 +1250,21 @@ local globParts = motorParts.NewPool("SpiderGlobs", Tune.GLOBS)
 local moteParts = motorParts.NewPool("SpiderMotes", Tune.DAZE_MOTES * 2)
 local silkThreads = motorParts.NewPool("SpiderThreads", Tune.SILK_THREADS)
 local silkBalls = motorParts.NewPool("SpiderSilk", Tune.SILK_BALLS)
+-- Bodies wound shut (Cocoon), and the plain boxes they are wound in and hang by: thick enough to read as the thread's mesh.
+local cocoonSilk = {
+	All = {} :: { TCocoon },
+	Pool = motorParts.NewPool("SpiderCocoon", Tune.PLAIN_THREADS),
+	Box = nil :: BasePart?,
+	IsWarm = false,
+}
+-- Webs charged in her mouth (WebBall), the threads pulled into them (kept here while no web has them), and their glowing
+-- heart, made of the thrown ball's part HeartOf.
+local webBalls = {
+	All = {} :: { TWebBall },
+	Pulls = {} :: { TPull },
+	Heart = nil :: BasePart?,
+	HeartOf = nil :: BasePart?,
+}
 -- The ring templates whose copies are all built (Warm).
 local hasRings: { [BasePart]: boolean } = {}
 local templates: Instance? = nil
@@ -1156,17 +1320,22 @@ local threads: { TThread } = {}
 local dazes: { TDaze } = {}
 local rides: { TRide } = {}
 local storms: { TStorm } = {}
-local feeds: { TFeed } = {}
+local sips: { TSip } = {}
 -- Each floor layer's emitter, and the colour key it was last tinted to.
 local tinted: { [ParticleEmitter]: number } = {}
 local sequences: { [number]: ColorSequence } = {}
-local light: PointLight? = nil
-local lightHolder: Attachment? = nil
-local lightPeak, lightFrom, lightSeconds, lightRange = 0, 0, 1, 0
+-- The kit's one light and its wash over the screen, each with its last flash: how strong, since when, for how long.
+local lamp = {
+	Light = nil :: PointLight?,
+	Holder = nil :: Attachment?,
+	Peak = 0,
+	From = 0,
+	Seconds = 1,
+	Range = 0,
+}
+local wash = { Effect = nil :: ColorCorrectionEffect?, Peak = 0, From = 0, Seconds = 1 }
 -- A blow's later beats, run on the kit's clock as each comes due (never task.delay: a stopped clock holds them).
 local laters: fxLater.TCalls = {}
-local screen: ColorCorrectionEffect? = nil
-local screenPeak, screenFrom, screenSeconds = 0, 0, 1
 local clock = 0
 local cameraPosition = Vector3.zero
 
@@ -1186,6 +1355,18 @@ end
 
 local function firstPart(folder: Instance?): BasePart?
 	return if folder then folder:FindFirstChildWhichIsA("BasePart") else nil
+end
+
+-- A length of `strand` as a plain box: no mesh file, and a little darker.
+function cocoonSilk.Of(strand: BasePart): BasePart
+	local part = strand:Clone()
+	local was = part:FindFirstChildOfClass("SpecialMesh")
+	if was then was:Destroy() end
+	local mesh = Instance.new("SpecialMesh")
+	mesh.MeshType = Enum.MeshType.Brick
+	mesh.Parent = part
+	part.Color = strand.Color:Lerp(Tune.PLAIN_SHADE, 0.4)
+	return part
 end
 
 -- The kit's layers; false (said once) while they are not in the place, when the spider draws nothing of its own. A
@@ -1229,6 +1410,7 @@ local function ready(): boolean
 	strandTemplate = if isCut then cutStrand else firstPart(found:FindFirstChild("Strand"))
 	plainStrand, plainBead, plainGlob = strandTemplate, beadTemplate, globTemplate
 	plainLit = firstPart(found:FindFirstChild("Strand"))
+	if strandTemplate then cocoonSilk.Box = cocoonSilk.Of(strandTemplate) end
 	hasCast = strandTemplate ~= nil and beadTemplate ~= nil and globTemplate ~= nil
 	for _, name in CAST_LAYERS do
 		if not found:FindFirstChild(name) then hasCast = false end
@@ -1237,14 +1419,14 @@ local function ready(): boolean
 	local holder = Instance.new("Attachment")
 	holder.Name = "SpiderFxLight"
 	holder.Parent = Workspace.Terrain
-	lightHolder = holder
+	lamp.Holder = holder
 	local made = Instance.new("PointLight")
 	made.Name = "SpiderFxLight"
-	made.Color = Tune.RED
+	made.Color = Tune.FLAME
 	made.Shadows = false
 	made.Enabled = false
 	made.Parent = holder
-	light = made
+	lamp.Light = made
 	templates = found
 	kit.Templates = found
 	return true
@@ -1408,6 +1590,23 @@ end
 
 local function freeThread(mover: motorParts.TMover)
 	motorParts.Release(silkThreads, mover)
+end
+
+-- `count` plain parts of `template` onto the end of `into`.
+function cocoonSilk.Take(into: { motorParts.TMover }, count: number, template: BasePart?)
+	if not template then return end
+	for _ = 1, count do
+		local mover = motorParts.Take(cocoonSilk.Pool, template)
+		if not mover then return end
+		into[#into + 1] = mover
+	end
+end
+
+function cocoonSilk.Free(movers: { motorParts.TMover })
+	for _, mover in movers do
+		motorParts.Release(cocoonSilk.Pool, mover)
+	end
+	table.clear(movers)
 end
 
 -- An R6 body's outline in its root's frame, `angle` round it at `y` up it and `wide` times as far out: its legs below
@@ -1651,17 +1850,17 @@ local function throwSilk(
 	if worn and red > 0 then throw(silkBricks, worn.Shard, at, floorY, red, out, lift, spread) end
 end
 
--- The world lit red for a blink: its landings, a blade's cut and its fall only (a light every stab of eight read as
+-- The world lit warm for a blink: its landings, a blade's cut and its fall only (a light every stab of eight read as
 -- a strobe).
 local function flashLight(at: Vector3, brightness: number, range: number, seconds: number)
-	local made, holder = light, lightHolder
+	local made, holder = lamp.Light, lamp.Holder
 	if not made or not holder or not near(at, Tune.LIGHT_REACH) then return end
 	holder.WorldPosition = at + UP * 3
-	made.Color = fxPaint.Color(Tune.RED, kit.Paint)
+	made.Color = fxPaint.Color(Tune.FLAME, kit.Paint)
 	made.Range = range
 	made.Brightness = brightness
 	made.Enabled = true
-	lightPeak, lightFrom, lightSeconds, lightRange = brightness, clock, seconds, range
+	lamp.Peak, lamp.From, lamp.Seconds, lamp.Range = brightness, clock, seconds, range
 end
 
 local function flashScreen(at: Vector3, strength: number, seconds: number)
@@ -1670,15 +1869,15 @@ local function flashScreen(at: Vector3, strength: number, seconds: number)
 		then 1
 		else math.max(1 - (distance - Tune.SCREEN_NEAR) / (Tune.SCREEN_FAR - Tune.SCREEN_NEAR), 0)
 	if share <= 0 then return end
-	local effect = screen
+	local effect = wash.Effect
 	if not effect then
 		effect = Instance.new("ColorCorrectionEffect")
 		effect.Name = "SpiderFxScreen"
 		effect.TintColor = Tune.SCREEN_TINT
 		effect.Parent = Lighting
-		screen = effect
+		wash.Effect = effect
 	end
-	screenPeak, screenFrom, screenSeconds = strength * share, clock, seconds
+	wash.Peak, wash.From, wash.Seconds = strength * share, clock, seconds
 end
 
 -- A crack in the floor from `from` to `to` (both on it), laid along its line over `cut` seconds; with `color` (the
@@ -1765,6 +1964,7 @@ local function ride(
 		Owed = {},
 		EndsAt = clock + seconds,
 		Body = body,
+		Paint = kit.Paint,
 	}
 end
 
@@ -1905,7 +2105,12 @@ function spiderFx.Warm(most: number?): boolean
 		hasRings[ring] = motorParts.WarmFree(silkThreads, ring, Tune.SILK_RINGS, perCall, true)
 		return false
 	end
-	return motorParts.WarmWhole(silkThreads, strand, perCall, ring)
+	if not motorParts.WarmWhole(silkThreads, strand, perCall, ring) then return false end
+	-- (The red Queen winds no cocoon.)
+	local box = cocoonSilk.Box
+	if look or cocoonSilk.IsWarm or not box then return true end
+	cocoonSilk.IsWarm = motorParts.WarmFree(cocoonSilk.Pool, box, Tune.PLAIN_THREADS, perCall)
+	return cocoonSilk.IsWarm
 end
 
 -- As Warm, while the way leads to her: a few a frame through a wave, or her entrance built it all (a phone's 40 ms a frame).
@@ -2031,6 +2236,33 @@ function spiderFx.WarmFloor(): boolean
 	return not ready() or #rubble == 0 or brokenFloor.Warm(slabs, rubble, Tune.WARM_SLABS, Tune.WARM_A_FRAME)
 end
 
+-- The copies a cocoon's burst and its Slam of `size` throw from (kitLayers makes one the first time a frame asks for
+-- it), one more a call: true once all are made. Nothing is seen of them until then.
+function spiderFx.WarmBurst(step: number, size: number, color: Color3): boolean
+	if not ready() then return true end
+	for index, copy in Tune.BURST_COPIES do
+		local wide = if copy.IsSized then size else 1
+		local count = copy.Count or math.round(Tune.SLAM_DUST_FLAT * math.sqrt(size))
+		if step > count then
+			step -= count
+			continue
+		end
+		local function build()
+			for _ = 1, step do
+				placeSized(copy.Name, wide, motorParts.PARK.Position)
+			end
+		end
+		-- In the very paints the burst throws in: a copy made in another is not the one it asks for.
+		if index == 1 then
+			kitLayers.Painted(kit, fxPaint.Of(KEY, WHITE), build)
+		else
+			spiderFx.Painted(color, build)
+		end
+		return false
+	end
+	return true
+end
+
 -- One blade foot coming down on `floor` as it walks.
 function spiderFx.Tick(floor: Vector3, normal: Vector3, color: Color3)
 	if not ready() or not near(floor, Tune.RANGE) then return end
@@ -2048,13 +2280,16 @@ end
 -- Its whole body landing on `floor`: `size` 1 is the pounce, its shock out to the pounce's circle. A cut is thrown
 -- outward from each of `feet` (where its blades came down), and a wave rolls out past the circle. `isBare`: no square
 -- of light rolls out, its flash is a small one and no crater opens, for a caller that breaks the floor its own way.
+-- `isThin`: the crater, but no square of light, wave, sparks nor stain, for a caller whose own burst lies over them (the
+-- square in a pale paint is a white pane on the floor).
 function spiderFx.Slam(
 	floor: Vector3,
 	normal: Vector3,
 	color: Color3,
 	size: number,
 	feet: { Vector3 }?,
-	isBare: boolean?
+	isBare: boolean?,
+	isThin: boolean?
 )
 	if not ready() or not near(floor, Tune.RANGE) then return end
 	local found = placeSized("Slam", size, floor + normal * Tune.LIFT, normal)
@@ -2062,19 +2297,22 @@ function spiderFx.Slam(
 	emit(found, "Wash", 1)
 	emit(found, "Bloom", 1)
 	emit(found, "Core", 1)
-	if not isBare then emit(found, "Under", 1) end
-	if not isBare then emit(found, "Shock", 1) end
-	if not isBare then emit(placeSized("Slam", size / WORN.ECHO, floor + normal * Tune.LIFT, normal), "Echo", 1) end
+	local isRinged = not isBare and not isThin
+	if isRinged then
+		emit(found, "Under", 1)
+		emit(found, "Shock", 1)
+		emit(placeSized("Slam", size / WORN.ECHO, floor + normal * Tune.LIFT, normal), "Echo", 1)
+	end
 	emit(found, "Slit", roll(Tune.SLAM_SLIT))
 	emit(found, "DarkSlit", roll(Tune.SLAM_DARK_SLIT))
 	emit(found, "Pillar", math.round(roll(Tune.SLAM_PILLAR) * size))
-	emit(found, "Pixels", math.round(roll(Tune.SLAM_PIXELS) * size))
+	if not isThin then emit(found, "Pixels", math.round(roll(Tune.SLAM_PIXELS) * size)) end
 	emit(found, "Shade", math.round(roll(Tune.SLAM_SHADE) * size))
-	emit(found, "Molten", roll(Tune.SLAM_MOLTEN))
-	emit(found, "Flecks", math.round(roll(Tune.SLAM_FLECKS) * size))
-	emit(found, "Dust", math.round(roll(Tune.SLAM_DUST) * size))
+	emit(found, "Molten", math.round(roll(Tune.SLAM_MOLTEN) * (if isThin then size * Tune.SLAM_THIN.Molten else 1)))
+	if not isThin then emit(found, "Flecks", math.round(roll(Tune.SLAM_FLECKS) * size)) end
+	emit(found, "Dust", math.round(roll(Tune.SLAM_DUST) * size * (if isThin then Tune.SLAM_THIN.Dust else 1)))
 	emit(found, "FloorPixels", math.round(roll(Tune.SLAM_FLOOR_PIXELS) * size))
-	emit(found, "Scorch", 1)
+	if not isThin then emit(found, "Scorch", 1) end
 	later(Tune.SLAM_FLOOR_AT, function()
 		throw(
 			bricks,
@@ -2105,7 +2343,7 @@ function spiderFx.Slam(
 		flashLight(floor, 0.56 * size, 34 * size, 0.42)
 	end
 	if size >= Tune.SLAM_BLINK then flashScreen(floor, 0.25, 0.3) end
-	wave(floor, Tune.SLAM_RADIUS * size * Tune.SLAM_WAVE, Tune.SLAM_WAVE_SPEED)
+	if not isThin then wave(floor, Tune.SLAM_RADIUS * size * Tune.SLAM_WAVE, Tune.SLAM_WAVE_SPEED) end
 	if not feet then return end
 
 	for _, foot in feet do
@@ -2142,9 +2380,9 @@ end
 -- ============================== Its blades ==============================
 
 -- A blade's tip at `at` catching the light as it is cocked.
-function spiderFx.Glint(at: Vector3)
+function spiderFx.Glint(at: Vector3, size: number?)
 	if not ready() or not near(at, Tune.RANGE) then return end
-	local found = place("Glint", at)
+	local found = placeSized("Glint", size or 1, at)
 	emit(found, "Core", 1)
 	emit(found, "Flecks", roll(Tune.GLINT_FLECKS))
 end
@@ -2155,7 +2393,14 @@ end
 function spiderFx.Swing(edge: () -> (Vector3?, Vector3?), seconds: number, strength: number)
 	if not ready() then return end
 	ride("Arc", edge, seconds, { Trail = Tune.ARC_TRAIL_RATE * strength, Flecks = Tune.ARC_FLECKS_RATE * strength })
-	if strength >= 1 then swings[#swings + 1] = { Edge = edge, EndsAt = clock + seconds, Root = nil, Tip = nil } end
+	if strength < 1 then return end
+	swings[#swings + 1] = {
+		Edge = edge,
+		EndsAt = clock + seconds,
+		Root = nil,
+		Tip = nil,
+		Color = fxPaint.Color(Tune.RED, kit.Paint),
+	}
 end
 
 -- A blade come down on the floor at `from` and raked to `to` (both on it, in `color`): the crack, its burst where it
@@ -2560,10 +2805,15 @@ spiderFx.THREAD_SKY = Tune.THREAD_SKY
 -- The circle a Slam of size 1 is drawn for: a landing is sized to its own circle by it.
 spiderFx.SLAM_RADIUS = Tune.SLAM_RADIUS
 
--- Silk breaking at `at`: its line let go, a sac's line cut.
-function spiderFx.Snap(at: Vector3)
+-- Silk breaking at `at`: its line let go, a sac's line cut. `isShreds`: only its torn silk, for a caller whose own light
+-- is over it.
+function spiderFx.Snap(at: Vector3, isShreds: boolean?)
 	if not ready() or not near(at, Tune.RANGE) then return end
 	local found = place("Snap", at)
+	if isShreds then
+		emit(found, "Shreds", 2)
+		return
+	end
 	emit(found, "Core", 1)
 	emit(found, "Ring", 1)
 	emit(found, "Pixels", roll(Tune.SNAP_PIXELS))
@@ -2713,8 +2963,8 @@ end
 -- ============================== Its health ==============================
 
 -- Bone and steel bursting off it at `at`: a quarter of its health gone, and the killing blow. Off a
--- body with neither, `flesh`: pieces in those colours.
-function spiderFx.Shatter(at: Vector3, flesh: { Color3 }?)
+-- body with neither, `shell`: pieces in those colours.
+function spiderFx.Shatter(at: Vector3, shell: { Color3 }?)
 	if not ready() or not near(at, Tune.RANGE) then return end
 	local found = place("Shatter", at)
 	emit(found, "Bloom", 1)
@@ -2724,12 +2974,12 @@ function spiderFx.Shatter(at: Vector3, flesh: { Color3 }?)
 	emit(found, "DarkSlit", roll(Tune.SHATTER_DARK_SLIT))
 	emit(found, "Pixels", roll(Tune.SHATTER_PIXELS))
 	emit(found, "Shade", roll(Tune.SHATTER_SHADE))
-	if not flesh then emit(found, "Bone", roll(Tune.SHATTER_BONE)) end
+	if not shell then emit(found, "Bone", roll(Tune.SHATTER_BONE)) end
 	emit(found, "Sparks", roll(Tune.SHATTER_SPARKS))
 	local floorY = thrownPieces.FloorUnder(at)
-	if flesh then
-		local share = math.ceil((roll(Tune.SHATTER_BONES) + roll(Tune.SHATTER_STEEL)) / #flesh)
-		for _, color in flesh do
+	if shell then
+		local share = math.ceil((roll(Tune.SHATTER_BONES) + roll(Tune.SHATTER_STEEL)) / #shell)
+		for _, color in shell do
 			throw(bricks, color, at, floorY, share, Tune.BODY_OUT, Tune.BODY_LIFT, 3)
 		end
 		flashScreen(at, 0.2, 0.25)
@@ -2740,7 +2990,8 @@ function spiderFx.Shatter(at: Vector3, flesh: { Color3 }?)
 	flashScreen(at, 0.2, 0.25)
 end
 
--- Its core (what `core` answers each frame) leaking light for `seconds`, as it dies on its feet.
+-- Its core (what `core` answers each frame) going out for `seconds`, pale motes of light rising off it, as it dies on
+-- its feet.
 function spiderFx.Bleed(core: () -> Vector3?, seconds: number)
 	if not ready() then return end
 	ride("Bleed", function()
@@ -2824,6 +3075,14 @@ function spiderFx.Storm(aim: () -> (Vector3?, Vector3?), seconds: number)
 		Rope = rope,
 		Thrown = {},
 	}
+end
+
+-- Every storm going runs dry over `seconds`: less and less of it, thinner, still thrown where it is aimed.
+function spiderFx.StormRunsDry(seconds: number)
+	for _, storm in storms do
+		storm.EndsAt = clock + seconds
+		storm.DryFor = math.max(seconds, 1e-3)
+	end
 end
 
 -- ============================== Its intro ==============================
@@ -2932,55 +3191,31 @@ function spiderFx.Thud(floor: Vector3, normal: Vector3, color: Color3, size: num
 	if size > 1 then throw(bricks, color, floor, floor.Y, math.round(size), Tune.BRICK_OUT, Tune.BRICK_LIFT, 1) end
 end
 
--- Its jaws standing open for `seconds`, or until `mouth` (its jaws, and the way they face) answers nil: a glow
--- behind its fangs, hot breath spilling out of them.
+-- Its jaws standing open for `seconds`, or until `mouth` (its jaws, and the way they face) answers nil: silk dropping
+-- off its fangs, wisps of it on its breath. In its silk's white, or its caller's paint, never its red: red at the mouth
+-- over a body it holds reads as that body's blood.
 function spiderFx.Maw(mouth: () -> (Vector3?, Vector3?), seconds: number)
 	if not ready() then return end
-	ride(
-		"Maw",
-		mouth,
-		seconds,
-		{ Glow = Tune.MAW_GLOW_RATE, Drool = Tune.MAW_DROOL_RATE, Breath = Tune.MAW_BREATH_RATE },
-		true
-	)
+	kitLayers.Painted(kit, kit.Paint or fxPaint.Of(KEY, WHITE), function()
+		ride("Maw", mouth, seconds, { Drool = Tune.MAW_DROOL_RATE, Breath = Tune.MAW_BREATH_RATE }, true)
+	end)
 end
 
--- Its fangs shut on what they hold at `at` (`body` coloured), facing `forward`.
-function spiderFx.Bite(at: Vector3, forward: Vector3, body: Color3)
-	if not ready() or not near(at, Tune.RANGE) then return end
-	local found = place("Bite", at, forward)
-	tintBody(found, body)
-	emit(found, "Bloom", 1)
-	emit(found, "Core", 1)
-	emit(found, "Sparks", roll(Tune.BITE_SPARKS))
-	emit(found, "BodyPixels", roll(Tune.BITE_BODY_PIXELS))
-	emit(found, "Pixels", roll(Tune.BITE_PIXELS))
-	flashScreen(at, 0.15, 0.22)
-end
-
--- What its jaws hold (`body` coloured) shaken for `seconds`, or until `mouth` answers nil: bits of it coming off.
-function spiderFx.Worry(mouth: () -> (Vector3?, Vector3?), seconds: number, body: Color3)
+-- One gulp of what it drinks and mends itself with: light run to its core over `seconds` (`along` answers where that is,
+-- 1 its core), which takes it in with one beat. A hurt bursts outward; this is drawn in, and none of it lies on the
+-- floor. `isLast`: a blow follows, and nothing of it is left hanging then.
+function spiderFx.Sip(along: (share: number) -> Vector3?, seconds: number, size: number, isLast: boolean)
 	if not ready() then return end
-	ride("Nip", mouth, seconds, { BodyPixels = Tune.WORRY_PIXELS_RATE, Sparks = Tune.WORRY_SPARKS_RATE }, true, body)
-end
-
--- The body (`body` coloured) torn off the head its jaws keep, at `at` (the neck), pulled `away`.
-function spiderFx.Tear(at: Vector3, away: Vector3, body: Color3)
-	if not ready() or not near(at, Tune.RANGE) then return end
-	local found = place("Nip", at, away)
-	tintBody(found, body)
-	emit(found, "Core", 1)
-	emit(found, "Sparks", roll(Tune.TEAR_SPARKS))
-	emit(found, "BodyPixels", roll(Tune.TEAR_PIXELS))
-	throw(bricks, body, at, thrownPieces.FloorUnder(at), roll(Tune.TEAR_BRICKS), Tune.CRUNCH_OUT, Tune.CRUNCH_LIFT, 0.5)
-end
-
--- Its meal going down and mending it: a bead of light run from its jaws to its core over `seconds` (`along` answers
--- where that is, 0 its jaws and 1 its core), which takes it in a few heartbeats, and motes rising off its whole
--- body. A hurt bursts outward; this is drawn in and goes up. Nothing of it lies on the floor: red there is a warning.
-function spiderFx.Feed(along: (share: number) -> Vector3?, seconds: number)
-	if not ready() then return end
-	feeds[#feeds + 1] = { Along = along, Seconds = math.max(seconds, 0.01), Age = 0, Beats = 0, Owed = 0 }
+	sips[#sips + 1] = {
+		Along = along,
+		Seconds = math.max(seconds, 0.01),
+		-- Its light at her core is the widest thing of the scene: a tenth less of it on the lower graphics.
+		Size = if fxBudget.Share() < 1 then size * 0.9 else size,
+		Age = 0,
+		Owed = 0,
+		IsLast = isLast,
+		Paint = kit.Paint,
+	}
 end
 
 -- A body (`color`) it has thrown, for `seconds` or until `body` answers nil: what trails off it.
@@ -2991,40 +3226,19 @@ function spiderFx.Flung(body: () -> Vector3?, seconds: number, color: Color3)
 	end, seconds, { BodyPixels = Tune.FLUNG_PIXELS_RATE }, false, color)
 end
 
--- Its fangs shut through what they held at `at` (an executed player's head), facing `forward`: the bite, and the
--- thing burst into pixels and stud bricks of its own `color`, thrown out and down.
-function spiderFx.Crunch(at: Vector3, forward: Vector3, color: Color3)
-	if not ready() or not near(at, Tune.RANGE) then return end
-	local found = place("Bite", at, forward)
-	tintBody(found, color)
-	emit(found, "Bloom", 1)
-	emit(found, "Core", 1)
-	emit(found, "Sparks", roll(Tune.BITE_SPARKS))
-	emit(found, "BodyPixels", roll(Tune.CRUNCH_PIXELS))
-	throw(
-		bricks,
-		color,
-		at,
-		thrownPieces.FloorUnder(at),
-		roll(Tune.CRUNCH_BRICKS),
-		Tune.CRUNCH_OUT,
-		Tune.CRUNCH_LIFT,
-		0.5
-	)
-	flashLight(at, 0.48, 24, 0.25)
-	flashScreen(at, 0.15, 0.22)
-end
-
 -- A shot going into its jaws at `at`, thrown `back` at the gun: `size` 1 is the first of a row, and from
--- Tune.MAW_HIT_BREAK up chips of its fangs fly.
+-- Tune.MAW_HIT_BREAK up chips of its fangs fly. All of it bone and white: red thrown out of a shot mouth reads as blood.
 function spiderFx.MawHit(at: Vector3, back: Vector3, size: number)
 	if not ready() or not near(at, Tune.RANGE) then return end
-	local found = place("MawHit", at, back)
-	emit(found, "Bloom", 1)
-	emit(found, "Core", 1)
-	emit(found, "Pixels", math.round(roll(Tune.MAW_HIT_PIXELS) * size))
-	emit(found, "Sparks", math.round(roll(Tune.MAW_HIT_SPARKS) * size))
-	emit(found, "Bone", math.round(roll(Tune.MAW_HIT_BONE) * size))
+	kitLayers.Painted(kit, fxPaint.Of(KEY, WHITE), function()
+		local found = place("MawHit", at, back)
+		emit(found, "Bloom", 1)
+		emit(found, "Core", 1)
+		emit(found, "Pixels", math.round(roll(Tune.MAW_HIT_PIXELS) * size))
+		emit(found, "Sparks", math.round(roll(Tune.MAW_HIT_SPARKS) * size))
+		emit(found, "Bone", math.round(roll(Tune.MAW_HIT_BONE) * size))
+		if size >= Tune.MAW_HIT_BREAK then flashLight(at, 0.48, 24, 0.25) end
+	end)
 	if size < Tune.MAW_HIT_BREAK then return end
 
 	throw(
@@ -3037,20 +3251,22 @@ function spiderFx.MawHit(at: Vector3, back: Vector3, size: number)
 		Tune.CRUNCH_LIFT,
 		0.5
 	)
-	flashLight(at, 0.48, 24, 0.25)
 	flashScreen(at, 0.18, 0.25)
 end
 
--- Its jaws smouldering for `seconds` after what was shot into them, or until `mouth` answers nil.
+-- Its jaws smouldering for `seconds` after what was shot into them, or until `mouth` answers nil. Embers, not its red: red
+-- out of a shot mouth reads as blood.
 function spiderFx.Smoke(mouth: () -> (Vector3?, Vector3?), seconds: number)
 	if not ready() then return end
-	ride(
-		"Smoke",
-		mouth,
-		seconds,
-		{ Puff = Tune.SMOKE_PUFF_RATE, Ember = Tune.SMOKE_EMBER_RATE, Sparks = Tune.SMOKE_SPARKS_RATE },
-		true
-	)
+	kitLayers.Painted(kit, fxPaint.Of(KEY, Tune.EMBER), function()
+		ride(
+			"Smoke",
+			mouth,
+			seconds,
+			{ Puff = Tune.SMOKE_PUFF_RATE, Ember = Tune.SMOKE_EMBER_RATE, Sparks = Tune.SMOKE_SPARKS_RATE },
+			true
+		)
+	end)
 end
 
 -- ============================== Its cast ==============================
@@ -3094,6 +3310,320 @@ function spiderFx.Wind(tips: () -> (Vector3?, Vector3?), seconds: number, radius
 	if not left or not right or not near(left, Tune.RANGE) then return end
 	emit(place("Wind", if isSpun then left else left:Lerp(right, 0.5)), "Bead", 1)
 end
+
+-- A thread that is pulled in, a curve that ends in nothing: one Beam, white by its own light as the wrap's is in the sun.
+function webBalls.TakePull(): TPull
+	local kept = table.remove(webBalls.Pulls)
+	if kept then return kept end
+	local beam = Instance.new("Beam")
+	local close, far = Instance.new("Attachment"), Instance.new("Attachment")
+	close.Name, far.Name, beam.Name = "PullNear", "PullFar", "Pull"
+	close.Parent, far.Parent = Workspace.Terrain, Workspace.Terrain
+	beam.Attachment0, beam.Attachment1 = close, far
+	beam.FaceCamera = true
+	beam.Segments = 8
+	beam.Color = ColorSequence.new(Color3.fromRGB(255, 252, 246))
+	beam.LightInfluence = 0
+	beam.LightEmission = 0.2
+	beam.Transparency = NumberSequence.new(0)
+	beam.Width0 = Tune.WEB_BALL.WIDE
+	beam.Width1 = 0
+	beam.Enabled = false
+	beam.Parent = Workspace.Terrain
+	return { Beam = beam, Near = close, Far = far }
+end
+
+-- What the ball is seen by between its pumps, on an attachment of its own: a crust of studded silk always being laid on
+-- it, and a soft light behind it.
+function webBalls.NewSkin(): (Attachment, ParticleEmitter, ParticleEmitter)
+	local at = Instance.new("Attachment")
+	at.Name = "WebBall"
+	at.Parent = Workspace.Terrain
+	local own, share = Tune.WEB_BALL, math.max(fxBudget.Share(), 0.5)
+	local function made(name: string, texture: string, rate: number): ParticleEmitter
+		local emitter = Instance.new("ParticleEmitter")
+		emitter.Name = name
+		emitter.Texture = texture
+		emitter.LockedToPart = true
+		emitter.LightInfluence = 0
+		emitter.Rotation = NumberRange.new(0)
+		emitter.SpreadAngle = Vector2.new(180, 180)
+		emitter.Rate = rate * share
+		return emitter
+	end
+	local crust = made("Crust", voxels.BLOCK, own.CRUST)
+	crust.Lifetime = NumberRange.new(0.26, 0.36)
+	crust.Drag = 12
+	crust.Color = ColorSequence.new(Color3.fromRGB(196, 193, 190), Color3.fromRGB(164, 162, 162))
+	-- (Deep, for solid voxels: their sheet is drawn at 1.75, and any paler they melt into one white disc.)
+	crust.LightEmission = 0.3
+	crust.Speed = NumberRange.new(0)
+	crust.Size = NumberSequence.new(0.5)
+	-- Over the heart, not in it.
+	crust.ZOffset = 0.6
+	voxels.Dress(crust)
+	crust.Parent = at
+	local glow = made("Glow", "rbxassetid://131076345923453", own.GLOW)
+	glow.Lifetime = NumberRange.new(0.2, 0.24)
+	glow.Speed = NumberRange.new(0)
+	glow.Color = ColorSequence.new(Color3.fromRGB(255, 250, 240))
+	glow.LightEmission = 1
+	glow.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.4, 0.9),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	-- Behind the ball and before nothing of hers.
+	glow.ZOffset = -1.5
+	glow.Parent = at
+	return at, crust, glow
+end
+
+-- A web charged in her mouth until `mouth` answers nil: silk pulled in from all round, and off the blade tips `tips`
+-- answers, at each of `pumps` (seconds from now), winds into a ball that holds, trembling, once full. ShootBall lets it
+-- go, PopBall tears it.
+function spiderFx.WebBall(key: any, mouth: () -> CFrame?, tips: () -> (Vector3?, Vector3?), pumps: { number })
+	local template, at = globTemplate, mouth()
+	if not ready() or not hasCast or not template or not at or not near(at.Position, Tune.RANGE) then return end
+	local own = Tune.WEB_BALL
+	if webBalls.HeartOf ~= template then
+		webBalls.HeartOf, webBalls.Heart = template, selfLit(template, Color3.fromRGB(255, 250, 240))
+	end
+	local ball = motorParts.Take(silkBalls, webBalls.Heart or template)
+	if ball then ball.Part.Transparency = 0 end
+	local pulls = {}
+	for k = 1, math.round(own.THREADS * math.max(fxBudget.Share(), 0.5)) do
+		pulls[k] = webBalls.TakePull()
+	end
+	local host, crust, glow = webBalls.NewSkin()
+	host.WorldPosition = at.Position
+	crust.Enabled, glow.Enabled = false, false
+	webBalls.All[#webBalls.All + 1] = {
+		Key = key,
+		Mouth = mouth,
+		Tips = tips,
+		Pumps = pumps,
+		Age = 0,
+		Pumped = 0,
+		Ball = ball,
+		Pulls = pulls,
+		Drawn = {},
+		At = host,
+		Crust = crust,
+		Glow = glow,
+		LitAt = 0,
+		Center = nil,
+		To = nil,
+		Flight = 0,
+		ShotAt = 0,
+		ShotFrom = nil,
+		Paint = kit.Paint,
+	}
+end
+
+-- The ball charged for `key` let go at `to`, on it in `flight` seconds, and gone there (its caller's silk lands).
+function spiderFx.ShootBall(key: any, to: Vector3, flight: number)
+	for _, web in webBalls.All do
+		if web.Key ~= key or web.To then continue end
+		web.To, web.Flight, web.ShotAt, web.ShotFrom = to, math.max(flight, 0.01), web.Age, web.Center
+		local at = web.Center
+		if not at or not near(at, Tune.RANGE) then continue end
+		-- (Spit's own ring and wisps would hang before her face.)
+		local found = place("Spit", at, to - at)
+		emit(found, "Core", 1)
+		emit(found, "Pixels", roll(Tune.SPIT_PIXELS))
+	end
+end
+
+function webBalls.Free(index: number)
+	local web = webBalls.All[index]
+	if web.Ball then motorParts.Release(silkBalls, web.Ball) end
+	for _, pull in web.Pulls do
+		pull.Beam.Enabled = false
+		webBalls.Pulls[#webBalls.Pulls + 1] = pull
+	end
+	web.At:Destroy()
+	webBalls.All[index] = webBalls.All[#webBalls.All]
+	webBalls.All[#webBalls.All] = nil
+end
+
+-- The ball charged for `key` torn open where it is: dry silk, thrown out.
+function spiderFx.PopBall(key: any)
+	for index = #webBalls.All, 1, -1 do
+		local web = webBalls.All[index]
+		if web.Key ~= key then continue end
+		local at = web.Center
+		webBalls.Free(index)
+		if not at or not near(at, Tune.RANGE) then continue end
+		local found = place("Snap", at)
+		emit(found, "Pixels", roll(Tune.LINE_RING_PIXELS))
+		emit(found, "Shreds", 5)
+		-- Small and near, or one crosses the lens and hides her; two frames on, since the shot that bursts it throws
+		-- its own in this one.
+		later(0.03, function()
+			local own = Tune.WEB_BALL
+			throwSilk(at, thrownPieces.FloorUnder(at), roll(own.PIECES), own.OUT, own.LIFT, 0.4)
+		end)
+	end
+end
+
+-- Where the threads of a pump at `from` seconds come from, round the ball at `center`: the first off her blades, the rest
+-- out of the air all round her mouth.
+function webBalls.Pull(web: TWebBall, mouth: CFrame, center: Vector3, from: number)
+	local own = Tune.WEB_BALL
+	local way, up, side = mouth.ZVector, mouth.YVector, mouth.XVector
+	local left, right = web.Tips()
+	local tips = { left, right }
+	local count = #web.Pulls
+	local round = random:NextNumber(0, 2 * math.pi)
+	for k = 1, count do
+		local angle = round + (k + random:NextNumber(-0.25, 0.25)) / count * 2 * math.pi
+		local out = side * math.cos(angle) + up * math.sin(angle)
+		-- Over the ball is her face: what comes from there comes from further before her.
+		local lean = random:NextNumber(0.2, 0.6) + 1.3 * math.max(math.sin(angle), 0)
+		local start = (out + way * lean).Unit * random:NextNumber(own.FROM.Min, own.FROM.Max)
+		-- Its end comes in from under or before the ball, never from over it: her snout is there.
+		local around = way:Cross(out)
+		if around:Dot(up) > 0 then around = -around end
+		local tip = if k <= own.BLADES then tips[k] else nil
+		if tip then start = tip - center end
+		if tip or math.sin(angle) > 0.2 then
+			-- Off a blade or from over her head: round before her face, or it goes through a fang or her snout.
+			around = (way - start.Unit * way:Dot(start.Unit)).Unit
+		end
+		web.Drawn[k] = { From = start, Side = around, At = from + random:NextNumber(0, own.APART) }
+	end
+end
+
+-- A pump of `web` at `from` seconds, its ball at `center`: silk pulled in, its crust and its light as big as it is now.
+function webBalls.Pump(web: TWebBall, mouth: CFrame, center: Vector3, from: number)
+	local own = Tune.WEB_BALL
+	webBalls.Pull(web, mouth, center, from)
+	local size = own.RADIUS * (web.Pumped / #web.Pumps) ^ 0.6
+	web.Crust.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.85 * size),
+		NumberSequenceKeypoint.new(0.75, 0.75 * size),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	-- As far as its drag lets it go: out to the ball's skin.
+	web.Crust.Speed = NumberRange.new(8 * size, 9.5 * size)
+	web.Glow.Size = NumberSequence.new(5 * size)
+	web.Crust.Enabled, web.Glow.Enabled = true, true
+	if not near(center, Tune.RANGE) then return end
+	for k = own.BLADES + 1, math.min(own.BLADES + 2, #web.Pulls) do
+		local spot = center + web.Drawn[k].From
+		emit(place("Spit", spot, center - spot), "Pixels", roll(own.PIXELS))
+	end
+	flashLight(center + mouth.ZVector * 2, own.LIGHT, 22, 0.3)
+	web.LitAt = web.Age + 0.2
+end
+
+-- A thread's way in: where it is off the ball and the way it goes there, from `share` 1 out at its start (`far` off
+-- along `along`) to 0 at the ball's `skin`, turned round by `side` as it comes.
+function webBalls.WayIn(along: Vector3, side: Vector3, far: number, skin: number, share: number): (Vector3, Vector3)
+	local swirl = Tune.WEB_BALL.SWIRL
+	local turn = swirl * (1 - share)
+	local out = along * math.cos(turn) + side * math.sin(turn)
+	local round = side * math.cos(turn) - along * math.sin(turn)
+	local reach = skin + (far - skin) * share
+	return out * reach, out * (far - skin) - round * (swirl * reach)
+end
+
+-- The threads on their way in to the ball at `center`, which looks along `way`.
+function webBalls.DrawPulls(web: TWebBall, center: Vector3, radius: number, way: Vector3)
+	local own = Tune.WEB_BALL
+	local skin = radius * 0.7
+	for k, drawn in web.Drawn do
+		local pull = web.Pulls[k]
+		if not pull then continue end
+		local beam = pull.Beam
+		local u = (web.Age - drawn.At) / own.IN
+		local isIn = u > 0 and u < 1 and not web.To
+		if beam.Enabled ~= isIn then beam.Enabled = isIn end
+		if not isIn then continue end
+
+		-- Slowly off, faster and faster, its front long there as its end leaves the air.
+		local caught = math.min(u / own.CATCH, 1)
+		local front = 1 - caught ^ 1.6
+		local back = 1 - math.clamp((u - 0.12) / 0.88, 0, 1) ^ 2
+		local far, along = drawn.From.Magnitude, drawn.From.Unit
+		local head, headWay = webBalls.WayIn(along, drawn.Side, far, skin, front)
+		local tail, tailWay = webBalls.WayIn(along, drawn.Side, far, skin, back)
+		local third = (back - front) / 3
+		pull.Near.WorldCFrame = CFrame.fromMatrix(center + head, headWay.Unit, headWay:Cross(way).Unit)
+		pull.Far.WorldCFrame = CFrame.fromMatrix(center + tail, tailWay.Unit, tailWay:Cross(way).Unit)
+		-- Thin till it catches: broad in the air, its front is the end of a paddle.
+		beam.Width0 = own.WIDE * (0.3 + 0.7 * caught)
+		beam.CurveSize0 = headWay.Magnitude * third
+		beam.CurveSize1 = tailWay.Magnitude * third
+	end
+end
+
+-- How big its pumps have made it (0 to 1), a little over at each and less of it by nothing in between; and is it full.
+function webBalls.GrownBy(web: TWebBall): (number, boolean)
+	local grown, isFull = 0, true
+	for _, from in web.Pumps do
+		local u = math.clamp((web.Age - from) / Tune.WEB_BALL.GROWS, 0, 1)
+		grown += backOut(u) / #web.Pumps
+		isFull = isFull and u >= 1
+	end
+	return math.max(grown, 0), isFull
+end
+
+function webBalls.Step(dt: number)
+	local own = Tune.WEB_BALL
+	local was = kit.Paint
+	for index = #webBalls.All, 1, -1 do
+		local web = webBalls.All[index]
+		web.Age += dt
+		kit.Paint = web.Paint
+		local age = web.Age
+		local mouth = web.Mouth()
+		local flown = if web.To then (age - web.ShotAt) / web.Flight else 0
+		if not mouth or flown >= 1 then
+			webBalls.Free(index)
+			continue
+		end
+
+		local grown, isFull = webBalls.GrownBy(web)
+		local way = mouth.ZVector
+		local radius = own.RADIUS * grown ^ 0.6
+		local center = mouth.Position + way * own.AHEAD - mouth.YVector * (own.DROP + radius)
+		for n, from in web.Pumps do
+			if age < from or n <= web.Pumped or web.To then continue end
+			web.Pumped = n
+			webBalls.Pump(web, mouth, center, from)
+		end
+		if isFull then
+			center += Vector3.new(random:NextNumber(-1, 1), random:NextNumber(-1, 1), random:NextNumber(-1, 1)) * own.TREMBLE
+		end
+		local frame = CFrame.lookAt(center, center + way) * CFrame.Angles(0, 0, age * 5)
+		local long = 1
+		local to, from = web.To, web.ShotFrom
+		if to and from then
+			-- Drawn out along its flight.
+			center = from:Lerp(to, flown * flown * 0.4 + flown * 0.6)
+			frame = CFrame.lookAt(center, to + (to - from))
+			long = 1.7
+		end
+		web.Center = center
+		web.At.WorldPosition = center
+
+		-- (Its lamp is the kit's one: kept low between the pumps' flashes, never over them.)
+		if web.Pumped > 0 and age > web.LitAt and near(center, Tune.RANGE) then
+			web.LitAt = age + 0.12
+			flashLight(center + way * 2, own.EMBER, 18, 0.4)
+		end
+		local ball, thin = web.Ball, 1 / math.sqrt(long)
+		if ball and ball.Mesh then
+			ball.Joint.Transform = frame
+			ball.Mesh.Scale = Vector3.new(thin, thin, long) * (radius * 2 * own.HEART)
+		end
+		webBalls.DrawPulls(web, center, radius, way)
+	end
+	kit.Paint = was
+end
+
 -- Its web thrown from `from` onto `to` over `flight` seconds, the ball it wound (Wind) going with it: a net of thread
 -- thrown open on its way, `radius` studs across the floor as it lands. `onLand` runs where it lands, drawn or not.
 function spiderFx.Cast(from: Vector3, to: Vector3, flight: number, radius: number, onLand: (Vector3) -> ())
@@ -3243,10 +3773,15 @@ function spiderFx.Lace(key: any, body: () -> CFrame?)
 	emit(found, "Shreds", roll(Tune.BIND_SHREDS))
 end
 
--- Body `key` tears its legs free: the lace is flung wide off them and thins to nothing, silk thrown.
-function spiderFx.Unlace(key: any)
+-- Body `key` tears its legs free: the lace is flung wide off them and thins to nothing, silk thrown. `isCovered`: gone at
+-- once and unseen, a cocoon has closed over it.
+function spiderFx.Unlace(key: any, isCovered: boolean?)
 	for _, lace in laces do
 		if lace.Key ~= key or lace.GoneAge then continue end
+		if isCovered then
+			lace.GoneAge = -math.huge
+			continue
+		end
 		lace.GoneAge = lace.Age
 		local frame = lace.Body()
 		if not frame or not near(frame.Position, Tune.RANGE) then continue end
@@ -3260,10 +3795,99 @@ function spiderFx.Unlace(key: any)
 	end
 end
 
+-- A whole body wound shut in silk over `seconds` (`body`: its root's frame each frame, nil once it is gone, which
+-- bursts it), until CocoonBurst. The caller unsees the body once it is under.
+function spiderFx.Cocoon(key: any, body: () -> CFrame?, seconds: number)
+	local ball, frame = globTemplate, body()
+	if not ready() or not hasCast or not ball or not frame then return end
+	for _, cocoon in cocoonSilk.All do
+		if cocoon.Key == key then return end
+	end
+
+	local balls, strands = {}, {}
+	for _ = 1, #Tune.COCOON.SHELL do
+		local mover = motorParts.Take(silkBalls, ball)
+		if mover then balls[#balls + 1] = mover end
+	end
+	-- Fewer turns of it below High, never under half.
+	local share = math.max(fxBudget.Share(), 0.5)
+	local lengths = math.round(Tune.COCOON.LENGTHS * share)
+	cocoonSilk.Take(strands, lengths * 2, cocoonSilk.Box)
+	cocoonSilk.All[#cocoonSilk.All + 1] = {
+		Key = key,
+		Body = body,
+		Seconds = math.max(seconds, 0.01),
+		Balls = balls,
+		Threads = strands,
+		Lengths = lengths,
+		Share = share,
+		GoneFrames = 0,
+		Laid = {},
+		LaidLong = {},
+		LaidWide = 0,
+		LaidDrawn = 1,
+		ShellWide = -1,
+		ShellTall = -1,
+		Age = 0,
+		PulledAt = -math.huge,
+		Pulls = 0,
+		GoneAge = nil,
+		Last = frame,
+		Speed = 0,
+		FleckOwed = 0,
+	}
+end
+
+-- The cocoon drawn in: her blades shut on it, a gulp taken out of it (`isDrunk`, which leaves it thinner).
+function spiderFx.CocoonPull(key: any, isDrunk: boolean)
+	for _, cocoon in cocoonSilk.All do
+		if cocoon.Key ~= key or cocoon.GoneAge then continue end
+		cocoon.PulledAt = cocoon.Age
+		if isDrunk then
+			cocoon.Pulls += 1
+		end
+		local at = cocoon.Last.Position
+		if not near(at, Tune.RANGE) then continue end
+		local found = place("Wind", at, cocoon.Last.RightVector)
+		emit(found, "Squirt", roll(Tune.WIND_SQUIRT))
+		emit(found, "Bead", 1)
+	end
+end
+
+-- The cocoon burst where it is: its silk off it in shreds all the way round.
+function spiderFx.CocoonBurst(key: any)
+	for _, cocoon in cocoonSilk.All do
+		if cocoon.Key ~= key or cocoon.GoneAge then continue end
+		cocoon.GoneAge = cocoon.Age
+		local own = Tune.COCOON
+		local at = cocoon.Last.Position
+		if not near(at, Tune.RANGE) then continue end
+		local floorY = thrownPieces.FloorUnder(at)
+		-- Its light is the silk's white, whoever bursts it: hers would be red on the body inside.
+		local was = kitLayers.SetPaint(kit, fxPaint.Of(KEY, WHITE))
+		emit(place("Bind", at, UP), "Core", 1)
+		for _, height in own.SPOTS do
+			local spot = cocoon.Last:PointToWorldSpace(Vector3.new(0, height, 0))
+			local found = place("Bind", spot, UP)
+			emit(found, "Pixels", roll(own.PIXELS))
+			emit(found, "Shreds", roll(own.SHREDS))
+			emit(found, "Puff", roll(own.PUFF))
+			-- Behind the flash: the body's own bricks are thrown on the burst's frame, already the longest one.
+			later(own.PIECES_AT, function()
+				throwSilk(spot, floorY, roll(own.PIECES), Tune.BRICK_OUT, Tune.BRICK_LIFT, 1)
+			end)
+		end
+		flashLight(at, 0.6, 30, 0.35)
+		flashScreen(at, 0.3, 0.3)
+		kit.Paint = was
+	end
+end
+
 -- A line it hauls on, drawn through what `points` answers each frame (from its jaws out: each blade that has it,
 -- then what it holds; two at least) until that answers nil, when it falls as pixels: fine thread, straight from
--- point to point, ending on what it holds in three hairs. `key` names it.
-function spiderFx.Line(key: any, points: () -> { Vector3 }?)
+-- point to point, ending on what it holds in three hairs. `key` names it. With `thick` it is a cord that thick, of a
+-- cocoon's plain boxes.
+function spiderFx.Line(key: any, points: () -> { Vector3 }?, thick: number?)
 	if not ready() then return end
 	local strand = strandTemplate
 	if not strand then return end
@@ -3272,9 +3896,25 @@ function spiderFx.Line(key: any, points: () -> { Vector3 }?)
 	end
 
 	local movers = {}
-	takeThreads(movers, Tune.LINE_NEAR + Tune.LINE_LENGTHS + 3, strand)
-	lines[#lines + 1] =
-		{ Key = key, Points = points, Movers = movers, From = nil, To = nil, RungAt = -math.huge, BeadOwed = 0 }
+	local isPlain = thick ~= nil
+	local lengths = if isPlain then Tune.LINE_PLAIN_LENGTHS else Tune.LINE_LENGTHS
+	if isPlain then
+		cocoonSilk.Take(movers, Tune.LINE_NEAR + lengths + 3, cocoonSilk.Box)
+	else
+		takeThreads(movers, Tune.LINE_NEAR + lengths + 3, strand)
+	end
+	lines[#lines + 1] = {
+		Key = key,
+		Points = points,
+		Movers = movers,
+		Lengths = lengths,
+		Thick = thick or Tune.LINE_THICK,
+		IsPlain = isPlain,
+		From = nil,
+		To = nil,
+		RungAt = -math.huge,
+		BeadOwed = 0,
+	}
 end
 
 -- Line `key` yanked tight: it rings, and silk is shaken off where it holds.
@@ -3286,7 +3926,8 @@ function spiderFx.LineRing(key: any)
 		if not to or not near(to, Tune.RANGE) then continue end
 		local found = place("Snap", to)
 		emit(found, "Pixels", roll(Tune.LINE_RING_PIXELS))
-		emit(found, "Shreds", 3)
+		-- (The cord a cocoon hangs by is under her own head: wisps would hang before her face.)
+		if not line.IsPlain then emit(found, "Shreds", 3) end
 	end
 end
 
@@ -3309,8 +3950,14 @@ function spiderFx.LetGo()
 	for _, wind in winds do
 		if not wind.LetGoAge then wind.LetGoAge = wind.Age end
 	end
+	for index = #webBalls.All, 1, -1 do
+		webBalls.Free(index)
+	end
 	for _, lace in laces do
 		lace.GoneAge = lace.GoneAge or lace.Age
+	end
+	for _, cocoon in cocoonSilk.All do
+		cocoon.GoneAge = cocoon.GoneAge or cocoon.Age
 	end
 	for key in anchors do
 		cut(key, 0)
@@ -3321,7 +3968,7 @@ function spiderFx.LetGo()
 	table.clear(rides)
 	table.clear(swings)
 	table.clear(storms)
-	table.clear(feeds)
+	table.clear(sips)
 end
 
 -- ============================== Worn by a player (the Brood set) ==============================
@@ -3333,7 +3980,7 @@ function spiderFx.WornHit(at: Vector3, into: Vector3)
 	local found = placeSized("MawHit", WORN.HIT_SIZE, at, -into)
 	emit(found, "Core", 1)
 	emit(found, "Sparks", math.max(math.round(roll(Tune.MAW_HIT_SPARKS) * WORN.HIT_SIZE), 2))
-	emit(found, "Pixels", math.max(math.round(roll(Tune.MAW_HIT_PIXELS) * WORN.HIT_SIZE), 1))
+	emit(found, "Pixels", math.max(math.round(roll(WORN.HIT_PIXELS) * WORN.HIT_SIZE), 1))
 end
 
 -- The Spider Legs' impale round `floor` (the wearer's feet), out to `radius` (the grace in): her landing with no pool of
@@ -3429,25 +4076,52 @@ function spiderFx.WornWeb(floor: Vector3, normal: Vector3, radius: number, secon
 	look = worn
 end
 
--- The Queen's Fangs shut through a body's head at `at` (`color` its body's), facing `forward`: her crunch, small.
-function spiderFx.WornCrunch(at: Vector3, forward: Vector3, color: Color3)
+-- Her thrown ball of silk (a stud under its mesh) and her thread's colour, always white, for a worn piece's own bundle
+-- (silkBundle); nil until the kit is in the place.
+function spiderFx.WornBall(): (BasePart?, Color3?)
+	local strand = plainStrand
+	if not ready() or not strand then return nil, nil end
+	return plainGlob, strand.Color
+end
+
+-- What a bundle's silk bursts from, at `at`: always white, whatever look is on.
+local function placeWornSilk(at: Vector3): TLayers
+	local worn = look
+	look = nil
+	local found = placeSized("Bind", WORN.SILK_SIZE, at, UP)
+	look = worn
+	return found
+end
+
+-- A burst of a bundle's own silk at `at`: shreds of it as it is torn, else a wink of light.
+function spiderFx.WornSilk(at: Vector3, isTorn: boolean)
+	if not ready() or not hasCast or not near(at, Tune.RANGE) then return end
+	local found = placeWornSilk(at)
+	if isTorn then
+		emit(found, "Shreds", roll(WORN.SHREDS))
+	else
+		emit(found, "Core", 1)
+	end
+end
+
+-- The bursts a worn bite throws built ahead in the paint it is called in (Painted), one a call: `step` counts from 1, and
+-- false says there was nothing left to build.
+function spiderFx.WarmWorn(step: number): boolean
+	if step == 1 then
+		if ready() and hasCast then placeWornSilk(motorParts.PARK.Position) end
+	elseif step == 2 then
+		placeSized("Bite", WORN.CRUNCH_SIZE, motorParts.PARK.Position)
+	elseif step == 3 then
+		placeSized("Feed", WORN.FEED_SIZE, motorParts.PARK.Position)
+	end
+	return step <= 3
+end
+
+-- The Queen's Fangs shut through what they hold at `at`, facing `forward`: a flash of steel (its silk is WornSilk's, and what
+-- it was made of enemyImpacts' to throw).
+function spiderFx.WornCrunch(at: Vector3, forward: Vector3)
 	if not ready() or not near(at, Tune.RANGE) then return end
-	local size = WORN.CRUNCH_SIZE
-	local found = placeSized("Bite", size, at, forward)
-	tintBody(found, color)
-	emit(found, "Core", 1)
-	emit(found, "Sparks", math.max(math.round(roll(Tune.BITE_SPARKS) * size), 1))
-	emit(found, "BodyPixels", math.max(math.round(roll(Tune.CRUNCH_PIXELS) * size), 2))
-	throw(
-		bricks,
-		color,
-		at,
-		thrownPieces.FloorUnder(at),
-		math.round(roll(Tune.CRUNCH_BRICKS) * size),
-		Tune.CRUNCH_OUT,
-		Tune.CRUNCH_LIFT,
-		0.3
-	)
+	emit(placeSized("Bite", WORN.CRUNCH_SIZE, at, forward), "Core", 1)
 end
 
 -- A meal run along `along` (0 where it starts, 1 where it goes) over `seconds`, small: her feed's bead and its trail,
@@ -3457,19 +4131,10 @@ function spiderFx.WornFeed(along: (share: number) -> Vector3?, seconds: number)
 	wornFeeds[#wornFeeds + 1] = { Along = along, Seconds = math.max(seconds, 0.01), Age = 0, Paint = kit.Paint }
 end
 
--- What a player's fangs hold at `at` (`color`), facing `forward`, before they shut: bits of it coming off.
-function spiderFx.WornNip(at: Vector3, forward: Vector3, color: Color3)
-	if not ready() or not near(at, Tune.RANGE) then return end
-	local found = placeSized("Nip", WORN.CRUNCH_SIZE, at, forward)
-	tintBody(found, color)
-	emit(found, "BodyPixels", 2)
-	emit(found, "Sparks", 1)
-end
-
 -- Runs `run` (calls of this kit's, for a worn piece's trick) with its effects in `color`'s family instead of her neon
--- red (nil: as authored), what runs on after it (a crack's embers, a wave, a feed, a beat) too. Hers never are.
+-- red and her cuts' glow (nil: as authored), what runs on after it (a crack's embers, a wave, a gulp) too.
 function spiderFx.Painted(color: Color3?, run: () -> ())
-	kitLayers.Painted(kit, fxPaint.Of(KEY, color), run)
+	kitLayers.Painted(kit, fxPaint.OfMany({ { From = KEY, To = color }, { From = Tune.FLAME, To = color } }), run)
 end
 
 -- One frame in real time, unless something else steps the kit (Update: BossController in a match). The Brood set's
@@ -3492,8 +4157,9 @@ local function stepCracks(dt: number)
 		local size = found.Size
 		local due = math.min(math.floor(found.Age / found.Cut * count) + 1, count)
 		for k = found.Laid + 1, due do
-			-- The square where the blade bit is the biggest; the rest take turns, so the line is not a row of one stamp.
-			local layer = if k == 1 then "Bite" elseif k % 2 == 0 then "Glow" else "GlowSmall"
+			-- The square where the blade bit, then the dark groove and the glow in it taking turns, each two steps long;
+			-- the glow to its very end.
+			local layer = if k == 1 then "Bite" elseif k % 2 == 0 and k < count then "Groove" else "Glow"
 			local laid = if size then placeSized("Crack", size, points[k], UP) else place("Crack", points[k], UP)
 			emit(laid, layer, 1)
 		end
@@ -3548,7 +4214,7 @@ local function stepSwings()
 		if mesh then mesh.Scale = Vector3.new(width, Tune.SLASH_THICK, length + 0.2) end
 		mover.Part.Color = Tune.SLASH_HOT_COLOR
 		mover.Part.Transparency = Tune.SLASH_THIN
-		slashes[#slashes + 1] = { Mover = mover, Age = 0, IsCooled = false }
+		slashes[#slashes + 1] = { Mover = mover, Age = 0, IsCooled = false, Color = swing.Color }
 	end
 end
 
@@ -3568,7 +4234,7 @@ local function stepSlashes(dt: number)
 		local faded = (age - Tune.SLASH_HOT) / (Tune.SLASH_FADE - Tune.SLASH_HOT)
 		if not slash.IsCooled then
 			slash.IsCooled = true
-			mover.Part.Color = Tune.RED
+			mover.Part.Color = slash.Color
 		end
 		mover.Part.Transparency = Tune.SLASH_THIN + (1 - Tune.SLASH_THIN) * faded
 	end
@@ -4040,6 +4706,7 @@ local function stepDazes(dt: number)
 end
 
 local function stepRides(dt: number)
+	local was = kit.Paint
 	for i = #rides, 1, -1 do
 		local entry = rides[i]
 		local at, to = entry.Where()
@@ -4049,6 +4716,7 @@ local function stepRides(dt: number)
 			continue
 		end
 
+		kit.Paint = entry.Paint
 		-- One place a frame, or with a second point one place a particle: a copy each.
 		local name = entry.Name
 		local found = if entry.IsAimed then place(name, at, to) elseif to then nil else place(name, at)
@@ -4066,6 +4734,7 @@ local function stepRides(dt: number)
 			end
 		end
 	end
+	kit.Paint = was
 end
 
 -- How far along `way` from `at` the floor is (level with the floor under `at`), within the storm's reach.
@@ -4096,7 +4765,14 @@ local function ropeAt(storm: TStorm, age: number): (Vector3, Vector3)
 end
 
 -- The rope laid from its spinnerets to the floor `flight` seconds down it.
-local function layRope(storm: TStorm, rope: { motorParts.TMover }, at: Vector3, way: Vector3, flight: number)
+local function layRope(
+	storm: TStorm,
+	rope: { motorParts.TMover },
+	at: Vector3,
+	way: Vector3,
+	flight: number,
+	wet: number
+)
 	local thrown = storm.Thrown
 	thrown[#thrown + 1] = { At = clock, From = at, Way = way }
 	while thrown[2] and thrown[2].At < clock - flight do
@@ -4115,7 +4791,7 @@ local function layRope(storm: TStorm, rope: { motorParts.TMover }, at: Vector3, 
 			local out = atStrength(RED_SILK.ROPE_OUT, share)
 			local point = middle + (side * math.cos(turn) + side:Cross(going) * math.sin(turn)) * out
 			local mover = rope[(n - 1) * lengths + i]
-			if mover then layThread(mover, last, point, RED_SILK.ROPE_THICK) end
+			if mover then layThread(mover, last, point, RED_SILK.ROPE_THICK * wet) end
 			last = point
 		end
 	end
@@ -4140,17 +4816,18 @@ local function stepStorms(dt: number)
 			local life = NumberRange.new(flight * Tune.STORM_SHORT, flight)
 			found.Emitters.Jet.Lifetime = life
 			found.Emitters.Pixels.Lifetime = life
-			if rope then layRope(storm, rope, at, way, flight) end
+			local wet = if storm.DryFor then math.clamp((storm.EndsAt - clock) / storm.DryFor, 0, 1) else 1
+			if rope then layRope(storm, rope, at, way, flight, wet) end
 			for layer, rate in STORM_RATES do
 				local share = if rope and layer == "Jet" then RED_SILK.JET else 1
-				local total = (storm.Owed[layer] or 0) + rate * share * dt
+				local total = (storm.Owed[layer] or 0) + rate * share * wet * dt
 				local count = math.floor(total)
 				storm.Owed[layer] = total - count
 				emit(found, layer, count)
 			end
 
 			-- Moments of it, each a little off the aim, on their way to the floor.
-			local owed = storm.LandOwed + Tune.STORM_LANDS * dt
+			local owed = storm.LandOwed + Tune.STORM_LANDS * wet * dt
 			local count = math.floor(owed)
 			storm.LandOwed = owed - count
 			local side = way:Cross(UP)
@@ -4194,51 +4871,34 @@ local function stepStorms(dt: number)
 	end
 end
 
--- A heartbeat of its core at `core` taking a meal in: the first the biggest.
-local function feedBeat(feed: TFeed, core: Vector3)
-	local found = place("Feed", core)
-	emit(found, "Bloom", 1)
-	emit(found, "Burst", math.round(roll(Tune.FEED_BURST) / (1 + feed.Beats)))
-	feed.Beats += 1
-end
-
-local function stepFeeds(dt: number)
-	for i = #feeds, 1, -1 do
-		local feed = feeds[i]
-		feed.Age += dt
-		local since = feed.Age - feed.Seconds
-		local core = feed.Along(1)
-		if not core or since >= Tune.FEED_RISE then
-			feeds[i] = feeds[#feeds]
-			feeds[#feeds] = nil
-			continue
+local function stepSips(dt: number)
+	local was = kit.Paint
+	for i = #sips, 1, -1 do
+		local sip = sips[i]
+		kit.Paint = sip.Paint
+		sip.Age += dt
+		local isTaken = sip.Age >= sip.Seconds
+		local at = sip.Along(math.min(sip.Age / sip.Seconds, 1))
+		if isTaken or not at then
+			sips[i] = sips[#sips]
+			sips[#sips] = nil
 		end
-		if not near(core, Tune.RANGE) then continue end
-
-		if since < 0 then
-			local at = feed.Along(feed.Age / feed.Seconds)
-			if not at then continue end
-			local found = place("Feed", at)
-			emit(found, "Bead", 1)
-			emit(found, "Trail", roll(Tune.FEED_TRAIL))
+		if not at or not near(at, Tune.RANGE) then continue end
+		if isTaken then
+			local found = placeSized("Feed", sip.Size, at)
+			emit(found, "Bloom", 1)
+			emit(found, if sip.IsLast then "Trail" else "Burst", roll(Tune.SIP_BURST))
+			flashLight(at, 0.5, 32, 0.3)
 			continue
 		end
 
-		while feed.Beats < Tune.FEED_BEATS and since >= feed.Beats * Tune.FEED_BEAT do
-			feedBeat(feed, core)
-		end
-		-- One place a mote: each rises off its own spot along the body.
-		local total = feed.Owed + Tune.FEED_RISE_RATE * dt * (1 - since / Tune.FEED_RISE)
-		local count = math.floor(total)
-		feed.Owed = total - count
-		local wide = Tune.FEED_RISE_WIDE
-		for _ = 1, count do
-			local at = feed.Along(random:NextNumber())
-			if not at then continue end
-			local aside = Vector3.new(random:NextNumber(-wide, wide), 0, random:NextNumber(-wide, wide))
-			emit(place("Feed", at + aside), "Rise", 1)
-		end
+		-- By its share here: fxBudget draws a burst of one or two whole on every tier.
+		local owed = sip.Owed + Tune.SIP_TRAIL_RATE * fxBudget.Share() * dt
+		local count = math.floor(owed)
+		sip.Owed = owed - count
+		if count > 0 then emit(placeSized("Feed", sip.Size, at), "Trail", count) end
 	end
+	kit.Paint = was
 end
 
 -- Where a blade tip `off` the ball's middle lays its thread: drawn in toward the ball, never inside it.
@@ -4699,19 +5359,214 @@ local function stepLaces(dt: number)
 	end
 end
 
+-- How far down its body a cocoon's thread starts.
+cocoonSilk.LOW = (Tune.COCOON.SHELL[1].Y - Tune.COCOON.SHELL[1].Tall) * 0.96
+
+-- How far out its silk stands at `y` up its body's root, at `angle` round it (windRound's outline).
+function cocoonSilk.Hull(y: number, angle: number, wide: number): Vector3
+	local across, deep = 0.3, 0.3
+	for _, ball in Tune.COCOON.SHELL do
+		local up = (y - ball.Y) / ball.Tall
+		if math.abs(up) >= 1 then continue end
+		local share = math.sqrt(1 - up * up)
+		across = math.max(across, ball.Wide * share)
+		deep = math.max(deep, ball.Deep * share)
+	end
+	return Vector3.new(math.cos(angle) * across * wide, y, math.sin(angle) * deep * wide)
+end
+
+-- Both threads of a cocoon wound on in its frame `at`, `count` lengths each, from its two ends: `wound` of the way on.
+function cocoonSilk.Wind(
+	cocoon: TCocoon,
+	count: number,
+	at: CFrame,
+	turns: number,
+	wound: number,
+	wide: number,
+	thick: number
+)
+	local strands = cocoon.Threads
+	local low, high = cocoonSilk.LOW, Tune.COCOON.HIGH
+	windRound(strands, 0, count, at, cocoonSilk.Hull, low, high, 0.4, turns, wound, wide, thick)
+	windRound(strands, count, count, at, cocoonSilk.Hull, high, low, 2.8, turns, wound, wide, thick)
+end
+
+-- Both threads kept as they lie now, wound `wide`, for Carry: `count` lengths each.
+function cocoonSilk.Keep(cocoon: TCocoon, count: number, at: CFrame, wide: number)
+	cocoon.LaidWide, cocoon.LaidDrawn = wide, 1
+	for n = 1, count * 2 do
+		local mover = cocoon.Threads[n]
+		if not mover then break end
+		cocoon.Laid[n] = at:ToObjectSpace(mover.Joint.Transform)
+		cocoon.LaidLong[n] = if mover.Mesh then mover.Mesh.Scale.Z else 0
+	end
+end
+
+-- Both threads as they were kept, drawn in or out to `wide`: a move each, a third of what winding them again costs.
+function cocoonSilk.Carry(cocoon: TCocoon, count: number, at: CFrame, wide: number, thick: number)
+	local drawn = wide / cocoon.LaidWide
+	local isAsLaid = math.abs(drawn - 1) < 1e-3
+	-- Its lengths follow in steps: a mesh's Scale is the dearer write, and 3% of one is not seen.
+	local isSame = math.abs(drawn - cocoon.LaidDrawn) < 0.03
+	if not isSame then cocoon.LaidDrawn = drawn end
+	local out = Vector3.new(drawn - 1, 0, drawn - 1)
+	-- As layThread draws it: this wide, and past its two ends by as much whatever its length.
+	local core = if isCut then thick * CUT.WIDE else thick
+	local lap = if isCut then core * CUT.OVERLAP * 2 * (1 - drawn) else 0
+	local laid, long, strands = cocoon.Laid, cocoon.LaidLong, cocoon.Threads
+	for n = 1, count * 2 do
+		local mover, lies = strands[n], laid[n]
+		if not mover or not lies then break end
+		mover.Joint.Transform = at * (if isAsLaid then lies else lies + lies.Position * out)
+		local mesh = mover.Mesh
+		if mesh and not isSame then mesh.Scale = Vector3.new(core, core, long[n] * drawn + lap) end
+	end
+end
+
+-- How big it is of what its body asks for, drawn in by a pull (`squeeze` of the way) and thinner by each gulp, and how
+-- far on it is wound.
+function cocoonSilk.SizeOf(cocoon: TCocoon): (number, number, number)
+	local own = Tune.COCOON
+	local pulled = math.clamp(1 - (cocoon.Age - cocoon.PulledAt) / own.PULL_SECONDS, 0, 1)
+	local squeeze = math.sin(pulled * math.pi)
+	return 1 - own.PULL * squeeze - own.DRAINED * cocoon.Pulls, squeeze, math.min(cocoon.Age / cocoon.Seconds, 1)
+end
+
+-- How wide its thread is wound: loose at first, then drawn tight.
+function cocoonSilk.WidthOf(size: number, wound: number): number
+	local own = Tune.COCOON
+	return own.WOUND * size * (own.LOOSE + (1 - own.LOOSE) * smooth(wound))
+end
+
+-- Its silk `size` as wide and `long` as tall, `grown` of the way out of the body. What is in it fights to get out: a
+-- knee, then a shoulder, each push another way.
+function cocoonSilk.PlaceShell(cocoon: TCocoon, at: CFrame, size: number, long: number, grown: number)
+	local own = Tune.COCOON
+	local kick = cocoon.Age / own.KICK
+	local beat = math.floor(kick)
+	local turn = beat * 2.4
+	local shove = Vector3.new(math.cos(turn), 0, math.sin(turn))
+		* (math.sin((kick - beat) * math.pi) * own.BUMP * grown)
+	local wide, tall = size * grown / math.sqrt(long), long * math.sqrt(grown)
+	local isSame = wide == cocoon.ShellWide and tall == cocoon.ShellTall
+	cocoon.ShellWide, cocoon.ShellTall = wide, tall
+	for n, mover in cocoon.Balls do
+		local ball = own.SHELL[n]
+		local isPushed = n % 2 == 0 and beat % 2 == n // 2 % 2
+		mover.Joint.Transform = at * CFrame.new((if isPushed then shove else Vector3.zero) + UP * (ball.Y * long))
+		local mesh = mover.Mesh
+		if mesh and not isSame then
+			mesh.Scale = Vector3.new(ball.Wide * wide, ball.Tall * tall, ball.Deep * wide) * 2
+		end
+	end
+end
+
+-- Its thread as it is wound on; wound, it is one shape carried along, drawn in by a pull and thinner by each gulp.
+function cocoonSilk.PlaceThread(cocoon: TCocoon, at: CFrame, wound: number, size: number)
+	local own = Tune.COCOON
+	local wide = cocoonSilk.WidthOf(size, wound)
+	if cocoon.LaidWide > 0 then
+		cocoonSilk.Carry(cocoon, cocoon.Lengths, at, wide, own.THICK)
+		return
+	end
+	cocoonSilk.Wind(cocoon, cocoon.Lengths, at, own.TURNS * cocoon.Share, wound, wide, own.THICK)
+	if wound >= 1 then cocoonSilk.Keep(cocoon, cocoon.Lengths, at, wide) end
+end
+
+-- Silk flying off it where its thread goes on.
+function cocoonSilk.Shed(cocoon: TCocoon, at: CFrame, wound: number, dt: number)
+	local owed = cocoon.FleckOwed + Tune.WIND_FLECK_RATE * 2 * dt
+	cocoon.FleckOwed = owed % 1
+	if owed < 1 then return end
+	local low, high = cocoonSilk.LOW, Tune.COCOON.HIGH
+	local up = if random:NextNumber() < 0.5 then wound else 1 - wound
+	local found = place("Wind", at:PointToWorldSpace(Vector3.new(0, low + (high - low) * up, 0)))
+	emit(found, "Fleck", math.floor(owed))
+	if random:NextNumber() < 0.3 then emit(found, "Wisp", 1) end
+end
+
+function cocoonSilk.FreeShell(cocoon: TCocoon)
+	for _, mover in cocoon.Balls do
+		motorParts.Release(silkBalls, mover)
+	end
+	table.clear(cocoon.Balls)
+end
+
+-- Burst, `flung` (0 to 1) of the way gone: its silk back in the pool and its thread flung off it, two frames behind the
+-- flash (the burst's own frame is the longest one already).
+function cocoonSilk.Fling(cocoon: TCocoon, flung: number)
+	local own = Tune.COCOON
+	cocoon.GoneFrames += 1
+	if cocoon.GoneFrames == 1 then
+		cocoonSilk.FreeShell(cocoon)
+		for _, mover in cocoon.Threads do
+			motorParts.Hide(mover)
+		end
+	end
+	if cocoon.GoneFrames <= 2 then return end
+
+	local size, _, wound = cocoonSilk.SizeOf(cocoon)
+	local wide = cocoonSilk.WidthOf(size, wound) * (1 + (Tune.BIND_BURST_WIDE - 1) * flung)
+	local thick = own.THICK * (1 - flung)
+	local count = math.min(own.FLUNG, cocoon.Lengths)
+	if cocoon.GoneFrames > 3 then
+		cocoonSilk.Carry(cocoon, count, cocoon.Last, wide, thick)
+		return
+	end
+	cocoonSilk.Wind(cocoon, count, cocoon.Last, 2, 1, wide, thick)
+	cocoonSilk.Keep(cocoon, count, cocoon.Last, wide)
+end
+
+function cocoonSilk.Step(dt: number)
+	local own = Tune.COCOON
+	local all = cocoonSilk.All
+	for i = #all, 1, -1 do
+		local cocoon = all[i]
+		local at = if cocoon.GoneAge then nil else cocoon.Body()
+		-- Its body gone with nobody having burst it (a scene cut short): it goes where it last was.
+		if not at and not cocoon.GoneAge then spiderFx.CocoonBurst(cocoon.Key) end
+		cocoon.Age += dt
+		local age, goneAge = cocoon.Age, cocoon.GoneAge
+		if goneAge or not at then
+			local flung = if goneAge then (age - goneAge) / Tune.BIND_BURST else 1
+			if flung < 1 then
+				cocoonSilk.Fling(cocoon, flung)
+				continue
+			end
+			cocoonSilk.FreeShell(cocoon)
+			cocoonSilk.Free(cocoon.Threads)
+			all[i] = all[#all]
+			all[#all] = nil
+			continue
+		end
+
+		if dt > 0 then cocoon.Speed = (at.Position - cocoon.Last.Position).Magnitude / dt end
+		cocoon.Last = at
+		local size, squeeze, wound = cocoonSilk.SizeOf(cocoon)
+		local long = 1 + own.PULL_LONG * squeeze + own.STRETCH * math.min(cocoon.Speed / own.STRETCH_AT, 1)
+		cocoonSilk.PlaceShell(cocoon, at, size, long, smooth((wound - own.GROW) / (1 - own.GROW)))
+		cocoonSilk.PlaceThread(cocoon, at, wound, size)
+		if wound < 1 and near(at.Position, Tune.RANGE) then cocoonSilk.Shed(cocoon, at, wound, dt) end
+	end
+end
+
 local function stepLines(dt: number)
-	local nearCount, lengths = Tune.LINE_NEAR, Tune.LINE_LENGTHS
+	local nearCount = Tune.LINE_NEAR
 	for i = #lines, 1, -1 do
 		local line = lines[i]
-		local movers = line.Movers
+		local movers, lengths = line.Movers, line.Lengths
 		local points = line.Points()
 		local count = if points then #points else 0
 		if not points or count < 2 then
 			-- Let go: its far stretch falls where it last was.
 			local from, to = line.From, line.To
 			if from and to then dropThread(from, to) end
-			for _, mover in movers do
-				freeThread(mover)
+			if line.IsPlain then
+				cocoonSilk.Free(movers)
+			else
+				for _, mover in movers do
+					freeThread(mover)
+				end
 			end
 			lines[i] = lines[#lines]
 			lines[#lines] = nil
@@ -4719,7 +5574,7 @@ local function stepLines(dt: number)
 		end
 
 		-- Its stretches from its jaws to the last blade that has it: one length each, the rest of them none.
-		local thick = Tune.LINE_THICK
+		local thick = line.Thick
 		for n = 1, nearCount do
 			local mover = movers[n]
 			if not mover then continue end
@@ -4822,21 +5677,21 @@ local function stepTethers()
 end
 
 local function stepFlashes()
-	local made = light
+	local made = lamp.Light
 	if made and made.Enabled then
-		local u = (clock - lightFrom) / lightSeconds
+		local u = (clock - lamp.From) / lamp.Seconds
 		if u >= 1 then
 			made.Enabled = false
 		else
-			made.Brightness = lightPeak * (1 - u) * (1 - u)
-			made.Range = lightRange * (1 + Tune.LIGHT_SPREAD * u)
+			made.Brightness = lamp.Peak * (1 - u) * (1 - u)
+			made.Range = lamp.Range * (1 + Tune.LIGHT_SPREAD * u)
 		end
 	end
 
-	local effect = screen
+	local effect = wash.Effect
 	if not effect then return end
-	local u = math.min((clock - screenFrom) / screenSeconds, 1)
-	local strength = screenPeak * (1 - u) * (1 - u)
+	local u = math.min((clock - wash.From) / wash.Seconds, 1)
+	local strength = wash.Peak * (1 - u) * (1 - u)
 	effect.Brightness = strength * 0.2
 	effect.Contrast = strength * 0.25
 	effect.Enabled = strength > 0.005
@@ -4870,11 +5725,13 @@ function spiderFx.Step(dt: number, now: number, scale: number)
 	stepDazes(dt)
 	stepRides(dt)
 	stepStorms(dt)
-	stepFeeds(dt)
+	stepSips(dt)
 	stepWinds(dt)
+	webBalls.Step(dt)
 	stepWraps(dt)
 	stepBinds(dt)
 	stepLaces(dt)
+	cocoonSilk.Step(dt)
 	stepLines(dt)
 	stepTethers()
 	if #laters > 0 then fxLater.Step(laters, clock) end

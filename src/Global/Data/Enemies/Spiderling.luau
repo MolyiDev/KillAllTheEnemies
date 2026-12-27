@@ -18,10 +18,14 @@ local data: TData.TEnemy = {
 	IndexSilhouette = EIcons.EnemySpiderlingSilhouette,
 	AnimationSet = "Spiderling",
 	Sounds = { Group = "Enemies.Spiderling", Idle = "Idle", Attack = "Attack", Death = "Death" },
-	Colors = {
-		Skin = Color3.fromRGB(233, 213, 170),
-		Top = Color3.fromRGB(255, 58, 42),
-		Legs = Color3.fromRGB(233, 213, 170),
+	Pieces = {
+		Of = "Bone",
+		Bricks = {
+			Color3.fromRGB(233, 213, 170),
+			Color3.fromRGB(198, 174, 132),
+			Color3.fromRGB(233, 213, 170),
+		},
+		Hero = Color3.fromRGB(233, 213, 170),
 	},
 	CollisionSize = Vector3.new(3.5, 2.5, 3.5),
 	AimPieces = {

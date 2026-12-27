@@ -3,11 +3,11 @@ local ECosmeticsIds = require(ReplicatedStorage.Types.Enums.Data.ECosmeticsIds)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local TData = require(ReplicatedStorage.Types.TData)
 
--- Of the Animal Box (PlanCosmeticBoxes.md): kept from players until the box is in.
+-- Of the Animal Box (PlanCosmeticBoxes.md).
 local data: TData.TCosmetic = {
 	Id = ECosmeticsIds.FoxEars,
 	Name = "Fox Ears",
-	Enabled = false,
+	Enabled = true,
 	Place = "Head",
 	Rarity = "Mythic",
 	Description = "A fox's ears. They turn to every sound and lie back in the wind.",

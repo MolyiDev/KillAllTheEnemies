@@ -18,10 +18,14 @@ local data: TData.TEnemy = {
 	AnimationSet = "CrystalEye",
 	IsCreature = true,
 	Sounds = { Group = "Enemies.CrystalEye", Idle = "Idle", Attack = "Attack", Death = "Death" },
-	Colors = {
-		Skin = Color3.fromRGB(85, 114, 136),
-		Top = Color3.fromRGB(255, 70, 48),
-		Legs = Color3.fromRGB(233, 213, 170),
+	Pieces = {
+		Of = "Bone",
+		Bricks = {
+			Color3.fromRGB(233, 213, 170),
+			Color3.fromRGB(198, 174, 132),
+			Color3.fromRGB(233, 213, 170),
+		},
+		Hero = Color3.fromRGB(233, 213, 170),
 	},
 	CollisionSize = Vector3.new(4, 8, 4),
 	-- The eye and its shell alone, measured off the model (3.2 to 7.3 studs up, 2.6 to 3.4 to each side) and let down a

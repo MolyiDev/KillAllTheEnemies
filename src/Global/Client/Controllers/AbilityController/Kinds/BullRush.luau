@@ -58,9 +58,9 @@ local Tune = table.freeze({
 	RUMBLE = 0.7,
 	RUMBLE_EVERY = 0.16,
 	RUMBLE_SECONDS = 0.22,
-	GORE_SHAKE = 1.1,
-	GORE_SECONDS = 0.18,
-	GORE_BUZZ = 0.35,
+	TAKE_SHAKE = 1.1,
+	TAKE_SECONDS = 0.18,
+	TAKE_BUZZ = 0.35,
 	DUMP_SHAKE = 3.2,
 	HARD_SHAKE = 4.4,
 	DUMP_SECONDS = 0.5,
@@ -86,7 +86,7 @@ local Tune = table.freeze({
 	THROW_TURNS = 1,
 	CRUSH_RISE = 1,
 	-- A volley of bodies taken draws at most this many bursts on the horns.
-	GORE_MOST = 3,
+	TAKE_MOST = 3,
 	-- A charge whose end never came is dropped this long past its time.
 	LOST_SECONDS = 2,
 	-- The local body moving slower than this (studs a second) has met something; the floor under it is looked for this
@@ -520,16 +520,16 @@ ServerNetworkAbilities.BullRushCaught.On(function(casterId: number, enemyIds: { 
 			return driven(charge, enemyId)
 		end)
 		heardAt = heardAt or at.Position
-		if drawn >= Tune.GORE_MOST or not way then continue end
+		if drawn >= Tune.TAKE_MOST or not way then continue end
 		drawn += 1
-		bullRushFx.Gore(at.Position + UP * 2.5, way)
+		bullRushFx.Take(at.Position + UP * 2.5, way)
 	end
 
 	if not heardAt then return end
 	Cues.Play("BullRushGore", heardAt)
 	if casterId ~= Local.Id then return end
-	CameraController.Shake(Tune.GORE_SHAKE, Cues.SHAKE_ROUGHNESS, Tune.GORE_SECONDS)
-	GamepadController.Rumble(Tune.GORE_BUZZ, Tune.GORE_SECONDS)
+	CameraController.Shake(Tune.TAKE_SHAKE, Cues.SHAKE_ROUGHNESS, Tune.TAKE_SECONDS)
+	GamepadController.Rumble(Tune.TAKE_BUZZ, Tune.TAKE_SECONDS)
 end)
 
 -- A wall the charge has yet to reach is slammed as it gets there: on the caster's own client as their body does, on the

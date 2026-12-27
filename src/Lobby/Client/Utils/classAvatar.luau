@@ -12,6 +12,7 @@ local lookPaint = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.
 local BodyPoseController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.BodyPoseController)
 local EquipmentWearController =
 	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.EquipmentWearController)
+local animalBox = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.animalBox)
 local rideFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.rideFx)
 local toadRide = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.toadRide)
 local wornLooks = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.wornLooks)
@@ -82,6 +83,7 @@ function classAvatar.Move(copy: Model, movement: TData.TMovement?)
 	else
 		toadRide.Unwear(copy)
 	end
+	animalBox.StageRide(copy, movement, classAvatar.WornFolder(copy), equipmentPieces.BodyScale(copy))
 end
 
 -- How high `copy`'s pose holds it over the floor at the lowest of its bob (studs: a glide, a broom), which every stage
@@ -100,8 +102,17 @@ function classAvatar.PutOn(copy: Model, dress: EquipmentCore.TDress, pictureScal
 	local covered = {}
 	local sitsOn = {}
 	local paintings = {}
-	local looks = EquipmentCore.DressLooks(dress)
+	local lift: number? = nil
+	local looks = EquipmentCore.SeenOf(EquipmentCore.DressLooks(dress))
 	for _, look in looks do
+		lift = EquipmentCore.LiftOf(look) or lift
+		-- The box's animals are hung on the body's joints (animalBox); one that is ridden is Move's.
+		local animal = EquipmentCore.AnimalOf(look)
+		if animal and look.Place ~= "Movement" then
+			local wear = if pictureScale then animalBox.Hang else animalBox.Stage
+			wear(copy, animal, folder, scale)
+			if look.Place == "Head" and EquipmentCore.Covers(look) then covered.HatAttachment = true end
+		end
 		if look.ModelName == "" then continue end
 		local adjust, size, spread =
 			EquipmentCore.AdjustFrame(dress.Adjusts[look.Id] or EquipmentCore.RestAdjust(), scale)
@@ -131,7 +142,7 @@ function classAvatar.PutOn(copy: Model, dress: EquipmentCore.TDress, pictureScal
 		local painting = if isPainted then lookPaint.Live(handles, look.ModelName, paints :: any) else nil
 		if painting then table.insert(paintings, painting) end
 	end
-	equipmentPieces.CoverAvatar(copy, covered, sitsOn)
+	equipmentPieces.CoverAvatar(copy, covered, sitsOn, nil, lift)
 	if not pictureScale then classAvatar.Move(copy, EquipmentCore.MovementOf(looks)) end
 
 	if #paintings == 0 then return end

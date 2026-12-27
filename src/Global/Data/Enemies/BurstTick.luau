@@ -17,10 +17,14 @@ local data: TData.TEnemy = {
 	AnimationSet = "BurstTick",
 	IsCreature = true,
 	Sounds = { Group = "Enemies.BurstTick", Idle = "Idle", Attack = "Attack", Death = "Death" },
-	Colors = {
-		Skin = Color3.fromRGB(176, 34, 38),
-		Top = Color3.fromRGB(255, 120, 60),
-		Legs = Color3.fromRGB(58, 36, 48),
+	Pieces = {
+		Of = "Bone",
+		Bricks = {
+			Color3.fromRGB(198, 174, 132),
+			Color3.fromRGB(233, 213, 170),
+			Color3.fromRGB(233, 213, 170),
+		},
+		Hero = Color3.fromRGB(233, 213, 170),
 	},
 	CollisionSize = Vector3.new(4, 5, 4),
 	Mass = 1.5,

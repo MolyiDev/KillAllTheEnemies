@@ -153,7 +153,7 @@ local Styles = table.freeze({
 		BaseTransparency = 0,
 		ZIndex = 3,
 	} :: TStyle),
-	-- The violet of the overkill burst (VFX.md section 15), so the number and the gore are one moment.
+	-- The violet of the overkill burst (VFX.md section 15), so the number and the burst are one moment.
 	Overkill = table.freeze({
 		TextSize = 56,
 		Gradient = gradient(Color3.fromRGB(255, 240, 255), Color3.fromRGB(255, 96, 220), Color3.fromRGB(140, 60, 255)),

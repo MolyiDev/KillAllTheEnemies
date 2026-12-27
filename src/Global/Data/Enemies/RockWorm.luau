@@ -18,10 +18,14 @@ local data: TData.TEnemy = {
 	AnimationSet = "RockWorm",
 	IsCreature = true,
 	Sounds = { Group = "Enemies.RockWorm", Idle = "Idle", Attack = "Attack", Death = "Death" },
-	Colors = {
-		Skin = Color3.fromRGB(176, 34, 38),
-		Top = Color3.fromRGB(85, 114, 136),
-		Legs = Color3.fromRGB(233, 213, 170),
+	Pieces = {
+		Of = "Bone",
+		Bricks = {
+			Color3.fromRGB(233, 213, 170),
+			Color3.fromRGB(198, 174, 132),
+			Color3.fromRGB(233, 213, 170),
+		},
+		Hero = Color3.fromRGB(233, 213, 170),
 	},
 	-- Slim to the crowd, which goes round it or past it: up in the only way in, it held everybody out (its hole and its
 	-- skirts are drawn 6 wide).

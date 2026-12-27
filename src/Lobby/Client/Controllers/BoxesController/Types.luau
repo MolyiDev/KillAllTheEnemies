@@ -83,8 +83,13 @@ export type TBoxesState = {
 	-- Asked and not answered yet.
 	IsAsking: Source<boolean>,
 	RefusedAt: Source<number>,
+	-- AUTO SKIP: held, what it costs, whether it is there for this player to buy, and switched on.
 	HasSkip: Source<boolean>,
+	SkipPrice: () -> number,
+	IsSkipSold: () -> boolean,
 	IsSkipOn: Source<boolean>,
+	-- The shop's SNACKS are there for them.
+	IsSnackSold: () -> boolean,
 	WornAt: Source<number>,
 }
 

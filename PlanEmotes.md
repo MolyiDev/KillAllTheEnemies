@@ -18,7 +18,7 @@ The user, 2026-12-24: an emote wheel, the dap earned by Rescue Bravo and used af
 - "Make sure its the most satisfying and juicier it can be."
 - Round 2: **Absolute Cinema is out** (its id 2 is never used again). **67, Gangnam Style and the Dab are in**: the Decoy's own moves (`GlobalShared/Utils/decoyPose`), each got the first time the player's own Decoy does it.
   Each is an achievement that pays the emote (`SixSeven`, `GangnamStyle`, `Dab`), and so is Rescue Bravo (`RescueBravo`, the dap). The achievements' pictures are the Decoy in that pose.
-- Rock, paper, scissors: **a fist through everything**, from the hand held out on; only the throw opens it. The hands with fingers are Bravo's (`fingerHands`), in the player's own skin.
+- Rock, paper, scissors: **a fist through everything**, from the hand held out on; only the throw opens it. **The fist is held upright, its fingers to the side** (turned palm down it was sent back: "You rotated the arm"), and is a shape of its own, `Rock`, its thumb folded over the first two fingers: `Fist` from the front read as paper. Paper and scissors turn their palm to the other as they open (`Moves.SIGN_TURN`): unturned, both are seen on edge (2026-12-26). Both arms are drawn as R6's own blocky ones while it has fingers (`equipmentPieces.HoldPlain`). The hands with fingers are Bravo's (`fingerHands`), in the player's own skin.
 - The icons are the R6 body, not gauntlets. **The effects are squares, never circles**: a big blow a square shell, a small one bars of light with no ring.
 
 - 2026-12-25, **the slots are bought in the circle itself**: the locker's wheel always stands with all 8, the four up, right, down and left everybody's, the four diagonals gold under a padlock and a price. The one pressed is the one that opens.
@@ -26,7 +26,7 @@ The user, 2026-12-24: an emote wheel, the dap earned by Rescue Bravo and used af
 ## Mine (say if one is wrong)
 - The wheel held (lobby and match) shares its circle among the emotes on it, in the locker's order clockwise, **never under 4 slices** (2026-12-25, the user's yes: with 8 bought and 3 filled it was small pictures and dark slices). The empty slots go out of it, the bought ones first, so 4 emotes stand as everybody's wheel. The locker's shows all 8. The price: an emote can stand elsewhere once another is put on or taken off. With nothing on it the foot says EMPTY: FILL IT IN COSMETICS at once.
 - 49 Robux a slot. They are for sale only while there are more emotes than free slots (`EmotesCore.IsSelling`): 10 emotes since 2026-12-25, more than the 8 slots.
-- WAVE: everybody. ROCK, PAPER, SCISSORS: level 5. A locked one stands on the wheel with its goal, till one just got with no place of its own takes the slot.
+- WAVE: everybody. ROCK, PAPER, SCISSORS: level 5. **An emote not got never stands on the wheel** (the user, 2026-12-26: "they should be empty"), and one just got does not put itself on: the lobby's toast tells of it (TRY IT), its card is NEW, and it goes on by hand, as every look does.
 - The match never stops, the player still walks. The Gold, the gun and the boss's shares fade out from under the wheel.
 - The server rolls a dap once a wave for each pair. 15 daps a run: a super in 1 run of 7, a mega in 1 of 67. Never sold for Robux.
 - Everybody's camera stays theirs, and goes round their own emote (the user, 2026-12-25): the body keeps the way it faces and stands in the middle of the screen while its player turns the view, Shift lock, pad and gun or not (`CameraController.IsFacingHeld`, set by `EmotesController` each frame); the gun points ahead meanwhile. **In a run whoever moves, jumps or shoots is done with any emote**, the wave and a hand held out too; in the lobby those two are still played on the move (`TEmote.CanWalk`). The drawn black and white frames are for the two of them; for the whole squad on a lucky one. In the lobby a lucky one is only the show.
@@ -60,6 +60,12 @@ The user, 2026-12-24: an emote wheel, the dap earned by Rescue Bravo and used af
 - Icons (2026-12-25, the user: "Good, I like it"): the seven on the atlas's pages 58 and 59; HUSS's achievement keeps its party lights, all of them running into one point behind it (theirs: "so it doesn't have this part where is empty"). The wheel's goals are the short form (CLEAR 5 HARD WAVES UNHIT, WAVE 20 AS 4, NO DOWNS: a locked card holds two lines of 124 px), the achievements say it whole.
 - 2026-12-25, looked over once more: a thrower who goes straight into another emote or a dap ends it for whoever joined (they went on copying nobody), and the aura's chunks hang still in a held match. The wheel by how many are on it was tried live in the Lobby: 4, 4, 5 and 8 slices, open in 11 ms at most.
 - Not tried: two real players on a COPY ME, a phone.
+
+## The locker's stage (2026-12-26)
+- The locker says nothing of what an emote is, its cards nothing of how one is got: that is on the foot's button once a locked one is pressed (the user's).
+- `EmotesController.Preview` plays one on the stage's copy through the world's own code (Bodies, Show, their clock), with its effects and its sounds; of a pair, the player's half with nobody opposite.
+- Films: `Assets/wip/playtest_2026-12-26/emotes/film/film.sh <src> <label> <emote id> <seconds>` (`LOG=1` what is heard, `REPORT=1` how far each shoulder is off).
+- Gangnam Style's lasso keeps its shoulder in the socket (`decoyPose`'s `LASSO_CLEAR`): it stood 0.17 to 0.35 studs off the body, now 0.04 at most, the Decoy's too.
 
 ## Files
 - `Assets/ui/emotes`: `EmoteWheel.story.luau` (the wheel), `Pieces.story.luau` (the phone's button, the answer's plate), `art.py` (its faces), `lay.py`, `stills.py`.

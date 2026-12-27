@@ -88,11 +88,12 @@ Not built.
 
 ## Vampire (crowd killer who keeps the team alive)
 
-Not built. Heals by draining monsters, where the Witch heals straight.
+Not built. Heals by draining monsters, where the Witch heals straight. **It drains life as light, never blood** (ContentRating.md): threads and rain that
+glow, nothing wet, nothing left on the floor. The names below are working names.
 
 - **Q: Bat Swarm.** Burst into bats and fly through the crowd in a line, biting everything on the way.
-- **E: Blood Drain.** Red tethers drain up to 5 nearby monsters; the health is shared with nearby teammates.
-- **Ult: Blood Rain.** The sky turns red and it rains over the map: every monster bleeds, every hit on a bleeding one
+- **E: Life Drain.** Glowing tethers drain up to 5 nearby monsters; the health is shared with nearby teammates.
+- **Ult: Night Rain.** The sky turns red and rays of light rain over the map: every monster is marked, every hit on a marked one
   heals whoever landed it, and when it stops **every monster under 30% health bursts at once**. **Bat Swarm has no
   cooldown** during it.
 
@@ -397,7 +398,7 @@ drawn in first person. **Open**: anything when its Lich goes down (it only stops
   ability levels are saved by class and ability name (`AbilitiesCore.LevelKey`), which assumes one class an ability.
 - **Rules every kit keeps**: allies that cannot be hurt (summons, guards, statues) carry no Highlight; a mark on an
   enemy (infected, bleeding, foamed, Doomed) tints its own Highlight or floats over it, never a new Highlight, so the
-  255 cap holds; blood is red glowing pixels and bricks, not liquid; every area hit is one `DamageMultiple` a tick,
+  255 cap holds; there is no blood (VFX.md 142); every area hit is one `DamageMultiple` a tick,
   never one call an enemy; a match with several of one class caps how many of its big things stand (4 Doomsday
   guards, 8 statues and 8 pods a player).
 - **Each new class's order of work** (as the last three went): the models first, with three or more looks side by side

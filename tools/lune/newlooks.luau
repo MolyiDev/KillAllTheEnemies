@@ -1,7 +1,8 @@
 -- Headless check that nothing given is put on by itself, through the real EquipmentService: a crown, a bundle's cosmetic
 -- and a piece are only marked New and told of (Equipment.Unseen, before the Sync and Looks that hold them); a receipt's
 -- EQUIP puts them on, one leaderboard's prize in the place of another's, and nothing not owned; a crown lost and won back
--- stays off; what the classes screen has shown is new no more. Run after changing what a grant, EQUIP or Seen does.
+-- stays off; what the classes screen has shown is new no more; a piece taken out, or replaced, takes its look off with
+-- it. Run after changing what a grant, EQUIP, UNEQUIP or Seen does.
 --   lune run tools/lune/newlooks.luau "$PWD"
 local process = require("@lune/process")
 
@@ -60,6 +61,7 @@ H.Stub(`{GLOBAL_SERVER}Services/DatabaseService`, {
 		return true
 	end,
 })
+H.Stub(`{GLOBAL_SERVER}Services/VisitsService`, { Note = function() end })
 H.Stub(`{GLOBAL_SERVER}Services/PurchasesService`, nothing)
 H.Stub(`{GLOBAL_SERVER}Services/AnalyticsEventsService`, nothing)
 local heard = setmetatable({}, {
@@ -182,6 +184,44 @@ asks.Equip(PLAYER, look("Rex Skull").Id)
 check(not isUnseen("Rex Skull"), "put on by hand: new no more")
 EquipmentService.GiveCosmetic(current, "Glide")
 check(current.Equipment.New == nil, "given again: not new")
+
+print("UNEQUIP")
+local function gear(looks: any?): any
+	return {
+		Owned = { ["Rex Skull"] = true, ["Queen's Fangs"] = true },
+		Equipped = { Head = "Rex Skull" },
+		CosmeticsOwned = { ["Kills Crown"] = true },
+		Looks = looks,
+	}
+end
+start(gear())
+asks.Unequip(PLAYER, look("Rex Skull").Id)
+check(current.Equipment.Equipped.Head == "" and not isDrawn("Rex Skull"), "never dressed: its look goes with it")
+check(current.Equipment.Looks == nil, "and the save still follows its pieces")
+start(gear({ Head1 = "Kills Crown", Head2 = "Rex Skull" }))
+asks.Unequip(PLAYER, look("Rex Skull").Id)
+check(not isDrawn("Rex Skull") and isDrawn("Kills Crown"), "dressed by hand: its look goes, the crown stays")
+start(gear({ Head1 = "Rex Skull", Head2 = "Queen's Fangs" }))
+asks.Equip(PLAYER, look("Queen's Fangs").Id)
+check(isDrawn("Queen's Fangs") and not isDrawn("Rex Skull"), "replaced by one drawn already: the old look goes")
+start(gear({ Head1 = "Rex Skull", Head2 = "Queen's Fangs" }))
+asks.Unequip(PLAYER, look("Rex Skull").Id)
+check(isDrawn("Queen's Fangs") and not isDrawn("Rex Skull"), "a look worn alone, never equipped, stays")
+start(gear({ Head1 = "Rex Skull", Head2 = "Kills Crown" }))
+asks.Equip(PLAYER, look("Queen's Fangs").Id)
+check(
+	current.Equipment.Looks.Head1 == "Queen's Fangs" and isDrawn("Kills Crown"),
+	"replaced: the new look where the old was"
+)
+start(gear())
+EquipmentService.Take(PLAYER, look("Rex Skull").Piece)
+check(not isDrawn("Rex Skull") and current.Equipment.Looks == nil, "taken back: off, and still follows its pieces")
+start(gear({ Head1 = "Queen's Fangs" }))
+EquipmentService.Take(PLAYER, look("Queen's Fangs").Piece)
+check(
+	not isDrawn("Queen's Fangs") and current.Equipment.Equipped.Head == "Rex Skull",
+	"taken back undrawn: the slot stays"
+)
 
 print("A save from before")
 start({

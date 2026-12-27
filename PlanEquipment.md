@@ -192,8 +192,8 @@ Legs (Torso, Mythic, six legs that stab and **Impale**). The set: the legs impal
 Fangs' poison, silk under every body they impale. Not built: the **Silk Pouch** (Legs, Rare, +15% Gems a run pays; no
 model).
 
-The user's (2026-12-04): **the bite is her execution turned round** (the legs grab a body already killed, the fangs eat
-its head); **the legs do the attacking**, as far as they reach ("not an effect"); **the legs bring the body to the
+The user's (2026-12-04): **the bite is her execution turned round** (the legs grab a body already killed and wind it in silk, the
+fangs eat the bundle whole; its head alone until 2026-12-27, VFX.md 142); **the legs do the attacking**, as far as they reach ("not an effect"); **the legs bring the body to the
 fangs**, never eaten at a distance; **running lays webs that show the slow's whole reach**. The Fangs are her jawbone
 under the wearer's mouth, never her face as a mask or her head as a hood (Models.md 37).
 
@@ -215,6 +215,7 @@ gives nothing of his own; all versions keep dropping their boss's set. The only 
 - On low graphics fewer of the others' are drawn, always all of one's own. Every number here is a first one: `run.luau` counts no accessory yet.
 - **Where they are**: `TricksCore.TRICKS.CrystalPull` and `Hatch` hold every number (the sac: 30 kills, a bite 0.08 s of the gun every 0.55 s, a burst 0.4 s of it over 6 studs).
   `tools/lune/versiontricks.luau` prints what each is worth a kill beside the jar, the impale and GOOBER's bomb. Console: `trick crystals`, `trick hatch`.
+- **The first boss piece is taught** (the user, 2026-12-27; Architecture.md, EquipmentService): a player could not tell a piece's power from its look.
 - **Whoever beat the Crystal T-Rex before the Heart existed gets it as they load** (EquipmentService). Models.md and VFX.md have their sections.
 
 ### The armour packs' sets: removed
@@ -237,7 +238,7 @@ piece:
 | the next | crowd control | the War Horn's Call to Arms can come back here (melee swings wider, shoving twice as far for 6 s) | open |
 
 Left out: the Crystal Orb and a floating wisp (a wisp does not go with a lich; it waits for a bundle it suits, a forest
-spirit's, attacking with little rays; a healing wisp would copy the Vampire's Blood Drain), the Headphones (a rock
+spirit's, attacking with little rays; a healing wisp would copy the Vampire's Life Drain), the Headphones (a rock
 star's, not a siren's). The Rocker Jacket's Stage Dive and the Platform Boots' Moonwalk wait for a boss of their own.
 
 ## 6. Bundles

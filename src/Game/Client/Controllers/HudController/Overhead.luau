@@ -1,6 +1,6 @@
 --!nonstrict
--- A health bar over something in the world, in a BillboardGui at the HUD's scale (HealthBar): the player's own over his
--- head, a squadmate's over theirs (Teammates), and the same bar over a thing the squad keeps alive (the Gem Drill:
+-- A health bar over something in the world, in a BillboardGui at the HUD's scale: the player's own over his head
+-- (PlayerBar), a squadmate's over theirs (Teammates), and HealthBar's over a thing the squad keeps alive (the Gem Drill:
 -- DrillPanel.Overhead). No number on it: GDD 9 and 16 forbid numeric HP over heads. In first person the head is the
 -- camera, so his hides and Hotbar shows the bar instead.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -9,16 +9,16 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local UiFade = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiFade)
-local HealthBar = require(script.Parent.HealthBar)
+local PlayerBar = require(script.Parent.PlayerBar)
 local Types = require(script.Parent.Types)
 
 local create = vide.create
 local derive = vide.derive
 
--- The bar, in px at a 1080-tall screen; the billboard draws in screen pixels, so it takes the HUD's scale by hand. His
--- 200 px, whatever the max health: a bought HEALTH level adds cells, not length.
-local WIDTH = 200
-local HEIGHT = 22
+-- The bar, in px at a 1080-tall screen; the billboard draws in screen pixels, so it takes the HUD's scale by hand. One
+-- length whatever the max health: a bought HEALTH level adds a part, not length.
+local WIDTH = 204
+local HEIGHT = 27
 -- Round the bar inside the billboard, which clips: for the bar's thump, the ring it throws as a level lands and the
 -- chips a blow throws off it (the ones thrown down fly about 40).
 local ROOM = 48
@@ -35,6 +35,9 @@ local Ease = table.freeze({
 })
 
 local Overhead = {}
+
+Overhead.WIDTH = WIDTH
+Overhead.HEIGHT = HEIGHT
 
 -- How long an eased bar takes to go, from its HiddenAt.
 Overhead.LEAVE_SECONDS = Ease.HOLD + Ease.OUT
@@ -62,15 +65,17 @@ export type TOver = {
 
 -- His bar over his head.
 function Overhead.Build(state: Types.THudState): BillboardGui
+	local isUp = function(): boolean
+		return state.Head() ~= nil and not state.IsFirstPerson() and not state.IsDown() and state.Phase() ~= "Ended"
+	end
+
 	return Overhead.Over(state, {
 		Name = "OwnHealth",
 		Adornee = state.Head,
 		Offset = Overhead.OFFSET,
-		IsUp = function()
-			return state.Head() ~= nil and not state.IsFirstPerson() and not state.IsDown() and state.Phase() ~= "Ended"
-		end,
+		IsUp = isUp,
 		Bar = function(props)
-			return HealthBar.Build(state, props)
+			return PlayerBar.Own(state, WIDTH, HEIGHT, isUp, props)
 		end,
 	})
 end

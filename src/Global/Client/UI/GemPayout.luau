@@ -27,7 +27,6 @@ local Palette = Theme.Palette
 -- Distances are design px at 1080, multiplied by the screen's scale.
 local Tune = table.freeze({
 	COUNT = 22,
-	POOL = 32,
 	-- The throw: how far out, the drag that stops it (1 - e^(-k t): half its reach in 0.1 s), and its spin, in degrees a
 	-- second, dying as e^(-SPIN_DECAY t).
 	REACH_MIN = 150,
@@ -97,8 +96,8 @@ local COLORS = table.freeze({
 export type TPayout = {
 	Layer: Frame,
 	-- Throws `amount` (Gems or XP) from `from` (screen px) at `now`. `onLand(owed)` is called on each landing with what is
-	-- still in the air; 0 on the last.
-	Burst: (from: Vector2, amount: number, now: number, onLand: (owed: number) -> ()) -> (),
+	-- still in the air; 0 on the last. `most` is the most pieces it may fly, for one of many thrown at once.
+	Burst: (from: Vector2, amount: number, now: number, onLand: (owed: number) -> (), most: number?) -> (),
 	-- Moves every piece; false once nothing is left to do.
 	Step: (now: number) -> boolean,
 }
@@ -133,9 +132,9 @@ function GemPayout.Build(
 		then nil
 		elseif picture == EIcons.Rank then "XpLand"
 		else "GemLand"
-	local pieces = table.create(Tune.POOL)
-	local icons = table.create(Tune.POOL)
-	local streaks = table.create(Tune.POOL)
+	local pieces = {}
+	local icons = {}
+	local streaks = {}
 	local layer = create("Frame")({
 		Name = "Payout",
 		Size = UDim2.fromScale(1, 1),
@@ -143,11 +142,10 @@ function GemPayout.Build(
 		ZIndex = 50,
 	})
 
-	-- The pool, made on the first burst that flies: most payouts of a visit never do, and ORDERS holds ten of them (2,000
-	-- of its 3,700 objects were these).
-	local function fillPool()
-		if icons[1] then return end
-		for index = 1, Tune.POOL do
+	-- The pool, made as a burst needs it: most payouts of a visit never fly, and ORDERS holds ten of them (2,000 of its
+	-- 3,700 objects were these).
+	local function fillPool(needed: number)
+		for index = #icons + 1, needed do
 			icons[index] = create("ImageLabel")({
 				Name = "Gem",
 				AnchorPoint = Vector2.new(0.5, 0.5),
@@ -201,7 +199,7 @@ function GemPayout.Build(
 		streaks[piece.Index].Visible = false
 	end
 
-	local function burst(from: Vector2, total: number, now: number, onLand: (owed: number) -> ())
+	local function burst(from: Vector2, total: number, now: number, onLand: (owed: number) -> (), most: number?)
 		-- A burst still owing settles first, or its Gems would land on the new one's count.
 		if land then payTo(count) end
 		for _, piece in pieces do
@@ -217,8 +215,9 @@ function GemPayout.Build(
 			burstAt = now - Tune.DEADLINE
 			return
 		end
-		fillPool()
 		count = if isReel then math.clamp(math.round(4 + math.sqrt(total)), Reel.MIN, Reel.MAX) else Tune.COUNT
+		if most then count = math.clamp(count, 2, math.max(most, 2)) end
+		fillPool(count)
 		burstAt = now
 		lastNow = now
 		if voice then uiSounds.Play("GemBurst") end
@@ -237,7 +236,7 @@ function GemPayout.Build(
 		end
 
 		for index = 1, count do
-			cursor = cursor % Tune.POOL + 1
+			cursor = cursor % #icons + 1
 			local rank = ranks[index]
 			local order = (rank - 1) / (count - 1)
 			local arrive = Tune.FIRST + throw.SPREAD * order ^ Tune.CLOSE

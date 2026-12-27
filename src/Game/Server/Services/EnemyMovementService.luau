@@ -32,6 +32,7 @@ local getCharacterFeet = require(ReplicatedStorage.GlobalShared.Utils.Functions.
 local getPlayerFromCharacterEntity =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getPlayerFromCharacterEntity)
 local isRealPoint = require(ReplicatedStorage.GlobalShared.Utils.isRealPoint)
+local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
 local TData = require(ReplicatedStorage.Types.TData)
 
 local ServerNetworkEnemies = Network.Server.Enemies
@@ -203,6 +204,31 @@ local function startRush(enemy: any, index: number, attack: TData.TEnemyAttack)
 	locks[enemy] = yaw
 end
 
+-- What a creature that keeps its distance sees of its target, looked for again every SECONDS: whether something solid is
+-- between them, by its entity, and the enemy clock it is looked for next at. A little off for each, so they do not look at once.
+local Sights = {
+	SECONDS = NumberRange.new(0.35, 0.55),
+	-- Its mouth over its feet, and a chest over theirs (CreaturesService's own look before its move).
+	MOUTH = 3,
+	CHEST = 3,
+	Blind = {} :: { [any]: boolean },
+	NextAt = {} :: { [any]: number },
+}
+
+function Sights.IsBlind(enemy: any, from: vector, to: vector): boolean
+	local now = TimeCore.EnemyClock
+	-- (A clock that started over with the run would hold the last look until it is back there.)
+	local nextAt = Sights.NextAt[enemy] or 0
+	if now < nextAt and nextAt - now <= Sights.SECONDS.Max then return Sights.Blind[enemy] == true end
+	local mouth = from + vector.create(0, Sights.MOUTH, 0)
+	local way = to + vector.create(0, Sights.CHEST, 0) - mouth
+	local _, seen = sightCast(mouth :: any, way :: any)
+	local isBlind = seen < vector.magnitude(way) - 1
+	Sights.Blind[enemy] = if isBlind then true else nil
+	Sights.NextAt[enemy] = now + Sights.SECONDS.Min + math.random() * (Sights.SECONDS.Max - Sights.SECONDS.Min)
+	return isBlind
+end
+
 local tick: enemiesUpdate.TTick = {
 	Dt = TimeCore.FIXED_DT,
 	CharacterFeet = {},
@@ -236,6 +262,7 @@ local tick: enemiesUpdate.TTick = {
 	MayStart = function(enemy: any, attackIndex: number, attack: TData.TEnemyAttack, targetId: number): boolean
 		return ownMoves ~= nil and ownMoves.MayStart(enemy, attackIndex, attack, targetId)
 	end,
+	IsBlind = Sights.IsBlind,
 	OnAttackStarted = function(
 		enemy: any,
 		attackIndex: number,
@@ -866,6 +893,8 @@ EnemiesService.OnEnemyRemoving:Connect(function(entity)
 	floors[entity] = nil
 	local ways = tick.Ways :: { [any]: number }
 	ways[entity] = nil
+	Sights.Blind[entity] = nil
+	Sights.NextAt[entity] = nil
 end)
 
 RunService.Heartbeat:Connect(function(dt: number)

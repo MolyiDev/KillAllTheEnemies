@@ -143,6 +143,14 @@ function Parts.IsNew(state: Types.TEquipmentState, lookId: number): boolean
 	return state.Unseen()[lookId] == true or state.SeenNow()[lookId] == true
 end
 
+-- Whether look `lookId`'s card is dealt before the rest: new, or GOOBER's gift while he waits for it to be put on (left half way,
+-- it is NEW no more, and far down the grid). Reads vide sources.
+function Parts.IsDealtFirst(state: Types.TEquipmentState, lookId: number): boolean
+	if Parts.IsNew(state, lookId) then return true end
+	return state.GuideStage() == EquipmentCore.EGuide.Prize
+		and EquipmentCore.LookById[lookId].Name == EquipmentCore.LESSON_PRIZE
+end
+
 -- NEW across a card's top left corner, on every grid alike, for a card's children. Built the first time it is shown: it is
 -- some fifteen objects, and hardly a card ever wears it.
 function Parts.NewRibbon(isShown: () -> boolean): () -> any
@@ -397,8 +405,8 @@ function Parts.IsOff(subject: any): boolean
 	return not Switched.IsOn("Equipment", piece.Name)
 end
 
--- Whether offer `name` is over for the player (ShopCore.IsOver): written by EquipmentController, as ShopController, which
--- knows it, requires this module.
+-- Whether offer `name` is over for the player (ShopController.IsStarterOver): written by EquipmentController, as
+-- ShopController, which knows it, requires this module.
 Parts.IsOfferOver = function(_name: string): boolean
 	return false
 end

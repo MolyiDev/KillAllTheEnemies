@@ -1,6 +1,6 @@
 --!nonstrict
--- GOOBER through the first brew: his head, moved between a few places (big over the lab, a seat under it, the ?), and the
--- bubble he talks in, up only while he has something to say.
+-- GOOBER through a lesson on a screen of the lobby: his head, moved between a few places (big over the screen, a seat under it,
+-- the ?), and the bubble he talks in, up only while he has something to say.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
@@ -42,7 +42,8 @@ local Tune = table.freeze({
 })
 
 -- His head's middle and size, and his bubble's.
-export type TPlace = { At: Vector2, Size: Vector2, Bubble: Vector2, Room: Vector2 }
+-- `IsUnder`: the bubble stands under him, not at his side.
+export type TPlace = { At: Vector2, Size: Vector2, Bubble: Vector2, Room: Vector2, IsUnder: boolean? }
 
 export type TSaying = {
 	-- Marked by its owner (Translate.Mark); a `<font color>` word is lit.
@@ -72,14 +73,14 @@ type TLineUp = { Line: TypedLine.TLine, At: number, Size: number, Room: number, 
 local Goober = {}
 
 -- On the clock `Since`, falling into `Place` at `FallAt`, his screen on at `PowerAt`. `Swell` is how much bigger than
--- himself he is, `Turn` how far he is turned (degrees).
+-- himself he is, `Turn` how far he is turned (degrees): nil for never.
 function Goober.New(spec: {
 	Since: () -> number,
 	Place: TPlace,
 	FallAt: number,
 	PowerAt: number,
-	Swell: () -> number,
-	Turn: () -> number,
+	Swell: (() -> number)?,
+	Turn: (() -> number)?,
 }): TGoober
 	local since = spec.Since
 	local move = source({ From = spec.Place, To = spec.Place, At = -math.huge, Seconds = 1 })
@@ -239,6 +240,17 @@ function Goober.New(spec: {
 			Components.Pointer({ Accent = CYAN, Degrees = 180, Light = 0.2, Size = 30 }, {
 				AnchorPoint = CENTRE,
 				Position = UDim2.new(0, 7, 0.5, 0),
+				Visible = function()
+					return not move().To.IsUnder
+				end,
+				ZIndex = 1,
+			}),
+			Components.Pointer({ Accent = CYAN, Degrees = -90, Light = 0.2, Size = 30 }, {
+				AnchorPoint = CENTRE,
+				Position = UDim2.new(0.5, 0, 0, 7),
+				Visible = function()
+					return move().To.IsUnder == true
+				end,
 				ZIndex = 1,
 			}),
 			Components.Panel({ Stroke = CYAN, Glow = CYAN, GlowTransparency = 0.72 }, {
@@ -271,7 +283,7 @@ function Goober.New(spec: {
 			create("UIScale")({
 				Scale = function()
 					local dip = Motion.Bump(Progress(since(), spec.FallAt + Tune.FALL, 0.2))
-					return 1 - 0.09 * dip + spec.Swell()
+					return 1 - 0.09 * dip + (if spec.Swell then spec.Swell() else 0)
 				end,
 			}),
 			head,

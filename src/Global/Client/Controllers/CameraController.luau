@@ -506,7 +506,8 @@ local function returnFrame(lookAt: Vector3?): (CFrame?, CFrame?, Vector3?)
 	local flat = Vector3.new(toward.X, math.min(toward.Y, 0) * 0.2, toward.Z)
 	local look = if flat.Magnitude > 1e-3 then flat.Unit else -Vector3.zAxis
 	local behind = (Vector3.yAxis * 0.2 - look).Unit
-	local zoom = wallZoom(subject, -behind, math.max(ZoomController.GetTargetZoom(), Tune.FIRST_PERSON_ZOOM))
+	-- In first person the PlayerModule stands this near: any farther and the view stepped in as a scene let go.
+	local zoom = wallZoom(subject, -behind, math.max(ZoomController.GetTargetZoom(), FREE_MIN_ZOOM))
 	local framed = CFrame.lookAt(subject + behind * zoom, subject)
 
 	local headAlpha = clamp(zoom / Tune.HEAD_FADE_DISTANCE, 0, 1)

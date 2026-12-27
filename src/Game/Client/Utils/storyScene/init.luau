@@ -57,10 +57,15 @@ local Tune = table.freeze({
 	PAINT_SECONDS = 0.6,
 	-- One that lost the lens to another scene for this long is over.
 	LOST_SECONDS = 0.5,
-	-- What it still plays as it is given back (the cave's air, a long tail) goes out over this long.
+	-- What it still plays as it is let go of before its end goes out over this long.
 	HUSH_SECONDS = 0.25,
-	-- A cue this late (a hitch, a scene joined part way) is not played.
+	-- Run out, its last sounds ring on as they are for this share of the black after it, and are gone this long before
+	-- the black lifts.
+	RING_WHOLE = 0.35,
+	RING_CLEAR = 0.15,
+	-- A cue later than this (a hitch, a scene joined part way) joins where it would be by now, if this much of it is left.
 	CUE_LATE = 0.35,
+	CUE_LEFT = 0.3,
 	-- Past, its parts go this many a frame.
 	SWEEP = 14,
 	-- The pictures drawn once ahead are put on their crystals this many a frame.
@@ -120,6 +125,8 @@ type TPlaying = {
 	SteppedAt: number,
 	NextSound: number,
 	Heard: { Sound },
+	-- Skipped: what it plays is going out, and nothing more of it starts.
+	IsHushed: boolean,
 	Holes: { { Data: Types.THole, At: Vector3, IsOpen: boolean, IsShut: boolean } },
 	HasSwept: boolean,
 	View: clearView.TView,
@@ -535,18 +542,20 @@ end
 
 -- ============================== Played ==============================
 
--- What the scene started and is still heard goes out: the cave's air is as long as the scene.
-local function hush(now: TPlaying)
-	-- The T-Rex's own tails were mixed to ring on over the cut.
-	if storyOf(now.Built.Data) == Types.HIS then return end
+-- What the scene started and is still heard goes out over `seconds`, after `wait` as it is.
+local function hush(now: TPlaying, seconds: number, wait: number)
+	if now.IsHushed then return end
+	now.IsHushed = true
+	-- Slowly at first: a tail thins out into the black rather than being taken away.
+	local info = TweenInfo.new(seconds, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, 0, false, wait)
 	for _, sound in now.Heard do
-		if not sound.Parent then continue end
-		TweenService:Create(sound, TweenInfo.new(Tune.HUSH_SECONDS), { Volume = 0 }):Play()
+		if sound.Parent then TweenService:Create(sound, info, { Volume = 0 }):Play() end
 	end
 end
 
--- Everything it changed given back at once, his body where an entrance leaves him.
-local function giveBack(now: TPlaying)
+-- Everything it changed given back at once, his body where an entrance leaves him. `isOut`: it ran to its end, and its last
+-- sounds ring on into the black its caller holds after it (StoryScenesCore.Ring).
+local function giveBack(now: TPlaying, isOut: boolean)
 	playing = nil
 	Live.IsOn = false
 	local made = now.Built
@@ -574,7 +583,13 @@ local function giveBack(now: TPlaying)
 			if settle() then connection:Disconnect() end
 		end))
 	end
-	hush(now)
+	if isOut then
+		local ring = StoryScenesCore.Ring(made.Id)
+		local whole = ring * Tune.RING_WHOLE
+		hush(now, math.max(ring - whole - Tune.RING_CLEAR, Tune.HUSH_SECONDS), whole)
+	else
+		hush(now, Tune.HUSH_SECONDS, 0)
+	end
 	drop(made)
 	CameraController.Script(nil, now.Options.LookAt)
 end
@@ -614,15 +629,24 @@ local function stepHoles(now: TPlaying, t: number)
 end
 
 local function stepSounds(now: TPlaying, t: number)
+	if now.IsHushed then return end
 	local list = now.Built.Data.Sounds
 	while true do
 		local cue = list[now.NextSound]
 		if not cue or t < cue.At then break end
 		now.NextSound += 1
-		if t - cue.At < Tune.CUE_LATE then
-			local sound = SoundsCore.PlayFlatNamed(cue.Group, cue.Name)
-			if sound then table.insert(now.Heard, sound) end
+		local late = t - cue.At
+		local joinsAt = 0
+		if late >= Tune.CUE_LATE then
+			-- Dropped, one long frame took the whole of a five-second sound with it.
+			local source = SoundsCore.FindNamed(cue.Group, cue.Name)
+			joinsAt = if source then late * source.PlaybackSpeed else 0
+			if not source or source.TimeLength - joinsAt < Tune.CUE_LEFT then continue end
 		end
+		local sound = SoundsCore.PlayFlatNamed(cue.Group, cue.Name)
+		if not sound then continue end
+		if joinsAt > 0 then sound.TimePosition = joinsAt end
+		table.insert(now.Heard, sound)
 	end
 end
 
@@ -683,7 +707,7 @@ local function step(): (CFrame, number)
 	local onEnded = now.Options.OnEnded
 	if onEnded then onEnded() end
 	-- Its caller may have stopped it, or started another.
-	if playing == now then giveBack(now) end
+	if playing == now then giveBack(now, true) end
 	return frame, fov
 end
 
@@ -707,6 +731,7 @@ function storyScene.Play(sceneId: number, options: TOptions): boolean
 		SteppedAt = os.clock(),
 		NextSound = 1,
 		Heard = {},
+		IsHushed = false,
 		Holes = {},
 		HasSwept = false,
 		View = clearView.new(options.InstanceId or 0, true, false),
@@ -760,7 +785,13 @@ end
 -- Ends it where it is, everything given back at once.
 function storyScene.Stop()
 	local now = playing
-	if now then giveBack(now) end
+	if now then giveBack(now, false) end
+end
+
+-- What it plays goes out over `seconds` and nothing more of it is heard: it is skipped, and fading to black.
+function storyScene.Hush(seconds: number)
+	local now = playing
+	if now then hush(now, seconds, 0) end
 end
 
 function storyScene.IsPlaying(): boolean

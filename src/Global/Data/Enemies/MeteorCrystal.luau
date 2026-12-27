@@ -18,10 +18,15 @@ local data: TData.TEnemy = {
 	-- EventsController.Meteor's CrystalMined.
 	Sounds = { Group = "Events", Hit = "CrystalHit", IsBloodless = true },
 	-- Its crystal's three colours (meteorLayouts' colourways), for the chips a blow knocks off it.
-	Colors = {
-		Skin = Color3.fromRGB(168, 96, 255),
-		Top = Color3.fromRGB(255, 104, 214),
-		Legs = Color3.fromRGB(84, 206, 255),
+	Pieces = {
+		Of = "Crystal",
+		Hue = Color3.fromRGB(168, 96, 255),
+		Bricks = {
+			Color3.fromRGB(168, 96, 255),
+			Color3.fromRGB(220, 190, 255),
+			Color3.fromRGB(168, 96, 255),
+		},
+		Hero = Color3.fromRGB(220, 190, 255),
 	},
 	-- Its aim (EnemiesCore.AimShape, from this with no rig): the cluster's body, 6 across and 8 tall (its middle prism's
 	-- point stands over 10), which the shots go into as it shrinks. Monsters route round its foot

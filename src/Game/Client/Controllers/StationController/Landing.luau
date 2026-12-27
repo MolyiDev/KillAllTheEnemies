@@ -45,7 +45,7 @@ local OPEN = THROW + 1.5
 -- player's own view with it gone (handed back with it still standing, the pod's hull filled half of that view).
 local OUT = OPEN + 0.55
 local FOOT = OUT + podClips.CLIPS.GetOut.Seconds
-local HAND = FOOT + 1.5
+local HAND = FOOT + 1.6
 local T = table.freeze({
 	CUT_LAND = HIT - 0.6,
 	HIT = HIT,
@@ -68,8 +68,10 @@ local T = table.freeze({
 	-- The ramp has been down since the throw: the server stands the body at its foot.
 	DOWN = OPEN + 0.1,
 	OUT = OUT,
-	-- The camera comes round behind them onto the player's own view, which it hands back on.
-	TURN = HAND - 1.3,
+	-- The camera comes round behind them onto the player's own view, which it hands back on, the short way. It sets off
+	-- as they come down the ramp: in 1.3 s, the long way round, it turned at 300 degrees a second (a snap: the user's,
+	-- 2026-12-26).
+	TURN = HAND - 2.5,
 	HAND = HAND,
 	-- Their gun drawn from their hands over the clip's last two steps, as every pod's rider draws theirs (Riders), so it
 	-- is up and held as the game holds it when the body takes over.
@@ -117,8 +119,8 @@ export type TLanding = {
 	-- Where the turn round them starts (the open shot's eye and look as it began), and the view it ends on.
 	TurnFrom: { Eye: Vector3, Look: Vector3 }?,
 	Random: Random,
-	-- Gives the camera back on the player's own view (StationController): the view it hands back on, or nil.
-	ReturnPose: () -> CFrame?,
+	-- The player's own view as the camera is handed back to it, and its field of view (CameraController.ReturnPose).
+	ReturnPose: () -> (CFrame?, number),
 	-- The player's own body (hidden under the commander's copy): the gun the copy draws is a copy of the one it holds.
 	Own: Model?,
 	-- Seconds the clock has been held at WAIT for the Decoy, and whether it was pressed (or fired for them).
@@ -159,7 +161,7 @@ function Landing.New(
 	stage: Fall.TDrop,
 	cabin: any,
 	cabinLight: PointLight,
-	returnPose: () -> CFrame?,
+	returnPose: () -> (CFrame?, number),
 	own: Model?
 ): TLanding
 	-- Out of the fall's light (Fall's Fire), into the place's own.
@@ -238,6 +240,11 @@ end
 ----------------------------------------------------------------------------------------------------------------------
 -- Scene 6: THE LANDING (0 to T.CUT_INSIDE) and the end of scene 7 (outside again from T.OPEN)
 ----------------------------------------------------------------------------------------------------------------------
+-- How far the camera has come round onto the player's own view (0 to 1).
+local function homeShare(t: number): number
+	return ease(span(t, T.TURN, T.HAND))
+end
+
 -- The camera while it is outside: (eye, look, field of view).
 local function outside(landing: TLanding, t: number): (Vector3, Vector3, number)
 	local stage = landing.Stage
@@ -282,10 +289,12 @@ local function outside(landing: TLanding, t: number): (Vector3, Vector3, number)
 	if t < T.TURN then return eye, look, Tune.EXIT_FOV end
 	local from = landing.TurnFrom or { Eye = eye, Look = look }
 	landing.TurnFrom = from
-	local pose = landing.ReturnPose()
-	if not pose then return eye, look, podViews.FOV_SQUAD end
-	local turned, pivot = podViews.Turn(landing.Frame, from.Eye, from.Look, pose, ease(span(t, T.TURN, T.HAND)))
-	return turned, pivot, Tune.EXIT_FOV + (podViews.FOV_SQUAD - Tune.EXIT_FOV) * ease(span(t, T.TURN, T.HAND))
+	local pose, fov = landing.ReturnPose()
+	if not pose then return eye, look, Tune.EXIT_FOV end
+	-- Onto their own field of view too: handed back at another, the view jumped by it in one frame.
+	local home = homeShare(t)
+	local turned, pivot = podViews.Turn(landing.Frame, from.Eye, from.Look, pose, home, true)
+	return turned, pivot, Tune.EXIT_FOV + (fov - Tune.EXIT_FOV) * home
 end
 
 ----------------------------------------------------------------------------------------------------------------------
@@ -438,6 +447,8 @@ function Landing.Step(landing: TLanding, t: number, dt: number): (CFrame, number
 				FootstepsController.StepOn(body.Model, foot, if isOnPod then Enum.Material.Metal else nil)
 			end
 			Commander.Clip(body, "GetOut", 1, 0, 0.2)
+			-- In the world for good now: the player's own view is found round it from here.
+			Commander.Quiet(body.Model)
 		end
 		if once(landing, "draw", T.DRAW, t) then draw(landing) end
 		-- Off the ramp: their eyes on the crowd on the doll, the pod shut and gone up behind them.
@@ -450,7 +461,9 @@ function Landing.Step(landing: TLanding, t: number, dt: number): (CFrame, number
 		end
 		Commander.Place(body, seat(landing))
 		local eye, look, wide = outside(landing, t)
-		frame, fov = CFrame.lookAt(eye, look) * shake(landing.Clock, 0.06 + landing.Shake), wide
+		-- The hand's shake is let go of on the way home, or its last jolt ends in a jump.
+		local held = (0.06 + landing.Shake) * (1 - homeShare(t))
+		frame, fov = CFrame.lookAt(eye, look) * shake(landing.Clock, held), wide
 	end
 	Commander.Step(body, dt)
 	upgradePodFx.Step(1)

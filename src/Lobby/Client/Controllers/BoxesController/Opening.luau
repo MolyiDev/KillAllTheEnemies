@@ -203,7 +203,7 @@ local function skipButton(
 		-- Over the reveal's dark.
 		ZIndex = 90,
 		Visible = function()
-			return grown() > 0.06
+			return grown() > 0.06 and (isPassOwned or state.IsSkipSold())
 		end,
 		hand.Events,
 		create("UIScale")({
@@ -257,7 +257,9 @@ local function skipButton(
 						Lettered.Words({
 							Name = "Price",
 							LayoutOrder = 4,
-							Text = tostring(Layout.SKIP_ROBUX),
+							Text = function(): string
+								return tostring(state.SkipPrice())
+							end,
 							IsVerbatim = true,
 							Size = Layout.SKIP_NOW_TEXT,
 							Color = Palette.White,

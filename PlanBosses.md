@@ -132,10 +132,21 @@ stand on (no player-only perches).
 
 **No phase is ever skipped (2026-12-24, the user: "the long pause is made so the battle is longer and the players not just oneshot the bosses").** Until a quarter's shield (or, on
 the Crystal T-Rex, its piece of armor) has begun, no blow takes a boss past that quarter: `Components.HealthStop`, written by `BossService.updateStop` and `crystalRex.StopShare`, read in
-`EnemiesService.Damage` and `damageBatch`. Before it, one blow through two quarters gave one shield, and a bigger one killed outright. **The shield goes up at the line itself**, in
-the middle of whatever move it is in (`raiseEarly`; on the wire a shield of total 0 held by the boss itself), so nobody shoots a bare body that takes nothing; what holds it comes when that
-move is over. Never with a body in its jaws, nor in a leap or a dive. Once the last phase has begun the next blow may kill, and goes to the ending's scene as ever.
-`lune run tools/lune/bossfight.luau "$PWD" check stops`: blows worth a whole bar still take 19 s on the Spider Queen, 9 to 10 s on the T-Rexes.
+`EnemiesService.Damage` and `damageBatch`. Before it, one blow through two quarters gave one shield, and a bigger one killed outright. **The line breaks off whatever it is doing and the move that raises its shield begins there and then; the shield comes up in that
+move, never before it** (2026-12-26, the user: "the shield should be only when they do the thing"; before, it went up at the line in the middle of any move and the move came up to 8 s later). `BossService.stepLine` calls the
+move off (`breakOff`: its warnings, its globs in the air, its steps, whoever she was dragging; `EBossMoves.BreakOff` tells the clients, whose clips blend from the pose on screen) and starts the goal-changer with no rest.
+The Spider Queen's shield is up with her sacs (1.4 s), the T-Rex's with his guards at the roar (0.9 s), the Red Queen's with the first of her young thrown out (0.75 s). Until then blows go on counting, down to half of the next quarter
+(`Tune.RAISING_SHARE`), so nobody shoots a body that takes nothing. **What is not cut short is waited for** (`TBoss.HeldUntil`): a body in its jaws or waiting for it, a leap and its landing, a dive until it is up, a brood's drop until she is on her feet;
+a run skids to its stop first.
+**Up on her hind legs in a Web Storm she comes down before the move starts** (2026-12-27, the user on the cut of the day before: "it cutted too much in a snap, make it smoother"): `endSpray` puts the clip on its own last heave
+(`BossesCore.STORM_OVER`), so the sweep swings home while the spray thins out, she falls on her front blades, takes the weight, and `STORM_DOWN` (1.15 s on) is where the next move starts out of that crouch. Blows count the whole time under the same
+half-quarter floor. Any other move is cut into the next over 0.55 s: at most 83 degrees at any joint, none by the wrong way round, never faster than the next move itself (measured on every move, early, middle and late). The Red Queen lying dazed is seen to lie for 1 s and is then woken (`redQueen.Wake`, `EBossMoves.Wake`: up over 1.1 s). Once the last phase has begun the next blow may kill, and goes to the ending's scene as ever.
+`lune run tools/lune/bossfight.luau "$PWD" check stops` (blows worth its whole bar: no quarter skipped; 14 s on the Spider Queen, 6 on the T-Rex, 10 on the Crystal one, 40 on the Red Queen) and `check gate` (at a real squad's damage: how long after the line the move begins, how long until its shield, and how long it takes nothing meanwhile).
+
+**What is aimed is aimed at somebody it can see (2026-12-26, the user: the Red Queen "got up and started to shoot the wall, I was nowhere near").** Two causes: her volley was spat the way she happened to face (her fall leaves her facing anywhere, and 7 in 10 of the
+five-glob ones had nobody before them), and her Web Storm, turned once as it starts, went on for its 7 s at the wall with the players behind her. Now a volley of hers waits until its nearest player is before her and in sight and is turned onto them (`TEnemyAttack.Facing`
+"Front" beside `IsVolley`), a storm starts only at a player in sight, never at a decoy, and is given up 0.45 s after the last player leaves its sweep (`stepSpray`, `EBossMoves.SprayOver`: the same last heave, fall and landing as at a line, and she is spent as after a whole one). The Spider Queen shares all of it; the T-Rexes'
+spines are thrown up off his back at every player and need no facing. `check aim`, on the flat and with a MAP.
 
 ### The boss wave is the boss alone
 
@@ -360,15 +371,17 @@ plays on. Every time the server needs (trigger, lock, heal, each ending's length
   tosses it up and eats it as it comes down; spits its bricks out (the pile a revive stands out of). Beat seconds in
   `BossController/Execution`'s `TREX` (as `anim/clips.json`'s markers), cues and effects from `trexOpening` /
   `trexKill` / `trexEscape`.
-- **Spider Queen:** closes her front blades on the body like tongs, lifts it to her jaws, bites its head, tears the
-  body off and whips it aside where it bursts (the pile). No toss and swallow: throwing food up is the T-Rex's.
+- **Spider Queen** (the user's pick, 2026-12-27; she bit the head off until then, and the game shows no gore: VFX.md 142):
+  closes her front blades on the body like tongs and lifts it, charges a ball of silk between her fangs and shoots it, winds the
+  body shut in a cocoon on her blades, drinks through its thread (her heal, gold), and swings it round her and over her back
+  onto the floor, where it bursts into the body's bricks (the pile). 9 s. No toss and swallow: throwing food up is the T-Rex's.
 
 **The escape, on a revive bought before the trigger (the user's):**
 
 - **T-Rex** (trigger: the body in the air over his mouth): the player lands in the jaws, holds them open, throws
   explosives down his throat (`ReplicatedStorage.Models.Dynamite`, a prop of the scene only) and is blown clear.
-- **Spider Queen** (trigger: just before the bite): the player tears the web bands open, draws the tier 1 starter and
-  fires three times into her mouth; she is thrown up screeching, the player drops and rises with the gun on her.
+- **Spider Queen** (trigger: just before she lets the web go): the player tears the web bands open, draws the tier 1 starter and
+  fires three times into her mouth, the first bursting the silk in it; she is thrown up screeching, the player drops and rises with the gun on her.
 - A revive after the trigger is a normal one, once the debris is down.
 
 **Coming to the body (the user's):** each boss shows its hunger its own way.
@@ -429,7 +442,7 @@ player's camera stays on the boss behind it.
 - **The avatar's clips are in the R6 kit's style** (the user: "look at the animations of the r6 to make it that
   style", `Assets/animations/R6Reference`): the torso acts, the arms go far out, a leg leaves its hip, the sides never
   mirror, no limb through the head (Animations.md section 19, "The body awake"). Bound: legs and waist in bands, arms
-  and head free so the avatar is still seen and the head is there to bite.
+  and head free so the avatar is still seen.
 - **The view while it waits**: before the body the way it crawls, a little up, looking back past it at the boss's
   head, eased after the body so each pull is felt; it hands over to the scene's shots.
 
@@ -456,7 +469,7 @@ timer).
 - **The heal lands with the kill ending**, never on an escape. `HealthLines` fire once each, also when a heal takes the
   boss back over one.
 - **Revive needs bricks**: a revive builds the body from its pile, so the T-Rex spits the bricks back out (each at a
-  spot of its own: thrown anywhere close, a quarter stacked into a tower) and the spider's thrown body bursting is the
+  spot of its own: thrown anywhere close, a quarter stacked into a tower) and the spider's cocoon bursting is the
   pile.
 - **Escape:** the new body is loaded on a standable landing spot picked before the escape, unseen and held, and let go
   as the clip stands the player up.
@@ -472,6 +485,5 @@ timer).
   hurts the boss leans pay-to-win). Not built.
 - Squadmates making the boss drop the body, with no heal, by dealing enough damage during the scene: an idea, not asked
   for.
-- A head bitten off an avatar, against the experience's maturity answers, even as a brick popping off.
 - Not played: a second player standing through a scene, her leap or backing off to throw, a real Robux purchase
   mid-scene. The crawl's body sounds were silent pending moderation when last checked.

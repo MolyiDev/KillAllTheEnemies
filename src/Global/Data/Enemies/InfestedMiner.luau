@@ -18,10 +18,16 @@ local data: TData.TEnemy = {
 	IndexSilhouette = EIcons.EnemyInfestedMinerSilhouette,
 	AnimationSet = "InfestedMiner",
 	Sounds = { Group = "Enemies.InfestedMiner", Idle = "Idle", Attack = "Attack", Death = "Death" },
-	Colors = {
-		Skin = Color3.fromRGB(233, 213, 170),
-		Top = Color3.fromRGB(176, 34, 38),
-		Legs = Color3.fromRGB(84, 62, 60),
+	Pieces = {
+		Of = "Cloth",
+		Bricks = {
+			Color3.fromRGB(62, 116, 96),
+			Color3.fromRGB(240, 134, 38),
+			Color3.fromRGB(233, 213, 170),
+			Color3.fromRGB(240, 134, 38),
+			Color3.fromRGB(244, 164, 36),
+		},
+		Hero = Color3.fromRGB(244, 164, 36),
 	},
 	CollisionSize = Vector3.new(2, 5, 1.4),
 	Mass = 1,

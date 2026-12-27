@@ -13,10 +13,15 @@ local data: TData.TEnemy = {
 	AnimationSet = "EggSac",
 	Sounds = { Group = "Events", Hit = "CrystalHit", IsBloodless = true },
 	-- The cave's blue (meteorFx.BLUE), for the chips a blow knocks off it.
-	Colors = {
-		Skin = Color3.fromRGB(58, 158, 255),
-		Top = Color3.fromRGB(118, 236, 255),
-		Legs = Color3.fromRGB(18, 70, 196),
+	Pieces = {
+		Of = "Crystal",
+		Hue = Color3.fromRGB(58, 158, 255),
+		Bricks = {
+			Color3.fromRGB(58, 158, 255),
+			Color3.fromRGB(150, 226, 255),
+			Color3.fromRGB(58, 158, 255),
+		},
+		Hero = Color3.fromRGB(150, 226, 255),
 	},
 	-- Its aim (EnemiesCore.AimShape, from this with no rig): the cluster, 6 by 10 by 6, as big as it is drawn
 	-- (tools/maps/crystals.luau's scales: change both).

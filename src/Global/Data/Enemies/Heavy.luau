@@ -17,10 +17,15 @@ local data: TData.TEnemy = {
 	IndexSilhouette = EIcons.EnemyHeavySilhouette,
 	AnimationSet = "Mummy",
 	Sounds = { Group = "Enemies.Troll", Idle = "Idle", Attack = "Attack", Death = "Death" },
-	Colors = {
-		Skin = Color3.fromRGB(124, 0, 121),
-		Top = Color3.fromRGB(66, 65, 64),
-		Legs = Color3.fromRGB(47, 52, 58),
+	Pieces = {
+		Of = "Linen",
+		Bricks = {
+			Color3.fromRGB(122, 94, 66),
+			Color3.fromRGB(216, 192, 146),
+			Color3.fromRGB(236, 218, 180),
+			Color3.fromRGB(216, 192, 146),
+		},
+		Hero = Color3.fromRGB(236, 218, 180),
 	},
 	CollisionSize = Vector3.new(3.5, 6, 2.4),
 	Mass = 4,

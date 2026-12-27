@@ -87,6 +87,11 @@ local Tune = table.freeze({
 	JAM_SPIN = 4,
 	SPIN_RATE = 3,
 	SPIN_JAM_RATE = 10,
+	-- Its rush (every monster dead: EventsService's hurry): its string RUSH_SPIN times its full spin, its bit white hot,
+	-- its judder RUSH_JUDDER more, its chugs and its spoil as much quicker; it sets off with a heave of RUSH_HEAVE.
+	RUSH_SPIN = 2.1,
+	RUSH_JUDDER = 0.05 * SCALE,
+	RUSH_HEAVE = 9,
 	VEIN_KICK = 9,
 	WHEEL = 0.55,
 	-- Its judder: this far at full spin, JAM_JUDDER more while jammed, at JUDDER_RATE.
@@ -305,8 +310,8 @@ local Context = gemDrillShow.Context
 
 -- What the HUD's drill panel draws of it while it runs: whether it is on, whether it stands, how deep it is (0 to 1),
 -- its health (0 to 1), the part its health bar rides (nil while none is drawn: the HUD draws the bar over it,
--- gemDrillPieces.BAR_AT off it) and whether the bar is up, its veins and how many are struck, whether it is jammed,
--- the Gold and Gems it paid this player, and once it is over, how (EOutcome; -1 while it runs).
+-- gemDrillPieces.BAR_AT off it) and whether the bar is up, its veins and how many are struck, whether it is jammed
+-- or racing to the bottom (its rush), the Gold and Gems it paid this player, and once it is over, how (EOutcome; -1 while it runs).
 gemDrillShow.Bar = {
 	IsUp = false,
 	IsStanding = false,
@@ -317,6 +322,7 @@ gemDrillShow.Bar = {
 	Veins = 4,
 	Struck = 0,
 	IsJammed = false,
+	IsRushed = false,
 	OwnGold = 0,
 	OwnGems = 0,
 	Outcome = -1,
@@ -611,6 +617,11 @@ local function isJammedAt(current: TShown, rate: number): boolean
 	return rate > 0 and rate < current.FullRate * 0.9
 end
 
+-- Whether it races to the bottom: the server's rate is its rush's (drillTune).
+local function isRushedAt(rate: number): boolean
+	return rate >= 0.99 / drillTune.RUSH_SECONDS
+end
+
 -- Its spoil off its sides at `share` of its full spin: a few bricks or a heave, gems among them deeper into a vein, and
 -- the next throw drawn further off the slower it spins.
 local function throwSpoil(current: TShown, share: number)
@@ -692,6 +703,7 @@ end
 local function stepMotor(current: TShown, now: number, dt: number, since: number): (number, boolean)
 	local isDigging = now >= current.DigsAt and not current.LeftAt
 	local isJammed = isDigging and isJammedAt(current, current.Rate)
+	local isRushed = isDigging and isRushedAt(current.Rate)
 	local target = 0
 	local leftAt = current.LeftAt
 	local isDiving = leftAt ~= nil and current.Bore ~= nil and drillClock - leftAt > current.LeaveHold
@@ -700,7 +712,7 @@ local function stepMotor(current: TShown, now: number, dt: number, since: number
 	elseif leftAt then
 		target = 0
 	elseif isDigging then
-		target = if isJammed then Tune.JAM_SPIN else Tune.FULL_SPIN
+		target = if isJammed then Tune.JAM_SPIN elseif isRushed then Tune.FULL_SPIN * Tune.RUSH_SPIN else Tune.FULL_SPIN
 	elseif since >= Tune.SPIN_FROM then
 		local boot = math.max(current.DigsAt - TimeCore.GameClock, 0)
 		local share = if boot > 0
@@ -713,6 +725,8 @@ local function stepMotor(current: TShown, now: number, dt: number, since: number
 	current.Spin = (current.Spin + current.SpinSpeed * dt) % (2 * math.pi)
 	current.Wheel = (current.Wheel + current.SpinSpeed * Tune.WHEEL * dt) % (2 * math.pi)
 	local share = math.clamp(current.SpinSpeed / Tune.FULL_SPIN, 0, 1)
+	-- What it throws and how often it chugs go past full with its rush.
+	local pace = if isRushed then math.max(current.SpinSpeed / Tune.FULL_SPIN, share) else share
 
 	local drawn = current.Drawn
 	current.ShownDepth = depthNow(current, now)
@@ -722,13 +736,13 @@ local function stepMotor(current: TShown, now: number, dt: number, since: number
 	local heat = if isDiving
 		then 1
 		elseif leftAt or not isDigging then 0
-		elseif isJammed then Tune.JAM_HEAT
+		elseif isJammed or isRushed then Tune.JAM_HEAT
 		else Tune.GRIND_HEAT * share
 	local heatRate = if heat > current.Heat then Tune.HEAT_RATE else Tune.COOL_RATE
 	current.Heat += (heat - current.Heat) * (1 - math.exp(-heatRate * dt))
 	gemDrillPieces.Heat(drawn, current.Heat)
 
-	current.Chug += dt * share / Tune.CHUG_SECONDS
+	current.Chug += dt * pace / Tune.CHUG_SECONDS
 	if current.Chug >= 1 then
 		current.Chug -= 1
 		current.ChugSide = -current.ChugSide
@@ -741,7 +755,7 @@ local function stepMotor(current: TShown, now: number, dt: number, since: number
 		current.GlintAt = drillClock
 		meteorFx.Sparkle(gemDrillPieces.Hole(drawn) + UP * 0.6, 2)
 	end
-	if isDigging and drillClock >= current.SpoilAt then throwSpoil(current, share) end
+	if isDigging and drillClock >= current.SpoilAt then throwSpoil(current, pace) end
 
 	return share, isJammed
 end
@@ -830,7 +844,8 @@ local function stepStanding(current: TShown, now: number, dt: number)
 	local decay = if since < Tune.SETTLE_SECONDS then math.exp(-Tune.SETTLE_RATE * since) else 0
 	local sink = -Tune.SINK * decay * math.cos(Tune.SETTLE_FREQUENCY * since)
 	local rock = Tune.ROCK * decay * math.sin(Tune.SETTLE_FREQUENCY * 1.2 * since)
-	local judder = Tune.JUDDER * share + (if isJammed then Tune.JAM_JUDDER else 0)
+	local extra = if isJammed then Tune.JAM_JUDDER elseif bar.IsRushed then Tune.RUSH_JUDDER else 0
+	local judder = Tune.JUDDER * share + extra
 	local t = drillClock * Tune.JUDDER_RATE
 	local shake = Vector3.new(math.noise(t, 1.3), math.noise(t, 7.1) * 0.5, math.noise(t, 13.7)) * judder
 	local kick = Tune.CHUG_KICK * share * math.max(1 - (drillClock - current.KickAt) / 0.1, 0)
@@ -962,6 +977,7 @@ local function begin(at: Vector3, yaw: number, landsAt: number): TShown
 	bar.Health = 1
 	bar.Struck = 0
 	bar.IsJammed = false
+	bar.IsRushed = false
 	bar.OwnGold = 0
 	bar.OwnGems = 0
 	bar.Outcome = -1
@@ -1004,6 +1020,7 @@ function gemDrillShow.Landed(
 	bar.IsStanding = true
 	bar.Veins = made.VeinCount
 	bar.Struck = veins
+	bar.IsRushed = isRushedAt(rate)
 	bar.Health = health
 	bar.Depth = depth
 	if made.State == "Falling" and not isShown then
@@ -1038,6 +1055,7 @@ function gemDrillShow.Progress(depth: number, rate: number, health: number)
 	if not current then return end
 	local now = TimeCore.GameClock
 	local wasJammed = isJammedAt(current, current.Rate)
+	local wasRushed = isRushedAt(current.Rate)
 	current.Depth = math.max(depth, current.Depth)
 	current.DepthAt = now
 	current.Rate = rate
@@ -1048,6 +1066,14 @@ function gemDrillShow.Progress(depth: number, rate: number, health: number)
 		current.JamWordAt = drillClock
 		Context.Word(gemDrillPieces.Crown(drawn) + UP * 1.5, "JAMMED!")
 		play(EVENTS, "DrillJam", gemDrillPieces.Crown(drawn))
+	end
+	-- Nothing left to fight: its motor winds up past full and it goes for the bottom.
+	bar.IsRushed = isRushedAt(rate)
+	if bar.IsRushed and not wasRushed then
+		Context.Word(gemDrillPieces.Crown(drawn) + UP * 1.5, "FULL SPEED!")
+		play(EVENTS, "DrillSpinUp", gemDrillPieces.Crown(drawn))
+		gemDrillFx.Heave(current.At, Tune.RUSH_HEAVE, 0.3)
+		current.SpoilAt = drillClock
 	end
 
 	-- Bitten: a flash, sparks off a random spot round its body, a clank.
@@ -1118,6 +1144,7 @@ function gemDrillShow.Ended(outcome: number, gold: number, gems: number)
 	bar.OwnGold = gold
 	bar.OwnGems = gems
 	bar.IsJammed = false
+	bar.IsRushed = false
 	local current = shown
 	if outcome == EOutcome.Gone or not current then
 		forget()

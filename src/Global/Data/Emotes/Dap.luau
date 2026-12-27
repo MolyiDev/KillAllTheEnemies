@@ -10,7 +10,6 @@ local data: TData.TEmote = {
 	Enabled = true,
 	Title = "DAP",
 	Rarity = "Mythic",
-	Description = "Raise your hand and dap up whoever comes. Once in a long while it is a SUPER DAP.",
 	Icon = EIcons.EmoteDap,
 	Kind = "Pair",
 	CanWalk = true,

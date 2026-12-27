@@ -14,6 +14,7 @@ export type TRates = {
 	Gems: number,
 	XpPercent: number,
 	PremiumGems: number,
+	SnackEvery: number,
 }
 
 -- The prompt on the keeper's disc. Its key, words and reach are set on it in each place (Studio).
@@ -31,6 +32,8 @@ AfkCore.DEFAULTS = table.freeze({
 	XpPercent = 0.5,
 	-- A Roblox Premium member's Gems are multiplied by this.
 	PremiumGems = 2,
+	-- A BOX SNACK by luck, one in so many intervals: about one every 100 hours (PlanCosmeticBoxes.md 5b). 0 for none.
+	SnackEvery = 6000,
 })
 
 -- Roblox's idle kick lands at 20 minutes without input; asked a minute before, the move has time to happen and once
@@ -55,6 +58,7 @@ AfkCore.MAX_CARRIED = table.freeze({
 	Seconds = 7 * 24 * 60 * 60,
 	Gems = 1_000_000,
 	Xp = 100_000,
+	Snacks = 50,
 })
 
 -- Whether this server or client is the AFK world.
@@ -76,6 +80,11 @@ end
 function AfkCore.Payout(rates: TRates, isPremium: boolean): (number, number)
 	local gems = rates.Gems * (if isPremium then rates.PremiumGems else 1)
 	return math.floor(gems), rates.XpPercent
+end
+
+-- Whether an interval gives a BOX SNACK too, by luck, Premium or not.
+function AfkCore.RollsSnack(rates: TRates, random: Random): boolean
+	return rates.SnackEvery >= 1 and random:NextNumber() * rates.SnackEvery < 1
 end
 
 -- The config's Afk value read over the defaults: a missing or broken field keeps its default.

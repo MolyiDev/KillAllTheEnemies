@@ -198,8 +198,8 @@ function Parts.Reveal(
 		White = `{one.Picture}Shape`,
 		Caption = spec.Caption
 			or if spec.IsBare then "" else Translate.F("NEW {kind}", { kind = Translate.T(one.Kind) }),
-		Name = one.Name,
-		Lines = spec.Lines or { { Text = one.Line, Color = Palette.White } },
+		Name = Translate.T(one.Name),
+		Lines = spec.Lines or { { Text = Translate.T(one.Line), Color = Palette.White } },
 		From = function()
 			return spec.From
 		end,

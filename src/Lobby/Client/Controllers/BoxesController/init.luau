@@ -30,6 +30,7 @@ local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local TData = require(ReplicatedStorage.Types.TData)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
+local Crowd = require(script.Crowd)
 local Items = require(script.Items)
 local Mythic = require(script.Mythic)
 local Plan = require(script.Plan)
@@ -42,6 +43,7 @@ local boxSnack = require(script.Parent.Parent.Utils.cosmeticBox.boxSnack)
 local cosmeticBox = require(script.Parent.Parent.Utils.cosmeticBox)
 local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
+local warmAssets = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.warmAssets)
 
 local ServerNetworkBoxes = NetworkMeta.Server.Boxes
 local ClientNetworkBoxes = NetworkMeta.Client.Boxes
@@ -70,6 +72,9 @@ local Tune = table.freeze({
 	-- The counters are the profile's own again this long after the last Gem landed.
 	PAID_OVER = 0.5,
 })
+-- Offers of the shop's (ShopCore).
+local SKIP_PASS = "BoxSkip"
+local FIRST_PACK = "Snacks3"
 local SOUNDS = "Lobby.MonsterBox"
 -- The cue that is the prize's own reward, by its rarity.
 local REWARD = "Reward"
@@ -104,7 +109,16 @@ local state: Types.TBoxesState = {
 	IsAsking = source(false),
 	RefusedAt = source(-math.huge),
 	HasSkip = source(false),
+	SkipPrice = function(): number
+		return ShopController.PriceOf(SKIP_PASS)
+	end,
+	IsSkipSold = function(): boolean
+		return ShopController.IsOffering(SKIP_PASS)
+	end,
 	IsSkipOn = source(false),
+	IsSnackSold = function(): boolean
+		return ShopController.IsShowing(FIRST_PACK)
+	end,
 	WornAt = source(-math.huge),
 }
 
@@ -153,9 +167,10 @@ local function settle()
 	end)
 end
 
--- The Gems as the lobby counts them: a prize not flown into its counter yet is held back here too.
+-- The Gems as the lobby counts them: a prize not flown into its counter yet is held back here too, never below 0 (more
+-- can be held than is left after a purchase).
 local function shownGems(): number
-	return ProfileController.Gems - LobbyController.State.GemsHeld()
+	return math.max(ProfileController.Gems - LobbyController.State.GemsHeld(), 0)
 end
 
 local function heldSnacks(): number
@@ -164,21 +179,31 @@ end
 
 -- ============================== What is heard ==============================
 
-boxShow.Cue = function(_: any, what: string, which: (string | number)?)
+-- The bag and the name of a box's cue.
+local function cueOf(what: string, which: (string | number)?): (string, string)
+	if what == "Land" and which == 5 then return SOUNDS, "LandMythic" end
+	if NUMBERED[what] and which then return `{SOUNDS}.{what}`, `{what}{which}` end
+	if BY_RARITY[what] then return SOUNDS, `{what}{which}` end
+	return SOUNDS, what
+end
+
+boxShow.Cue = function(from: any, what: string, which: (string | number)?)
+	-- Another player's, out in the plaza.
+	local isTheirs = Crowd.IsTheirs(from)
+	if isTheirs then
+		if what == "Feed" then return end
+		local group, name = cueOf(what, which)
+		SoundsCore.PlayWorldNamed(group, name, from.At.Position)
+		return
+	end
+
 	if not state.IsOpen() then return end
 	if what == "Feed" then
 		uiSounds.Play("GemBurst")
-	elseif what == "Land" and which == 5 then
-		SoundsCore.PlayUINamed(SOUNDS, "LandMythic")
-	elseif NUMBERED[what] and which then
-		SoundsCore.PlayUINamed(`{SOUNDS}.{what}`, `{what}{which}`)
-	elseif BY_RARITY[what] then
-		SoundsCore.PlayUINamed(SOUNDS, `{what}{which}`)
-	elseif what == "Pop" then
-		SoundsCore.PlayUINamed(SOUNDS, what, HIGHER[which :: string])
-	else
-		SoundsCore.PlayUINamed(SOUNDS, what)
+		return
 	end
+	local group, name = cueOf(what, which)
+	SoundsCore.PlayUINamed(group, name, if what == "Pop" then HIGHER[which :: string] else nil)
 end
 
 -- The game's own sounds for what comes out of the box: a card landing, the prize's reward, the Mythic's stamp and
@@ -295,11 +320,14 @@ local function answer(results: { any }, snacks: number, gems: number)
 	end
 
 	local draws: { Types.TDraw } = {}
+	local won: { EquipmentCore.TLook } = {}
 	for index, result in results do
 		local prize = shown.Prizes[result.Prize]
 		local ids = {}
 		for place, look in result.Looks do
-			ids[place] = EquipmentCore.LookByName[prize.Looks[look]].Id
+			local got = EquipmentCore.LookByName[prize.Looks[look]]
+			ids[place] = got.Id
+			table.insert(won, got)
 		end
 		local given = if prize.IsOneLook and result.Looks[1] then prize.Looks[result.Looks[1]] else nil
 		draws[index] = {
@@ -310,6 +338,8 @@ local function answer(results: { any }, snacks: number, gems: number)
 			Looks = ids,
 		}
 	end
+	-- Here by the time WEAR IT can be pressed.
+	warmAssets.Animals(won)
 	Plan.Order(draws)
 	local best = draws[#draws].Item.Rarity
 	local opening = {
@@ -351,11 +381,8 @@ local function feed()
 	ClientNetworkBoxes.Open.Fire(shown.Id, state.Count())
 end
 
--- For the benchmark and the probes: the screen shows an opening of the prizes at `places` (the box's own), fed `snacks`
--- or paid `gems`, with nothing opened or paid. A place given as below 0 is one owned already.
-function BoxesController.BenchOpen(places: { number }, snacks: number, gems: number)
-	local shown = box
-	if not shown then return end
+-- What the server would answer with the prizes at `places` (the box's own), one given as below 0 owned already.
+local function answerOf(shown: TData.TBox, places: { number }): { any }
 	local results = table.create(#places)
 	for index, place in places do
 		local prize = shown.Prizes[math.abs(place)]
@@ -369,6 +396,15 @@ function BoxesController.BenchOpen(places: { number }, snacks: number, gems: num
 			Back = if place > 0 then 0 else BoxesCore.BACK[prize.Rarity],
 		}
 	end
+	return results
+end
+
+-- For the benchmark and the probes: the screen shows an opening of the prizes at `places`, fed `snacks` or paid `gems`,
+-- with nothing opened or paid.
+function BoxesController.BenchOpen(places: { number }, snacks: number, gems: number)
+	local shown = box
+	if not shown then return end
+	local results = answerOf(shown, places)
 	vide.batch(function()
 		answer(results, snacks, gems)
 	end)
@@ -379,8 +415,8 @@ local function skip()
 	local opening = state.Opening()
 	if not opening then return end
 	if not state.HasSkip() then
-		-- The pass is not on sale yet.
-		refuse()
+		-- The show goes on behind Roblox's dialog; bought, it works from the next press.
+		ShopController.Buy(SKIP_PASS)
 		return
 	end
 	local t = UiClock.Now() - opening.PressedAt
@@ -426,6 +462,7 @@ function BoxesController.Open()
 		state.Snacks(heldSnacks())
 	end)
 	Stand.SetBehind(true)
+	Crowd.SetBehind(true)
 	isSettled = true
 	settle()
 	idleAt = now + random:NextNumber(Tune.IDLE_MIN, Tune.IDLE_MAX)
@@ -447,6 +484,7 @@ function BoxesController.Close()
 	end)
 	stir(UiClock.Now() + 1)
 	Stand.SetBehind(false)
+	Crowd.SetBehind(false)
 	Stage.Leave()
 end
 
@@ -463,7 +501,7 @@ local actions: Types.TBoxesActions = {
 		if state.HasSkip() then
 			state.IsSkipOn(not state.IsSkipOn())
 		else
-			refuse()
+			ShopController.Buy(SKIP_PASS)
 		end
 	end,
 	SetMenu = function(isOpen: boolean)
@@ -480,13 +518,12 @@ local actions: Types.TBoxesActions = {
 		end)
 	end,
 	Wear = wear,
-	-- (The snacks have no section in the shop yet.)
-	Shop = function(_isSnacks: boolean)
+	Shop = function(isSnacks: boolean)
 		local opening = state.Opening()
 		if opening and not isOver(opening, UiClock.Now()) then return end
 		isShopping = true
 		LobbyController.SwapTo(function()
-			ShopController.Open("Gems")
+			ShopController.Open(if isSnacks then "Snacks" else "Gems")
 		end, ShopController.IsOpen)
 	end,
 	Close = leave,
@@ -539,8 +576,18 @@ BoxesController.OnStart = function()
 	if not shown then return end
 	looks = BoxesCore.LooksOf(shown)
 	local drawn = Items.View(shown)
-	-- The pass is made once the box is out; trying the box out, it is had.
-	state.HasSkip(not shown.Enabled)
+	-- Trying a box out before it is out, the pass is had. Bought or held, it is on until it is turned off.
+	vide.mount(function()
+		vide.effect(function()
+			local hasSkip = not shown.Enabled or ShopController.Owns(SKIP_PASS)
+			vide.untrack(function()
+				if state.HasSkip() == hasSkip then return end
+				state.HasSkip(hasSkip)
+				state.IsSkipOn(hasSkip and shown.Enabled)
+			end)
+		end)
+		return nil :: any
+	end)
 
 	LobbyController.AddScreen({
 		IsOpen = BoxesController.IsOpen,
@@ -607,7 +654,9 @@ BoxesController.OnStart = function()
 	local clock = 0
 	RunService.PreRender:Connect(frameLabel("BoxesController", function(dt: number)
 		clock += dt
-		Stand.Step(clock, math.min(dt, UiClock.MAX_STEP))
+		local capped = math.min(dt, UiClock.MAX_STEP)
+		Stand.Step(clock, capped)
+		Crowd.Step(clock, capped)
 		if not state.IsOpen() then return end
 		vide.batch(function()
 			step(UiClock.Now())
@@ -630,6 +679,39 @@ ServerNetworkBoxes.Opened.On(function(_: number, snacks: number, gems: number, r
 	vide.batch(function()
 		answer(results, snacks, gems)
 	end)
+end)
+
+-- `opener`'s opening out in the plaza, as everybody else sees it.
+local function showTheirs(opener: Player, shown: TData.TBox, results: { any }, snacks: number, isHurried: boolean)
+	local prizes = table.create(#results)
+	for index, result in results do
+		local prize = shown.Prizes[result.Prize]
+		local given = if prize.IsOneLook and result.Looks[1] then prize.Looks[result.Looks[1]] else nil
+		prizes[index] = { Item = Items.Of(prize, given), IsNew = #result.Looks > 0 }
+	end
+	Crowd.Show(opener, prizes, snacks, isHurried)
+end
+
+-- For the benchmark and the probes: an opening of the player's own as the others would see it, with nothing opened.
+function BoxesController.BenchCrowd(places: { number }, snacks: number)
+	local shown = box
+	if shown then showTheirs(Players.LocalPlayer, shown, answerOf(shown, places), snacks, false) end
+end
+
+ServerNetworkBoxes.Shown.On(
+	function(userId: number, boxId: number, results: { any }, snacks: number, isHurried: boolean)
+		local shown = DataCore.Boxes.ById[boxId]
+		local opener = Players:GetPlayerByUserId(userId)
+		if not shown or not opener or #results == 0 or not cosmeticBox.IsHere() then return end
+		showTheirs(opener, shown, results, snacks, isHurried)
+	end
+)
+
+-- A great prize, in this lobby or another's.
+ServerNetworkBoxes.Announced.On(function(name: string, boxId: number, place: number)
+	local shown = DataCore.Boxes.ById[boxId]
+	local prize = if shown then shown.Prizes[place] else nil
+	if shown and prize then Crowd.Tell(name, Items.Of(prize), shown.Name) end
 end)
 
 return Ignis.Register(BoxesController)

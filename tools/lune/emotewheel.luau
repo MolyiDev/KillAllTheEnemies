@@ -1,7 +1,7 @@
 -- The emote wheel's hand, played headless: the real EmotesController/Wheel on stand-ins for the engine and the
 -- controllers round it (a mouse, a pad, a clock moved by hand).
 --   lune run tools/lune/emotewheel.luau "$PWD"
--- What a tap, a hold, the middle, a locked slot, a lost window, a screen coming up and a shared pad button must do.
+-- What a tap, a hold, the middle, an empty slot, a lost window, a screen coming up and a shared pad button must do.
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
 local process = require("@lune/process")
@@ -83,10 +83,8 @@ local function world(options: { [string]: any })
 		end,
 	}
 	local layout = options.Layout or { 1, 2, 3, 4 }
-	local owned = options.Owned or { [1] = true, [2] = true, [3] = true, [4] = true }
 	local emotes = {
 		IsLoaded = source(true),
-		Owned = source(owned),
 		Layout = source(layout),
 		Last = function(id)
 			if id then w.Last = id end
@@ -371,14 +369,14 @@ do
 	check("back in the middle after a wide throw plays nothing", played(w) == "")
 end
 do
-	local w = world({ Owned = { [2] = true } })
+	local w = world({ Layout = { 0, 2, 0, 0 } })
 	w.Key(true)
 	w.Run(0.3)
 	w.Mouse = Vector2.new(0, -90)
 	w.Run(0.1)
 	w.Key(false)
 	w.Settle()
-	check("a locked slot is refused", played(w) == "" and table.find(w.Sounds, "Back") ~= nil)
+	check("an empty slot is refused", played(w) == "" and table.find(w.Sounds, "Back") ~= nil)
 end
 do
 	local w = world({ Last = 1 })
@@ -480,7 +478,7 @@ do
 	check("on a key of its own the other acts at once", w.Wheel.Acts(true, input) and not w.Wheel.Acts(false, input))
 end
 do
-	local w = world({ Layout = { 1, 2, 3, 4, 5, 6, 7, 8 }, Owned = { [1] = true, [2] = true } })
+	local w = world({ Layout = { 1, 2, 3, 4, 5, 6, 7, 8 } })
 	w.Key(true)
 	w.Run(0.3)
 	w.Mouse = Vector2.new(100, 0)
@@ -496,7 +494,7 @@ do
 end
 do
 	-- One diagonal bought (4, the lower right): five slices, clockwise, and the closed ones are not among them.
-	local w = world({ Layout = { 1, 255, 2, 5, 3, 255, 4, 255 }, Owned = { [5] = true } })
+	local w = world({ Layout = { 1, 255, 2, 5, 3, 255, 4, 255 } })
 	w.Key(true)
 	w.Run(0.3)
 	w.Mouse = Vector2.new(60, 85)

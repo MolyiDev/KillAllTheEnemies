@@ -82,6 +82,8 @@ local StallService = {}
 -- round reach (half its longest side, the hole's half width) and HOLD_AIR studs of floor more, the shoppers' floor
 -- inside the horseshoe (SHOP_FLOOR round the middle of its three stands), and the chest's prompt's reach.
 local HOLD_AIR = 10
+-- The stall's opening is this far out from its counter's middle.
+local FRONT_OUT = 30
 local SHOP_FLOOR = 10
 type THold = { Piece: number, Radius: number, Reach: number? }
 local HOLDS: { [string]: THold } = table.freeze({
@@ -184,29 +186,44 @@ local function tell(player: Player)
 	)
 end
 
--- Six different relics players can have, by the stall's odds, unlike those in `unlike` where it can.
-local function rollRelics(unlike: { TData.TRelic }?): { TData.TRelic }
+-- Six different relics players can have, by the stall's odds, unlike those in `unlike` where it can. `owner`: whose own
+-- counter it is (the dice's), never dealt one they hold the most of.
+local function rollRelics(unlike: { TData.TRelic }?, owner: Player?): { TData.TRelic }
 	local list: { TData.TRelic } = {}
 	for _ = 1, Tune.RELIC_TRIES do
 		if #list >= StallCore.RELICS then break end
 		local relic = RelicsCore.Roll(StallTune.RELIC_ODDS, random)
 		if not relic or table.find(list, relic) then continue end
+		if owner and RelicsService.CopiesOf(owner, relic) >= RelicsCore.MOST_COPIES then continue end
 		if unlike and table.find(unlike, relic) and #DataCore.Relics.All > FRESH_RELICS then continue end
 		table.insert(list, relic)
 	end
 	return list
 end
 
--- Four different upgrades players can take (Enabled, not switched off), each at a rarity rolled as the pod's are.
+-- Whether everybody here holds the most of upgrade `upgradeId`.
+local function isMostForAll(upgradeId: number): boolean
+	for _, player in Players:GetPlayers() do
+		if UpgradesService.CanTake(player, upgradeId) then return false end
+	end
+	return true
+end
+
+-- Four different upgrades players can take (Enabled, not switched off), each at a rarity rolled as the pod's are. The
+-- stand is the whole squad's, so one somebody holds the most of is still dealt (it stands grey for them); one everybody
+-- does only fills a pad nothing else can.
 local function rollCards(): { TCard }
-	local pool: { TData.TUpgrade } = {}
+	local pool: { TData.TUpgrade }, spent: { TData.TUpgrade } = {}, {}
 	for _, upgrade in DataCore.Upgrades.All do
-		if SwitchesCore.IsOn("Upgrades", upgrade.Name) then table.insert(pool, upgrade) end
+		if not SwitchesCore.IsOn("Upgrades", upgrade.Name) then continue end
+		table.insert(if isMostForAll(upgrade.Id) then spent else pool, upgrade)
 	end
 	local list: { TCard } = {}
-	while #list < StallCore.CARDS and #pool > 0 do
-		local upgrade = table.remove(pool, random:NextInteger(1, #pool)) :: TData.TUpgrade
-		table.insert(list, { Id = upgrade.Id, Rarity = UpgradesCore.RollRarity(random:NextNumber()) })
+	for _, from in { pool, spent } do
+		while #list < StallCore.CARDS and #from > 0 do
+			local upgrade = table.remove(from, random:NextInteger(1, #from)) :: TData.TUpgrade
+			table.insert(list, { Id = upgrade.Id, Rarity = UpgradesCore.RollRarity(random:NextNumber()) })
+		end
 	end
 	return list
 end
@@ -375,6 +392,11 @@ function StallService.Open(canSearch: boolean): boolean
 		if isChestOffered(player) then AnalyticsEventsService.LogOffer(player, "MythicChest", "Shown") end
 	end
 	return true
+end
+
+-- The floor of the standing stall's opening, where the squad comes in between its stands; nil with none standing.
+function StallService.Front(): Vector3?
+	return if pieces then (pieces[EPieces.Counter] * CFrame.new(0, 0, -FRONT_OUT)).Position else nil
 end
 
 -- The rest is over: the robot packs up and leaves.
@@ -601,7 +623,7 @@ ClientNetworkStall.Roll.On(function(player: Player)
 
 	done += 1
 	rolls[player] = done
-	local counter = rollRelics(counterOf(player))
+	local counter = rollRelics(counterOf(player), player)
 	counters[player] = counter
 	local list = boughtOf(player)
 	for index = 1, StallCore.RELICS do

@@ -1,9 +1,10 @@
 -- The Gem Drill (PlanEvents.md section 6): a drill warned on the floor in gold drops out of orbit anywhere on the map,
 -- throws the monsters round it, braces and digs. Its noise draws the crowd (a ward, DefenseService: a wall monsters
 -- bite, its pull weighing it over a player), and while it is bitten it jams and digs slower. Each vein it strikes on
--- the way down pays every player Gold and Gems, the last its jackpot; broken, it pays nothing more. On a map with a
--- rock roof it drills in through it and away through the floor (Client/Utils/drillBore). One event at a
--- time: EventsService (init) schedules it and steps it, and it never runs with a boss (a boss due waits for it).
+-- the way down pays every player Gold and Gems, the last its jackpot; broken, it pays nothing more. With every monster
+-- dead and only it holding the wave open it races to the bottom, every vein paid (Hurry). On a map with a rock roof it
+-- drills in through it and away through the floor (Client/Utils/drillBore). One event at a time: EventsService (init)
+-- schedules it and steps it, and it never runs with a boss (a boss due waits for it).
 -- It adds no body: it is a ward, not an enemy, so nothing of it counts against the cap.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -163,6 +164,8 @@ type TDrill = {
 	Veins: number,
 	Health: number,
 	MaxHealth: number,
+	-- Nothing is left to fight: it digs to the bottom at its rush's pace (Hurry), and no bite counts any more.
+	IsRushed: boolean,
 	-- What its whole dig pays the party.
 	GoldPot: number,
 	GemPot: number,
@@ -309,6 +312,7 @@ function Drill.Start(complete: (player: Player) -> ()): boolean
 		Veins = 0,
 		Health = 0,
 		MaxHealth = 0,
+		IsRushed = false,
 		GoldPot = 0,
 		GemPot = 0,
 		PartySize = 1,
@@ -324,9 +328,10 @@ function Drill.Start(complete: (player: Player) -> ()): boolean
 	return true
 end
 
--- Its pace now: nothing while it braces, slowed while bitten.
+-- Its pace now: nothing while it braces, slowed while bitten, its rush's once hurried.
 local function rateOf(drill: TDrill, now: number): number
 	if now < drill.DigsAt then return 0 end
+	if drill.IsRushed then return 1 / drillTune.RUSH_SECONDS end
 	local rate = 1 / Tune.DIG_SECONDS
 	if now - drill.BittenAt < Tune.JAM_SECONDS then
 		rate *= Tune.JAM_RATE
@@ -398,6 +403,13 @@ local function finish(drill: TDrill, outcome: number)
 	end
 end
 
+-- Nothing left to fight, and nobody to bite it: it only needs time, so it races to the bottom, every vein it had left
+-- struck and paid on the way.
+function Drill.Hurry()
+	local drill = active
+	if drill and drill.IsStanding then drill.IsRushed = true end
+end
+
 -- Recalls it now, paid so far kept (the console's `event clear`).
 function Drill.Sink()
 	local drill = active
@@ -418,6 +430,7 @@ end
 
 -- A bite or a blast on it: it jams, and its health goes down by all of it.
 local function bitten(drill: TDrill, damage: number): number
+	if drill.IsRushed then return 0 end
 	drill.BittenAt = TimeCore.GameClock
 	drill.Health = math.max(drill.Health - damage, 0)
 	drill.IsDirty = true

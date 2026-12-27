@@ -8,6 +8,7 @@ local ROOT = process.args[1]
 local DRAWS = tonumber(process.args[2]) or 1_000_000
 local PLAYERS = tonumber(process.args[3]) or 4000
 local H = require("./harness")(ROOT)
+local boxTimes = require("../../src/Lobby/Client/Utils/cosmeticBox/boxTimes")
 
 local failures, checks = 0, 0
 local function check(isTrue: any, what: string)
@@ -211,7 +212,24 @@ local boxesNet = setmetatable({}, {
 			Fire = function(_, ...)
 				told[name] = { ... }
 			end,
+			FireExcept = function(...)
+				told[name] = { ... }
+			end,
+			FireAll = function(...)
+				told[name] = { ... }
+			end,
 		}
+	end,
+})
+-- What the chat is told waits for the show: kept here, run by hand. What goes to the other lobbies, and who hears them.
+local later, published, hear = {}, {}, nil
+local laterIn = 0
+H.StubService("MessagingService", {
+	PublishAsync = function(_, _, message)
+		table.insert(published, message)
+	end,
+	SubscribeAsync = function(_, _, fn)
+		hear = fn
 	end,
 })
 local isRestricted = false
@@ -234,11 +252,20 @@ H.Stub("ServerScriptService/GlobalServer/Services/AnalyticsEventsService", {
 		table.insert(sources, `{source}:{item}`)
 	end,
 })
+H.Task = setmetatable({
+	delay = function(seconds, fn)
+		table.insert(later, fn)
+		laterIn = seconds
+	end,
+}, { __index = H.Task })
+H.Rewrite["ServerScriptService/Server/Services/BoxesService"] = function(source: string): string
+	return (string.gsub(source, "game%.JobId", '"this lobby"'))
+end
 H.Replace("ServerScriptService/Server/Services/BoxesService", `{ROOT}/src/Lobby/Server/Services/BoxesService.luau`)
 local BoxesService = H.require("ServerScriptService/Server/Services/BoxesService")
 local prizes = H.require("ServerScriptService/GlobalServer/Utils/prizes")
 
-local player = {}
+local player = { UserId = 77, DisplayName = "Opener" }
 -- A profile holding this, loaded into the lobby.
 local function join(gems: number, free: number?, bought: number?): any
 	profiles[player] = { Gems = gems, Level = 1, Xp = 0, Entitlements = {}, Loadout = { Owned = {}, Equipped = {} } }
@@ -369,6 +396,112 @@ check(
 	"a piece switched off was given"
 )
 SwitchesCore.Set({})
+
+-- What everybody else is shown of an opening, and what the chats hear: the best new prize of a press, an Epic in this
+-- lobby alone, a Legendary or a Mythic in every one, and only once its show is over.
+BoxesService.OnStart()
+check(hear ~= nil, "the other lobbies are not listened to")
+join(1000000000, 0)
+press(3)
+check(
+	told.Shown and told.Shown[1] == player and told.Shown[2] == 77 and told.Shown[3] == box.Id,
+	"the others were not told whose opening it is"
+)
+check(told.Shown[4] == told.Opened[4] and #told.Shown[4] == 3, "the others were told of other prizes")
+check(told.Shown[5] == 0 and told.Shown[6] == false, "an opening with Gems was told as snacks', or as hurried")
+profiles[player].Entitlements.BoxSkip = true
+profiles[player].Snacks = { Free = 2, Bought = 0 }
+press(2)
+check(told.Shown[5] == 2 and told.Shown[6] == true, "two snacks with AUTO SKIP were told as something else")
+told.Shown = nil
+press(0)
+check(told.Shown == nil, "a press refused was shown to the others")
+
+local RANKS = { Epic = 1, Legendary = 2, Mythic = 3 }
+local heard = { 0, 0, 0 }
+for _ = 1, 40 do
+	join(1000000000, 0)
+	for _ = 1, 30 do
+		table.clear(later)
+		table.clear(published)
+		told.Announced = nil
+		if press(10) == 0 then break end
+		local rank, place = 0, 0
+		for _, result in told.Opened[4] do
+			local its = RANKS[box.Prizes[result.Prize].Rarity] or 0
+			if #result.Looks > 0 and its > rank then
+				rank, place = its, result.Prize
+			end
+		end
+		check(told.Announced == nil and #published == 0, "a prize was told of before its show was over")
+		check(#later == (if rank > 0 then 1 else 0), `{#later} lines for a best new rank of {rank}`)
+		for _, fn in later do
+			fn()
+		end
+		if rank == 0 then continue end
+		heard[rank] += 1
+		local line = told.Announced
+		check(
+			line and line[1] == "Opener" and line[2] == box.Id and line[3] == place,
+			"the chat was told of another prize"
+		)
+		check(#published == (if rank >= 2 then 1 else 0), `rank {rank} went to the other lobbies {#published} times`)
+	end
+end
+check(heard[1] > 0 and heard[2] > 0 and heard[3] > 0, `told of {table.concat(heard, ", ")}: one kind never came`)
+-- Its line waits for the show: the prize out (boxTimes), the little one's way out of the big box before it, and the
+-- others gathered in before it is held up (BoxesController/Crowd).
+local function shownBy(rarity: string, count: number, snacks: number, isHurried: boolean): number
+	local rarities = table.create(count, "Common")
+	rarities[count] = rarity
+	local isQuick = isHurried and rarity == "Epic"
+	local beats = if count > 1 or isQuick then boxTimes.OfMany(rarities, isQuick) else boxTimes.Of(rarity)
+	return boxTimes.Fed(beats, snacks, isQuick).OutAt + 0.87 + (if count > 1 then 0.9 else 0.4)
+end
+for _, isHurried in { false, true } do
+	for _, count in { 1, 5, 10 } do
+		local seen = {}
+		for _ = 1, 4000 do
+			if seen.Epic and seen.Legendary and seen.Mythic then break end
+			if (seen.Presses or 0) % 25 == 0 then
+				join(1000000000, 0)
+				if isHurried then profiles[player].Entitlements.BoxSkip = true end
+			end
+			seen.Presses = (seen.Presses or 0) + 1
+			table.clear(later)
+			if press(count) ~= count or #later == 0 then continue end
+			later[1]()
+			local rarity = box.Prizes[told.Announced[3]].Rarity
+			seen[rarity] = true
+			for _, snacks in { 0, count } do
+				local by = shownBy(rarity, count, snacks, isHurried)
+				check(
+					laterIn >= by and laterIn < by + 5,
+					`{rarity} of {count}{if isHurried then " with AUTO SKIP" else ""}: held up at {by}, told of at {laterIn}`
+				)
+			end
+		end
+		check(seen.Epic and seen.Legendary, `x{count}: no Epic or no Legendary to time`)
+	end
+end
+local great = published[1] or { Name = "Opener", Box = box.Id, Prize = 1, From = "this lobby" }
+for what, data in
+	{
+		["this lobby's own"] = { Name = "Opener", Box = box.Id, Prize = 1, From = "this lobby" },
+		["a box that is not there"] = { Name = "Else", Box = 200, Prize = 1, From = "another" },
+		["a prize that is not there"] = { Name = "Else", Box = box.Id, Prize = 99, From = "another" },
+		["no name"] = { Box = box.Id, Prize = 1, From = "another" },
+		["no table"] = "junk",
+	} :: { [string]: any }
+do
+	told.Announced = nil
+	hear({ Data = data })
+	check(told.Announced == nil, `the chat repeated a message with {what}`)
+end
+told.Announced = nil
+hear({ Data = { Name = "Else", Box = great.Box, Prize = great.Prize, From = "another" } })
+check(told.Announced and told.Announced[1] == "Else", "another lobby's great prize was not told of")
+print(`\nTold of in the chat: {heard[1]} Epic, {heard[2]} Legendary, {heard[3]} Mythic`)
 
 -- Snacks as a prize: the limit, what is over it, and one paid for.
 local function given(free: number, bought: number, amount: number, context: any?): any

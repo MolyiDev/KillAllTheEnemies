@@ -945,7 +945,7 @@ function crusherShow.Impact(
 		if root then crusherFx.Pancake(root.Position - UP * 2.5) end
 		if Context.IsSelf(player) then
 			Context.Shake(Tune.PANCAKE_SHAKE, 0.6, 0.5)
-			Context.Word((if root then root.Position else current.At) + UP * 2, "SPLAT!")
+			Context.Word((if root then root.Position else current.At) + UP * 2, "SQUASH!")
 		end
 	end
 	if slam <= 0 then return end

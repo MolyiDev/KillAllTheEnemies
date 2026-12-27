@@ -25,6 +25,7 @@ local GemPayout = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Gem
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
+local WorldPrompt = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.WorldPrompt)
 local Levitation = require(script.Levitation)
 local Panel = require(script.Panel)
 local Types = require(script.Types)
@@ -65,6 +66,8 @@ local state: Types.TAfkState = {
 	SecondsAt = source(os.clock()),
 	Gems = source(0),
 	Xp = source(0),
+	Snacks = source(0),
+	SnackAt = source(-math.huge),
 	NextAt = source(os.clock()),
 	Interval = source(AfkCore.DEFAULTS.IntervalSeconds),
 	GemsPer = source(AfkCore.DEFAULTS.Gems),
@@ -363,6 +366,7 @@ ServerNetworkAfk.Session.On(
 		seconds: number,
 		gems: number,
 		xp: number,
+		snacks: number,
 		secondsToNext: number,
 		interval: number,
 		gemsPer: number,
@@ -375,6 +379,7 @@ ServerNetworkAfk.Session.On(
 			state.Clock(now)
 			state.Gems(gems)
 			state.Xp(xp)
+			state.Snacks(snacks)
 			state.NextAt(now + secondsToNext)
 			state.Interval(interval)
 			state.GemsPer(gemsPer)
@@ -385,12 +390,13 @@ ServerNetworkAfk.Session.On(
 )
 
 -- Paid already: until each piece lands, the HUD must not show it. The Session that follows sets the totals.
-ServerNetworkAfk.Paid.On(function(gems: number, xp: number)
+ServerNetworkAfk.Paid.On(function(gems: number, xp: number, hasSnack: boolean)
 	local now = UiClock.Now()
 	vide.batch(function()
 		state.PaidAt(now)
 		state.PaidGems(gems)
 		state.PaidXp(xp)
+		if hasSnack then state.SnackAt(now) end
 		if gems > 0 then heldGems(heldGems() + gems) end
 		if xp > 0 then heldXp(heldXp() + xp) end
 	end)
@@ -400,12 +406,22 @@ ServerNetworkAfk.Paid.On(function(gems: number, xp: number)
 	local held = heldXp()
 	barFrom, barTo = PrizesCore.BarSpan(ProfileController.Level, ProfileController.Xp - held, held)
 	stir(now + Panel.MOTION_SECONDS)
-	uiSounds.Play("Deal")
+	if hasSnack then
+		uiSounds.Reward("Legendary")
+	else
+		uiSounds.Play("Deal")
+	end
 end)
 
 -- Said on the panel's line, which the idle watch clears once the time is up.
 ServerNetworkAfk.Failed.On(function(reason: number)
-	if not isAfkWorld then return end
+	-- The lobby has no panel to say it on: the keeper's plate does.
+	if not isAfkWorld then
+		local prompt = AfkCore.FindPrompt()
+		if prompt then WorldPrompt.Refuse(prompt, Translate.Mark("COULDN'T MOVE YOU")) end
+		uiSounds.Play("Back")
+		return
+	end
 	failUntil = os.clock() + Tune.FAIL_SECONDS
 	say(Translate.T(FAILS[reason] or FAILS[AfkCore.EFail.Teleport]), "Bad")
 end)

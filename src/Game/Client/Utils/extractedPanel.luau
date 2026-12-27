@@ -264,6 +264,8 @@ export type TRun = {
 	-- The bonus's share of the run's Gems (0.3: +30%).
 	Share: number,
 	Mission: number,
+	-- The BOX SNACKS that came with it.
+	Snacks: number?,
 	-- The run's mission was not done as the pod took them home: its prize stayed behind.
 	IsMissionLeft: boolean?,
 	Wave: number,
@@ -761,8 +763,8 @@ local function payRow(clock: TClock, spec: { [string]: any }): Frame
 		if spec.Note
 			then Lettered.Amount({
 				Name = "Note",
-				Lead = EIcons.Gem,
-				Before = "FRIEND BOOST",
+				Lead = spec.NoteLead,
+				Before = spec.NoteBefore,
 				AnchorPoint = Vector2.new(0, 0.5),
 				Position = UDim2.fromOffset(Layout.ROW_LABEL_X, Layout.ROW_NOTE_Y),
 				Size = Layout.ROW_NOTE_SIZE,
@@ -843,6 +845,8 @@ function extractedPanel.Extracted(run: TRun, order: number, buttons: TButtons): 
 			Icon = EIcons.Gem,
 			Label = "RUN GEMS",
 			Note = if run.FriendGems > 0 then `+{Components.Commas(run.FriendGems)}` else nil,
+			NoteLead = EIcons.Gem,
+			NoteBefore = "FRIEND BOOST",
 			Color = Colors.GEM,
 			Amount = run.RunGems,
 		},
@@ -861,6 +865,9 @@ function extractedPanel.Extracted(run: TRun, order: number, buttons: TButtons): 
 				then "MISSION NOT DONE"
 				elseif run.Mission > 0 then "MISSION DONE"
 				else "NO MISSION",
+			Note = if (run.Snacks or 0) > 0 then `+{run.Snacks}` else nil,
+			NoteLead = EIcons.BoxSnack,
+			NoteBefore = "FIRST TIME",
 			Color = if isMissionLeft then Palette.Gold else Palette.Green,
 			Amount = run.Mission,
 		},

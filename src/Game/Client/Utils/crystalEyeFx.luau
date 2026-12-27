@@ -895,7 +895,7 @@ function crystalEyeFx.Stop(beam: TBeam, isKilled: boolean)
 	creatureFx.Crater(beam.From + beam.Way, 3 + 2.5 * fill, 0.7, 0.45)
 	creatureFx.Later(0.06, function()
 		creatureFx.Burst("Bone", 18, at)
-		creatureFx.Burst("Pixels", math.ceil(16 * fill), at)
+		creatureFx.Burst("Sparks", math.ceil(16 * fill), at)
 	end)
 	creatureFx.Later(0.2, function()
 		creatureFx.Burst("Embers", math.ceil(24 * fill), at)
@@ -905,8 +905,7 @@ end
 -- It burned a player at `at`.
 function crystalEyeFx.Burned(at: Vector3)
 	creatureFx.Burst("Core", 1, at)
-	creatureFx.Burst("Sparks", 9, at)
-	creatureFx.Burst("Pixels", 8, at)
+	creatureFx.Burst("Sparks", 17, at)
 end
 
 -- Its two blades through the floor at `left`, then `right` a hair later.

@@ -125,6 +125,14 @@ function BoxesCore.IsOut(box: TData.TBox): boolean
 	return SwitchesCore.IsOn("Boxes", box.Name)
 end
 
+-- Whether any box is there for players now: with none, nobody is told of snacks, given or sold any.
+function BoxesCore.HasOut(): boolean
+	for _, box in DataCore.Boxes.Every do
+		if BoxesCore.IsOut(box) then return true end
+	end
+	return false
+end
+
 -- The looks of each of the box's prizes that can be given now, none for a prize that is out: one of its looks is kept
 -- from players or switched off (for a prize of one look a win, all of them are). A box tried out before it is out gives
 -- every one.

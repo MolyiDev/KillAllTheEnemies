@@ -67,6 +67,16 @@ kit.Swings = table.freeze({
 })
 
 local data: TData.TEnemy = table.clone(SpiderQueen)
+data.Pieces = {
+	Of = "Ember",
+	Bricks = {
+		Color3.fromRGB(190, 198, 216),
+		Color3.fromRGB(233, 213, 170),
+		Color3.fromRGB(233, 213, 170),
+		Color3.fromRGB(233, 213, 170),
+	},
+	Hero = Color3.fromRGB(233, 213, 170),
+}
 data.Id = EEnemiesIds.RedQueen
 data.VersionOf = EEnemiesIds.SpiderQueen
 data.Name = "Red Queen"

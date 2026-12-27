@@ -216,7 +216,7 @@ local throwWind = dinoFx.NewThrower("RedQueenWind", 12, function(layer)
 		emitter.Drag = 0.6
 		emitter.Size = numbers({ 0, 0.2, 0.3, 0.75, 1, 0.1 })
 		emitter.Transparency = numbers({ 0, 0.5, 0.4, 0.35, 1, 1 })
-		emitter.Color = ramp(C.RED_HOT, C.RED, C.RED_DEEP)
+		emitter.Color = ramp(C.RED_HOT, C.SILK, C.SILK_DEEP)
 		emitter.LightEmission = 0.5
 	end)
 	-- Dust laid flat along the floor by the push of her: low, fast, held down.
@@ -244,6 +244,9 @@ local throwWind = dinoFx.NewThrower("RedQueenWind", 12, function(layer)
 	end)
 end)
 
+-- Stone still hot from a blade, between its gold and its dark.
+local HOT_STONE = Color3.fromRGB(255, 122, 34)
+
 -- Steel on stone, blade after blade: thick sparks flung back over the cut.
 local throwSteel = dinoFx.NewThrower("RedQueenSteel", 16, function(layer)
 	layer("Sparks", SPRITES.BLOCK, function(emitter)
@@ -255,10 +258,11 @@ local throwSteel = dinoFx.NewThrower("RedQueenSteel", 16, function(layer)
 		emitter.Drag = 2.5
 		emitter.Acceleration = Vector3.new(0, -40, 0)
 		emitter.Size = numbers({ 0, 0.85, 0.7, 0.5, 1, 0.1 })
-		emitter.Color = ramp(C.STEEL_HOT, C.STEEL, C.RED_DEEP)
+		emitter.Color = ramp(C.STEEL_HOT, C.STEEL, C.BONE_DEEP)
 		emitter.LightEmission = 1
 		emitter.Brightness = 2
 	end)
+	-- It cools gold, orange, dark, never her red: red bits off a floor read as blood.
 	layer("Hot", SPRITES.BLOCK, function(emitter)
 		emitter.SpreadAngle = Vector2.new(50, 50)
 		emitter.Lifetime = NumberRange.new(0.4, 0.8)
@@ -266,7 +270,7 @@ local throwSteel = dinoFx.NewThrower("RedQueenSteel", 16, function(layer)
 		emitter.Drag = 2
 		emitter.Acceleration = Vector3.new(0, -34, 0)
 		emitter.Size = numbers({ 0, 0.7, 0.5, 0.5, 1, 0 })
-		emitter.Color = ramp(C.RED_HOT, C.RED, C.RED_DEEP, C.RED_DARK)
+		emitter.Color = ramp(C.RED_HOT, C.STEEL, HOT_STONE, C.BONE_DEEP, C.ROCK_DEEP)
 		emitter.LightEmission = 0.6
 		emitter.Brightness = 1.4
 	end)
@@ -295,7 +299,8 @@ local throwSteel = dinoFx.NewThrower("RedQueenSteel", 16, function(layer)
 	end)
 end)
 
--- Her silk parting: a white heart, bars cracked off it down the line both ways, shreds hanging red.
+-- Her silk parting: a white heart, bars cracked off it down the line both ways, shreds hanging pale (red ones fall like
+-- drops).
 local throwSilk = dinoFx.NewThrower("RedQueenSilk", 4, function(layer)
 	layer("Heart", SPRITES.BLOCK, function(emitter)
 		emitter.Lifetime = NumberRange.new(0.08, 0.11)
@@ -323,7 +328,7 @@ local throwSilk = dinoFx.NewThrower("RedQueenSilk", 4, function(layer)
 		emitter.Speed = NumberRange.new(70, 120)
 		emitter.Drag = 4
 		emitter.Size = numbers({ 0, 1.2, 1, 0.3 })
-		emitter.Color = ramp(Color3.new(1, 1, 1), C.RED_HOT, C.RED)
+		emitter.Color = ramp(Color3.new(1, 1, 1), C.RED_HOT, C.SILK)
 		emitter.LightEmission = 1
 		emitter.Brightness = 2
 	end)
@@ -334,7 +339,7 @@ local throwSilk = dinoFx.NewThrower("RedQueenSilk", 4, function(layer)
 		emitter.Drag = 4
 		emitter.Acceleration = Vector3.new(0, -12, 0)
 		emitter.Size = numbers({ 0, 0.8, 0.7, 0.55, 1, 0 })
-		emitter.Color = ramp(C.SILK, C.RED, C.RED_DEEP)
+		emitter.Color = ramp(C.SILK, C.SILK, C.SILK_DEEP)
 		emitter.LightEmission = 0.5
 		emitter.Brightness = 1.3
 	end)
@@ -344,7 +349,7 @@ local throwSilk = dinoFx.NewThrower("RedQueenSilk", 4, function(layer)
 		emitter.Speed = NumberRange.new(1, 5)
 		emitter.Acceleration = Vector3.new(0, -14, 0)
 		emitter.Size = numbers({ 0, 0.5, 0.7, 0.35, 1, 0 })
-		emitter.Color = ramp(C.SILK, C.RED, C.RED_DEEP)
+		emitter.Color = ramp(C.SILK, C.SILK, C.SILK_DEEP)
 		emitter.LightEmission = 0.4
 	end)
 end)

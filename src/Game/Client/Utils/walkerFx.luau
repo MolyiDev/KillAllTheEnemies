@@ -15,6 +15,7 @@ local C = creatureFx.COLORS
 local SPRITES = creatureFx.SPRITES
 local numbers, ramp = creatureFx.Numbers, creatureFx.Ramp
 local UP = Vector3.yAxis
+local LIGHT = creatureFx.LIGHTS.Egg
 
 local Tune = table.freeze({
 	-- Each layer is taken from these many copies in turn: two bursts of it in one frame both draw.
@@ -73,8 +74,8 @@ local function build()
 			it.Color = ramp(C.ROCK_PALE, C.ROCK_PALE, C.ROCK)
 			it.LightEmission = 0
 		end)
-		-- Yolk: solid red that flies, falls and is gone dark. Near solid: lit, red over the cave's blue rock is pink.
-		layer("Yolk", SPRITES.BLOCK, anchor, function(it)
+		-- An egg's shell in bits, that fly and fall: dry, never what was in it (red bits thrown off her read as blood).
+		layer("Shell", SPRITES.BLOCK, anchor, function(it)
 			it.EmissionDirection = Enum.NormalId.Top
 			it.SpreadAngle = Vector2.new(62, 62)
 			it.Lifetime = NumberRange.new(0.5, 0.95)
@@ -82,21 +83,19 @@ local function build()
 			it.Drag = 1.2
 			it.Acceleration = Vector3.new(0, -62, 0)
 			it.Size = numbers({ 0, 0.7, 0.25, 1.15, 0.7, 0.9, 1, 0 })
-			it.Color = ramp(C.RED_HOT, C.RED, C.RED_DEEP, C.RED_DARK)
-			it.LightEmission = 0.12
-			it.Brightness = 1.9
+			it.Color = ramp(C.SILK, C.BONE, C.BONE_DEEP)
+			it.LightEmission = 0
 		end)
 		-- The same, a little of it: an egg hit, or straining.
-		layer("Drip", SPRITES.BLOCK, anchor, function(it)
+		layer("Flakes", SPRITES.BLOCK, anchor, function(it)
 			it.EmissionDirection = Enum.NormalId.Top
 			it.SpreadAngle = Vector2.new(70, 70)
 			it.Lifetime = NumberRange.new(0.35, 0.6)
 			it.Speed = NumberRange.new(7, 17)
 			it.Acceleration = Vector3.new(0, -48, 0)
 			it.Size = numbers({ 0, 0.55, 0.3, 0.6, 1, 0 })
-			it.Color = ramp(C.RED, C.RED_DEEP, C.RED_DARK)
-			it.LightEmission = 0.12
-			it.Brightness = 1.8
+			it.Color = ramp(C.BONE, C.BONE_DEEP)
+			it.LightEmission = 0
 		end)
 		-- The light in an egg, through its shell.
 		layer("Heart", SPRITES.SOFT, anchor, function(it)
@@ -104,11 +103,11 @@ local function build()
 			it.Speed = NumberRange.new(0)
 			it.Size = numbers({ 0, 2.8, 0.4, 4.4, 1, 3 })
 			it.Transparency = numbers({ 0, 0.9, 0.3, 0.45, 1, 1 })
-			it.Color = ramp(C.RED_HOT, C.RED, C.RED_DEEP)
+			it.Color = ramp(LIGHT.Hot, LIGHT.Full, LIGHT.Deep)
 			it.LightEmission = 1
 			it.ZOffset = 1.5
 		end)
-		-- Hot breath out of an empty cup: she is enraged.
+		-- Bone dust breathed out of an empty cup: she is enraged. Pale: red, it is a wound smoking.
 		layer("Fume", SPRITES.PUFF, anchor, function(it)
 			it.EmissionDirection = Enum.NormalId.Top
 			it.SpreadAngle = Vector2.new(16, 16)
@@ -117,8 +116,8 @@ local function build()
 			it.Drag = 1.6
 			it.Size = numbers({ 0, 0.7, 0.4, 1.7, 1, 2.6 })
 			it.Transparency = numbers({ 0, 0.25, 0.5, 0.55, 1, 1 })
-			it.Color = ramp(C.RED, C.RED_DEEP, C.RED_DARK)
-			it.LightEmission = 0.1
+			it.Color = ramp(C.SILK, C.SILK_DEEP, C.ROCK_DEEP)
+			it.LightEmission = 0
 		end)
 	end
 end
@@ -200,7 +199,7 @@ function walkerFx.Stomp(hoofs: { Vector3 }, ahead: Vector3)
 		-- A shared burst thrown at two places in one frame draws at one: the second hoof is a frame behind.
 		creatureFx.Later((i - 1) * 0.02, function()
 			creatureFx.Burst("Gravel", 14, at + UP * 0.4)
-			creatureFx.Burst("Bars", 6, at + UP * 0.4)
+			creatureFx.Burst("Bars", 6, at + UP * 0.4, nil, "Egg")
 			creatureFx.Ring("RingRock", 2, at + UP * 0.4, 0.8)
 		end)
 		creatureFx.Shake(at, 2, 58)
@@ -218,7 +217,7 @@ end
 function walkerFx.Crush(at: Vector3, radius: number)
 	throw(at + UP * 0.4, nil, { { "Press", 14 } })
 	creatureFx.Burst("Gravel", 20, at + UP * 0.6)
-	creatureFx.Burst("Bars", 12, at + UP * 0.5)
+	creatureFx.Burst("Bars", 12, at + UP * 0.5, nil, "Egg")
 	creatureFx.Ring("RingRock", 4, at + UP * 0.5, 1.3)
 	creatureFx.Crater(at, radius - 0.6, 1.8, 0.75)
 	throwPieces(at + UP, 10, 22, 26)
@@ -229,59 +228,59 @@ end
 -- A shot into an egg at `at` from `from`.
 function walkerFx.EggHit(at: Vector3, from: Vector3?)
 	local back = if from then (from - at).Unit + UP * 0.8 else UP
-	throw(at, back, { { "Drip", 5 }, { "Heart", 1 } })
+	throw(at, back, { { "Flakes", 5 }, { "Heart", 1 } })
 	creatureFx.Burst("Bone", 2, at, back)
 end
 
--- An egg bursts at `at`: white-hot on its first frame, its shell and its yolk all over her back, embers after.
+-- An egg bursts at `at`: white-hot on its first frame, its shell all over her back, embers after.
 function walkerFx.EggPop(at: Vector3)
-	creatureFx.Burst("Core", 2, at)
-	creatureFx.Burst("Glow", 3, at)
-	creatureFx.Burst("Bars", 14, at)
-	throw(at, nil, { { "Yolk", 26 }, { "Heart", 2 } })
+	creatureFx.Burst("Core", 2, at, nil, "Egg")
+	creatureFx.Burst("Glow", 3, at, nil, "Egg")
+	creatureFx.Burst("Bars", 14, at, nil, "Egg")
+	throw(at, nil, { { "Shell", 26 }, { "Heart", 2 } })
 	creatureFx.Burst("Bone", 12, at)
-	throwPieces(at, 10, 15, 26, { C.BONE, C.RED, C.BONE_DEEP, C.RED_DEEP })
+	throwPieces(at, 10, 15, 26, { C.BONE, C.SILK, C.BONE_DEEP, C.BONE })
 	creatureFx.Shake(at, 1.5, 70)
-	-- A second, smaller gush a beat after, then what is left of its light.
+	-- A second, smaller burst a beat after, then what is left of its light.
 	creatureFx.Later(0.09, function()
-		throw(at - UP * 0.6, nil, { { "Yolk", 12 }, { "Heart", 1 } })
+		throw(at - UP * 0.6, nil, { { "Shell", 12 }, { "Heart", 1 } })
 	end)
 	creatureFx.Later(0.2, function()
-		creatureFx.Burst("Embers", 12, at)
-		throw(at - UP * 0.8, nil, { { "Fume", 3 }, { "Drip", 6 } })
+		creatureFx.Burst("Embers", 12, at, nil, "Egg")
+		throw(at - UP * 0.8, nil, { { "Fume", 3 }, { "Flakes", 6 } })
 	end)
 end
 
 -- An egg about to open at `at`, `u` (0 to 1) of the way: its light beats quicker, its shell gives.
 function walkerFx.Strain(at: Vector3, u: number)
-	throw(at, nil, { { "Heart", if u > 0.6 then 2 else 1 }, { "Drip", math.round(1 + 4 * u) } })
+	throw(at, nil, { { "Heart", if u > 0.6 then 2 else 1 }, { "Flakes", math.round(1 + 4 * u) } })
 	if u > 0.35 then creatureFx.Burst("Bone", 2, at + UP) end
 end
 
--- It opens at `at`: what is in it goes up and out in a gush.
+-- It opens at `at`: its shell goes up and out.
 function walkerFx.Hatch(at: Vector3)
-	creatureFx.Burst("Core", 1, at + UP)
-	creatureFx.Burst("Glow", 2, at + UP)
-	throw(at + UP * 0.5, nil, { { "Yolk", 18 }, { "Fume", 3 } })
+	creatureFx.Burst("Core", 1, at + UP, nil, "Egg")
+	creatureFx.Burst("Glow", 2, at + UP, nil, "Egg")
+	throw(at + UP * 0.5, nil, { { "Shell", 18 }, { "Fume", 3 } })
 	creatureFx.Burst("Bone", 9, at + UP * 0.5)
-	throwPieces(at, 5, 11, 20, { C.BONE, C.RED_DEEP })
+	throwPieces(at, 5, 11, 20, { C.BONE, C.BONE_DEEP })
 	creatureFx.Shake(at, 0.8, 50)
 end
 
--- A hatchling in the air at `at`: yolk coming off it.
+-- A hatchling in the air at `at`: shell coming off it.
 function walkerFx.Shed(at: Vector3)
-	throw(at, nil, { { "Drip", 2 } })
+	throw(at, nil, { { "Flakes", 2 } })
 end
 
 -- And down on the floor at `at`.
 function walkerFx.Land(at: Vector3)
-	throw(at + UP * 0.2, nil, { { "Press", 4 }, { "Drip", 5 } })
+	throw(at + UP * 0.2, nil, { { "Press", 4 }, { "Flakes", 5 } })
 	creatureFx.Shake(at, 0.35, 26)
 end
 
 -- One breath of her rage out of the empty cup at `at`.
 function walkerFx.Fume(at: Vector3)
-	throw(at, nil, { { "Fume", 2 }, { "Drip", 1 } })
+	throw(at, nil, { { "Fume", 2 }, { "Flakes", 1 } })
 end
 
 -- Her weight on the floor at `at` as she dies, or as she comes out of it; `strength` 1 her belly.

@@ -398,28 +398,31 @@ local function row(state: Types.TLevelsState, actions: Types.TLevelsActions, lev
 		Size = UDim2.new(1, 0, 0, Layout.CARD.Y),
 		BackgroundTransparency = 1,
 		ZIndex = 3,
-		vide.show(Kept.InTurn(), function(): { any }
-			return {
-				node(state, level, fill, dealt(1)),
-				Card.Build(
-					state,
-					actions,
-					"Free",
-					level,
-					Vector2.new(Layout.FREE_X + Layout.CARD.X / 2, middleY),
-					dealt(2),
-					landsAt(2)
-				),
-				Card.Build(
-					state,
-					actions,
-					"Premium",
-					level,
-					Vector2.new(Layout.PREMIUM_X + Layout.CARD.X / 2, middleY),
-					dealt(3),
-					landsAt(3)
-				),
-			}
+		-- Its three pieces on turns of their own: a whole row was 57 to 77 ms of a phone's frame.
+		Kept.Part(function(): any
+			return node(state, level, fill, dealt(1))
+		end),
+		Kept.Part(function(): any
+			return Card.Build(
+				state,
+				actions,
+				"Free",
+				level,
+				Vector2.new(Layout.FREE_X + Layout.CARD.X / 2, middleY),
+				dealt(2),
+				landsAt(2)
+			)
+		end),
+		Kept.Part(function(): any
+			return Card.Build(
+				state,
+				actions,
+				"Premium",
+				level,
+				Vector2.new(Layout.PREMIUM_X + Layout.CARD.X / 2, middleY),
+				dealt(3),
+				landsAt(3)
+			)
 		end),
 	})
 end

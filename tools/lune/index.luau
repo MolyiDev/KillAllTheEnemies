@@ -683,7 +683,7 @@ local function piece(y: number)
 	}
 end
 
-local mostFlown, visits = 0, 0
+local mostFlown, visits, reads = 0, 0, 0
 for try = 1, 400 do
 	local player = {}
 	local profile = newProfile()
@@ -726,6 +726,15 @@ for try = 1, 400 do
 		owedAtFirst += PrizesCore.AmountOf(entry.Prizes, "Gems")
 	end
 
+	-- Every discovery wears NEW as the visit starts.
+	local unread = {}
+	for key, category in Parts.CATEGORIES do
+		unread[key] = {}
+		for _, record in Parts.RecordsOf(category) do
+			if kept[key][record.Name] then unread[key][record.Id] = true end
+		end
+	end
+
 	local line: { { At: number, Run: () -> () } } = {}
 	local claims
 	claims = Claims.New(state, {
@@ -745,6 +754,15 @@ for try = 1, 400 do
 			return profiles[player].Level, profiles[player].Xp
 		end,
 		Stir = function() end,
+		UnreadOf = function(key)
+			return unread[key]
+		end,
+		Read = function(key, id)
+			check(unread[key][id], `try {try}: {key}/{id} read twice`)
+			check(not Parts.IsReady(state, key, id), `try {try}: {key}/{id} read before it was paid`)
+			unread[key][id] = nil
+			reads += 1
+		end,
 	})
 	claims.Layers()
 	claims.SetGemsTarget(piece(0))
@@ -823,6 +841,13 @@ for try = 1, 400 do
 		not claims.IsPayingOut() and not state.IsAskingAll() and state.Unstruck() == 0,
 		`try {try}: something still runs`
 	)
+	-- The page the last look ends on: read as far as the window shows, and no further.
+	for order, record in Parts.RecordsOf(Parts.CATEGORIES[state.Category()]) do
+		local isSeen = ((order - 1) // 4) * 219 + 5 <= 600
+		if isSeen then
+			check(not unread[state.Category()][record.Id], `try {try}: {record.Name} still wears NEW after 6 s in view`)
+		end
+	end
 	mostFlown += flown.Gems / math.max(owedAtFirst, 1) / 400
 end
 print(

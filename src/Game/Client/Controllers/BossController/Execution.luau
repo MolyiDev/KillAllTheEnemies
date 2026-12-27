@@ -37,6 +37,12 @@ local Types = require(script.Parent.Types)
 local LocalPlayer = Players.LocalPlayer
 local UP = Vector3.yAxis
 local WHITE = Color3.new(1, 1, 1)
+-- Her silk's (the kit's), for what comes off a body wound in it.
+local SILK = Color3.fromRGB(246, 246, 252)
+-- Her blades', for a slash drawn after them in these scenes.
+local STEEL = Color3.fromRGB(138, 154, 184)
+-- What she drinks out of it is light, never her own red: red run out of a body reads as its blood.
+local DRUNK = Color3.fromRGB(255, 206, 110)
 local floorUnder = trexFx.FloorUnder
 -- How an R6 hand holds a tool: the engine's own RightGrip.
 local RIGHT_GRIP = CFrame.new(0, -1, 0, 1, 0, 0, 0, 0, 1, 0, -1, 0)
@@ -91,9 +97,11 @@ local Tune = table.freeze({
 	BODY_REACH = 4,
 	-- Shakes (magnitude, seconds[, kick]), as BossController's.
 	GRIP = { 0.9, 0.22, 0.1 },
+	STRIKE = { 1.8, 0.3, 0.3 },
+	CINCH = { 1.1, 0.22, 0.2 },
+	HUNG = { 0.8, 0.22, 0.14 },
+	SLAM = { 3.2, 0.5, 0.5 },
 	BITE = { 2.4, 0.4, 0.4 },
-	TEAR = { 1.5, 0.3, 0.22 },
-	SNAP = { 2, 0.35, 0.3 },
 	SHOT = { 1, 0.2, 0.16 },
 	FREE = { 2.8, 0.5, 0.4 },
 	LANDING = { 0.8, 0.22, 0.1 },
@@ -116,8 +124,14 @@ local Tune = table.freeze({
 	FEET_THUD = 1.3,
 	-- Each shot into its jaws, the last the one that breaks it off them.
 	SHOT_SIZES = { 1, 1.3, 2.2 },
-	-- The throw's slash is see-through: solid, it hid its head just as the fangs shut.
-	THROW_STREAK = 0.5,
+	-- Her blades' slashes are see-through: solid, they hid the body they wind and the cocoon they swing.
+	SLASH = 0.2,
+	-- The whoosh of the throw is loudest this long before it lands: as the cocoon goes fastest past her.
+	THROW_WHOOSH = 0.1,
+	-- The cocoon coming down, where 1 is her pounce's landing.
+	COCOON_SLAM = 0.6,
+	-- Bricks of the body cut a frame while it hangs, for the burst to throw.
+	CUT_BRICKS = 4,
 	-- The T-Rex's: the stamp that throws the body up, the jaws shut on it in the air, each swing of the shake, each
 	-- bite of the meal, the swallow, the bricks hacked out, a foot put down; the player landing in its jaws and the
 	-- blast in its chest.
@@ -145,8 +159,8 @@ local Tune = table.freeze({
 
 -- The Spider Queen's scene, on its clips' seconds (Assets/models/Bosses/Spider/anim/spider_clips.py: EXE_*, ESC_*;
 -- what the server also needs is in the kit's Execution). The kill: a blade prods the body, both close on it, it is
--- lifted to the jaws, which open, bite, and the body is swung back and thrown. The escape: it rears screeching from
--- the last shot, comes down on its front feet and staggers.
+-- lifted to the jaws, which open on it and spit silk: it is wound shut, drunk from, swung over her back and burst on
+-- the floor. The escape: it rears screeching from the last shot, comes down on its front feet and staggers.
 local SPIDER = table.freeze({
 	POKE = 0.5,
 	-- The body flicked onto its back by the prod lands.
@@ -154,36 +168,66 @@ local SPIDER = table.freeze({
 	GRIP = 1.3,
 	-- The body carried up to its jaws, from just after its blades close on it.
 	LIFT = 1.42,
-	GAPE = 2.3,
+	-- She charges the web in her mouth, her head back and well clear of the body: her fangs part at GAPE, a ball of
+	-- silk grows between them at each of PUMPS (seconds from GAPE), a held breath, and it is let go at SHOT.
+	GAPE = 1.7,
+	PUMPS = table.freeze({ 0.14, 0.5, 0.86 }),
+	SHOT = 2.86,
 	-- The player flailing in its blades, from here.
 	FLAIL = 1.5,
-	BITE = 2.98,
-	SWING = 3.62,
-	THROW = 3.84,
+	-- The kill (Assets/models/Bosses/Spider/anim: kill_A.py's seconds). Her web hits the body's chest at STRIKE, it
+	-- is wound shut by CINCH and unseen under the silk from WRAPPED; her blades let go of it at LET_GO, have its line
+	-- from HOOK, and it drops to the line's end at HUNG. She drinks at each of SIPS, a gulp SIP long to her core, the
+	-- first UP_THREAD of it up the thread. HEAVE is the coil let go: round her right side and over her back, from FALL
+	-- down across her front, onto the kit's LandAt. Both blades have the line all that way and are flung open off it at
+	-- OPEN, which tears it. Then they are wiped across each other at WIPE.
+	STRIKE = 2.93,
+	WRAPPED = 3.79,
+	CINCH = 3.82,
+	LET_GO = 3.93,
+	HOOK = table.freeze({ R = 4.06, L = 4.1 }),
+	HUNG = 4.04,
+	SIPS = table.freeze({ 4.03, 4.36, 4.69 }),
+	SIP = 0.42,
+	UP_THREAD = 0.4,
+	-- She bites the thread off once she has drunk: from there only her blades have it, and none of it is by her head.
+	BITTEN = 5.02,
+	-- Bigger than one seen from close: it is to be read from across the arena.
+	SIP_SIZE = 1.18,
+	-- How thick that thread is: it carries a body, and is seen from as far as the swing is.
+	THREAD = 0.24,
+	HEAVE = 5.22,
+	FALL = 6.05,
+	OPEN = 6.62,
+	WIPE = 7.62,
+	-- And each blade is put down home.
+	HOME = table.freeze({ ["1_L"] = 8.48, ["1_R"] = 8.76 }),
+	-- On the body, in its root's frame: where her silk hits it, and the top of its cocoon, where the thread leaves it.
+	CHEST = Vector3.new(0, 0.6, -0.6),
+	COCOON_TOP = Vector3.new(0, 2.7, 0),
 	-- The escape: the player tears its web off their legs at BURST, before the shots.
 	BURST = 3.12,
 	SCREECH = table.freeze({ 4.54, 5.4 }),
 	-- Its front blades fall from CHOP and come down one after the other, either side of the player; they step home
 	-- last (STAGGER's 1_L and 1_R).
-	CHOP = 5.5,
-	DOWN = table.freeze({ L = 5.78, R = 5.84 }),
+	CHOP = 5.55,
+	DOWN = table.freeze({ L = 5.9, R = 6.04 }),
 	STAGGER = table.freeze({
-		["2_L"] = 5.88,
-		["3_R"] = 6,
-		["2_R"] = 6.16,
-		["3_L"] = 6.28,
-		["1_L"] = 6.97,
-		["1_R"] = 7.12,
+		["2_L"] = 6.4,
+		["3_R"] = 6.6,
+		["2_R"] = 6.82,
+		["3_L"] = 7.04,
+		["1_L"] = 7.56,
+		["1_R"] = 7.96,
 	}),
 	DAZE = 1.3,
-	-- The kill's meal: how long the swallow takes from its jaws to its core, run this far over its spine (inside its
-	-- ribs it would not show); and the breath it lets out after the snap (how long after, for how long).
-	FEED = 0.42,
+	-- What she drinks runs this far over her spine (inside her ribs it would not show); and the breath she lets out at
+	-- the end (when, for how long).
 	BACK_UP = 2,
-	SATED = table.freeze({ 0.3, 0.6 }),
-	-- Where its jaws hold its line, off the point between its fangs (its head's frame): up between their roots, so
-	-- the line leaves its head and not the air under it.
-	JAW_HOLD = Vector3.new(0, 0.75, -0.5),
+	SATED = table.freeze({ 7.72, 0.6 }),
+	-- Where its jaws hold its line, off the point between its fangs (its head's frame): out before them, or the line
+	-- went through its own face on its way to its blades.
+	JAW_HOLD = Vector3.new(0, 0, 0.8),
 	-- Its snare (TEnemySnare), on its three clips' seconds (spider_clips.py: SNARE_*, LINE_*, REEL_*), staged as
 	-- snare_preview.py stages it. ExecuteWeb: the ball swells on its spinnerets over SWELL to BALL studs of radius,
 	-- each front blade is driven into the floor and pulled out again (BRACE), and it is thrown at the kit's Spit as
@@ -215,16 +259,16 @@ local SPIDER = table.freeze({
 	REEL_PACE = 5,
 	REEL_EASE = 0.22,
 	REEL_FAR = 14.6,
-	-- The line has the body by its bound ankles, ANKLE behind its root, and lifts them LEVEL over the floor. The
+	-- The line has the body by its bound ankles, ANKLE behind its root. The
 	-- Hauled clip is cut from HAULED_FROM after the reel starts.
 	ANKLE = 2.85,
-	LEVEL = 0.85,
 	HAULED_FROM = 0.4,
 	-- One of its clips into the next.
 	SEAM = 0.3,
 })
 -- A name for each beat of a run of them, for `due`: made once, not a string a frame.
 local SPIDER_BEATS = table.freeze({
+	Sip = table.freeze({ "Sip1", "Sip2", "Sip3" }),
 	Pull = table.freeze({ "Pull1", "Pull2", "Pull3", "Pull4" }),
 	Brace = table.freeze({ L = "BraceL", R = "BraceR" }),
 	Wrench = table.freeze({ L = "WrenchL", R = "WrenchR" }),
@@ -415,6 +459,11 @@ type TScene = {
 	CrawlRoom: number,
 	CrawlAt: number,
 	Flight: number,
+	-- Where the Spider Queen's thread met the cocoon, last seen: it outlives it.
+	ThreadEnd: Vector3?,
+	-- Its burst made ahead (drinkDry): how many calls in, and done.
+	WarmStep: number,
+	IsCut: boolean,
 	Snared: TSnared?,
 	-- Where the scene's bone took the body from.
 	TakenFrom: CFrame?,
@@ -440,10 +489,6 @@ type TScene = {
 	Skin: Color3,
 	Tracks: { [string]: AnimationTrack },
 	Playing: AnimationTrack?,
-	-- The head once it is torn off: held in the jaws at Hold in the Head bone's frame, with what it wears.
-	Head: BasePart?,
-	Hold: CFrame?,
-	HeadWear: { Instance },
 	Gun: TData.TGun?,
 	GunParts: { BasePart },
 	Muzzle: Attachment?,
@@ -468,7 +513,7 @@ local Execution = {}
 local scenes: { [Player]: TScene } = {}
 -- This client's own scene while its camera has the view, and that view as it waits for the boss.
 local watching: TScene? = nil
-local view = { Eye = Vector3.zero, Look = Vector3.zero, Fov = 70 }
+local view = { Eye = Vector3.zero, Look = Vector3.zero, Fov = 70, EyeSpeed = Vector3.zero, LookSpeed = Vector3.zero }
 -- Each ending's shots as a path (Utils/cameraPath), by the boss's set, built on first use; and where the watcher's
 -- camera is on the one it follows, nil until the scene starts.
 local paths: { [string]: { Kill: cameraPath.TPath, Escape: cameraPath.TPath } } = {}
@@ -599,6 +644,24 @@ end
 -- The tips of its two front blades: left, right.
 local function bladeTips(api: Types.TApi, scene: TScene): (Vector3?, Vector3?)
 	return api.BonePosition(scene.Boss, "Tip1_L"), api.BonePosition(scene.Boss, "Tip1_R")
+end
+
+-- Between those tips; nil while either is not there.
+local function betweenBlades(api: Types.TApi, scene: TScene): Vector3?
+	local left, right = bladeTips(api, scene)
+	return if left and right then left:Lerp(right, 0.5) else nil
+end
+
+-- A slash drawn after each front blade for `seconds`, `strength` strong, in `color`: never her red round a body she
+-- holds, where it reads as its blood.
+local function slashBlades(api: Types.TApi, scene: TScene, color: Color3, seconds: number, strength: number)
+	spiderFx.Painted(color, function()
+		for _, side in BLADE_SIDES do
+			spiderFx.Swing(function()
+				return bladeEdge(api, scene, side)
+			end, seconds, strength)
+		end
+	end)
 end
 
 -- Its jaws for as long as the scene is on (and its clock before `untilClock`): what rides them stops with it.
@@ -879,58 +942,18 @@ local function bodyAt(scene: TScene, now: number): CFrame
 	return awakeAt(scene, now)
 end
 
--- The head comes off in the jaws: its neck let go, held where the fangs have it, with what it wears.
-local function tearHead(api: Types.TApi, scene: TScene)
-	local puppet = scene.Puppet
-	local head = if puppet then puppet:FindFirstChild("Head") else nil
-	local jaws = api.BoneFrame(scene.Boss, "Head")
-	if not puppet or not head or not head:IsA("BasePart") or not jaws then return end
-	for _, joint in puppet:GetDescendants() do
-		if not joint:IsA("JointInstance") and not joint:IsA("WeldConstraint") then continue end
-		local other = if joint.Part0 == head then joint.Part1 elseif joint.Part1 == head then joint.Part0 else nil
-		if not other then continue end
-		if other.Name == "Torso" then
-			joint:Destroy()
-		elseif other.Parent and other.Parent:IsA("Accessory") then
-			table.insert(scene.HeadWear, other.Parent)
-		end
-	end
-
-	head.Anchored = true
-	scene.Head = head
-	scene.Hold = jaws:ToObjectSpace(head.CFrame)
-end
-
--- The fangs shut through the head: it bursts between them, in its own colour.
-local function burstHead(api: Types.TApi, scene: TScene)
-	local head = scene.Head
-	local at, forward = mouthOf(api, scene)
-	if head and at and forward then
-		spiderFx.Crunch(at, forward, head.Color)
-		spiderSounds.Play("Click", at, scene.Boss.InstanceId)
-		spiderSounds.Play("Crunch", at, scene.Boss.InstanceId)
-		impact(api, scene, at, Tune.SNAP)
-	end
-	for _, wear in scene.HeadWear do
-		wear:Destroy()
-	end
-	if head then head:Destroy() end
-	scene.Head = nil
-	scene.Jolt = 1
-end
-
--- The body bursts into its pile where it is (thrown and landed, or dropped by a scene cut short), and is gone.
+-- The body bursts into its pile where it is, and is gone.
 local function burstBody(scene: TScene)
 	local puppet = scene.Puppet
 	if not puppet then return end
-	-- A body loaded from a description pivots on its Head, and a head torn off and burst leaves the model's pivot
-	-- where the jaws had it: the pile, its burst and the revive's camera were all put there, not where the body is.
+	-- A body loaded from a description pivots on its Head: the pile, its burst and the revive's camera are put where
+	-- the body is.
 	puppet.PrimaryPart = scene.Root
-	reviveFx.Crumble(scene.Player, puppet)
+	-- Out of the Spider Queen's silk it bursts white: the revive's own pink and wine read as blood there.
+	reviveFx.Crumble(scene.Player, puppet, if setOf(scene) == "Spider" then colorOf(scene, "Torso") else nil)
 	puppet:Destroy()
 	scene.Puppet = nil
 	scene.Root = nil
-	scene.Head = nil
 end
 
 -- Unseen on this client from here, its looks kept as they are: a body going down a throat is still cut into its own
@@ -1036,16 +1059,26 @@ local function cameraStep(dt: number): (CFrame, number)
 		local floorY = scene.Prone.Y - 0.5
 		local before = heading * Tune.WAIT_AHEAD + heading:Cross(UP) * Tune.WAIT_SIDE
 		local glide = 1 - math.exp(-dt * Tune.GLIDE_RATE)
+		local lastEye, lastLook = view.Eye, view.Look
 		view.Eye = view.Eye:Lerp(
 			Vector3.new(body.X, floorY + Tune.WAIT_UP, body.Z) + before,
 			1 - math.exp(-dt * Tune.WAIT_RATE)
 		)
 		view.Look = view.Look:Lerp((body + UP * 0.8):Lerp(scene.BossHead or body, Tune.WAIT_HEAD), glide)
 		view.Fov += (Tune.WAIT_FOV - view.Fov) * glide
+		if dt > 0 then
+			view.EyeSpeed = (view.Eye - lastEye) / dt
+			view.LookSpeed = (view.Look - lastLook) / dt
+		end
 		eye, look, fov, roll = view.Eye, view.Look, view.Fov, 0
 		-- The scene started: the path is followed from wherever the wait left the view, in the boss's frame.
 		if scene.Stage == "Scene" then
-			follow = cameraPath.From(frame:PointToObjectSpace(eye), frame:PointToObjectSpace(look), fov, scene.Clock)
+			-- Going as it goes: drawn on from rest, it would jump off after the path.
+			local from =
+				cameraPath.From(frame:PointToObjectSpace(eye), frame:PointToObjectSpace(look), fov, scene.Clock)
+			from.EyeSpeed = frame:VectorToObjectSpace(view.EyeSpeed)
+			from.LookSpeed = frame:VectorToObjectSpace(view.LookSpeed)
+			follow = from
 		end
 	else
 		-- Both endings open on the same keys, so the one followed until the server settles it is the kill's; the
@@ -1100,7 +1133,6 @@ end
 -- What both of the Spider Queen's endings share, up to its open jaws.
 local function spiderOpening(api: Types.TApi, scene: TScene)
 	local id = scene.Boss.InstanceId
-	local free = scene.Kit.Free or 0
 	local body = scene.Frame:PointToWorldSpace(scene.Kit.Lie.Position)
 	if due(scene, "Poke", SPIDER.POKE) then
 		local left, right = bladeTips(api, scene)
@@ -1114,24 +1146,23 @@ local function spiderOpening(api: Types.TApi, scene: TScene)
 	spiderBodyCue(scene, "Flail", SPIDER.FLAIL)
 	spiderBodyCue(scene, "Lift", SPIDER.LIFT)
 	if due(scene, "Grip", SPIDER.GRIP) then
-		local left, right = bladeTips(api, scene)
-		if left and right then spiderFx.Nip(left:Lerp(right, 0.5), UP, colorOf(scene, "Torso"), Tune.GRIP_NIP) end
-		for _, side in BLADE_SIDES do
-			spiderFx.Swing(function()
-				return bladeEdge(api, scene, side)
-			end, SPIDER.GAPE - SPIDER.GRIP, 0.3)
-		end
+		local between = betweenBlades(api, scene)
+		if between then spiderFx.Nip(between, UP, colorOf(scene, "Torso"), Tune.GRIP_NIP) end
+		slashBlades(api, scene, SILK, SPIDER.GAPE - SPIDER.GRIP, 0.3)
 		impact(api, scene, body, Tune.GRIP)
 	end
 	if due(scene, "Gape", SPIDER.GAPE) then
 		local mouth = mouthOf(api, scene)
-		if mouth then spiderSounds.Play("Gape", mouth, id) end
-		-- Open until it bites, or until the shots free the player: the ending is not known yet.
-		local open = jawsOf(api, scene)
-		spiderFx.Maw(function()
-			if scene.Clock >= (if scene.IsEscape then free else SPIDER.BITE) then return nil, nil end
-			return open()
-		end, free - SPIDER.GAPE)
+		if mouth then spiderSounds.Play("Swell", mouth, id) end
+		-- Held until it is let go of, or shot in her mouth: the ending is not known yet.
+		spiderFx.Painted(SILK, function()
+			spiderFx.WebBall(scene, function()
+				local head = if scenes[scene.Player] == scene then api.BoneFrame(scene.Boss, "Head") else nil
+				return if head then head * CFrame.new(scene.Kit.Mouth) else nil
+			end, function()
+				return bladeTips(api, scene)
+			end, SPIDER.PUMPS)
+		end)
 	end
 end
 
@@ -1148,58 +1179,208 @@ local function swallow(api: Types.TApi, scene: TScene): (share: number) -> Vecto
 	end
 end
 
--- Its kill: the bite, the body torn off its head, swung back and thrown, the head burst between the fangs.
-local function spiderKill(api: Types.TApi, scene: TScene)
-	local id = scene.Boss.InstanceId
-	local kit = scene.Kit
-	local tear, snap = kit.Tear or 0, kit.Snap or 0
-	if due(scene, "BiteLead", SPIDER.BITE - spiderSounds.Lead("Bite")) then
-		local mouth = mouthOf(api, scene)
-		if mouth then spiderSounds.Play("Bite", mouth, id) end
+-- Everything of the body gone from sight under the silk, what it wears and what those give off too: kept, for its
+-- bricks to be cut from.
+local function wrapBody(scene: TScene)
+	local puppet = scene.Puppet
+	if not puppet then return end
+	swallowBody(scene)
+	for _, instance in puppet:GetDescendants() do
+		-- A face is seen on a head that is not.
+		if instance:IsA("Decal") then instance.LocalTransparencyModifier = 1 end
+		if
+			instance:IsA("ParticleEmitter")
+			or instance:IsA("Beam")
+			or instance:IsA("Trail")
+			or instance:IsA("Light")
+			or instance:IsA("Highlight")
+		then
+			(instance :: any).Enabled = false
+		end
 	end
-	if due(scene, "Bite", SPIDER.BITE) then
-		local mouth, forward = mouthOf(api, scene)
-		if mouth and forward then
-			local skin = colorOf(scene, "Head")
-			spiderFx.Bite(mouth, forward, skin)
-			spiderFx.Worry(jawsOf(api, scene, tear), tear - SPIDER.BITE, skin)
-			impact(api, scene, mouth, Tune.BITE)
+end
+
+-- The thread it is wound on, from her jaws: to the body's chest while it turns, then to the cocoon's top. Each blade
+-- has it from the moment it reaches it, and both hold it to the floor and there, until they are flung open: nil then,
+-- and it falls. The cocoon has burst by then: the thread ends where its top was.
+local function threadPoints(api: Types.TApi, scene: TScene, points: { Vector3 }): { Vector3 }?
+	local root = scene.Root
+	local head = api.BoneFrame(scene.Boss, "Head")
+	if scenes[scene.Player] ~= scene or not head then return nil end
+	table.clear(points)
+	local clock = scene.Clock
+	if clock < SPIDER.BITTEN then points[1] = head:PointToWorldSpace(scene.Kit.Mouth + SPIDER.JAW_HOLD) end
+	if clock < SPIDER.LET_GO then
+		if not root then return nil end
+		points[2] = root.CFrame:PointToWorldSpace(SPIDER.CHEST)
+		return points
+	end
+	if clock >= SPIDER.OPEN then return nil end
+	local top = if root then root.CFrame:PointToWorldSpace(SPIDER.COCOON_TOP) else scene.ThreadEnd
+	if not top then return nil end
+	scene.ThreadEnd = top
+	-- Its right blade has it nearest her jaws, and is on it first.
+	for index = #BLADE_SIDES, 1, -1 do
+		local side = BLADE_SIDES[index]
+		if clock < SPIDER.HOOK[side] then continue end
+		local tip = api.BonePosition(scene.Boss, BLADE_TIPS[side])
+		if tip then points[#points + 1] = tip end
+	end
+	points[#points + 1] = top
+	return points
+end
+
+-- The way what she drinks goes, by how far (0 the cocoon, 1 her core): up the thread to her jaws, then swallow's.
+local function drink(api: Types.TApi, scene: TScene): (share: number) -> Vector3?
+	local down = swallow(api, scene)
+	return function(share: number): Vector3?
+		if share >= SPIDER.UP_THREAD then return down((share - SPIDER.UP_THREAD) / (1 - SPIDER.UP_THREAD)) end
+		local root = scene.Root
+		local jaws = down(0)
+		if not root or not jaws then return jaws end
+		local held = api.BonePosition(scene.Boss, BLADE_TIPS.L) or jaws
+		local top = root.CFrame:PointToWorldSpace(SPIDER.COCOON_TOP)
+		local up = share / SPIDER.UP_THREAD
+		return if up < 0.5 then top:Lerp(held, up * 2) else held:Lerp(jaws, up * 2 - 1)
+	end
+end
+
+-- Her web let go into the body's chest, and the body wound shut in it on her blades: a cocoon hung on its thread.
+local function windShut(api: Types.TApi, scene: TScene)
+	local id = scene.Boss.InstanceId
+	local root = scene.Root
+	if due(scene, "Shot", SPIDER.SHOT) then
+		local mouth = mouthOf(api, scene)
+		if mouth and root then
+			spiderFx.ShootBall(scene, root.CFrame:PointToWorldSpace(SPIDER.CHEST), SPIDER.STRIKE - SPIDER.SHOT)
+			spiderSounds.Play("Spit", mouth, id)
+		end
+	end
+	if due(scene, "Strike", SPIDER.STRIKE) then
+		if root then
+			local chest = root.CFrame:PointToWorldSpace(SPIDER.CHEST)
+			spiderSounds.Play("WebLand", chest, id)
+			impact(api, scene, chest, Tune.STRIKE)
+			local points = {}
+			spiderFx.Line(scene, function()
+				return threadPoints(api, scene, points)
+			end, SPIDER.THREAD)
+			spiderFx.LineRing(scene)
+			local winds = SPIDER.CINCH - SPIDER.STRIKE
+			spiderFx.Cocoon(scene, function()
+				local body = scene.Root
+				return if body then body.CFrame else nil
+			end, winds)
+			spiderSounds.Play("Wind", chest, id)
+			slashBlades(api, scene, SILK, winds, Tune.SLASH)
 		end
 		scene.Jolt = 1
 	end
-	if due(scene, "Fed", kit.HealAt) then
-		spiderFx.Feed(swallow(api, scene), SPIDER.FEED)
+	if due(scene, "Wrapped", SPIDER.WRAPPED) then
+		wrapBody(scene)
+		spiderFx.Unlace(scene.Player, true)
+	end
+	if due(scene, "CinchLead", SPIDER.CINCH - spiderSounds.Lead("Grip")) and root then
+		spiderSounds.Play("Grip", root.Position, id)
+	end
+	if due(scene, "Cinch", SPIDER.CINCH) and root then
+		spiderFx.CocoonPull(scene, false)
+		impact(api, scene, root.Position, Tune.CINCH)
+		scene.Jolt = math.max(scene.Jolt, 0.5)
+	end
+	if due(scene, "Hung", SPIDER.HUNG) and root then
+		spiderFx.LineRing(scene)
+		spiderSounds.Play("Taut", root.Position, id)
+		impact(api, scene, root.Position, Tune.HUNG)
+	end
+end
+
+-- She drinks out of it through its thread, and bites the thread off.
+local function drinkDry(api: Types.TApi, scene: TScene)
+	local id = scene.Boss.InstanceId
+	for n, at in SPIDER.SIPS do
+		if not due(scene, SPIDER_BEATS.Sip[n], at) then continue end
 		local mouth = mouthOf(api, scene)
-		local root = scene.Root
-		if mouth then
-			if root then spiderFx.Tear(mouth, root.Position - mouth, colorOf(scene, "Torso")) end
-			spiderSounds.Play("Tear", mouth, id)
-			impact(api, scene, mouth, Tune.TEAR)
-		end
-		scene.Jolt = math.max(scene.Jolt, 0.6)
+		spiderFx.CocoonPull(scene, true)
+		spiderFx.Painted(DRUNK, function()
+			spiderFx.Sip(drink(api, scene), SPIDER.SIP, SPIDER.SIP_SIZE, n == #SPIDER.SIPS)
+		end)
+		if n == 1 and mouth then spiderSounds.Play("Gather", mouth, id) end
 	end
-	if due(scene, "Swing", SPIDER.SWING) then
-		for _, side in BLADE_SIDES do
-			spiderFx.Swing(function()
-				return bladeEdge(api, scene, side)
-			end, SPIDER.THROW - SPIDER.SWING + 0.1, Tune.THROW_STREAK)
-		end
-	end
-	if due(scene, "ThrowLead", SPIDER.THROW - spiderSounds.Lead("Whoosh")) then
+	if due(scene, "Bitten", SPIDER.BITTEN) then
 		local mouth = mouthOf(api, scene)
-		if mouth then spiderSounds.Play("Whoosh", mouth, id) end
+		if mouth then spiderSounds.Play("ThreadSnap", mouth, id) end
 	end
-	if due(scene, "Thrown", SPIDER.THROW) then
+	-- Hidden under the silk, it is made ready to burst once she has drunk: the slam's frame only throws it.
+	if scene.Clock > SPIDER.BITTEN and scene.Puppet and not scene.IsCut then
+		scene.WarmStep += 1
+		local isBurstReady = spiderFx.WarmBurst(scene.WarmStep, Tune.COCOON_SLAM, SILK)
+		scene.IsCut = isBurstReady
+			and reviveFx.Cut(scene.Player, scene.Puppet, colorOf(scene, "Torso"), Tune.CUT_BRICKS)
+	end
+end
+
+-- It is swung round her and over her back on its thread, down (burstCocoon), and let go; then she wipes her blades,
+-- puts them down and breathes out.
+local function swingDown(api: Types.TApi, scene: TScene)
+	local id = scene.Boss.InstanceId
+	local root = scene.Root
+	local landAt = scene.Kit.LandAt
+	if due(scene, "Heave", SPIDER.HEAVE) and root then
+		spiderSounds.Play("Haul", root.Position, id)
 		spiderFx.Flung(function()
-			local root = scene.Root
-			return if root then root.Position else nil
-		end, kit.LandAt - SPIDER.THROW, colorOf(scene, "Torso"))
+			local body = scene.Root
+			return if body then body.Position else nil
+		end, landAt - SPIDER.HEAVE, SILK)
 	end
-	if due(scene, "Sated", snap + SPIDER.SATED[1]) then
-		spiderFx.Maw(jawsOf(api, scene), SPIDER.SATED[2])
+	if due(scene, "Fall", SPIDER.FALL) then slashBlades(api, scene, SILK, landAt - SPIDER.FALL, Tune.SLASH) end
+	if due(scene, "DownLead", landAt - Tune.THROW_WHOOSH - spiderSounds.Lead("Whoosh")) and root then
+		spiderSounds.Play("Whoosh", root.Position, id)
+	end
+	-- Let go as an act: the thread torn between the blades as they are flung apart.
+	if due(scene, "Open", SPIDER.OPEN) then
+		local between = betweenBlades(api, scene)
+		if between then
+			-- The cocoon's burst is right under it: a flash and a ring of its own would not be seen.
+			spiderFx.Snap(between, true)
+			spiderSounds.Play("Taut", between, id)
+		end
+	end
+	if due(scene, "Wipe", SPIDER.WIPE) then
+		local between = betweenBlades(api, scene)
+		if between then
+			spiderFx.Glint(between)
+			spiderSounds.Play("Sharpen", between, id)
+		end
+	end
+	for leg, at in SPIDER.HOME do
+		if due(scene, leg, at) then footDown(api, scene, leg) end
+	end
+	if due(scene, "Sated", SPIDER.SATED[1]) then
+		-- Gold as what she drank: red off her jaws after a meal reads as blood.
+		spiderFx.Painted(DRUNK, function()
+			spiderFx.Maw(jawsOf(api, scene), SPIDER.SATED[2])
+		end)
 		local mouth = mouthOf(api, scene)
 		if mouth then spiderSounds.Play("Sated", mouth, id) end
 	end
+end
+
+-- The cocoon brought down on the floor: it bursts, and the floor under it.
+local function burstCocoon(api: Types.TApi, scene: TScene)
+	local root = scene.Root
+	if not root then return end
+	local at = root.Position
+	local floor, normal, color = floorUnder(at)
+	-- All of it in her silk's white: her landings' red would lie under the body's bricks.
+	spiderFx.Painted(SILK, function()
+		spiderFx.CocoonBurst(scene)
+		if floor then spiderFx.Slam(floor, normal, color, Tune.COCOON_SLAM, nil, nil, true) end
+	end)
+	spiderSounds.Play("Land", at, scene.Boss.InstanceId)
+	spiderSounds.Play("WebBurst", at, scene.Boss.InstanceId)
+	impact(api, scene, at, Tune.SLAM)
+	scene.Jolt = 1
 end
 
 -- Its escape: knocked back by each shot, reared screeching by the last, down on its front feet and staggering.
@@ -1218,18 +1399,17 @@ local function spiderEscape(api: Types.TApi, scene: TScene)
 	end
 	if due(scene, "Screech", SPIDER.SCREECH[1]) then
 		local mouth = mouthOf(api, scene)
-		spiderFx.Screech(function()
-			return mouthOf(api, scene)
-		end, SPIDER.SCREECH[2] - SPIDER.SCREECH[1])
+		-- White: with shots just gone in, red spat out of its mouth reads as blood.
+		spiderFx.Painted(SILK, function()
+			spiderFx.Screech(function()
+				return mouthOf(api, scene)
+			end, SPIDER.SCREECH[2] - SPIDER.SCREECH[1])
+		end)
 		if mouth then
 			spiderSounds.Play("Shriek", mouth, id)
 			impact(api, scene, mouth, Tune.FREE)
 		end
-		for _, side in BLADE_SIDES do
-			spiderFx.Swing(function()
-				return bladeEdge(api, scene, side)
-			end, 0.3, 1)
-		end
+		slashBlades(api, scene, STEEL, 0.3, 0.85)
 		scene.Jolt = 1
 	end
 	if due(scene, "Landing", kit.Landing) then
@@ -1246,11 +1426,13 @@ local function spiderEscape(api: Types.TApi, scene: TScene)
 		if head then spiderSounds.Play("Whoosh", head, id) end
 	end
 	if due(scene, "Chop", SPIDER.CHOP) then
-		for _, side in BLADE_SIDES do
-			spiderFx.Swing(function()
-				return bladeEdge(api, scene, side)
-			end, SPIDER.DOWN[side] - SPIDER.CHOP, 1)
-		end
+		spiderFx.Painted(STEEL, function()
+			for _, side in BLADE_SIDES do
+				spiderFx.Swing(function()
+					return bladeEdge(api, scene, side)
+				end, SPIDER.DOWN[side] - SPIDER.CHOP, 1)
+			end
+		end)
 	end
 	-- Each blade bites the floor where it comes down, either side of the player: one landing between them was on
 	-- top of the player it had just let go, crater and all.
@@ -2024,7 +2206,7 @@ local function playerShots(api: Types.TApi, scene: TScene)
 	-- Awake in its grip: the revive's own light on the body, so the whole squad sees why this one fights back.
 	if due(scene, "Wake", kit.Trigger) then
 		local root = scene.Root
-		if root then reviveFx.Spark(root.Position) end
+		if root then reviveFx.Spark(root.Position, if setOf(scene) == "Spider" then SILK else nil) end
 	end
 	local draw, shots = kit.Draw, kit.Shots
 	if not draw or not shots then return end
@@ -2054,6 +2236,8 @@ local function playerShots(api: Types.TApi, scene: TScene)
 			)
 		end
 		local back = if muzzle then muzzle.WorldPosition - mouth else UP
+		-- The first bursts the web she holds there.
+		if isSpider and index == 1 then spiderFx.PopBall(scene) end
 		spiderFx.MawHit(mouth, back, Tune.SHOT_SIZES[index] or 1)
 		if index == #shots then spiderFx.Smoke(jawsOf(api, scene), kit.EscapeLength - at) end
 		if isSpider then
@@ -2140,6 +2324,8 @@ local function finish(scene: TScene)
 	if scene.HiddenConnection then scene.HiddenConnection:Disconnect() end
 	if scene.WornConnection then scene.WornConnection:Disconnect() end
 	if scene.Puppet then scene.Puppet:Destroy() end
+	-- The cocoon ends once its body is gone, and a destroyed part still says where it was.
+	scene.Root = nil
 	dropDynamite(scene)
 end
 
@@ -2168,6 +2354,9 @@ local function claim(boss: Types.TBoss, kit: TData.TEnemyExecution, player: Play
 		CrawlRoom = 0,
 		CrawlAt = now,
 		Flight = 0,
+		ThreadEnd = nil,
+		WarmStep = 0,
+		IsCut = false,
 		Snared = nil,
 		TakenFrom = nil,
 		IsStalking = false,
@@ -2185,9 +2374,6 @@ local function claim(boss: Types.TBoss, kit: TData.TEnemyExecution, player: Play
 		Skin = WHITE,
 		Tracks = {},
 		Playing = nil,
-		Head = nil,
-		Hold = nil,
-		HeadWear = {},
 		Gun = nil,
 		GunParts = {},
 		Muzzle = nil,
@@ -2374,27 +2560,20 @@ local function step(api: Types.TApi, scene: TScene)
 	end
 
 	if isSpider then
-		spiderKill(api, scene)
+		windShut(api, scene)
+		drinkDry(api, scene)
+		swingDown(api, scene)
 	elseif isTRex then
 		trexKill(api, scene)
 	end
-	-- A body thrown aside: its head torn off and held in the jaws until they shut through it.
-	local tear, snap = kit.Tear, kit.Snap
-	if tear and due(scene, "Tear", tear) then tearHead(api, scene) end
-	local head, hold = scene.Head, scene.Hold
-	local jaws = if head then api.BoneFrame(scene.Boss, "Head") else nil
-	if head and hold and jaws then head.CFrame = jaws * hold end
-	if snap and due(scene, "Snap", snap) then burstHead(api, scene) end
 	-- A body eaten: head first, gone, then back out as its bricks.
 	local gone, spit = kit.Gone, kit.Spit
 	if gone and isTRex and due(scene, "HeadIn", TREX.CRUNCH[1]) then swallowHead(scene) end
 	if gone and due(scene, "Gone", gone) then swallowBody(scene) end
 	if spit and due(scene, "Spit", spit) then spitBody(api, scene) end
 	if due(scene, "Land", kit.LandAt) then
-		-- Still a body here only when it was thrown: it bursts into its pile where it comes down.
-		local landed = scene.Root
-		if landed then thud(landed.Position, Tune.THROWN_THUD, colorOf(scene, "Torso")) end
-		if landed and isSpider then spiderSounds.Play("BodyBurst", landed.Position, scene.Boss.InstanceId) end
+		-- Still a body here only when it was not eaten: it bursts into its pile where it comes down.
+		if isSpider then burstCocoon(api, scene) end
 		burstBody(scene)
 	end
 	-- The watcher's view outlasts the clip (the server holds the match's end for it).

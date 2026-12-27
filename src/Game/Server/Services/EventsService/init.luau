@@ -8,7 +8,8 @@
 -- its chest sunk, its wreck down): the boss, the pod and the next event all wait for it (the user, 2026-12-14: a boss
 -- coming on the prize took the moment away). Their bodies are out of the wave's budget (the 255 cap)
 -- and count toward no wave. The next kind is drawn as the last one ends, so every client fetches its assets the while
--- before it comes (Events.InPlay). The run's mission is apart (MissionsService): its stages stand under whatever event,
+-- before it comes (Events.InPlay). One left with nothing but time to run, every monster dead and the boss waiting for
+-- it, is hurried to its end in full (hurry). The run's mission is apart (MissionsService): its stages stand under whatever event,
 -- pod or boss comes, and only the rest its end brings waits for an event on (RoundService.HoldRestArrival). A stage that
 -- takes the whole eye for a moment (the T-Rex's ambush) waits for all of them (IsBusy), and they for it (HoldForMission).
 local Players = game:GetService("Players")
@@ -24,6 +25,9 @@ local roofSites = require(script.Parent.Parent.Utils.roofSites)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
+local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
+local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
+local EnemyWorld = require(ReplicatedStorage.GlobalShared.ECS.Worlds.EnemyWorld)
 local Boulder = require(script.Kinds.Boulder)
 local Crusher = require(script.Kinds.Crusher)
 local Drill = require(script.Kinds.Drill)
@@ -36,6 +40,7 @@ local Treasure = require(script.Kinds.Treasure)
 local Types = require(script.Types)
 
 local ServerNetworkEvents = Network.Server.Events
+local MonstersQuery = EnemyWorld:query(Components.Data):with(Tags.Enemy):cached()
 
 local Tune = table.freeze({
 	-- The first wave an event can come on (after the first gun step, Balance.md section 9), and the waves from one
@@ -54,6 +59,9 @@ local Tune = table.freeze({
 	-- A squad taking its time gets the next event after this many game seconds of waves since the last one ended (or
 	-- the run began), if its waves have not brought one sooner (Balance.md section 9, "The boss at any wave").
 	EVERY_SECONDS = 60,
+	-- With the wave fought out and only the event holding it open, it is hurried to its end after this many game seconds
+	-- of nothing standing: long enough for what a last kill leaves behind it (a nest's young) to be up.
+	HURRY_AFTER = 1,
 })
 
 local EventsService = {}
@@ -99,6 +107,8 @@ local eventAfter = 0
 -- Game seconds of waves since the last event ended (EVERY_SECONDS), and the game clock they were last counted to.
 local waveSeconds = 0
 local waveClockAt = 0
+-- The game clock since when nothing is left to fight but the event running (hurry), math.huge while there is.
+local quietSince = math.huge
 
 -- The kind running an event: one at a time.
 local function runningKind(): Types.TEventKind?
@@ -343,6 +353,27 @@ SwitchesCore.Observe(function()
 	if upcoming and not isOn(upcoming) then drawUpcoming(math.max(nextRound, RoundService.Round)) end
 end)
 
+-- Whether any monster stands, a mission's or the console's too: never what an event or the map stood (a prop, a crystal).
+local function hasMonsters(): boolean
+	for _, enemyData in MonstersQuery do
+		if not enemyData.IsProp and not enemyData.IsScenery then return true end
+	end
+	return false
+end
+
+-- Every monster dead and the boss waiting for an event that only needs time: nobody is made to stand and wait (the user,
+-- 2026-12-26). It ends in full now, each kind its own way (Hurry). What it pays is what it always pays, once, and the
+-- boss comes on its end as ever, so there is nothing in it to farm.
+local function hurry(now: number)
+	local running = runningKind()
+	if not running or not running.Hurry or not RoundService.IsWaitingForEvent() or hasMonsters() then
+		quietSince = math.huge
+		return
+	end
+	quietSince = math.min(quietSince, now)
+	if now - quietSince >= Tune.HURRY_AFTER then running.Hurry() end
+end
+
 RunService.Heartbeat:Connect(function(dt: number)
 	if TimeCore.IsPaused then return end
 	local now = TimeCore.GameClock
@@ -356,6 +387,7 @@ RunService.Heartbeat:Connect(function(dt: number)
 			kind.Stop()
 		end
 		isMissionHolding = false
+		quietSince = math.huge
 		holdPod(false)
 		RoundService.HoldBossArrival(false)
 		RoundService.HoldRestArrival(false)
@@ -364,6 +396,7 @@ RunService.Heartbeat:Connect(function(dt: number)
 		return
 	end
 
+	hurry(now)
 	local isRunning = false
 	local settles = 0
 	for _, kind in KINDS do

@@ -19,6 +19,7 @@ local COPIED = table.freeze({
 	"wingsFx",
 	"builtAhead",
 	"brokenFloor",
+	"floorGaps",
 	"nearView",
 	"thrownPieces",
 	"motorParts",

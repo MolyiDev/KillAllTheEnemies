@@ -400,6 +400,7 @@ local state: Types.THudState = {
 		HealthShownAt = source(-math.huge),
 		HealthHiddenAt = source(-math.huge),
 		IsJammed = source(false),
+		IsRushed = source(false),
 		Struck = source(0),
 		StruckAt = source(-math.huge),
 		Gems = source(0),
@@ -966,6 +967,7 @@ local function syncDrill(now: number, dt: number, isEnding: boolean?): boolean
 		panel.Struck(seen.Struck)
 	end
 	if seen.IsJammed ~= panel.IsJammed() then panel.IsJammed(seen.IsJammed) end
+	if seen.IsRushed ~= panel.IsRushed() then panel.IsRushed(seen.IsRushed) end
 	roll(seen.OwnGems, panel.Gems, panel.GemsFrom, panel.GemsAt)
 	roll(seen.OwnGold, panel.Gold, panel.GoldFrom, panel.GoldAt)
 
@@ -1051,10 +1053,10 @@ local function updateHealth(now: number, dt: number)
 		then barGrowsFrom + (maxHealth - barGrowsFrom) * grown
 		else maxHealth
 	local barHealth = math.max(health - (maxHealth - barMax), 0)
-	-- While the bar grows into a bought level its health rises with its max, which is not a heal.
-	local bite = BarJuice.Step(healthChase, barHealth, barMax, dt, now, barMax ~= maxHealth)
-	if bite > 0 then stir(now + Tune.MOTION_SECONDS) end
-	BarJuice.Write(state.HealthTrack, healthChase, bite, if barMax > 0 then barHealth / barMax else 0, now)
+	-- While the bar grows into a bought level its health rises with its max, which is not a heal, its last step included.
+	local bite, given = BarJuice.Step(healthChase, barHealth, barMax, dt, now, barMax ~= state.BarMax())
+	if bite > 0 or given > 0 then stir(now + Tune.MOTION_SECONDS) end
+	BarJuice.Write(state.HealthTrack, healthChase, bite, if barMax > 0 then barHealth / barMax else 0, now, given)
 
 	local isDown = MatchController.IsRunning and DownedController.IsDown
 	state.Health(health)
@@ -1796,6 +1798,8 @@ local relicCards = {
 -- What else each player holds, as cards after their relics (Held.Upgrades, Held.Charges): by player, their upgrades'
 -- cards and their one-use abilities' cards, each in its order.
 relicCards.Upgrades = {} :: { [Player]: { Types.TRelicSlot } }
+-- This player's own cards of each upgrade, by its id (UpgradeLevel).
+relicCards.Levels = {} :: { [number]: number }
 relicCards.Charges = {} :: { [Player]: { Types.TRelicSlot } }
 
 -- `player`'s cards on their squad row: their relics in the order found, then their upgrades, then their abilities.
@@ -2059,7 +2063,8 @@ local function update(dt: number)
 	debug.profilebegin("Hud.health")
 	updateVital(now)
 	updateHealth(now, dt)
-	Teammates.Step(state.Mates, HealthController.HealthOf, now, dt)
+	local isAnyLow = Teammates.Step(state.Mates, HealthController.HealthOf, now, dt)
+		or (not state.IsDown() and Teammates.IsLow(state.BarHealth(), state.BarMax()))
 	debug.profileend()
 	debug.profilebegin("Hud.gun")
 	updateWeapon(now)
@@ -2080,7 +2085,8 @@ local function update(dt: number)
 	updateDown(now)
 	debug.profileend()
 	-- A prompted item breathes for as long as it asks, a full ultimate for as long as it waits, a paused rest's number
-	-- for as long as it is held, a meteor crystal's beat for as long as one stands, and a treasure's tag while it digs.
+	-- for as long as it is held, a meteor crystal's beat for as long as one stands, a treasure's tag while it digs,
+	-- and a player's bar while they are low.
 	local isRestPaused = state.Phase() == "Resting" and state.IsRestPaused()
 	if
 		state.AskedItem() ~= ""
@@ -2091,6 +2097,7 @@ local function update(dt: number)
 		or isCrusherArmed
 		or isBoulderHunting
 		or bossMemory.IsDigging
+		or isAnyLow
 	then
 		state.Breath(now)
 	end
@@ -2373,7 +2380,9 @@ end)
 -- rarest card's colour, its cards' count, and its tip what they add up to now.
 NetworkMeta.Server.Held.Upgrades.On(function(player: Player, list: { any })
 	local wanted = {}
+	if player == LocalPlayer then table.clear(relicCards.Levels) end
 	for _, held in list do
+		if player == LocalPlayer then relicCards.Levels[held.Id] = held.Level end
 		local data = DataCore.Upgrades.ById[held.Id] :: TData.TUpgrade?
 		if not data then continue end
 		local look = Theme.RaritiesByNumber[held.Rarity] or Theme.Rarities.Common
@@ -2594,6 +2603,7 @@ EventsController.Drill.OnStarted:Connect(function()
 		BarJuice.Step(drillChase, seen.Health, 1, 0, now, true)
 		BarJuice.Write(panel.Bar, drillChase, 0, seen.Health, now)
 		panel.IsJammed(false)
+		panel.IsRushed(false)
 		panel.Struck(seen.Struck)
 		panel.StruckAt(-math.huge)
 		panel.Gems(seen.OwnGems)
@@ -2617,6 +2627,7 @@ EventsController.Drill.OnEnded:Connect(function(outcome: number, gold: number, g
 	vide.batch(function()
 		panel.Outcome(outcome)
 		panel.IsJammed(false)
+		panel.IsRushed(false)
 		panel.EndedAt(if isGone then now - EventPanels.Drill.LEAVE_SECONDS else now)
 		-- Its bar over it goes, its last blow seen first; at once if the run ended under it.
 		if panel.HealthShownAt() > panel.HealthHiddenAt() then
@@ -2869,6 +2880,11 @@ function HudController.SetSellCorner(round: number?, press: ((relicId: number) -
 		if state.Sell.HasOpened and squadIcon and state.IsSquadOpen() then squadIcon:deselect() end
 		state.Sell.HasOpened = false
 	end
+end
+
+-- How many cards of upgrade `upgradeId` this player has taken this run (its level, of its MaxLevel).
+function HudController.UpgradeLevel(upgradeId: number): number
+	return relicCards.Levels[upgradeId] or 0
 end
 
 -- A buy refused for want of Gold outside the HUD's own cards (the trader robot's stall): the counter shakes and the
@@ -3212,9 +3228,20 @@ HudController.OnStart = function()
 			hudRoot("Hud", Tune.DISPLAY_ORDERS.Base, {
 				Components.FadeGroup("Lower", lowerShown, { Size = UDim2.fromScale(1, 1) }, {
 					upgrades,
-					hotbar,
 				}),
 			}),
+			-- First person's health bar, written all through a fight.
+			hudRoot(
+				"HudHealth",
+				Tune.DISPLAY_ORDERS.Base,
+				{
+					Components.FadeGroup("Lower", lowerShown, { Size = UDim2.fromScale(1, 1) }, { hotbar }),
+				},
+				nil,
+				function()
+					return isHudUp() and state.IsFirstPerson()
+				end
+			),
 			live,
 			events,
 			hudRoot("HudItems", Tune.DISPLAY_ORDERS.Live, { stepsAside("Fight", { items }) }),

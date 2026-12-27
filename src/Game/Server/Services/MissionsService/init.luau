@@ -219,6 +219,12 @@ function MissionsService.Prize(): (number, number)
 	return MissionsCore.PrizeOf(data, difficultyIndex())
 end
 
+-- The run's mission once it is done, by Name.
+function MissionsService.DoneName(): string?
+	local data = mission
+	return if data and isDone then data.Name else nil
+end
+
 -- Whether the run has a mission still to do: a pod taking a player home now leaves its prize behind.
 function MissionsService.IsUndone(): boolean
 	return mission ~= nil and not isDone

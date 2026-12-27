@@ -1,34 +1,33 @@
 -- The achievements (AchievementsCore) in the lobby: the ACHIEVEMENTS tab of the orders screen, whose page this builds
--- (Page, and Stage over the whole screen) and OrdersController puts on its third tab. One pays the moment it is
--- finished, wherever that is (AchievementsService), so there is nothing to claim: the tab's first look after plays
--- what happened since the last (Parts.Replay, Play), the Gems flying into the HUD's counter and the XP into the level
--- plate, both held back from the HUD (HeldGems, HeldXp) from the moment the lobby learns of them until they land. Once
--- it has played the server is told (Achievements.Seen).
-local Players = game:GetService("Players")
+-- (Page, and Stage over the whole screen) and OrdersController puts on its third tab. One's prizes wait from the
+-- moment it is finished, wherever that is (AchievementsService), until its player looks at the tab: nothing is pressed,
+-- the look itself gets them (Achievements.Seen, paid by the server from the save) and plays what happened since the
+-- last (Parts.Replay, Play), the Gems flying into the HUD's counter and the XP into the level plate (prizeFlights),
+-- both held back from the HUD (HeldGems, HeldXp) only while they fly.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local vide = require(ReplicatedStorage.Packages.vide)
 local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
-local GemPayout = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GemPayout)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Scrollbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Scrollbar)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
--- Through PlayerScripts, the copy that runs: requiring the StarterPlayer one would load a second controller.
-local ProfileController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.ProfileController)
 local AchievementsCore = require(ReplicatedStorage.GlobalShared.Core.AchievementsCore)
 local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
+local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local Page = require(script.Page)
 local Parts = require(script.Parts)
 local Play = require(script.Play)
 local Stage = require(script.Stage)
 local Types = require(script.Types)
 local Wall = require(script.Wall)
-local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
+local ESystems = require(ReplicatedStorage.Types.Enums.ESystems)
 local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
+local heldPrizes = require(script.Parent.Parent.Utils.heldPrizes)
+local prizeFlights = require(script.Parent.Parent.Utils.prizeFlights)
 
 local ServerNetworkAchievements = NetworkMeta.Server.Achievements
 local ClientNetworkAchievements = NetworkMeta.Client.Achievements
@@ -41,6 +40,9 @@ local Tune = table.freeze({
 	PAYOUTS = 3,
 	-- Each tick of a run is this much higher than the last (about a whole tone).
 	TICK_STEP = 0.12,
+	-- From Epic up the rarity's own sound lands with the strike, both this many dB down: at full they pile up under
+	-- 500 Hz, and a Mythic's come up to full (Assets/sounds/Review/PlaytestDec26/strike_rarity.py).
+	STRUCK_DB = { Epic = -1, Legendary = -2, Mythic = -2 } :: { [string]: number },
 })
 
 -- Achievements.Shares' word for one whose share is not known.
@@ -68,29 +70,23 @@ local stir = UiClock.Motion(state.Now)
 
 -- How far each had got when the tab last showed it, by index (the server's, and this client's the moment it says so).
 local seen: { number } = table.create(#LIST, 0)
+-- The server's last word on it, which waits for a look's showing to end; and what this look has asked for.
+local seenTold: { number }? = nil
+local asked: { [number]: true } = {}
 local isShown = false
--- Finished and not shown yet, for the HUD's and the tab's count.
+-- Finished with their prizes still to get, for the HUD's and the tab's count, and the XP of them.
 local unseenCount = source(0)
--- What the HUD is held back by: each one's Gems and XP still to land, by index; and the ones whose prizes have left
--- this session, never held again whatever the next State says.
-local owedGems: { [number]: number } = {}
-local owedXp: { [number]: number } = {}
-local settled: { [number]: true } = {}
-local heldGems = source(0)
-local heldXp = source(0)
-local isLanding = source(false)
-local isPayingOut = source(false)
+local waitingXp = source(0)
+-- What the looks have asked for and is still to land, by index (heldPrizes), and how it flies.
+local held = heldPrizes.New()
+local flights = prizeFlights.New(held, Tune.PAYOUTS)
+-- The State as the server last sent it.
+local told: { Done: { number }, DoneAt: { number }, Progress: { number }, Seen: { number } }? = nil
 
 local scaleOf: () -> number = function(): number
 	return 1
 end
-local gemPayouts: { GemPayout.TPayout } = {}
-local xpPayouts: { GemPayout.TPayout } = {}
--- Where each XP payout lands along the plate's bar: from and to, shares of it.
-local xpRanges: { Vector2 } = table.create(Tune.PAYOUTS, Vector2.zero)
 local nextPayout = 1
-local gemsTarget: GuiObject? = nil
-local xpTarget: GuiObject? = nil
 
 local medals: { [number]: GuiObject } = {}
 local stagePrizes: { [number]: GuiObject } = {}
@@ -100,9 +96,13 @@ local drop: () -> number = function(): number
 end
 local play: Play.TPlay
 
--- How many were finished and not shown yet. Reads a vide source, as every getter here.
+-- How many wait to be got, and the XP they will give. Reads a vide source, as every getter here.
 function AchievementsController.UnseenCount(): number
 	return unseenCount()
+end
+
+function AchievementsController.WaitingXp(): number
+	return waitingXp()
 end
 
 function AchievementsController.DoneCount(): number
@@ -120,87 +120,35 @@ function AchievementsController.IsFinished(name: string): boolean
 end
 
 function AchievementsController.HeldGems(): number
-	return heldGems()
+	return held.Gems()
 end
 
 function AchievementsController.HeldXp(): number
-	return heldXp()
+	return held.Xp()
 end
 
 function AchievementsController.IsLandingGems(): boolean
-	return isLanding()
+	return flights.IsLandingGems()
 end
 
 -- Whether any prize is still in the air: the screen is drawn until it lands.
 function AchievementsController.IsPayingOut(): boolean
-	return isPayingOut()
+	return flights.IsPayingOut()
 end
 
 -- Where the Gems fly to (the glyph on the HUD's counter) and the XP (the level plate's bar).
 function AchievementsController.SetGemsTarget(glyph: GuiObject)
-	gemsTarget = glyph
+	flights.SetGemsTarget(glyph)
 end
 
 function AchievementsController.SetXpTarget(bar: GuiObject)
-	xpTarget = bar
+	flights.SetXpTarget(bar)
 end
 
-local function hold()
-	local gems, xp = 0, 0
-	for _, amount in owedGems do
-		gems += amount
-	end
-	for _, amount in owedXp do
-		xp += amount
-	end
-	heldGems(gems)
-	heldXp(xp)
-end
-
--- `amount` of one kind thrown out of `from`, the HUD let have it as it lands (`take`, told how much has just landed).
--- Nowhere to fly, it is let through at once.
-local function throw(isGems: boolean, amount: number, from: GuiObject?, take: (landed: number) -> ())
-	if amount <= 0 then return end
-	local payout = if isGems then gemPayouts[nextPayout] else xpPayouts[nextPayout]
-	local target = if isGems then gemsTarget else xpTarget
-	if not payout or not from or not from.Parent or not target or not target.Parent then
-		take(amount)
-		hold()
-		return
-	end
-
-	if not isGems then
-		-- Each piece lands where the bar's fill will have reached once it has; over a level, to the old level's end.
-		xpRanges[nextPayout] =
-			Vector2.new(PrizesCore.BarSpan(ProfileController.Level, ProfileController.Xp - heldXp(), amount))
-	end
-	local last = amount
-	payout.Burst(from.AbsolutePosition + from.AbsoluteSize / 2, amount, UiClock.Now(), function(left: number)
-		take(last - left)
-		last = left
-		hold()
-	end)
-end
-
--- Lets `amount` of what the ones at `indexes` owe through, the first first.
-local function takeFrom(owed: { [number]: number }, indexes: { number }, amount: number)
-	for _, index in indexes do
-		local left = owed[index]
-		if not left then continue end
-		local part = math.min(left, amount)
-		owed[index] = if left > part then left - part else nil
-		amount -= part
-		if amount <= 0 then return end
-	end
-end
-
-local function sumOf(owed: { [number]: number }, indexes: { number }): number
-	local total = 0
-	for _, index in indexes do
-		total += owed[index] or 0
-	end
-
-	return total
+-- What is left of `kind` at `indexes` thrown out of `piece`, on the payout whose turn it is.
+local function throw(kind: heldPrizes.TKind, indexes: { number }, piece: GuiObject?)
+	local from = if piece and piece.Parent then piece.AbsolutePosition + piece.AbsoluteSize / 2 else nil
+	flights.Throw(kind, indexes, nextPayout, from, UiClock.Now())
 end
 
 -- The medal at `index` on the page's own 1920 x 1080.
@@ -214,17 +162,34 @@ local function locate(index: number): { At: Vector2, Size: number }?
 	return { At = middle / scale, Size = medal.AbsoluteSize.X / scale }
 end
 
--- Tells the server the tab has been seen, and writes the same here at once: a look taken again before its State comes
--- back would otherwise play it all again.
-local function markSeen()
+-- Counts what waits, as the State or a look changes it.
+local function countUnseen()
+	local count, xp = 0, 0
+	for index, entry in LIST do
+		if not Parts.IsUnseen(state.Done(), seen, index) then continue end
+		count += 1
+		xp += PrizesCore.AmountOf(entry.Prizes, "Xp")
+	end
+	unseenCount(count)
+	waitingXp(xp)
+end
+
+-- Looks: the server pays what waits (the State it answers with says so), and until that is back the same is written
+-- here, so a look taken again meanwhile does not play it twice.
+local function ask()
 	local isNews = false
+	for index, entry in LIST do
+		if not Parts.IsUnseen(state.Done(), seen, index) then continue end
+		held.Ask(index, { index }, PrizesCore.AmountOf(entry.Prizes, "Gems"), PrizesCore.AmountOf(entry.Prizes, "Xp"))
+		asked[index] = true
+	end
 	for index, count in state.Progress() do
 		if seen[index] ~= count then
 			seen[index] = count
 			isNews = true
 		end
 	end
-	unseenCount(0)
+	countUnseen()
 	if isNews then ClientNetworkAchievements.Seen.Fire() end
 end
 
@@ -244,18 +209,57 @@ local CUES: { [Play.TCue]: (index: number, step: number) -> () } = {
 		local climbed = if LIST[index].IsHardest then step // 2 else step
 		uiSounds.Tick(0.85 + Tune.TICK_STEP * climbed)
 	end,
-	Strike = function()
-		SoundsCore.PlayUINamed("UI.Achievements", "Strike")
+	Rise = function()
+		SoundsCore.PlayUINamed("UI.Achievements", "StageRises")
 	end,
-	-- The name struck into the title: a lighter blow, and what its title's toast plays.
+	-- Bigger than the match's card, which keeps its own Strike.
+	Strike = function(index: number)
+		local rarity = LIST[index].Rarity
+		local db = Tune.STRUCK_DB[rarity]
+		SoundsCore.PlayUINamed("UI.Achievements", "StageStrike", nil, if db then 10 ^ (db / 20) else nil)
+		if db then uiSounds.Reward(rarity, db) end
+	end,
+	-- The name struck into the title: a lighter blow, and what its title's toast plays, but for one heard at the
+	-- strike.
 	Forge = function(index: number)
+		local rarity = LIST[index].Rarity
 		SoundsCore.PlayUINamed("UI.Order", "StampDaily")
-		uiSounds.Reward(LIST[index].Rarity)
+		if not Tune.STRUCK_DB[rarity] then uiSounds.Reward(rarity) end
 	end,
 	Land = function(index: number)
-		uiSounds.Reward(LIST[index].Rarity)
+		local rarity = LIST[index].Rarity
+		if Tune.STRUCK_DB[rarity] then
+			uiSounds.Play("Stamp")
+		else
+			uiSounds.Reward(rarity)
+		end
 	end,
 }
+
+-- Works out and starts the showing of what happened since the last look, its wave starting at `at`.
+local function startReplay(at: number)
+	local replay = Parts.Replay(state.Done(), state.Progress(), seen, at)
+	state.Replay(replay)
+	play.Start()
+	stir(replay.EndsAt + Parts.Beat.TAIL)
+	ask()
+end
+
+-- Takes the server's last word once nothing plays, and plays what has finished since this look asked. What it asked for
+-- and was not given (the save took no write) waits for the next look.
+local function catchUp()
+	if play.IsPlaying() then return end
+	if seenTold then seen = seenTold end
+	seenTold = nil
+	countUnseen()
+	if not isShown then return end
+	for index in LIST do
+		if asked[index] or not Parts.IsUnseen(state.Done(), seen, index) then continue end
+		-- The wall is already in.
+		startReplay(UiClock.Now() - Parts.Beat.ENTER)
+		return
+	end
+end
 
 play = Play.New(state, {
 	Sound = function(cue: Play.TCue, index: number, step: number)
@@ -268,30 +272,20 @@ play = Play.New(state, {
 	Locate = locate,
 	Pay = function(index: number, order: number)
 		local prize = LIST[index].Prizes[order]
-		settled[index] = true
 		if order == #LIST[index].Prizes then nextPayout = nextPayout % Tune.PAYOUTS + 1 end
 		-- Only what is counted flies to its counter: a cosmetic is owned already and only flashes.
 		if not PrizesCore.IsCounted(prize.Kind) then return end
-		local isGems = prize.Kind == "Gems"
-		local owed = if isGems then owedGems else owedXp
-		throw(isGems, owed[index] or 0, stagePrizes[order], function(landed: number)
-			takeFrom(owed, { index }, landed)
-		end)
+		throw(if prize.Kind == "Gems" then "Gems" else "Xp", { index }, stagePrizes[order])
 	end,
 	PayTogether = function(indexes: { number })
 		local from = medals[indexes[#indexes]]
-		for _, index in indexes do
-			settled[index] = true
-		end
-		for _, isGems in { true, false } do
-			local owed = if isGems then owedGems else owedXp
-			throw(isGems, sumOf(owed, indexes), from, function(landed: number)
-				takeFrom(owed, indexes, landed)
-			end)
-		end
+		throw("Gems", indexes, from)
+		throw("Xp", indexes, from)
 		nextPayout = nextPayout % Tune.PAYOUTS + 1
 	end,
-	Seen = markSeen,
+	Over = function()
+		catchUp()
+	end,
 })
 
 local actions: Types.TAchievementsActions = {
@@ -320,30 +314,20 @@ local actions: Types.TAchievementsActions = {
 	end,
 }
 
--- Works out and starts the showing of what happened since the last look, its wave starting at `at`.
-local function startReplay(at: number)
-	local replay = Parts.Replay(state.Done(), state.Progress(), seen, at)
-	state.Replay(replay)
-	play.Start()
-	stir(replay.EndsAt + Parts.Beat.TAIL)
-end
-
 -- The tab picked or left, or the screen under it opened or shut (OrdersController): `isOn` whether it is the one on
 -- show on a screen that is up.
 function AchievementsController.SetShown(isOn: boolean, now: number)
 	if isOn == isShown then return end
 	isShown = isOn
+	table.clear(asked)
 	if not isOn then
 		state.LeftAt(now)
 		stir(now + ScreenMotion.Timing.SETTLED)
-		-- A look cut short is still a look: whatever had not left is let through.
+		-- What had not left yet is let through: it was paid as the look began.
 		play.Settle()
 		for index in LIST do
-			if settled[index] or not state.Done()[LIST[index].Id] then continue end
-			settled[index] = true
-			owedGems[index], owedXp[index] = nil, nil
+			held.LetThrough(index)
 		end
-		hold()
 		return
 	end
 
@@ -375,66 +359,19 @@ function AchievementsController.BuildStage(): { any }
 	return Stage.Build(state, actions)
 end
 
--- The payouts' layers, drawn in screen px over the screen's root. `scale` is the screen's.
-function AchievementsController.BuildPayouts(scale: () -> number): { any }
+-- The payouts' layers (prizeFlights.Build).
+function AchievementsController.BuildPayouts(scale: () -> number, xpHeld: () -> number): { any }
 	scaleOf = function(): number
 		return vide.untrack(scale)
 	end
-	local layers = {}
-	for order = 1, Tune.PAYOUTS do
-		local gems = GemPayout.Build(scale, function(): Vector2?
-			local glyph = gemsTarget
-			if not glyph or not glyph.Parent then return nil end
-			return glyph.AbsolutePosition + glyph.AbsoluteSize / 2
-		end)
-		local xp = GemPayout.Build(scale, function(share: number): Vector2?
-			local bar = xpTarget
-			if not bar or not bar.Parent then return nil end
-			local range = xpRanges[order]
-			local size = bar.AbsoluteSize
-			return bar.AbsolutePosition + Vector2.new(size.X * (range.X + (range.Y - range.X) * share), size.Y / 2)
-		end, EIcons.Rank, "Reel")
-		gemPayouts[order] = gems
-		xpPayouts[order] = xp
-		table.insert(layers, gems.Layer)
-		table.insert(layers, xp.Layer)
-	end
-
-	return layers
-end
-
--- Holds back from the HUD what every one finished and not shown yet has paid, as the State tells of it.
-local function holdUnseen()
-	local count = 0
-	for index, entry in LIST do
-		if not Parts.IsUnseen(state.Done(), seen, index) then
-			owedGems[index], owedXp[index] = nil, nil
-			-- Forgotten by a command, it may be finished again.
-			if not state.Done()[entry.Id] then settled[index] = nil end
-			continue
-		end
-		if settled[index] then continue end
-		count += 1
-		if owedGems[index] == nil then owedGems[index] = PrizesCore.AmountOf(entry.Prizes, "Gems") end
-		if owedXp[index] == nil then owedXp[index] = PrizesCore.AmountOf(entry.Prizes, "Xp") end
-	end
-	unseenCount(count)
-	hold()
+	return flights.Build(scale, xpHeld)
 end
 
 AchievementsController.OnStart = function()
 	RunService.PreRender:Connect(frameLabel("AchievementsController", function()
 		local now = UiClock.Now()
 		if isShown then play.Step(now) end
-
-		local isGemsBusy, isXpBusy = false, false
-		for order, gems in gemPayouts do
-			if gems.Step(now) then isGemsBusy = true end
-			if xpPayouts[order].Step(now) then isXpBusy = true end
-		end
-		local isBusy = isGemsBusy or isXpBusy
-		if isBusy ~= isPayingOut() then isPayingOut(isBusy) end
-		if isGemsBusy ~= isLanding() then isLanding(isGemsBusy) end
+		flights.Step(now)
 	end))
 end
 
@@ -446,26 +383,44 @@ ServerNetworkAchievements.Shares.On(function(shares: { number })
 	state.Shares(known)
 end)
 
+-- The server's last word onto the tab. While orders are switched off nothing is paid: what waits is not shown, and is
+-- there once they are back on.
+local function apply()
+	local wire = told
+	if not wire then return end
+	local isOn = SwitchesCore.IsSystemOn(ESystems.Orders)
+	local seenNow = if isOn then wire.Seen else wire.Progress
+	local isDone, finishedAt = {}, {}
+	for order, id in wire.Done do
+		isDone[id] = true
+		finishedAt[id] = wire.DoneAt[order]
+	end
+	local function isWaiting(index: number): boolean
+		return Parts.IsUnseen(isDone, seenNow, index)
+	end
+
+	vide.batch(function()
+		state.Done(isDone)
+		state.DoneAt(finishedAt)
+		state.Progress(wire.Progress)
+		if isOn then held.Settle(isWaiting) end
+		seenTold = table.clone(seenNow)
+		-- While a look plays, only the count: its end takes the rest.
+		if play.IsPlaying() then
+			countUnseen()
+		else
+			catchUp()
+		end
+	end)
+end
+
 ServerNetworkAchievements.State.On(
 	function(done: { number }, doneAt: { number }, progress: { number }, seenNow: { number })
-		local isDone, finishedAt = {}, {}
-		for order, id in done do
-			isDone[id] = true
-			finishedAt[id] = doneAt[order]
-		end
-		vide.batch(function()
-			state.Done(isDone)
-			state.DoneAt(finishedAt)
-			state.Progress(progress)
-			-- While its own look plays, what this client has seen is its own to say.
-			if not play.IsPlaying() then seen = table.clone(seenNow) end
-			holdUnseen()
-			-- One finished while the tab is up: played on it, the wall already in.
-			if isShown and not play.IsPlaying() and unseenCount() > 0 then
-				startReplay(UiClock.Now() - Parts.Beat.ENTER)
-			end
-		end)
+		told = { Done = done, DoneAt = doneAt, Progress = progress, Seen = seenNow }
+		apply()
 	end
 )
+
+SwitchesCore.Observe(apply)
 
 return Ignis.Register(AchievementsController)

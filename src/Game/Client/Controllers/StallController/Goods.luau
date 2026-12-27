@@ -80,6 +80,11 @@ local Tune = table.freeze({
 	CARD_LIFT = 0.1,
 	-- The dice: a cube this big, its pips on each face.
 	DIE = 1.1,
+	-- One its player holds the most of: what it shows is multiplied by DIM_BODY, its glass, light and jewel painted
+	-- DIM_GLASS, its name DIM_NAME, its glow out, standing still.
+	DIM_BODY = Color3.fromRGB(112, 115, 132),
+	DIM_GLASS = Color3.fromRGB(84, 88, 108),
+	DIM_NAME = Color3.fromRGB(150, 150, 160),
 	-- A good's prompt stands this far over its foot.
 	PROMPT_UP = 1.2,
 	-- An ability out of a chest with no vase round it: its longest side, as big as the biggest relics.
@@ -140,6 +145,11 @@ export type TGood = {
 	Fresh: (() -> BasePart)?,
 	Vase: vaseOpen.TVase?,
 	IsEmpty: boolean,
+	-- Its player holds the most of it already (SetDimmed): since when on the stall's clock it stands still, nil while
+	-- it is offered as any other.
+	DimmedAt: number?,
+	-- The last its player may take went out of its vase, which stays empty: the stock's last, or their most.
+	IsSpent: boolean,
 	-- Its glass' colour as tinted, and where its turn starts from.
 	Tint: Color3,
 	Phase: number,
@@ -598,6 +608,8 @@ function Goods.New(spec: TSpec): TGood
 		Fresh = if inside and #shell > 0 then freshOf(inside, spec.Folder) else nil,
 		Vase = nil,
 		IsEmpty = false,
+		DimmedAt = nil,
+		IsSpent = false,
 		Tint = tint or Goods.ColorOf(rarity),
 		Phase = spec.Pad,
 		Unmount = unmount,
@@ -647,10 +659,11 @@ function Goods.New(spec: TSpec): TGood
 	}
 end
 
--- What its tag says and in what colour (written only on a change).
-function Goods.SetTag(good: TGood, text: string, accent: Color3)
+-- What its tag says and in what colour (written only on a change). `isBare`: no price, so no coin before it.
+function Goods.SetTag(good: TGood, text: string, accent: Color3, isBare: boolean?)
 	if good.Text ~= text then
 		good.Text = text
+		good.Words.SetLead(not isBare)
 		good.Words.Set(text)
 	end
 	if good.Accent ~= accent then
@@ -671,19 +684,35 @@ function Goods.PriceWidth(good: TGood): number
 	return good.Words.Root.Size.X.Offset
 end
 
--- Its words shaken and flushed red: a press it refused.
-function Goods.Refuse(good: TGood)
-	good.Words.Shake()
-	good.Words.Flush(Color3.fromRGB(255, 70, 70))
+local function dim(piece: BasePart, color: Color3)
+	local look = piece:FindFirstChildWhichIsA("SurfaceAppearance")
+	if not look then
+		piece.Color = color
+		return
+	end
+	look.Color = color
+	look.EmissiveStrength = 0
+end
+
+-- Put out at `clock`, for a player who holds the most of it: grey, its light off, its turn stopped, for good (what is
+-- held to the most is never let go of while the stall stands). A vase opened already is drawn by vaseOpen.
+function Goods.SetDimmed(good: TGood, clock: number)
+	if good.DimmedAt or good.Vase then return end
+	good.DimmedAt = clock
+	dim(good.Root, Tune.DIM_BODY)
+	for _, piece in good.Shell do
+		dim(piece.Part, if TINTED[piece.Part.Name] then Tune.DIM_GLASS else Tune.DIM_BODY)
+	end
+	if good.NameWords then good.NameWords.Accent(Tune.DIM_NAME) end
 end
 
 -- Its turn on its pad and where its bob is at `clock` (radians).
 local function turnAt(good: TGood, clock: number): number
-	return (clock * Tune.SPIN + good.Phase) % (2 * math.pi)
+	return ((good.DimmedAt or clock) * Tune.SPIN + good.Phase) % (2 * math.pi)
 end
 
 local function swayAt(good: TGood, clock: number): number
-	return clock * 2 * math.pi * Tune.BOB_HZ + good.Pad
+	return (good.DimmedAt or clock) * 2 * math.pi * Tune.BOB_HZ + good.Pad
 end
 
 -- Bought at `clock` out of its vase, for `order`: it opens for it, now or once it is shut again. Its vase the first time,

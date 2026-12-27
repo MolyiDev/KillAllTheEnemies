@@ -66,11 +66,16 @@ TutorialCore.PROMPT_LEASE = 2.5
 -- A crystal's reach on the floor at size 1 (the meteor crystal's rock is about 9 across): TutorialService/Field lays
 -- the field by it, and the dig's dead climb out just past it.
 TutorialCore.CRYSTAL_FOOT = 4.2
--- Where the dig's first hand comes up: beside the field's crystal nearest the point this far out past Mira's crystal
--- (away from Bravo's middle), this far off its foot on its side toward them. The dead climb out by the crystals that
--- woke them (the user's, 2026-12-20), never beside one of the four.
+-- Where the dig's first hand comes up: this far out from Mira, the way she looks, and the crystal that raises it this
+-- far on past it and to her right (studs), of this size, look and turn from that way. It is the field's own, laid
+-- before any other (TutorialService/Field) right after Bravo's four: left to the nearest of a field strewn at random it
+-- stood 18 to 44 studs from her, another each run, and the lens showed a far crystal (the user's, 2026-12-26).
 TutorialCore.DIG_HAND_OUT = 15
-TutorialCore.DIG_HAND_GAP = 2
+TutorialCore.DIG_STONE_PAST = 8.4
+TutorialCore.DIG_STONE_SIDE = 1.5
+TutorialCore.DIG_STONE_SIZE = 1.09
+TutorialCore.DIG_STONE_LOOK = 3
+TutorialCore.DIG_STONE_TURN = -0.62
 -- The T-Rex's way under the sand at Bravo (both sides time it alike: the client's crack, the server's trampled lane):
 -- from this far ahead of where he went down (the boss's dive heaves the floor there), over this many seconds, to
 -- where he bursts up this far short of their middle (his head reaches about 15 ahead of his feet: never over them),
@@ -80,36 +85,6 @@ TutorialCore.DIG_TUNNEL_SECONDS = 0.85
 TutorialCore.DIG_REX_NEAR = 30
 TutorialCore.DIG_CRACK_BEND = 0.3
 TutorialCore.DIG_CRACK_POINTS = 24
-
-type TCrystalSpot = { At: Vector3, Size: number }
-
--- Where it comes up, from the field's crystals alone (the first four Bravo's): the server raises it there and the
--- client points its lens there, each working it out for itself. Handed a middle of Bravo's of their own, 0.9 studs
--- apart, they took two different crystals and the lens showed nothing (the user's, 2026-12-22).
-function TutorialCore.DigHand(crystals: { TCrystalSpot }): Vector3
-	local flat = Vector3.new(1, 0, 1)
-	local bravo, mira = Vector3.zero, crystals[3].At
-	for i = 1, #TutorialCore.BRAVO do
-		bravo += crystals[i].At / #TutorialCore.BRAVO
-	end
-	local out = (mira - bravo) * flat
-	out = if out.Magnitude > 1e-3 then out.Unit else Vector3.zAxis
-	local wanted = mira + out * TutorialCore.DIG_HAND_OUT
-	local best: TCrystalSpot? = nil
-	local bestAt = math.huge
-	for i, crystal in crystals do
-		if i <= #TutorialCore.BRAVO then continue end
-		local away = ((crystal.At - wanted) * flat).Magnitude
-		if away < bestAt then
-			best, bestAt = crystal, away
-		end
-	end
-	if not best then return wanted end
-	local toward = (bravo - best.At) * flat
-	toward = if toward.Magnitude > 1e-3 then toward.Unit else -out
-	local spot = best.At + toward * (TutorialCore.CRYSTAL_FOOT * best.Size + TutorialCore.DIG_HAND_GAP)
-	return Vector3.new(spot.X, bravo.Y, spot.Z)
-end
 
 -- The T-Rex's crack: from DIG_TUNNEL_FROM ahead of his stage (BossesCore.HeapStage: he dives the way his Rebuild
 -- leaves him facing), bending round onto Bravo, to DIG_REX_NEAR short of their middle; DIG_CRACK_POINTS points along it.
@@ -225,6 +200,9 @@ TutorialCore.REMAINS_CLEAR = math.sqrt((BossesCore.HEAP_SIZE.X / 2) ^ 2 + (Bosse
 	+ 4
 -- The four in Bravo's crystals, in the field's first four: Reyes, who knocks, is the first.
 TutorialCore.BRAVO = table.freeze({ "REYES", "KANE", "MIRA", "DOC" })
+TutorialCore.MIRA = 3
+-- The crystal that raises the dig's first hand, in the field right after the four (DigHand).
+TutorialCore.DIG_STONE = #TutorialCore.BRAVO + 1
 -- Where the four stand back to back in the dig's fight (their crystals after it: BRAVO_CRYSTALS), off Bravo's middle: studs toward the
 -- pit, studs to their right as they face it, and which way each looks out (degrees from the pit, to the right). Strung
 -- out along the way to the pit, which the commander comes down with it on their right, so each is made out by
@@ -349,6 +327,24 @@ function TutorialCore.BravoStood(index: number, at: Vector3, yaw: number): CFram
 	local spot = TutorialCore.BRAVO_SPOTS[index]
 	local place = middle + ahead * spot.Ahead + right * spot.Right
 	return CFrame.lookAt(place, place + wayAt(spot.Out, ahead, right))
+end
+
+-- The dig's hand and its crystal's feet (DIG_HAND_OUT), at the floor of `stand` (where Mira stands, looking out), the
+-- way she looks turned `turn` radians: with something in the way there they come up to one side, never farther.
+function TutorialCore.DigPlaces(stand: CFrame, turn: number): (Vector3, Vector3)
+	local out = CFrame.Angles(0, turn, 0) * stand.LookVector
+	local hand = stand.Position + out * TutorialCore.DIG_HAND_OUT
+	return hand, hand + out * TutorialCore.DIG_STONE_PAST + out:Cross(Vector3.yAxis) * TutorialCore.DIG_STONE_SIDE
+end
+
+-- Where the first hand comes up, from the field's crystals alone, so the server raises it and the client points its
+-- lens at one place: DigPlaces worked back from where its crystal stands.
+function TutorialCore.DigHand(crystals: { { At: Vector3, Yaw: number } }): Vector3
+	local mira = crystals[TutorialCore.MIRA]
+	local stand = TutorialCore.BravoStood(TutorialCore.MIRA, mira.At, mira.Yaw)
+	local way = (crystals[TutorialCore.DIG_STONE].At - stand.Position) * Vector3.new(1, 0, 1)
+	local aside = math.atan2(TutorialCore.DIG_STONE_SIDE, TutorialCore.DIG_HAND_OUT + TutorialCore.DIG_STONE_PAST)
+	return stand.Position + CFrame.Angles(0, aside, 0) * way.Unit * TutorialCore.DIG_HAND_OUT
 end
 
 -- Where they come out of it, on the floor, looking the way they do.

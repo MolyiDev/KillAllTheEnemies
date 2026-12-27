@@ -4129,6 +4129,7 @@ return table.freeze({
 		{ At = 14.54, Group = "Bosses.QueenStory", Name = "RedRoar" },
 		{ At = 17.41, Group = "Bosses.QueenStory", Name = "RedSlams" },
 		{ At = 18, Group = "Bosses.QueenStory", Name = "RedBreathes" },
+		{ At = 20.2, Group = "Bosses.SceneRings", Name = "RedEntrance" },
 	},
 	Thin = {
 		Breath = 0.33,

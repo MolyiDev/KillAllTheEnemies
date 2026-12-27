@@ -10,7 +10,7 @@ local data: TData.TPotion = {
 	Enabled = true,
 	Shards = { EShardsIds.Basic, EShardsIds.Fast },
 	Icon = EIcons.PotionSecondWind,
-	Description = "Fizzy and bright. Your wounds close while your feet pick up the pace.",
+	Description = "Fizzy and bright. You heal while your feet pick up the pace.",
 }
 
 return table.freeze(data)

@@ -72,6 +72,8 @@ Parts.Beat = table.freeze({
 	FLY = 0.44,
 	CHARGE = 0.5,
 	WIND = 0.13,
+	-- What is heard of it charging starts this long before the strike, and stops just short of it.
+	RISE = 1.067,
 	-- From the strike: it bursts out of BURST times its size and settles over SETTLE, lit white over FLASH, one ring
 	-- and its chips thrown off it; its words land after it, and its prizes flash and fly.
 	BURST = 1.32,

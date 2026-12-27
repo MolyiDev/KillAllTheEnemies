@@ -3,7 +3,8 @@
 -- Offer: the Starter Pack, or a bundle, which has a price and no clock (its atlas read from its file).
 -- Moment: Rest, Enter (bursts in 0.2 s in), Call (its call 0.3 s in), Hand (for --actions: the pointer's hover and
 -- press answer as in the game), End (its last 4 seconds, then gone), Last (its last ten seconds, then gone), Aside (a
--- screen opening over the lobby at 0.4 s, shut at 1.2). LastDay: under a day left.
+-- screen opening over the lobby at 0.4 s, shut at 1.2). LastDay: under a day left. NoClock: the Starter Pack before the
+-- first match, its price in its time's place.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -73,6 +74,7 @@ return {
 		},
 		Moment = { "Rest", "Enter", "Call", "Hand", "End", "Last", "Aside" },
 		LastDay = false,
+		NoClock = false,
 	},
 	story = function(props)
 		local offer = ShopCore.ByName[props.controls.Offer()]
@@ -100,7 +102,7 @@ return {
 			PressedAt = source(-math.huge),
 			EndedAt = source(math.huge),
 			Left = source(math.ceil(from)),
-			Robux = if atlas then source(offer.Robux) else nil,
+			Robux = if atlas or props.controls.NoClock() then source(offer.Robux) else nil,
 			Percent = math.floor(ShopCore.Saving(offer) * 100),
 		}
 		local connection = RunService.Heartbeat:Connect(function()

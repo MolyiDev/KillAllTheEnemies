@@ -5,8 +5,8 @@
 -- Pushed out, a copy of the ball leaves the palm in a flash and a spray of fire, turns so its flames stream back and
 -- flies straight, spinning, shedding fire, embers and soot, lighting what it passes; where it stops it bursts: a
 -- white-hot heart, a ball of fire pixels, the explosion's glow, sparks thrown up, a ring on the floor out to its reach,
--- a scorch that keeps burning a moment, and the bodies it kills thrown out of it trailing fire (Utils/blasts), charred
--- to embers. Sizes in first person are a quarter at the palm (VFX.md 46's CLOSE_SCALE), its held fire half.
+-- a scorch that keeps burning a moment, and the bodies it kills thrown out of it trailing fire (Utils/blasts), charred.
+-- Sizes in first person are a quarter at the palm (VFX.md 46's CLOSE_SCALE), its held fire half.
 -- The look is on templates at ReplicatedStorage.Effects.FireballFx, a place instance, not Rojo, made by
 -- Assets/effects/fireball (its README.md); a template the place lacks is skipped, so this ships before they are
 -- pasted: the ball still flies, grows back and lights its burst, which are parts made here.
@@ -17,6 +17,8 @@ local GraphicsQualityController = require(script.Parent.Parent.Controllers.Graph
 local blasts = require(script.Parent.blasts)
 local burstLayers = require(script.Parent.burstLayers)
 local heldRide = require(script.Parent.heldRide)
+local heldFx = require(script.Parent.heldFx)
+local houseFire = require(script.Parent.houseFire)
 local kitLayers = require(script.Parent.kitLayers)
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
 
@@ -158,7 +160,7 @@ local Tune = table.freeze({
 	BURN_EVERY = 0.035,
 	BURN_SECONDS = 1.0,
 	MAX_BURNING = 12,
-	CHAR_COLOR = Color3.fromRGB(150, 52, 22),
+	CHAR_COLOR = houseFire.Flame.Burnt,
 })
 
 -- One part of a forming ball: its copy, the held part it copies (where it sits on the Handle), its full size, its
@@ -229,7 +231,7 @@ type TBurning = { Box: BasePart, Age: number, IsOut: boolean }
 type TBurningBody = { Body: any, Age: number, NextAt: number }
 
 -- The layers lying flat grow with the burst's radius; the rest are thrown further.
-local kit = kitLayers.New({ Under = true, Ring = true, Echo = true, Wash = true, Scorch = true })
+local kit = heldFx.Kit(kitLayers.New({ Under = true, Ring = true, Echo = true, Wash = true, Scorch = true }))
 local helds: { [any]: THeld } = {}
 local balls: { TBall } = {}
 local flashes: { TFlash } = {}
@@ -293,6 +295,7 @@ local function emittersInto(name: string, parent: Instance): { ParticleEmitter }
 	for _, child in template:GetChildren() do
 		if not child:IsA("ParticleEmitter") then continue end
 		local emitter = child:Clone()
+		heldFx.Add(emitter)
 		emitter.Enabled = false
 		emitter.Parent = parent
 		made[#made + 1] = emitter

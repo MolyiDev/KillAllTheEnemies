@@ -3301,6 +3301,7 @@ return table.freeze({
 		{ At = 14.38, Group = "Bosses.QueenStory", Name = "BoneRoar" },
 		{ At = 16.53, Group = "Bosses.QueenStory", Name = "Slams" },
 		{ At = 17.05, Group = "Bosses.QueenStory", Name = "Breathes" },
+		{ At = 18.7, Group = "Bosses.SceneRings", Name = "QueenEntrance" },
 	},
 	Thin = {
 		Pixels = 0.08,

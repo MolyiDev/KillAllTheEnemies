@@ -27,6 +27,18 @@ export type RecordAABB = {
 	isQueued: boolean?,
 	-- How far a queued body stood between it and its target on its last step (0 to 1): it goes round the crowd.
 	blocked: number?,
+	-- How many ticks it has gone nowhere on a walk nobody is in the way of, and from where: walls hold it off by less.
+	held: number?,
+	heldX: number?,
+	heldZ: number?,
+	-- How many ticks more it counts as just round a corner, having had no sight of its target (TEnemy.StandOff, .Flank).
+	corner: number?,
+	-- One that keeps its distance (TEnemy.StandOff): how many ticks it has stood about one spot, this one, to no use (no sight of
+	-- its target, or too near them), with no attack; and how many ticks more it walks at them for it.
+	idle: number?,
+	idleX: number?,
+	idleZ: number?,
+	closing: number?,
 	-- The crowd walks over it as if it were not there (a mine dug into the floor), while shots and blasts still find it.
 	isPassable: boolean?,
 	-- It hangs over the crowd's heads (TEnemy.IsOverhead): only another that does pushes it, or is pushed by it.

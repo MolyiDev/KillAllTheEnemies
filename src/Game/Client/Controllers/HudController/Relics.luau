@@ -132,7 +132,7 @@ local Timing = table.freeze({
 local ADDED_PUNCH = 0.28
 local FIRED_PUNCH = 0.14
 local DROPPED_SINK = 0.18
--- A Blood Moon's red, on every card's glow and count while it lasts.
+-- A Red Moon's red, on every card's glow and count while it lasts.
 local BOOST_RED = Color3.fromRGB(255, 52, 64)
 -- The recharge's shade over a card.
 local SHADE = Color3.fromRGB(8, 6, 18)

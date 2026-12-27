@@ -55,12 +55,18 @@ local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClo
 local dropPodRig = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.dropPodRig)
 local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
 local bravoSquad = require(script.Parent.Parent.Utils.bravoSquad)
+local fossilHeap = require(script.Parent.Parent.Utils.fossilHeap)
 local tutorialPrompt = require(script.Parent.Parent.Utils.tutorialPrompt)
+local fingerHands = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fingerHands)
 local hiddenBodies = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.hiddenBodies)
 local warmAssets = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.warmAssets)
+local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local BossesCore = require(ReplicatedStorage.Shared.Core.BossesCore)
+local EnemiesCore = require(ReplicatedStorage.Shared.Core.EnemiesCore)
 local PodCore = require(ReplicatedStorage.Shared.Core.PodCore)
 local TutorialCore = require(ReplicatedStorage.Shared.Core.TutorialCore)
 local CommandTypes = require(ReplicatedStorage.Types.CommandTypes)
+local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local TCharacter = require(ReplicatedStorage.Types.TCharacter)
 local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
 
@@ -122,6 +128,11 @@ type TStation = {
 	Ghosts: Ghosts.TGhosts?,
 	DigStage: Dig.TStage?,
 	DigLength: number,
+	-- The dig's next wait (DIG_WAITS), how long it has been waited for, and how fast the dig's clock runs meanwhile (0
+	-- to 1).
+	NextWait: number,
+	WaitedFor: number,
+	Pace: number,
 	-- The station's scene, made once the dig is over.
 	SceneStage: Scene.TStage?,
 	-- Whether the scene holds the ability presses (the Decoy's slot is its until the hand back: the card casts on the
@@ -163,17 +174,29 @@ local LOAD_SECONDS = 8
 local OPENING_SECONDS = 1.5
 -- Opening on the landing, whose sounds come behind the dig's.
 local LANDING_SECONDS = 4
--- The loading screen waits this long at most for what the intro opens on (warmAssets' groups, squad Bravo's paint among them):
--- at 20, new players sat 21 and 23 s on it (2026-12-26). It can be skipped meanwhile.
+-- The loading screen waits this long at most for what the intro opens on (warmAssets' groups: the dig's, squad Bravo's
+-- paint and hands, the T-Rex's heap): at 20, new players sat 21 and 23 s on it (2026-12-26). It can be skipped
+-- meanwhile.
 local HOLD_SECONDS = 8
 -- How long after it the stand is looked for, for the log alone.
 local STAND_SECONDS = 30
-local OPENING_GROUPS = table.freeze({ "Place Dig", "Set BravoSquad" })
+local OPENING_GROUPS = table.freeze({ "Place Dig", "Set BravoSquad", "Set DigHeap", "Set DigHands" })
+-- What the dig cannot go on without, and the moment of it (seconds) it waits at while that is not here: the evening
+-- before the meteor, then his eyes alight before the first of the dead. The scene lives on meanwhile (they breathe, the
+-- heap beats), its clock eased to a stop and off again over WAIT_EASE. After WAIT_SECONDS at one it goes on with what
+-- it has: assets that never come end no tutorial.
+local DIG_WAITS = table.freeze({
+	table.freeze({ At = Dig.T.SEEN - 0.05, Groups = table.freeze({ "Place Dig", "Set DigHeap", "Place Crystals" }) }),
+	table.freeze({ At = Dig.T.CUT_HAND - 0.05, Groups = table.freeze({ "Place Stand" }) }),
+})
+local WAIT_SECONDS = 12
+local WAIT_EASE = 0.5
 -- The rest behind the intro as it plays, in the order it is wanted: each scene's, then what a player just out of the pod
 -- holds and fights, then the story's end on the dig (the Cannon, the photo).
 -- The stand first: the first of the dead is 10.6 s into the dig and the T-Rex 18.4, and waited for with the rest, none of it
 -- was in when the hold gave up on a phone.
 local FETCH_ORDER = table.freeze({
+	"Place Crystals",
 	"Place Stand",
 	"Clips",
 	"Boss ",
@@ -187,7 +210,7 @@ local FETCH_ORDER = table.freeze({
 	"Place Tutorial",
 	"Set TutorialWreck",
 })
-local INTRO_PLACES = table.freeze({ "Dig", "Stand", "Deck", "Drop", "Landing" })
+local INTRO_PLACES = table.freeze({ "Dig", "Crystals", "Stand", "Deck", "Drop", "Landing" })
 -- A skip stays black this long at most for the landing's sounds.
 local SKIP_WAIT_SECONDS = 1.5
 -- Where the lens waits for them, from Bravo's middle: the map round them streams in under the black.
@@ -293,6 +316,9 @@ local function open(): TStation?
 		Ghosts = nil,
 		DigStage = nil,
 		DigLength = 0,
+		NextWait = 1,
+		WaitedFor = 0,
+		Pace = 1,
 		SceneStage = nil,
 	}
 	local pod = made.Pod
@@ -762,6 +788,37 @@ local function skipIntro(made: TStation, scene: number, isSilent: boolean, step:
 	return station == made
 end
 
+-- How much of `dt` the dig's clock goes on by: all of it, but where it waits for what is still coming (DIG_WAITS).
+local function digPace(made: TStation, dt: number): number
+	if made.IsSkipping then return dt end
+	local wait = DIG_WAITS[made.NextWait]
+	if wait and made.Clock >= wait.At then
+		made.NextWait += 1
+		made.WaitedFor = 0
+		wait = DIG_WAITS[made.NextWait]
+	end
+
+	local missing: { string }? = nil
+	-- From half its easing before it: the clock covers that much as it slows.
+	if wait and made.Clock >= wait.At - WAIT_EASE / 2 and made.WaitedFor < WAIT_SECONDS then
+		for _, group in wait.Groups do
+			if warmAssets.IsDrawn(group) then continue end
+			local list = missing or {}
+			table.insert(list, group)
+			missing = list
+		end
+	end
+	if missing then
+		made.WaitedFor += dt
+		if made.WaitedFor >= WAIT_SECONDS then
+			warn(`[StationController] the dig went on without {table.concat(missing, ", ")}`)
+		end
+	end
+	made.Pace = math.clamp(made.Pace + (if missing then -dt else dt) / WAIT_EASE, 0, 1)
+	local on = dt * made.Pace
+	return if wait and missing then math.min(on, math.max(wait.At - 1e-3 - made.Clock, 0)) else on
+end
+
 -- A frame of the intro; gives back the camera's.
 local function show(dt: number): (CFrame, number)
 	local made = station
@@ -821,7 +878,10 @@ local function show(dt: number): (CFrame, number)
 			made.Space.Folder.Parent = nil
 			Look.Off()
 			made.Dig = Dig.New(stage)
-			made.Ghosts = Ghosts.New({ Screens.DIG_MAP }, made.Folder)
+			-- And the T-Rex, drawn before he bursts up: behind the lens (warmAssets) his paint is here, but not at its
+			-- size.
+			local kept: { Instance } = { EnemiesCore.GetModel(DataCore.Enemies.ById[EEnemiesIds.TRex]) :: any }
+			made.Ghosts = Ghosts.New({ Screens.DIG_MAP }, made.Folder, kept)
 		else
 			made.Scene = Scene.New(pending)
 		end
@@ -850,7 +910,7 @@ local function show(dt: number): (CFrame, number)
 	end
 	if holdAt then dt = math.clamp(holdAt - made.Clock, 0, dt) end
 	if isFrozen then dt = 0 end
-	made.Clock += dt
+	made.Clock += if made.Dig and dt > 0 then digPace(made, dt) else dt
 	local skipTo = made.SkipTo
 	if skipTo and made.Clock >= skipTo then endSkip(made) end
 	local dig = made.Dig
@@ -903,8 +963,9 @@ local function show(dt: number): (CFrame, number)
 		if not landing then
 			local fall = made.Fall :: Fall.TFall
 			Fall.Clear(fall)
-			landing = Landing.New(made.Drop :: Fall.TDrop, fall.Cabin, fall.CabinLight, function(): CFrame?
-				return (CameraController.ReturnPose(ownLookAt(made)))
+			landing = Landing.New(made.Drop :: Fall.TDrop, fall.Cabin, fall.CabinLight, function(): (CFrame?, number)
+				local pose, home = CameraController.ReturnPose(ownLookAt(made))
+				return pose, home
 			end, selfCharacter)
 			made.Landing = landing
 		end
@@ -1395,6 +1456,30 @@ StationController.OnSelfCharacterRemoving = function()
 	selfCharacter = nil
 end
 
+-- Whether the T-Rex's heap can be shown whole, asked for as soon as the map has it. A map in with none has nothing to
+-- wait for.
+local isHeapAsked = false
+local function isHeapDrawn(): boolean
+	if isHeapAsked then return warmAssets.IsDrawn("Set DigHeap") end
+	local heap = BossesCore.FindHeap()
+	if not heap then return LoadingGate.IsReady end
+	isHeapAsked = true
+	local drawn: { Instance } = { heap }
+	warmAssets.Set("DigHeap", drawn, {}, warmAssets.PaintsOf(drawn))
+	return false
+end
+
+-- The same for the hands Kane and Doc play with, whose meshes are made one by one.
+local areHandsAsked = false
+local function areHandsDrawn(): boolean
+	if areHandsAsked then return warmAssets.IsDrawn("Set DigHands") end
+	local pieces = fingerHands.Pieces()
+	if not pieces then return false end
+	areHandsAsked = true
+	warmAssets.Set("DigHands", pieces, {}, {})
+	return false
+end
+
 -- This run is the tutorial's: what its intro opens on is fetched first, and the loading screen stays up for it, so it lifts
 -- onto that whole; everything after comes in behind the intro, a scene at a time.
 ServerNetworkTutorial.Coming.On(function()
@@ -1403,22 +1488,29 @@ ServerNetworkTutorial.Coming.On(function()
 	local isCovered = not LoadingGate.IsLifted
 	LoadingGate.IsHeld = isCovered
 	LoadingGate.CanSkipHold = isCovered
+	-- He lies in his heap from here on: hidden as in every other run, it would not be drawn, and so not be ready.
+	fossilHeap.Hold(true)
 	bravoSquad.Warm()
+	fingerHands.Warm()
 	fetchIntro()
 	-- Ahead of an ordinary run's arrival, which was asked for before this was known to be the tutorial.
 	warmAssets.Next("Place Dig")
-	if not isCovered then return end
-	local waited = 0
+	local waited, heldFor = 0, 0
 	-- What the screen is held for, and when each was in: which one a slow join waited for is in its log.
 	local owed: { [string]: () -> boolean } = {
 		Dig = function()
-			return warmAssets.IsIn("Place Dig")
+			return warmAssets.IsIn("Place Dig") and warmAssets.IsDrawn("Place Dig")
 		end,
 		Bravo = bravoSquad.IsDrawn,
+		Heap = isHeapDrawn,
+		Hands = areHandsDrawn,
 	}
 	local came: { string } = {}
-	while waited < HOLD_SECONDS and not LoadingGate.IsLifted and next(owed) do
+	-- Looked for past the screen's own wait: the heap and the hands are asked for only once they are there.
+	while waited < STAND_SECONDS and next(owed) do
 		waited += task.wait()
+		if waited >= HOLD_SECONDS or LoadingGate.IsLifted then LoadingGate.IsHeld = false end
+		if LoadingGate.IsHeld then heldFor = waited end
 		for name, isIn in owed do
 			if not isIn() then continue end
 			owed[name] = nil
@@ -1428,9 +1520,9 @@ ServerNetworkTutorial.Coming.On(function()
 	for name in owed do
 		table.insert(came, `{name} not in`)
 	end
-	print(`[StationController] held {string.format("%.1f", waited)} s: {table.concat(came, ", ")}`)
+	print(`[StationController] held {string.format("%.1f", heldFor)} s: {table.concat(came, ", ")}`)
 	LoadingGate.IsHeld = false
-	local heldFor = waited
+	if not isCovered then return end
 	while waited < heldFor + STAND_SECONDS and not warmAssets.IsIn("Place Stand") do
 		waited += task.wait()
 	end

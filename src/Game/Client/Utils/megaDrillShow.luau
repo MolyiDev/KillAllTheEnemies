@@ -25,6 +25,7 @@ local meteorFx = require(script.Parent.meteorFx)
 local siegeFx = require(script.Parent.siegeFx)
 local skyExit = require(script.Parent.skyExit)
 local upgradePodFx = require(script.Parent.upgradePodFx)
+local blasts = require(script.Parent.Parent.Parent.GlobalClient.Utils.blasts)
 local fxLater = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxLater)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
@@ -1446,6 +1447,8 @@ function megaDrillShow.Done(outcome: number, takers: { Player }, golds: { number
 	-- Its landing's crater sinks as it lifts off; its burst's own (after it, untouched) stands its few seconds.
 	endCrater(current, current.LeaveHold + Tune.FOLD)
 	if outcome == EOutcome.Recalled then return end
+	-- What it takes is thrown out of it as its edge gets there.
+	blasts.Roll(at + UP * 2, speed, reach)
 
 	local isLast = outcome == EOutcome.Last
 	bar.Places[1].Health = 1

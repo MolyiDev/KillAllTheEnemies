@@ -13,11 +13,12 @@ local auraPaint = {}
 -- Each paintable aura's families, in its TCosmetic.Colors order, from its kit's generator; each colour of the kit goes
 -- with the family whose hue is nearest (OKLab). The Lich's (Assets/effects/lich): VIOLET, the fire, wisps, smoke, mist
 -- and light, and SOUL, the soul fire's tips and the motes, 45 degrees apart. The champions' (Assets/effects/leaderboards):
--- MOST KILLS' R_RED blood and its rage's R_GOLD; HIGHEST WAVE's B_CYAN spray and B_DEEP sea, 39 degrees apart (past
--- Shift's 30: one key left the sea and its smoke blue); #1 ON BOTH's P_VIOLET light and P_PINK stars and runes.
+-- MOST KILLS' R_RED glow and ring, and its embers, between their E_PALE and E_DEEP; HIGHEST WAVE's B_CYAN
+-- spray and B_DEEP sea, 39 degrees apart (past Shift's 30: one key left the sea and its smoke blue); #1 ON BOTH's
+-- P_VIOLET light and P_PINK stars and runes.
 local KEYS: { [TData.TAuraKind]: { Color3 } } = table.freeze({
 	Lich = table.freeze({ Color3.fromRGB(160, 106, 255), Color3.fromRGB(132, 190, 255) }),
-	Kills = table.freeze({ Color3.fromRGB(255, 56, 72), Color3.fromRGB(255, 190, 90) }),
+	Kills = table.freeze({ Color3.fromRGB(255, 56, 72), Color3.fromRGB(255, 150, 44) }),
 	Wave = table.freeze({ Color3.fromRGB(56, 216, 255), Color3.fromRGB(20, 104, 210) }),
 	Both = table.freeze({ Color3.fromRGB(164, 84, 255), Color3.fromRGB(255, 72, 196) }),
 	Donations = table.freeze({ Color3.fromRGB(255, 196, 40), Color3.fromRGB(84, 214, 96) }),

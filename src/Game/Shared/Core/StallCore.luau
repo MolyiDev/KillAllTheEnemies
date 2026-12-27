@@ -21,7 +21,8 @@ StallCore.Tune = table.freeze({
 	STOCK = 2,
 	-- Prices in waves of one player's Gold at the rest's wave (ChestsCore.WaveGold), rounded to PRICE_STEP: a relic by
 	-- its rarity at a chest's price for it (a Wooden chest is 0.75 waves for a Common, a gamble at the same price), an
-	-- upgrade card by its rarity, an ability by the charge.
+	-- upgrade card by its rarity, an ability by the charge. A relic's climbs past wave 40 as a chest's does
+	-- (ChestsCore.RelicClimb): with one of the two left behind, everybody buys there.
 	RELIC_WAVES = table.freeze({
 		[ERarities.Common] = 0.75,
 		[ERarities.Uncommon] = 1.1,
@@ -45,7 +46,8 @@ StallCore.Tune = table.freeze({
 	DICE_WAVES = 1,
 	DICE_CLIMB = 2,
 	DICE_ROLLS = 3,
-	-- A relic sells for this share of what the stall asks for it.
+	-- A relic sells for this share of its RELIC_WAVES, without the late climb, or one bought early would sell late for
+	-- several times what it cost.
 	SELL_SHARE = 0.5,
 	-- The relics on the counter, by rarity (each a different relic).
 	RELIC_ODDS = table.freeze({
@@ -248,7 +250,8 @@ local function priced(round: number, waves: number): number
 end
 
 function StallCore.RelicPrice(round: number, relic: TData.TRelic): number
-	return priced(round, Tune.RELIC_WAVES[relic.Rarity] or Tune.RELIC_WAVES[ERarities.Common])
+	local waves = Tune.RELIC_WAVES[relic.Rarity] or Tune.RELIC_WAVES[ERarities.Common]
+	return priced(round, waves * ChestsCore.RelicClimb(round))
 end
 
 function StallCore.CardPrice(round: number, rarity: number): number

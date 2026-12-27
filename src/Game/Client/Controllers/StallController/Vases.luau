@@ -1,11 +1,12 @@
 -- The stall's vases as this player buys out of them (Utils/vaseOpen, over the goods of Goods): each opens for its buyer,
 -- a passive going into the body with its rings and LEVEL UP, an ability let go for the hotbar, whose copy waits for it
--- (AbilityController.Arrival). Their sounds, the view's punches and the HUD's toast on their beats. Plain functions over
--- a state StallController keeps.
+-- (AbilityController.Arrival). Which goods this player holds the most of already (IsFull). Their sounds, the view's
+-- punches and the HUD's toast on their beats. Plain functions over a state StallController keeps.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local HudController = require(script.Parent.Parent.HudController)
+local RelicsController = require(script.Parent.Parent.RelicsController)
 local Charges = require(script.Parent.Parent.HudController.Charges)
 local Cues = require(script.Parent.Cues)
 local Goods = require(script.Parent.Goods)
@@ -15,9 +16,11 @@ local vaseOpen = require(script.Parent.Parent.Parent.Utils.vaseOpen)
 local fovPunch = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fovPunch)
 local fxLater = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fxLater)
 local BurstCard = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.BurstCard)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local AbilitiesCore = require(ReplicatedStorage.GlobalShared.Core.AbilitiesCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local RelicsCore = require(ReplicatedStorage.GlobalShared.Core.RelicsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local StallCore = require(ReplicatedStorage.Shared.Core.StallCore)
 local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
@@ -38,6 +41,14 @@ local Tune = table.freeze({
 
 local Vases = {}
 
+-- Why a press is refused, on the BUY plate, and what the price of a good its player holds the most of is kept as (MAX).
+Vases.REFUSALS = table.freeze({
+	Full = Translate.Mark("ALREADY MAX"),
+	Gold = Translate.Mark("NOT ENOUGH GOLD"),
+	Abilities = Translate.Mark("ABILITIES FULL"),
+})
+Vases.FULL_PRICE = -2
+
 export type TLand = (at: Vector3?, size: number?) -> ()
 
 export type TState = {
@@ -49,6 +60,16 @@ export type TState = {
 
 function Vases.New(): TState
 	return { Open = {}, Landings = {} }
+end
+
+-- Whether this player holds the most of `good` already: the server refuses it (StallService's canTake). An ability has
+-- room again once one is cast, so it is refused at its press alone.
+function Vases.IsFull(good: Goods.TGood): boolean
+	if good.Kind == "Card" then
+		local upgrade = DataCore.Upgrades.ById[good.Id]
+		return upgrade ~= nil and HudController.UpgradeLevel(good.Id) >= upgrade.MaxLevel
+	end
+	return good.Kind == "Relic" and RelicsController.Copies(Players.LocalPlayer, good.Id) >= RelicsCore.MOST_COPIES
 end
 
 -- Holds the hotbar's copy of ability `id` until its vase lets it go, when the server's word says it came off the abilities'

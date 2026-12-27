@@ -360,9 +360,9 @@ export type TEnemy = {
 	-- Its own voice, on top of the impact palette every enemy shares (Client/Utils/enemyImpacts). nil: the palette
 	-- alone.
 	Sounds: TEnemySounds?,
-	-- What its model is painted in, for the stud pieces and pixels a blow knocks off it (Client/Utils/enemyImpacts).
-	-- Repaint the model and these change with it. nil: grey pieces.
-	Colors: TEnemyColors?,
+	-- What it is made of, for what a blow knocks off it (Client/Utils/enemyImpacts). Repaint the model and these change
+	-- with it. nil: grey stone.
+	Pieces: TEnemyPieces?,
 	-- A body full of treasure an event brings on (EventsService): it runs from the players instead of fighting, spills
 	-- its loot as it is hurt and splits the rest by damage when killed, unless it digs out first. Never drawn into a
 	-- wave.
@@ -591,10 +591,6 @@ export type TEnemyExecution = {
 	HealAt: number,
 	LandAt: number,
 	Land: CFrame,
-	-- A body thrown aside (the Spider Queen): its head comes off at Tear and bursts between the fangs at Snap, and
-	-- the body bursts into its pile as it lands.
-	Tear: number?,
-	Snap: number?,
 	-- A body eaten (the T-Rex): it is gone down the throat at Gone, and its bricks are hacked back out of the mouth
 	-- at Spit, onto Land.
 	Gone: number?,
@@ -607,7 +603,7 @@ export type TEnemyExecution = {
 	Draw: number?,
 	Shots: { number }?,
 	Free: number?,
-	-- Inside its mouth, in its Head bone's frame: where the head is held and the shots go in, or the bricks come out.
+	-- Inside its mouth, in its Head bone's frame: where the shots go in, or the bricks come out.
 	Mouth: Vector3,
 	-- The body crawls on into the scene until the first of these (the scene's clock) and is the rig's `Victim`
 	-- bone's from the second; nil: 0.35 and 0.75.
@@ -679,11 +675,17 @@ export type TShard = {
 	Icon: string,
 }
 
--- Head, arms and bare skin; the torso's clothes; the legs'.
-export type TEnemyColors = {
-	Skin: Color3,
-	Top: Color3,
-	Legs: Color3,
+-- What a monster is made of. **It breaks as a toy of a dry material, never as a body**: nothing red comes off one, no limb and
+-- no head (the game's age rating rests on it).
+export type TEnemyPieces = {
+	-- What its voxels and dust are of (enemyImpacts' MATERIALS), and their hue where it has one of its own.
+	Of: "Bone" | "Ember" | "Stone" | "Linen" | "Cloth" | "Metal" | "Crystal" | "Silk" | "Clay" | "Earth",
+	Hue: Color3?,
+	-- Its stud bricks' colours, each one a player sees on it, from its feet up: a body that bursts throws each from its own height.
+	Bricks: { Color3 },
+	-- The colour it is known by, which the one big brick an overkill throws is in; by look (TEnemy.Looks) where one differs.
+	Hero: Color3,
+	LookHeroes: { [string]: Color3 }?,
 }
 
 -- Names under ReplicatedStorage.Sounds.<Group>, each one clip or a folder of takes to roll. Each is optional and a
@@ -696,7 +698,7 @@ export type TEnemySounds = {
 	Attack: string?,
 	Hit: string?,
 	Death: string?,
-	-- Not flesh (a dirt mound): its kill plays no gore, only its own Hit and Death.
+	-- Not a body (a dirt mound): its kill plays no palette, only its own Hit and Death.
 	IsBloodless: boolean?,
 }
 
@@ -1602,7 +1604,6 @@ export type TEmote = {
 	-- What the wheel and its card call it.
 	Title: string,
 	Rarity: TRarity,
-	Description: string,
 	-- An EIcons id.
 	Icon: string,
 	-- Solo: played alone. Pair: its player waits with a hand out (EmotesCore.OFFER_SECONDS) for anybody near to answer,
@@ -1619,7 +1620,7 @@ export type TEmote = {
 	-- How long it plays: a solo's whole length, a pair's from the hands meeting.
 	Seconds: number,
 	From: TEmoteSource,
-	-- What to do for it, as a locked one says on the wheel and in the locker.
+	-- What to do for it, as the locker's button says of a locked one.
 	Goal: string,
 	-- What the wheel says under it while it is pointed at, with {key} where the key held is said (UI/KeyWords).
 	LetGo: string,
@@ -1695,6 +1696,9 @@ export type TCosmetic = {
 	-- A class's own part (the class's Name): owned with the class, given as it is (EquipmentCore.ClassLooks). A class's
 	-- movement is its bundle's, never its own: what is seen the most is what the bundle sells.
 	Class: string?,
+	-- A head closed all round but for its screen (GOOBER's Head): its wearer's own head is drawn this many studs up, their face
+	-- in it, and every other look of the head is hidden (EquipmentCore.SeenOf). Nil for any other look.
+	HeadLift: number?,
 	-- Worn as part of the body, over the avatar's own hats, hair and back accessories, hiding none of them
 	-- (EquipmentCore.Covers): horns, a tail, wings, a floating crown. Nil for a look that covers what it is worn over (a
 	-- hat over hats).

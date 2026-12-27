@@ -11,6 +11,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
+local fxPaint = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxPaint)
 local scaledEmitters = require(script.Parent.Parent.Parent.GlobalClient.Utils.scaledEmitters)
 local wornLooks = require(script.Parent.Parent.Parent.GlobalClient.Utils.wornLooks)
 local reviveBlastFx = require(script.Parent.reviveBlastFx)
@@ -24,6 +25,8 @@ local UP = Vector3.yAxis
 local FLAT = Vector3.new(1, 0, 1)
 local WHITE = Color3.new(1, 1, 1)
 local PINK = Color3.fromRGB(255, 46, 139)
+-- The layers of a burst that take the body's own colour (lightOf); its others go white.
+local BODY_LAYERS = table.freeze({ Pixels = true })
 
 local Tune = table.freeze({
 	-- Each part's box is cut into bricks about BRICK in size: the debris bricks' stud plate (one stud square, a plate
@@ -228,8 +231,20 @@ type TPile = {
 	Rebuild: TRebuild?,
 }
 
+-- A body's bricks being cut ahead of its burst (Cut), and the burst's own two copies of its light.
+type TCut = {
+	Character: Model,
+	Cells: { TCell },
+	Wear: { [BasePart]: { TLayer } },
+	Bricks: { TBrick },
+	Lights: { Attachment },
+}
+
 local random = Random.new()
 local piles: { [Player]: TPile } = {}
+local cuts: { [Player]: TCut } = {}
+-- Where a brick waits for its burst: under any map.
+local CUT_PARK = CFrame.new(0, -420, 0)
 -- The match's clock as Step's seconds run it, every beat timed on it, and every copy's particles at its scale: a
 -- stopped match holds a down and a revive where they are.
 local clock = 0
@@ -266,15 +281,45 @@ local function kitOf(): { [string]: Attachment }?
 	return found
 end
 
--- A burst of `layer`s from the kit's `name`, at `at`, +Y up.
-local function burst(name: string, at: Vector3, counts: { [string]: number })
+-- The kit's pink out of a colour: its light and dark kept, on white for its lights, on `body` for its pixels.
+local function whitened(color: Color3): Color3
+	local value = math.max(color.R, color.G, color.B)
+	return Color3.new(value, value, value)
+end
+
+local function bodied(body: Color3): fxPaint.TPaint
+	return fxPaint.Tinted(`body{body:ToHex()}`, function(color: Color3): Color3
+		local value = math.max(color.R, color.G, color.B)
+		local pale = if value > 0 then math.min(color.R, color.G, color.B) / value else 0
+		return Color3.new(0, 0, 0):Lerp(body:Lerp(WHITE, pale), value)
+	end)
+end
+
+-- A copy of the kit's `name` to throw `counts` from (burst). With `body` it has none of the kit's pink: white, its
+-- BODY_LAYERS in that colour.
+local function lightOf(name: string, counts: { [string]: number }, body: Color3?): Attachment?
 	local found = kitOf()
 	local template = if found then found[name] else nil
-	if not template then return end
+	if not template then return nil end
 	local attachment = template:Clone()
-	attachment.WorldCFrame = CFrame.new(at)
+	if body then
+		local white, own = fxPaint.Tinted("white", whitened), bodied(body)
+		for layer in counts do
+			local emitter = attachment:FindFirstChild(layer)
+			if emitter then fxPaint.Apply(emitter, if BODY_LAYERS[layer] then own else white) end
+		end
+	end
 	attachment.Parent = Workspace.Terrain
 	scaledEmitters.AddAll(particles, attachment)
+	return attachment
+end
+
+-- `counts` of each layer of the kit's `name` at `at`, +Y up, in `body`'s colour with one; from `made` where its copy was
+-- made ahead (lightOf).
+local function burst(name: string, at: Vector3, counts: { [string]: number }, body: Color3?, made: Attachment?)
+	local attachment = made or lightOf(name, counts, body)
+	if not attachment then return end
+	attachment.WorldCFrame = CFrame.new(at)
 	for layer, count in counts do
 		local emitter = attachment:FindFirstChild(layer)
 		if emitter and emitter:IsA("ParticleEmitter") then fxBudget.Emit(emitter, count, at) end
@@ -750,21 +795,93 @@ local function brickOf(cell: TCell, cframe: CFrame, wear: { [BasePart]: { TLayer
 	return brick
 end
 
+-- What Crumble throws of its light: over the floor, and from the body's middle.
+local BREAK_FLOOR = table.freeze({ Wash = 1, Shock = 1 })
+local BREAK_BODY = table.freeze({
+	Core = 1,
+	Pixels = Tune.BREAK_PIXELS,
+	Shade = Tune.BREAK_SHADE,
+	Flecks = Tune.BREAK_FLECKS,
+	Lines = Tune.LINES,
+	DarkLines = Tune.DARK_LINES,
+})
+
+local function dropCut(player: Player)
+	local cut = cuts[player]
+	if not cut then return end
+	cuts[player] = nil
+	for _, brick in cut.Bricks do
+		brick.Part:Destroy()
+	end
+	for _, light in cut.Lights do
+		scaledEmitters.Destroy(particles, light)
+	end
+end
+
+-- What was made ahead for `player`'s burst, handed over; another body's is thrown away.
+local function takeCut(player: Player, character: Model): TCut?
+	local cut = cuts[player]
+	if not cut then return nil end
+	if cut.Character ~= character then
+		dropCut(player)
+		return nil
+	end
+	cuts[player] = nil
+	return cut
+end
+
+-- `character`'s bricks made ahead of its Crumble, out of sight, `most` a call: for a body that is hidden for a while
+-- before it bursts. True once all are. A burst that comes sooner cuts the rest itself.
+function reviveFx.Cut(player: Player, character: Model, body: Color3?, most: number): boolean
+	local cut = cuts[player]
+	if cut and cut.Character ~= character then
+		dropCut(player)
+		cut = nil
+	end
+	if not cut then
+		local parts = lookParts(character)
+		cuts[player] =
+			{ Character = character, Cells = cellsOf(parts), Wear = wearOf(character, parts), Bricks = {}, Lights = {} }
+		return false
+	end
+	if #cut.Lights < 2 then
+		local light = lightOf("Break", if #cut.Lights == 0 then BREAK_FLOOR else BREAK_BODY, body)
+		if light then
+			table.insert(cut.Lights, light)
+			return false
+		end
+	end
+	local done = #cut.Bricks
+	for index = done + 1, math.min(done + most, #cut.Cells) do
+		cut.Bricks[index] = brickOf(cut.Cells[index], CUT_PARK, cut.Wear, true)
+	end
+	return #cut.Bricks == #cut.Cells
+end
+
 -- `player`'s body just went down: it bursts into bricks that fall into a pile where it fell. Its own parts are hidden.
-function reviveFx.Crumble(player: Player, character: Model)
+-- With `body` (its colour) the light of it is white and its pixels are that colour: a boss that bursts one has no pink.
+function reviveFx.Crumble(player: Player, character: Model, body: Color3?)
 	local old = piles[player]
 	if old then clearPile(old) end
-	local parts = lookParts(character)
-	if #parts == 0 then return end
+	local ahead = takeCut(player, character)
+	local parts = if ahead then {} else lookParts(character)
+	if not ahead and #parts == 0 then return end
 
 	local pivot = character:GetPivot().Position
 	local floorY = floorUnder(pivot, 2, pivot.Y - Tune.ROOT_HEIGHT)
 	local center = Vector3.new(pivot.X, floorY + Tune.ROOT_HEIGHT, pivot.Z)
-	local wear = wearOf(character, parts)
+	local wear = if ahead then ahead.Wear else wearOf(character, parts)
 	local bricks = {}
-	for _, cell in cellsOf(parts) do
+	for index, cell in if ahead then ahead.Cells else cellsOf(parts) do
 		local cframe = cell.Part.CFrame * cell.Offset
-		local brick = brickOf(cell, cframe, wear, true)
+		local brick = if ahead then ahead.Bricks[index] else nil
+		if brick then
+			brick.Part.CFrame = cframe
+			brick.Position, brick.LookedAt, brick.Pose, brick.Born =
+				cframe.Position, cframe.Position, cframe.Rotation, clock
+		else
+			brick = brickOf(cell, cframe, wear, true)
+		end
 		local turn = random:NextNumber(0, math.pi * 2)
 		local direction = Vector3.new(math.cos(turn), 0, math.sin(turn))
 		local away = (cframe.Position - center) * FLAT
@@ -786,15 +903,9 @@ function reviveFx.Crumble(player: Player, character: Model)
 		FloorY = floorY,
 		Rebuild = nil,
 	}
-	burst("Break", Vector3.new(center.X, floorY + 0.05, center.Z), { Wash = 1, Shock = 1 })
-	burst("Break", center, {
-		Core = 1,
-		Pixels = Tune.BREAK_PIXELS,
-		Shade = Tune.BREAK_SHADE,
-		Flecks = Tune.BREAK_FLECKS,
-		Lines = Tune.LINES,
-		DarkLines = Tune.DARK_LINES,
-	})
+	local lights = if ahead then ahead.Lights else {}
+	burst("Break", Vector3.new(center.X, floorY + 0.05, center.Z), BREAK_FLOOR, body, lights[1])
+	burst("Break", center, BREAK_BODY, body, lights[2])
 	SoundsCore.PlayWorldRandom("Revive", "Spill", center)
 end
 
@@ -847,9 +958,9 @@ function reviveFx.Spill(player: Player, character: Model, from: Vector3, onto: V
 end
 
 -- A player coming back with no pile to stand out of (a body a boss holds, breaking out of it): the stand's light, on
--- their chest at `at`.
-function reviveFx.Spark(at: Vector3)
-	burst("Chest", at, { Bloom = 1, Core = 1, Flecks = Tune.STAND_FLECKS })
+-- their chest at `at`. With `color` it is white instead of the revive's pink (Crumble).
+function reviveFx.Spark(at: Vector3, color: Color3?)
+	burst("Chest", at, { Bloom = 1, Core = 1, Flecks = Tune.STAND_FLECKS }, color)
 end
 
 -- When row `row` of `rows` lands, in seconds from the rebuild's start: from the feet up, the gaps closing.
@@ -986,6 +1097,7 @@ end
 
 -- The pile of a player who left, or a run that ended: gone.
 function reviveFx.Clear(player: Player)
+	dropCut(player)
 	local pile = piles[player]
 	if not pile then return end
 	piles[player] = nil

@@ -323,8 +323,12 @@ check(#blows == 0, "nothing burns once it is out (2.05 s on)")
 fresh()
 player(vector.create(0, 0, 0))
 wallZ = 12
-spawn(EYE, vector.create(0, 0, 30))
-run(5)
+local behind = spawn(EYE, vector.create(0, 0, 30))
+-- (The stage's wall stops looks alone: it walks through it to where it sees them, as it would round a real one.)
+for _ = 1, 50 do
+	if EnemyWorld:get(behind, Components.Position).z <= wallZ + 1 then break end
+	run(0.1)
+end
 check(acts(ECreatureActs.EyeBeam) == 0, "it does not fire at what it cannot see")
 fresh()
 late = player(vector.create(0, 0, 0))

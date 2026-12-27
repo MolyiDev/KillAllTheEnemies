@@ -162,6 +162,9 @@ local Tune = table.freeze({
 	-- boss is big and held in view, so its body settles over longer.
 	BLEND = 0.2,
 	BOSS_BLEND = 0.35,
+	-- A move broken off (StopMoves) leaves the body wherever it was, up on its hind legs at the worst: it comes down out of
+	-- it in the time its own clip takes to.
+	BREAK_BLEND = 0.55,
 	-- A spider's legs go from the IK to a move's clip, and back, over this long.
 	LEG_HANDOVER = 0.25,
 	-- A body climbing out of the floor (TEnemy.RiseSeconds) that does not play its Spawn clip (it is past the animated
@@ -190,11 +193,9 @@ local Tune = table.freeze({
 	-- After a corpse's flash, its own Highlight comes over it in ash, to this transparency over this long, so in a crowd
 	-- the dead read apart from the living at a glance. It is the first Highlight to give way when the budget is full.
 	CORPSE_ASH_COLOR = Color3.fromRGB(38, 36, 42),
-	-- An eaten head's skin when its type gives none (TakeHead), how far from the body's feet its corpse is looked for,
-	-- and its middle under the top of the rig (R6's, at its size).
-	CORPSE_SKIN = Color3.fromRGB(120, 150, 95),
+	-- How far from a body's feet its corpse is looked for, and the tallest that is taken (HoldCorpse).
 	CORPSE_TAKE_REACH = 4.5,
-	CORPSE_HEAD_DOWN = 0.6,
+	CORPSE_TAKE_TALLEST = 16,
 	CORPSE_ASH_TRANSPARENCY = 0.35,
 	CORPSE_ASH_SECONDS = 0.3,
 	-- A body the Potion Flask killed melts: the ash that comes over it is its puddle's potion's colour (the poison's
@@ -253,6 +254,10 @@ local Tune = table.freeze({
 	-- A creature's (TEnemy.IsCreature): as many as this at once, lying this long.
 	CREATURE_CORPSES = 24,
 	CREATURE_LINGER = 0.6,
+	-- Past those, a crowd dying at once goes over in one piece, this many at a time (by the graphics scale), lying this long.
+	STIFF_CORPSES = 160,
+	TOUCH_STIFF_CORPSES = 70,
+	STIFF_LINGER = 0.25,
 	-- A creature taller than this is rocked by a hit so much less (by the square of the share).
 	FLINCH_TALL = 5.5,
 	-- A moving clip of its own fades in over this.
@@ -398,6 +403,8 @@ local Tomb = {
 	Wrapping = {} :: { [AnimationTrack]: number },
 	-- Creatures' corpses thrown by what killed them (Client/Utils/corpseToss): here for the 200 locals.
 	Toss = require(script.Parent.Parent.Utils.corpseToss),
+	-- What rides on the bodies, held with the match.
+	HeldFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.heldFx),
 	Flights = require(script.Parent.Parent.Utils.bossLaunch),
 	IsLaunching = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.EmotesController).IsLaunching,
 	-- What the map's own monsters are made of, fetched (GlobalClient/Utils/warmAssets): here for the 200 locals.
@@ -425,6 +432,8 @@ local Tomb = {
 local unbuiltRigs: { { Data: TData.TEnemy, Key: number } } = {}
 local Loops = {
 	Owed = {} :: { [AnimationTrack]: number },
+	-- os.clock each boss's rig last broke off a move at (StopMoves).
+	BrokeAt = {} :: { [any]: number },
 }
 -- os.clock of each body's last hit sound (Tune.HIT_SOUND_DEBOUNCE).
 local hitSoundAt: { [number]: number } = {}
@@ -556,10 +565,6 @@ type TCorpse = {
 	gravity: number?,
 	-- What comes over it in place of the ash (Tune.MELT_COLOR for a body the poison killed).
 	ashColor: Color3?,
-	-- Its skin, when its type says (TEnemy.Colors).
-	skin: Color3?,
-	-- Its head taken to be eaten (TakeHead).
-	isBeheaded: boolean,
 	-- How fast it goes under, when not at SINK_SPEED (a body pulled under: Utils/sinks).
 	sinkSpeed: number?,
 	-- The jaws it is being drawn into and for how long (a Death's Head's: Utils/swallows).
@@ -580,7 +585,6 @@ local CORPSE_STUB: TCorpse = {
 	highlight = nil,
 	flashRemaining = 0,
 	ashShare = -1,
-	isBeheaded = false,
 }
 local corpses: { TCorpse } = {}
 
@@ -608,6 +612,8 @@ type TClipCorpse = {
 	white: number?,
 	-- How fast it goes under, when not at SINK_SPEED.
 	sinkSpeed: number?,
+	-- One that goes over in one piece (Tomb.Topple): the pose it stood in, held on its bones, and no clip.
+	stiffPose: { [Bone]: CFrame }?,
 }
 local clipCorpses: { TClipCorpse } = {}
 
@@ -740,6 +746,7 @@ end
 function EnemiesController.HideCrowd(isOn: boolean)
 	if Tomb.IsCrowdHidden == isOn then return end
 	Tomb.IsCrowdHidden = isOn
+	Tomb.HeldFx.SetCrowdHidden(isOn)
 	if isOn then
 		EnemiesController.ClearCorpses()
 		return
@@ -789,6 +796,8 @@ export type TClipOptions = {
 	IsUnscaled: boolean?,
 	-- A clip of the upper body alone, played over a walk: a spider body's legs stay the IK's under it (stepLegs).
 	LeavesLegs: boolean?,
+	-- A boss's: blended in over this long instead of BOSS_BLEND.
+	Blend: number?,
 }
 
 -- A spider body's legs on the IK (Utils/spiderLegs), or nil: for its footfalls.
@@ -933,7 +942,10 @@ local function blendOf(model: TData.TEnemyModel): InertialBlend.TInertialBlend
 end
 
 local function blendSeconds(model: TData.TEnemyModel): number
-	return if bossRigs[model] then Tune.BOSS_BLEND else Tune.BLEND
+	if not bossRigs[model] then return Tune.BLEND end
+	-- (The move it broke off for starts in the same frame.)
+	local brokeAt = Loops.BrokeAt[model]
+	return if brokeAt and os.clock() - brokeAt < 0.1 then Tune.BREAK_BLEND else Tune.BOSS_BLEND
 end
 
 -- The rig cuts to its clips as they are about to be, blended from the pose on screen.
@@ -1091,6 +1103,8 @@ function EnemiesController.PlayClip(instanceId: number, name: string, options: T
 		if options then options.Speed else nil,
 		options ~= nil and options.IsUnscaled == true
 	)
+	local model = trackModels[track]
+	if model and options and options.Blend and options.Fade ~= 0 then blendOf(model).Seconds = options.Blend end
 	if not track.Looped then blendOut(track, clips) end
 	return track
 end
@@ -1104,6 +1118,18 @@ end
 function EnemiesController.StopClip(instanceId: number, name: string, fade: number?)
 	local track = namedTrack(instanceId, name)
 	if track then stop(track, fade or Tune.CLIP_FADE) end
+end
+
+-- Every clip `instanceId` plays over its idle and its walk stopped, blended out over the pose on screen: a move broken off.
+function EnemiesController.StopMoves(instanceId: number)
+	local entity = EnemyWorldRef:Search(instanceId)
+	local model = if entity then EnemyWorld:get(entity, Components.Model) :: TData.TEnemyModel? else nil
+	local tracks = if model then modelTracks[model] else nil
+	if not model or not tracks then return end
+	Loops.BrokeAt[model] = os.clock()
+	for _, track in tracks do
+		if track.Priority.Value >= ATTACK_PRIORITY.Value then stop(track, Tune.CLIP_FADE) end
+	end
 end
 
 -- Body `instanceId` (a boss) stands and walks by clips `idle` and `walk` of its set from now on, the walk's made for
@@ -1212,6 +1238,7 @@ local function destroyRig(model: TData.TEnemyModel)
 	end
 	forgetTracks(model)
 	bossRigs[model] = nil
+	Loops.BrokeAt[model] = nil
 	rigData[model] = nil
 	rigKeys[model] = nil
 	rigBones[model] = nil
@@ -1262,9 +1289,22 @@ local function isReusable(enemyData: TData.TEnemy): boolean
 	return not enemyData.IsBoss and not enemyData.Boss and not enemyData.HasLegIK and enemyData.BaseMovementSpeed > 0
 end
 
+-- A rig's bones, found once.
+function Swap.BonesOf(model: TData.TEnemyModel): { Bone }
+	local bones = rigBones[model]
+	if bones then return bones end
+	local found = {}
+	for _, item in model.PrimaryPart:GetDescendants() do
+		if item:IsA("Bone") then table.insert(found, item) end
+	end
+	rigBones[model] = found
+	return found
+end
+
 -- A rig at rest for its next body, where it is in the hierarchy (what costs nothing): its clips stopped at once (a
--- stopped track writes no bone), every bone back at rest, Root far away, its Highlight resting. A ragdoll took its
--- Animator away: a new one is free to add (measured), its tracks loaded again as the next body asks for them.
+-- stopped track writes no bone), Root far away, its Highlight resting. Its bones stay as it died, out of sight, until a
+-- body takes it (attachRig): written here, a wiped crowd's all fell in the frames it died in. A ragdoll took its Animator
+-- away: a new one is free to add (measured), its tracks loaded again as the next body asks for them.
 local function parkRig(model: TData.TEnemyModel)
 	stopAll(model)
 	forgetBlend(model)
@@ -1275,17 +1315,6 @@ local function parkRig(model: TData.TEnemyModel)
 		controller.Parent = model
 	end
 
-	local bones = rigBones[model]
-	if not bones then
-		bones = {}
-		for _, item in model.PrimaryPart:GetDescendants() do
-			if item:IsA("Bone") then table.insert(bones, item) end
-		end
-		rigBones[model] = bones
-	end
-	for _, bone in bones do
-		bone.Transform = CFrame.identity
-	end
 	model.PrimaryPart.Root.Transform = FAR_AWAY_CFRAME
 
 	-- A plain rig (Swap) has none to rest.
@@ -1368,32 +1397,50 @@ local function evictParked(): boolean
 	return false
 end
 
--- The head of the ragdolled corpse whose torso is nearest `at` (a body's feet as the server had them), within
--- `reach`, taken off it to be eaten (the Queen's Fangs: EquipmentTricksController): where it was and the body's skin,
--- the corpse falling on headless. nil when none is near (it burst, was killed off screen, past the corpse cap, or into
--- its Death clip).
-function EnemiesController.TakeHead(at: Vector3, reach: number)
-	local best, found = reach * reach, nil
-	for index, corpse in corpses do
-		if corpse.isBeheaded then continue end
-		local center = Ragdoll.Center(corpse.body)
-		local offset = center - at
+-- The corpse nearest `feet` (a body's as the server had them), within `reach`, to be spun in silk (the Queen's Fangs:
+-- EquipmentTricksController's Local.TBody): one falling by its limbs, or a creature in its Death clip. It falls on as it was
+-- until it is released, when it is gone whole. nil when none is near (it burst, was killed off screen, past the corpse cap).
+function EnemiesController.HoldCorpse(feet: Vector3, reach: number)
+	-- Looked for round its middle, a little over its feet.
+	local at = feet + Vector3.yAxis * 2
+	local best = reach * reach
+	local found: TCorpse?, clipped: TClipCorpse? = nil, nil
+	local function isNearer(offset: Vector3): boolean
 		local distance = offset.X * offset.X + offset.Z * offset.Z
-		if distance > best or math.abs(offset.Y) > reach then continue end
-		best, found = distance, index
+		if distance > best or math.abs(offset.Y) > reach then return false end
+		best = distance
+		return true
 	end
-	if not found then return nil end
+	for _, corpse in corpses do
+		if isNearer(Ragdoll.Center(corpse.body) - at) then found = corpse end
+	end
+	for _, corpse in clipCorpses do
+		-- A boss's own end is never eaten.
+		if corpse.flight or corpse.sinkDepth > Tune.CORPSE_TAKE_TALLEST then continue end
+		if isNearer(corpse.root.TransformedWorldCFrame.Position - at) then
+			found, clipped = nil, corpse
+		end
+	end
 
-	local corpse = corpses[found]
-	corpse.isBeheaded = true
-	local rig = corpse.rig
-	local shape = rig.shape
-	local torso = corpse.root:FindFirstChild("Torso")
-	local head = if torso then torso:FindFirstChild("Head") else nil
-	if head and head:IsA("Bone") then head.Transform = CFrame.new(0, -shape.HeadTop * 0.75, 0) end
-	-- Off the ragdoll's own frame: its bones may not be written this frame yet.
-	local middle = shape.TorsoCenter + Vector3.yAxis * (shape.HeadTop - Tune.CORPSE_HEAD_DOWN * rig.scale)
-	return { At = Ragdoll.TorsoFrame(corpse.body) * middle, Color = corpse.skin or Tune.CORPSE_SKIN }
+	local model = if found then found.model elseif clipped then clipped.model else nil
+	if not model then return nil end
+	local height = if found then found.rig.shape.HeadTop + found.rig.shape.TorsoCenter.Y else model:GetExtentsSize().Y
+	return {
+		Height = height,
+		Frame = function(): CFrame
+			if found then return Ragdoll.TorsoFrame(found.body) * CFrame.new(0, height / 2, 0) end
+			local stood = (clipped :: TClipCorpse).root.TransformedWorldCFrame.Position
+			return CFrame.new(stood.X, feet.Y + height / 2, stood.Z)
+		end,
+		Release = function()
+			local list: { any } = if found then corpses else clipCorpses
+			local index = table.find(list, found or clipped)
+			if not index then return end
+			retireRig(model, list[index].highlight ~= nil)
+			list[index] = list[#list]
+			list[#list] = nil
+		end,
+	}
 end
 
 -- Takes every corpse away at once, for behind a cut: a held match (a boss's intro) holds their fall too, and one
@@ -1475,6 +1522,12 @@ local function attachRig(
 	isParked: boolean
 )
 	local bone = model.PrimaryPart.Root
+	-- Out of the pose its last body died in (parkRig).
+	if isParked then
+		for _, posed in Swap.BonesOf(model) do
+			posed.Transform = CFrame.identity
+		end
+	end
 	-- None on a plain rig (Swap): the body shows no flash, glow or outline until it comes near.
 	local highlight = model:FindFirstChild("Flash") :: Highlight?
 	if highlight then
@@ -1892,8 +1945,6 @@ local function startRagdoll(
 		Ragdoll.Start(rig.shape, torsoFrame, limbFrames, velocity, topVelocity, probeFloor(center, cframe.Position.Y))
 	corpse.probedAt = center
 	if launch then corpse.gravity = launch.Flight.Gravity end
-	local colors = enemyData.Colors
-	if colors then corpse.skin = colors.Skin end
 	-- A blast of fire (a fireball's) throws it burning, and it chars to embers instead of ash.
 	if burn and not launch then
 		corpse.ashColor = burn.AshColor
@@ -1976,6 +2027,47 @@ function Tomb.Launch(model: TData.TEnemyModel, enemyData: TData.TEnemy, cframe: 
 	return corpse
 end
 
+-- A body past the corpses that fall by their limbs or their clip (a burst taking the whole crowd), standing at `cframe`:
+-- it goes over in one piece, in the pose it died in, for one write a frame. Nil when enough of them are falling.
+function Tomb.Topple(
+	model: TData.TEnemyModel,
+	enemyData: TData.TEnemy,
+	cframe: CFrame,
+	killerPosition: Vector3?
+): TClipCorpse?
+	local most = if GraphicsQualityController.IS_PHONE then Tune.TOUCH_STIFF_CORPSES else Tune.STIFF_CORPSES
+	if #clipCorpses >= most * GraphicsQualityController.Scale() then return nil end
+	local root = model.PrimaryPart.Root
+	local pose: { [Bone]: CFrame } = {}
+	for _, bone in Swap.BonesOf(model) do
+		if bone ~= root then pose[bone] = bone.Transform end
+	end
+	stopAll(model)
+
+	local aim = EnemiesCore.AimShape(enemyData)
+	local lift = groundLifts[rigKeys[model] or enemyData.Id]
+	local stood = if enemyData.IsCreature then lift * cframe else cframe * lift
+	local middle = cframe.Position + Vector3.yAxis * (aim.y / 2)
+	local toss, ash = Tomb.Toss.Topple(stood, middle, aim.y, aim.z, probeFloor, killerPosition)
+	return {
+		model = model,
+		root = root,
+		track = nil :: any,
+		frame = stood,
+		rate = 0,
+		isHeld = true,
+		lingers = toss.Seconds + Tune.STIFF_LINGER,
+		sunk = 0,
+		sinkDepth = math.min(aim.y, aim.z * 2) + Tune.SINK_MARGIN,
+		highlight = nil,
+		flashRemaining = 0,
+		ashShare = -1,
+		ashColor = ash,
+		toss = toss,
+		stiffPose = pose,
+	}
+end
+
 -- One frame of it; true once it is a star, its rig given up.
 function Tomb.StepLaunch(corpse: TClipCorpse, gameDt: number): boolean
 	local frame, white, isOver = Tomb.Flights.Step(corpse.flight, gameDt)
@@ -2032,6 +2124,17 @@ local function removeEnemy(
 	local isShattered = killerId ~= nil and killerId ~= 0 and freezeFx.IsFrozen(instanceId, TimeCore.EnemyClock)
 	if isShattered then isOverkill = true end
 	if isMelt and not stiffYaws[instanceId] then isOverkill = false end
+	-- One blow over a whole crowd has more bodies to burst than a frame draws: the rest fall. None is ever only gone.
+	local isBurstLess = isOverkill
+		and isOnScreen
+		and not isShattered
+		and not stiffYaws[instanceId]
+		and not EnemyImpacts.CanBurst()
+	if isBurstLess then isOverkill = false end
+	-- Nobody's kill is a body that blew itself up, but not one crumbling with its event, nor in a burst that takes the
+	-- crowd (blasts.Takes).
+	local isSomeones = killerId ~= nil
+		and (killerId ~= 0 or isBurstLess or (isOnScreen and blasts.Takes(at :: Vector3)))
 	-- A killing blow flashes white, whatever the body was tinted (SetTint).
 	local tinted = if tints[instanceId] then flashHighlights[instanceId] else nil
 	if tinted then tinted.FillColor = Tune.FLASH_COLOR end
@@ -2059,7 +2162,7 @@ local function removeEnemy(
 		-- Nobody's kill is a creature's own blast, but one that comes on set rounds has none: the T-Rex's guards crumble
 		-- with his shield, and a body that size never pops out of sight.
 		local canFall = if isCreature
-			then (killerId ~= 0 or enemyData.Visits ~= nil) and not isOverkill and #clipCorpses < Tune.CREATURE_CORPSES
+			then (isSomeones or enemyData.Visits ~= nil) and not isOverkill and #clipCorpses < Tune.CREATURE_CORPSES
 			else #clipCorpses < Tune.DEATH_CORPSES
 		local clipCorpse = if launched
 			then launched
@@ -2142,15 +2245,27 @@ local function removeEnemy(
 			then swallows.Near((cframe :: CFrame).Position)
 			else nil
 		if mouth then isOverkill = false end
-		local corpse = if killerId
+		local corpse = if isSomeones
 				and not clipCorpse
-				and killerId ~= 0
 				and not isOverkill
 				and isOnScreen
 				and #corpses < Tune.MAX_CORPSES
 			then startRagdoll(model, enemyData, killerPosition, cframe :: CFrame, launch)
 			else nil
 		if corpse and launch then launches.Fly(launch, corpse.body) end
+		if not corpse and not clipCorpse and isSomeones and not isOverkill and isOnScreen and isReusable(enemyData) then
+			clipCorpse = Tomb.Topple(model, enemyData, cframe :: CFrame, killerPosition)
+			if clipCorpse then
+				local highlight = flashHighlights[instanceId]
+				if highlight then
+					setMarked(highlight, false)
+					highlight.FillTransparency = 0
+				end
+				clipCorpse.highlight = highlight
+				clipCorpse.flashRemaining = Tune.FLASH_TIME
+				clipCorpses[#clipCorpses + 1] = clipCorpse
+			end
+		end
 		if corpse and mouth then
 			corpse.swallow = mouth
 			corpse.swallowAge = 0
@@ -2188,9 +2303,9 @@ local function removeEnemy(
 			local chest = (at :: Vector3) + Vector3.new(0, aim.x, 0)
 			if isShattered and isOverkill then freezeFx.Shatter(instanceId) end
 			if isOverkill then
-				EnemyImpacts.EmitOverkill(enemyData, chest, aim, killerPosition)
+				EnemyImpacts.EmitOverkill(enemyData, chest, aim, killerPosition, model.Name)
 			else
-				EnemyImpacts.EmitKill(enemyData, chest, aim, killerPosition)
+				EnemyImpacts.EmitKill(enemyData, chest, aim, killerPosition, model.Name)
 				if not corpse and not clipCorpse then EnemyImpacts.EmitVanish(enemyData, chest, aim) end
 				if isMelt then flaskFx.Melt(at :: Vector3) end
 			end
@@ -2199,7 +2314,7 @@ local function removeEnemy(
 
 	-- Before its state goes, so its kind can still ask where it was.
 	if enemyData and enemyData.IsCreature then
-		EnemiesController.Creatures.Removed:Fire(instanceId, enemyData, at, killerId)
+		EnemiesController.Creatures.Removed:FireSync(instanceId, enemyData, at, killerId)
 	end
 	forgetId(instanceId)
 	if not EnemyWorld:has(entity, Tags.Scenery) then
@@ -2381,7 +2496,7 @@ local function onDamaged(
 	)
 	local at, aim, cframe, enemyData = hitPosition(instanceId)
 	if not at then return nil end
-	EnemiesController.OnEnemyDamaged:Fire(instanceId, attackerId, damage, at, if aim then aim.z else nil, isCrit)
+	EnemiesController.OnEnemyDamaged:FireSync(instanceId, attackerId, damage, at, if aim then aim.z else nil, isCrit)
 
 	-- The poison eats at it where it stands: it sizzles, and is not knocked about.
 	if isPoison then
@@ -2490,7 +2605,8 @@ local function onKilled(
 	local isTaken = Tomb.Taken[instanceId] == true
 	local at = removeEnemy(instanceId, killerId, isOverkill, killerPosition, isMelt)
 	if at then
-		EnemiesController.OnEnemyKilled:Fire(
+		-- Straight through its dozen listeners (none waits): a thread for each was half of what a kill cost a phone.
+		EnemiesController.OnEnemyKilled:FireSync(
 			instanceId,
 			killerId,
 			damage,
@@ -2760,8 +2876,16 @@ local function update(dt: number)
 		local toss = corpse.toss
 		if toss and gameDt > 0 then
 			local thrown, hasLanded = Tomb.Toss.Step(toss, gameDt)
-			corpse.frame = groundLifts[rigKeys[corpse.model]] * thrown
+			corpse.frame = if corpse.stiffPose then thrown else groundLifts[rigKeys[corpse.model]] * thrown
 			if hasLanded then corpse.toss = nil end
+		end
+		-- Once more after the Animator's last step, which may have let the bones go.
+		local pose = corpse.stiffPose
+		if pose and next(pose) ~= nil then
+			for bone, transform in pose do
+				bone.Transform = transform
+			end
+			table.clear(pose)
 		end
 		-- Every frame: the clip keys Root too (at rest), and its write lands before this one.
 		corpse.root.Transform = CFrame.new(0, -corpse.sunk, 0) * corpse.frame + shiftOf(corpse.root)
@@ -3093,7 +3217,7 @@ ServerNetworkEnemies.Acted.On(
 			EnemiesController.BossStates[instanceId] = other
 			return
 		end
-		EnemiesController.Creatures.Acted:Fire(instanceId, act, at, to, seconds, other)
+		EnemiesController.Creatures.Acted:FireSync(instanceId, act, at, to, seconds, other)
 	end
 )
 
@@ -3307,7 +3431,7 @@ ServerNetworkEnemies.AttackStarted.On(function(instanceId: number, attackIndex: 
 
 	if enemyData and attack then mummyMoves.AttackStarted(instanceId, enemyData, attack) end
 	if enemyData and attack and enemyData.IsCreature then
-		EnemiesController.Creatures.AttackStarted:Fire(instanceId, enemyData, attackIndex, attack)
+		EnemiesController.Creatures.AttackStarted:FireSync(instanceId, enemyData, attackIndex, attack)
 	end
 
 	-- On the wind-up, not the blow, while it can still be answered.
@@ -3491,9 +3615,8 @@ local function applyGraphicsScale()
 end
 
 EnemiesController.OnStart = function()
-	-- The corpse handed over is looked for round the body's middle, a little over its feet.
-	EquipmentTricksController.SetHeadTaker(function(at: Vector3)
-		return EnemiesController.TakeHead(at + Vector3.yAxis * 2, Tune.CORPSE_TAKE_REACH)
+	EquipmentTricksController.SetBodyTaker(function(feet: Vector3)
+		return EnemiesController.HoldCorpse(feet, Tune.CORPSE_TAKE_REACH)
 	end)
 	EquipmentTricksController.SetBodyFinder(EnemiesController.GetCFrame)
 	-- The bodies the abilities set and carry are these.
@@ -3506,7 +3629,7 @@ EnemiesController.OnStart = function()
 		return EnemiesCore.AimShape(enemyData), enemyData.Boss ~= nil
 	end
 	EnemiesController.OnEnemyKilled:Connect(function(instanceId: number, _, _, _, at: Vector3)
-		Bodies.Killed:Fire(instanceId, at)
+		Bodies.Killed:FireSync(instanceId, at)
 	end)
 	applyGraphicsScale()
 	GraphicsQualityController.OnChanged:Connect(applyGraphicsScale)

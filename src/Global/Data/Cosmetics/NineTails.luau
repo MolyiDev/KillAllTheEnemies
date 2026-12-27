@@ -3,11 +3,11 @@ local ECosmeticsIds = require(ReplicatedStorage.Types.Enums.Data.ECosmeticsIds)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local TData = require(ReplicatedStorage.Types.TData)
 
--- Of the Animal Box (PlanCosmeticBoxes.md): kept from players until the box is in.
+-- Of the Animal Box (PlanCosmeticBoxes.md).
 local data: TData.TCosmetic = {
 	Id = ECosmeticsIds.NineTails,
 	Name = "Nine Tails",
-	Enabled = false,
+	Enabled = true,
 	Place = "Extra",
 	Rarity = "Mythic",
 	Description = "Nine great tails with ghost fire at their tips. They stand tall before a boss.",

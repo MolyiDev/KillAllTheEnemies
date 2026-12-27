@@ -1,6 +1,7 @@
 -- The tutorial's run on the lobby's results, on the real modules with what they call stood in for: what MatchService
--- writes as the story ends (and that no record, Gem or Xp comes of it), that the Starter Pack's clock passes over it, and
--- when LobbyTutorialController points at the results' LOBBY and starts GOOBER's part.
+-- writes as the story ends (and that no record, Gem or Xp comes of it), that the Starter Pack's clock passes over it, when
+-- its badge comes in and whether with its price or its time, and when LobbyTutorialController points at the results' LOBBY
+-- and starts GOOBER's part.
 --   lune run tools/lune/tutorialresults.luau "$PWD"
 local fs = require("@lune/fs")
 local process = require("@lune/process")
@@ -58,7 +59,8 @@ local function load(path: string, file: string, name: string, given: { [string]:
 	assert(string.find(source, ends, 1, true), `{file} no longer ends in {ends}`)
 	H.Replace(path, `{ROOT}/{file}`)
 	H.Rewrite[path] = function(text: string): string
-		text = string.gsub(text, "= require%(([^\n]-)%)\n", function(at: string)
+		-- One too long for its line is broken after the equals sign.
+		text = string.gsub(text, "=%s+require%(([^\n]-)%)\n", function(at: string)
 			local last = string.match(at, "([%w_]+)$") :: string
 			return if last == "Ignis" then `= require({at})\n` else `= Given.{last}\n`
 		end)
@@ -183,6 +185,167 @@ check(profile.StarterEndsAt == nil, "not started by the tutorial")
 profile.LastMatch = { Wave = 3 }
 Shop.Probe.startStarterClock(player)
 check(profile.StarterEndsAt ~= nil, "started by the first match")
+
+print("The Starter Pack's badge")
+H.StubService("Workspace", {
+	GetServerTimeNow = function()
+		return os.time()
+	end,
+})
+-- A visit to the lobby, stepped by hand: `shop` is what ShopController answers, `lobby` what covers it.
+local function visit(shop: { [string]: any }, lobby: { [string]: any })
+	local clock = 100
+	local function source(value: any): any
+		return function(...)
+			if select("#", ...) > 0 then value = ... end
+			return value
+		end
+	end
+	local sounds: { boolean } = {}
+	local function no()
+		return false
+	end
+	-- A copy with a state of its own each visit.
+	H.Forget()
+	local Pack = load(
+		"StarterPlayer/StarterPlayerScripts/Client/Controllers/StarterPackController",
+		"src/Lobby/Client/Controllers/StarterPackController/init.luau",
+		"StarterPackController",
+		{
+			vide = standing({ source = source }),
+			ShopCore = {
+				STARTER = "StarterPack",
+				ByName = { StarterPack = {}, LichBundle = {} },
+				Saving = function()
+					return 0.5
+				end,
+			},
+			ShopController = {
+				StarterEndsAt = function()
+					return shop.EndsAt
+				end,
+				BundleOfDay = function()
+					return shop.Bundle
+				end,
+				IsOffering = function()
+					return true
+				end,
+				PriceOf = function()
+					return 99
+				end,
+				HasReceipt = no,
+				IsPopupUp = no,
+			},
+			LoadingGate = { IsLifted = true },
+			LobbyController = standing({
+				EnteredAt = function()
+					return 0
+				end,
+				IsCovered = function()
+					return lobby.IsCovered
+				end,
+				RightCardTop = function()
+					return nil
+				end,
+			}),
+			lobbyGuide = {
+				IsTalking = function()
+					return lobby.IsTalking
+				end,
+			},
+			LobbyEnteringController = { IsOpen = no },
+			TitleToastController = { IsShowing = no },
+			EmoteToastController = { IsShowing = no },
+			TrialsController = { IsShowing = no },
+			RangeController = { IsInside = no },
+			GraphicsQualityController = {
+				LOW = 1,
+				Tier = function()
+					return 1
+				end,
+			},
+			UiClock = {
+				Now = function()
+					return clock
+				end,
+				Motion = function()
+					return function() end
+				end,
+			},
+			uiSounds = {
+				NewScore = function()
+					return anything
+				end,
+			},
+			Timer = { LAST_SECONDS = 10 },
+			Looks = { StarterPack = {}, LichBundle = {} },
+			Badge = standing({
+				ARRIVE_SECONDS = 2.8,
+				END_SECONDS = 1.4,
+				CALL_SECONDS = 1.3,
+				LEAST_SAVING = 5,
+				AddArrival = function(_, _, _, _, hasPrice: boolean)
+					table.insert(sounds, hasPrice)
+				end,
+			}),
+		},
+		{ "step", "state" }
+	)
+	return {
+		Run = function(seconds: number)
+			for _ = 1, math.ceil(seconds * 30) do
+				clock += 1 / 30
+				Pack.Probe.step()
+			end
+		end,
+		IsUp = Pack.IsStanding,
+		-- "price", or "time".
+		Under = function(): string
+			return if Pack.Probe.state.Robux then "price" else "time"
+		end,
+		Sounds = sounds,
+	}
+end
+
+local farAway = os.time() + 432000
+-- EndsAt as ShopController.StarterEndsAt has it: nil while the pack is not offered, 0 with no clock.
+local shop: any = {}
+local lobby: any = { IsCovered = false, IsTalking = false }
+local badge = visit(shop, lobby)
+badge.Run(10)
+check(not badge.IsUp(), "never before the server has said what they hold")
+shop.EndsAt, lobby.IsCovered = 0, true
+badge.Run(10)
+check(not badge.IsUp(), "not while GOOBER's part or a screen covers the lobby")
+lobby.IsCovered, lobby.IsTalking = false, true
+badge.Run(10)
+check(not badge.IsUp(), "nor beside his last line")
+lobby.IsTalking = false
+badge.Run(2)
+check(not badge.IsUp(), "the lobby clear a moment first")
+badge.Run(1)
+check(badge.IsUp() and badge.Under() == "price", "then in, with its price: no match played yet")
+check(#badge.Sounds == 1 and badge.Sounds[1] == true, "heard once, as a price")
+badge.Run(60)
+check(badge.IsUp() and #badge.Sounds == 1, "and it stays")
+shop.EndsAt, shop.Bundle = nil, "LichBundle"
+badge.Run(30)
+check(not badge.IsUp() and #badge.Sounds == 1, "bought: gone, and nothing takes its place this visit")
+
+shop = { EndsAt = farAway }
+badge = visit(shop, lobby)
+badge.Run(4)
+check(badge.IsUp() and badge.Under() == "time" and badge.Sounds[1] == false, "after the first match, with its time")
+shop.EndsAt = 0
+badge.Run(4)
+check(badge.IsUp() and badge.Under() == "price", "its clock cleared by the console: in again with its price")
+shop.EndsAt = farAway
+badge.Run(4)
+check(badge.IsUp() and badge.Under() == "time", "and set again, with its time")
+
+badge = visit({ Bundle = "LichBundle" }, lobby)
+badge.Run(4)
+check(badge.IsUp() and badge.Under() == "price", "the pack behind them: the day's bundle, with its price")
 
 -- ============================== The arrow by LOBBY
 

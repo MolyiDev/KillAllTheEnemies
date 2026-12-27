@@ -7341,6 +7341,7 @@ return table.freeze({
 		{ At = 16.027, Group = "Bosses.TRexStory", Name = "OpeningDead" },
 		{ At = 16.76, Group = "Enemies.Mummy.Idle", Name = "Mummy_Idle_1" },
 		{ At = 17.36, Group = "Enemies.Mummy.Idle", Name = "Mummy_Idle_2" },
+		{ At = 17.9, Group = "Bosses.SceneRings", Name = "CrystalOpening" },
 		{ At = 18.01, Group = "Enemies.Mummy.Idle", Name = "Mummy_Idle_3" },
 		{ At = 18.46, Group = "Enemies.Mummy.Idle", Name = "Mummy_Idle_4" },
 	},

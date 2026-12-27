@@ -170,6 +170,7 @@ local RoundService: any = {
 	MakeRoom = function()
 		return true
 	end,
+	HoldBossArrival = function() end,
 	PickSpawnPosition = function()
 		return spotOf(walked[random:NextInteger(1, #walked)])
 	end,

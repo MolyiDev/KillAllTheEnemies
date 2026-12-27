@@ -151,7 +151,7 @@ return table.freeze({
 			},
 		},
 		{
-			Color = Color3.fromRGB(255, 58, 42),
+			Color = Color3.fromRGB(255, 150, 62),
 			Range = 16,
 			Way = {
 				N = 15,
@@ -849,8 +849,8 @@ return table.freeze({
 			},
 			Colors = {
 				Color3.fromRGB(255, 255, 255),
-				Color3.fromRGB(255, 176, 160),
-				Color3.fromRGB(255, 58, 42),
+				Color3.fromRGB(255, 214, 140),
+				Color3.fromRGB(255, 132, 44),
 			},
 			Taper = 0.5,
 		},
@@ -867,8 +867,8 @@ return table.freeze({
 			},
 			Colors = {
 				Color3.fromRGB(255, 255, 255),
-				Color3.fromRGB(255, 176, 160),
-				Color3.fromRGB(255, 58, 42),
+				Color3.fromRGB(255, 214, 140),
+				Color3.fromRGB(255, 132, 44),
 			},
 			Taper = 0.5,
 		},
@@ -885,8 +885,8 @@ return table.freeze({
 			},
 			Colors = {
 				Color3.fromRGB(255, 255, 255),
-				Color3.fromRGB(255, 176, 160),
-				Color3.fromRGB(255, 58, 42),
+				Color3.fromRGB(255, 214, 140),
+				Color3.fromRGB(255, 132, 44),
 			},
 			Taper = 0.5,
 		},
@@ -1125,5 +1125,6 @@ return table.freeze({
 		{ At = 9.3, Group = "Bosses.QueenStory", Name = "LightLeaves" },
 		{ At = 11.6, Group = "Bosses.QueenStory", Name = "Hangs" },
 		{ At = 12.37, Group = "Bosses.QueenStory", Name = "BackCracks" },
+		{ At = 14.5, Group = "Bosses.SceneRings", Name = "QueenEnding" },
 	},
 })

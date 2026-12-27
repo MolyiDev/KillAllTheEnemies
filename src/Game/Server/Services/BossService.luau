@@ -39,6 +39,7 @@ local getCharacterEntityFromPlayer =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterEntityFromPlayer)
 local getPlayerFromCharacterEntity =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getPlayerFromCharacterEntity)
+local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
 local EBossMoves = require(ReplicatedStorage.Types.Enums.EBossMoves)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EExecutionStages = require(ReplicatedStorage.Types.Enums.EExecutionStages)
@@ -173,10 +174,23 @@ local Tune = table.freeze({
 	POUNCE_FLIGHT = table.freeze({ 0.55, 1.4 }),
 	CHAIN_POUNCE_AFTER = 0.9,
 	CHAIN_POUNCE_MIN = 14,
+	-- What it looks for somebody from and at, over its feet and theirs (hasInSight).
+	SIGHT_UP = 6,
+	SIGHT_AT = 3,
+	-- A spray (stepSpray) sweeps this far either side of its front (radians), and is given up once nobody has been in
+	-- it, nor within SPRAY_PAST studs past its reach, for this long.
+	SPRAY_ARC = math.rad(62),
+	SPRAY_PAST = 8,
+	SPRAY_LOST = 0.45,
 	-- A front strike turns at most this far off the straight line to lay a blade on its target (radians).
 	STRIKE_TURN = 0.55,
 	-- A brood: its sacs are laid this long after it starts (up its line by then).
 	BROOD_LAY = 1.4,
+	-- Down at a line of its shield, it takes at most this share of the next quarter before the shield is up
+	-- (updateStop).
+	RAISING_SHARE = 0.5,
+	-- A pounce that lands with its line crossed is seen to land before it goes on (stepLine).
+	LANDING_HELD = 0.35,
 	-- Its young hatch this far round where their sac stood.
 	HATCH_SPREAD = 2.5,
 	-- A web thrown from its line (TEnemyWeb) is not aimed at a player one still holds, nor for this long after.
@@ -345,6 +359,22 @@ type TLeap = {
 	ChainsLeft: number,
 }
 
+-- A spray under way (TEnemyAttack.Reach), swept across its front from From to EndsAt: thrown from where it stands
+-- facing Yaw, at nobody since LostAt. StartedAt is its clip's first second. IsOver: given up, and coming down.
+-- IsLineOwed: down at a line of its shield, whose move starts once it is down (stepLine).
+type TSpray = {
+	Index: number,
+	Attack: TData.TEnemyAttack,
+	Yaw: number,
+	Tempo: number,
+	From: number,
+	EndsAt: number,
+	LostAt: number?,
+	StartedAt: number,
+	IsOver: boolean,
+	IsLineOwed: boolean,
+}
+
 -- A brood under way: up its line until EndsAt (or every sac popped), then down.
 type TBrood = {
 	Index: number,
@@ -430,9 +460,11 @@ type TBoss = {
 	Guards: { [any]: number },
 	GuardTotal: number,
 	ShieldEndsAt: number,
-	-- Its shield is up ahead of what holds it (raiseEarly): at its line, still in the middle of a move.
-	IsShieldEarly: boolean,
-	-- How many of its phases had begun when its HealthStop was last written (updateStop).
+	-- In the move that raises its shield, before the shield is up (updateStop).
+	IsRaising: boolean,
+	-- The enemy clock the end of a move that nothing cuts short is over at: a landing, a rise, lying dazed (stepLine).
+	HeldUntil: number,
+	-- How far through its phases it was when its HealthStop was last written (updateStop).
 	StopAt: number,
 	Run: TRun?,
 	Turn: TSpotTurn?,
@@ -440,6 +472,7 @@ type TBoss = {
 	Burrow: TBurrow?,
 	Leap: TLeap?,
 	Brood: TBrood?,
+	Spray: TSpray?,
 	NextThinkAt: number,
 	-- The console's next move for it (ForceNext): an attack's clip name or kind, any range or cooldown.
 	Forced: string?,
@@ -776,6 +809,14 @@ local function stepSpotTurn(boss: TBoss, turning: TSpotTurn, now: number, positi
 	boss.BusyUntil = now
 end
 
+-- Whether a body at `position` has whoever stands at `feet` in sight: past what a player's own shots are stopped by.
+local function hasInSight(position: vector, feet: vector): boolean
+	local from = position + vector.create(0, Tune.SIGHT_UP, 0)
+	local way = feet + vector.create(0, Tune.SIGHT_AT, 0) - from
+	local _, seen = sightCast(from :: any, way :: any)
+	return seen >= vector.magnitude(way) - 1
+end
+
 -- Whether feet at `feet` are in `attack`'s shape made from `position` turned to `yaw`, on the floor its warning
 -- floods (EnemyAttacksService's own test, so no wall, ledge or deck between).
 local function isInArea(
@@ -877,12 +918,31 @@ local function startSlam(
 	local shapeYaw = if attack.Facing == "Behind" then yaw + math.pi else yaw
 	local strikes = attack.Strikes
 	if strikes then
+		local spray: TSpray? = nil
+		if attack.Reach then
+			local first, last = strikes[1].At * tempo, strikes[#strikes].At * tempo
+			spray = {
+				Index = index,
+				Attack = attack,
+				Yaw = yaw,
+				Tempo = tempo,
+				From = now + first,
+				-- Never after its clip's last heave: given up later, the clip would go back to it (endSpray).
+				EndsAt = now + math.min(last, BossesCore.STORM_OVER * tempo),
+				StartedAt = now,
+				IsOver = false,
+				IsLineOwed = false,
+			}
+			boss.Spray = spray
+		end
 		-- Each strike shown Delay before it lands: a sequence reads one shape at a time.
 		for _, strike in strikes do
 			local landsAt = strike.At * tempo
 			local shownAt = math.max(landsAt - attack.Delay * tempo, 0)
 			schedule(boss, now + shownAt, function()
-				if not EnemyWorld:contains(boss.Entity) then return end
+				if not EnemyWorld:contains(boss.Entity) or spray and (spray.IsOver or boss.Spray ~= spray) then
+					return
+				end
 				-- A spray follows its target's distance as it goes; a client cannot know where, so it is told.
 				local distance = if attack.Reach then select(4, nearestTarget(position)) else 0
 				local center, strikeYaw, length = strikeShape(attack, position, yaw, strike, distance)
@@ -913,6 +973,40 @@ local function startSlam(
 			end
 		end)
 	end
+end
+
+-- It gives its spray up: no more of it is aimed, what is thrown lands, and its clip goes on from the last heave, down
+-- off its hind legs.
+local function endSpray(boss: TBoss, spray: TSpray, now: number, position: vector)
+	spray.IsOver = true
+	spray.StartedAt = now - BossesCore.STORM_OVER * spray.Tempo
+	fireMove(boss, EBossMoves.SprayOver, spray.Index, position, position, spray.Yaw, spray.Tempo)
+	boss.BusyUntil = spray.StartedAt + (spray.Attack.Length or 0) * spray.Tempo
+end
+
+-- A spray goes on for as long as anybody is before it: with nobody in its sweep nor in sight for SPRAY_LOST seconds it
+-- gives it up, instead of soaking a wall while they stand behind it.
+local function stepSpray(boss: TBoss, spray: TSpray, now: number, position: vector)
+	if now >= spray.StartedAt + (spray.Attack.Length or 0) * spray.Tempo then
+		boss.Spray = nil
+		return
+	end
+	if spray.IsOver or now < spray.From or now >= spray.EndsAt then return end
+
+	local range = ((spray.Attack.Reach :: any).Max :: number) + Tune.SPRAY_PAST
+	for _, rootPart, humanoid in CharactersQuery do
+		local feet = getCharacterFeet(rootPart, humanoid, 0)
+		local direction = flatDirection(position, feet)
+		if not direction or math.abs(shortWay(spray.Yaw, yawOf(direction))) > Tune.SPRAY_ARC then continue end
+		if vector.magnitude(vector.create(feet.x - position.x, 0, feet.z - position.z)) > range then continue end
+		if not hasInSight(position, feet) then continue end
+		spray.LostAt = nil
+		return
+	end
+
+	local lostAt = spray.LostAt or now
+	spray.LostAt = lostAt
+	if now - lostAt >= Tune.SPRAY_LOST then endSpray(boss, spray, now, position) end
 end
 
 -- How many of `total` spines each of `count` beats throws: as even as it goes, the odd ones on random beats.
@@ -1279,6 +1373,8 @@ local function startDive(
 	aim: TDiveAim?
 )
 	setBusy(boss, index, math.huge)
+	-- Half into the floor: it goes on down, and until it is up again.
+	boss.HeldUntil = math.huge
 	schedule(boss, now + boss.Kit.DiveUnder, function()
 		local entity = boss.Entity
 		if not EnemyWorld:contains(entity) then return end
@@ -1402,6 +1498,7 @@ local function surface(boss: TBoss, burrow: TBurrow, now: number, isCaught: bool
 		EnemyWorld:set(entity, Components.Velocity, vector.zero)
 		fireMove(boss, EBossMoves.DiveRise, index, landing, landing, yaw)
 		boss.BusyUntil = riseAt + kit.DiveRiseLength + kit.ReassembleLength
+		boss.HeldUntil = riseAt + kit.DiveRiseLength
 	end)
 
 	schedule(boss, riseAt + kit.DiveRiseImpact, function()
@@ -1502,7 +1599,7 @@ end
 
 -- The shield comes down: what guards are left crumble with it.
 local function dropShield(boss: TBoss)
-	boss.IsShieldEarly = false
+	boss.IsRaising = false
 	EnemyWorld:remove(boss.Entity, Tags.Shielded)
 	local guards = boss.Guards
 	boss.Guards = {}
@@ -1513,8 +1610,7 @@ local function dropShield(boss: TBoss)
 	sendShield(boss)
 end
 
--- Its shield up with nothing to kill for it (yet, or any more): itself for its only guard, of a total of none
--- (BossController).
+-- Its shield up with nothing left to kill for it: itself for its only guard, of a total of none (BossController).
 local function sendBareShield(boss: TBoss)
 	ServerNetworkBosses.Shield.FireAll(boss.InstanceId, { boss.InstanceId }, 0)
 end
@@ -1549,6 +1645,7 @@ local function startSummon(
 	schedule(boss, now + attack.Delay, function()
 		local entity = boss.Entity
 		if not EnemyWorld:contains(entity) then return end
+		boss.IsRaising = false
 		local guardData = minionOf(attack.Summons)
 		if not guardData then return end
 
@@ -1572,7 +1669,6 @@ local function startSummon(
 			dropShield(boss)
 			return
 		end
-		boss.IsShieldEarly = false
 		EnemyWorld:add(entity, Tags.Shielded)
 		boss.ShieldEndsAt = TimeCore.EnemyClock + (attack.ShieldSeconds or 25)
 		sendShield(boss)
@@ -1722,6 +1818,7 @@ local function stepLeap(boss: TBoss, leap: TLeap, now: number)
 	place(boss, leap.To)
 	EnemyWorld:set(entity, Components.Velocity, vector.zero)
 	boss.BusyUntil = now + (boss.Kit.PounceLandLength or 1.7) * leap.Tempo
+	boss.HeldUntil = now + Tune.LANDING_HELD
 	if leap.ChainsLeft <= 0 then return end
 
 	schedule(boss, now + Tune.CHAIN_POUNCE_AFTER * leap.Tempo, function()
@@ -1783,6 +1880,7 @@ local function startBrood(
 		local brood = boss.Brood
 		if not EnemyWorld:contains(entity) or not brood then return end
 		brood.IsLaid = true
+		boss.IsRaising = false
 		brood.EndsAt = TimeCore.EnemyClock + (attack.ShieldSeconds or 16)
 		if attack.Web then brood.NextWebAt = TimeCore.EnemyClock + attack.Web.First end
 		local sacData = minionOf(attack.Summons)
@@ -1801,12 +1899,9 @@ local function startBrood(
 		boss.GuardTotal = count
 		-- Shielded while they stand, as a Summon's guards hold one up: a gun on its hanging body
 		-- (TEnemyBoss.BroodAimPieces) lands on the shield instead of passing through.
-		boss.IsShieldEarly = false
 		if next(boss.Guards) ~= nil then
 			EnemyWorld:remove(entity, Components.Immunity)
 			EnemyWorld:add(entity, Tags.Shielded)
-		else
-			EnemyWorld:remove(entity, Tags.Shielded)
 		end
 		sendShield(boss)
 	end)
@@ -2058,6 +2153,8 @@ local function endBrood(boss: TBoss, brood: TBrood, now: number)
 	EnemyAttacksService.Telegraph(entity, attack, position, 0, warning)
 	fireMove(boss, EBossMoves.Drop, brood.Index, position, position, warning)
 	boss.BusyUntil = landsAt + ((kit.BroodDropLength or 2.8) - (kit.BroodLand or 0.66)) + BossesCore.BROOD_DAZE
+	-- Down on its belly and back up onto its feet; what is left of the daze it stands through.
+	boss.HeldUntil = landsAt + (kit.BroodDropLength or 2.8) - (kit.BroodLand or 0.66)
 	schedule(boss, landsAt, function()
 		if not EnemyWorld:contains(entity) then return end
 		EnemyWorld:remove(entity, Tags.Submerged)
@@ -2878,6 +2975,11 @@ local function start(boss: TBoss, index: number, now: number, position: vector, 
 	-- What comes once, at its lines, is played as authored.
 	local tempo = if isGoalChanger(attack) then 1 else windupTempoOf(boss, share)
 	local length = (attack.Length or attack.Delay) * tempo
+	if isGoalChanger(attack) then
+		boss.IsRaising = true
+		-- Never cut short for the next one: guards all killed at once would have it roar three times over itself.
+		boss.HeldUntil = now + length
+	end
 	EnemyWorld:set(boss.Entity, Components.Yaw, yaw)
 	local queen = boss.Queen
 	if queen and attack.HealthLines then
@@ -3044,7 +3146,8 @@ local function goForBait(boss: TBoss, now: number, position: vector, yaw: number
 	local tempo = windupTempoOf(boss, share)
 	local attacks = boss.Data.Attacks
 	for index, attack in attacks do
-		if attack.Kind ~= "Slam" or attack.IsVolley then continue end
+		-- A decoy is popped by its first blow: a spray would go on at the empty floor after it.
+		if attack.Kind ~= "Slam" or attack.IsVolley or attack.Reach then continue end
 		if distance > attack.Range or not isInPhase(boss, attack, share) then continue end
 		local aimYaw = aimedYaw(boss.Kit, attack, position, yaw, feet)
 		if not aimYaw then continue end
@@ -3104,9 +3207,9 @@ local function forced(
 	end
 end
 
--- The move for this moment, by where its target stands: the shield at each health line, a dive at someone it cannot
--- reach, a close slam that would catch them where they stand, then a charge at a runner, a pounce (on whoever wades in
--- its web first) or spines on the far ones.
+-- The move for this moment, by where its target stands (the shield at each health line is stepLine's): a dive at
+-- someone it cannot reach, a close slam that would catch them where they stand, then a charge at a runner, a pounce (on
+-- whoever wades in its web first) or spines on the far ones.
 -- Of the close ones, and of the far ones, any that would land is drawn by weight (weightOf); none, and it walks on.
 local function think(boss: TBoss, now: number, position: vector, yaw: number, share: number)
 	local feet, characterEntity, targetId, distance = nearestTarget(position)
@@ -3120,14 +3223,6 @@ local function think(boss: TBoss, now: number, position: vector, yaw: number, sh
 	if distance <= 20 then boss.ReachedAt = now end
 	local isStranded = updateStranded(boss, now, position, targetId, distance)
 	local isSameLevel = math.abs(feet.y - position.y) <= ArenaCore.MAX_STEP + 1
-
-	-- Never over a shield already up: its guards are still to kill.
-	for index, attack in attacks do
-		if not isGoalChanger(attack) or next(boss.Guards) ~= nil then continue end
-		if linesPassed(attack, share) <= boss.Summoned or not isOpen(boss, index, attack, share, now) then continue end
-		start(boss, index, now, position, yaw, share)
-		return
-	end
 
 	local bait = baitOf(boss, now, position)
 	if bait then
@@ -3161,6 +3256,7 @@ local function think(boss: TBoss, now: number, position: vector, yaw: number, sh
 			if attack.Kind ~= "Slam" and not isOwn then continue end
 			if attack.IsVolley or distance > attack.Range then continue end
 			if not isOpen(boss, index, attack, share, now) then continue end
+			if attack.Reach and not hasInSight(position, feet) then continue end
 			local aimYaw = aimedYaw(kit, attack, position, yaw, feet)
 			if not aimYaw then continue end
 			table.insert(options, function()
@@ -3219,8 +3315,15 @@ local function think(boss: TBoss, now: number, position: vector, yaw: number, sh
 				start(boss, index, now, position, ownYaw, share)
 			end
 		elseif attack.IsVolley and isAnyoneBetween(position, attack.MinRange or 0, attack.Range) then
+			local volleyYaw = yaw
+			-- Spat ahead of it: at somebody before it and in sight, turned onto them. It walks round to them first.
+			if attack.Facing == "Front" then
+				local toTarget = flatDirection(position, feet)
+				if not toTarget or isOffFront(kit, yaw, toTarget) or not hasInSight(position, feet) then continue end
+				volleyYaw = yawOf(toTarget)
+			end
 			move = function()
-				start(boss, index, now, position, yaw, share)
+				start(boss, index, now, position, volleyYaw, share)
 			end
 		end
 		if not move then continue end
@@ -3264,7 +3367,8 @@ local function adopt(entity: any, data: TData.TEnemy, position: vector, ambush: 
 		Guards = {},
 		GuardTotal = 0,
 		ShieldEndsAt = 0,
-		IsShieldEarly = false,
+		IsRaising = false,
+		HeldUntil = 0,
 		StopAt = -1,
 		Run = nil,
 		Turn = nil,
@@ -3272,6 +3376,7 @@ local function adopt(entity: any, data: TData.TEnemy, position: vector, ambush: 
 		Burrow = nil,
 		Leap = nil,
 		Brood = nil,
+		Spray = nil,
 		-- Adopted on the first frame the match runs after its intro.
 		NextThinkAt = now + kit.OpeningSeconds,
 		Forced = nil,
@@ -3310,7 +3415,24 @@ local function cancel(boss: TBoss)
 	boss.Run = nil
 	boss.Turn = nil
 	boss.Crushing = nil
+	boss.Spray = nil
 	EnemyAttacksService.Clear(boss.Entity)
+	-- A glob still in the air comes to nothing with its warning, and leaves no web.
+	local now = TimeCore.EnemyClock
+	for i = #boss.Patches, 1, -1 do
+		if boss.Patches[i].From > now then table.remove(boss.Patches, i) end
+	end
+end
+
+-- Whatever it is doing ends here, on every client too: a move called off in the middle, its clip blended into the next.
+local function breakOff(boss: TBoss, now: number, position: vector, yaw: number)
+	-- (Still in its Steps when it is between moves: a lead that has yet to land.)
+	if not boss.IsBusy and #boss.Steps == 0 then return end
+	cancel(boss)
+	EnemyWorld:set(boss.Entity, Components.Velocity, vector.zero)
+	fireMove(boss, EBossMoves.BreakOff, boss.LastIndex, position, position, yaw)
+	setFree(boss)
+	boss.BusyUntil = now
 end
 
 local lent = {
@@ -3432,6 +3554,16 @@ local function updateStop(boss: TBoss, maxHealth: number)
 		local attack = goalChangerOf(boss)
 		local lines = if attack then attack.HealthLines else nil
 		line = if lines then lines[begun + 1] else nil
+		-- Until its shield is up it goes on taking blows, but not the whole quarter: the next move would be owed before
+		-- this one began, and the last quarter's would be killed before anybody saw it.
+		if lines and boss.IsRaising and begun > 0 then
+			line = lines[begun] - (lines[begun] - (line or 0)) * Tune.RAISING_SHARE
+			begun -= 0.5
+		elseif lines and line and boss.Spray and boss.Spray.IsLineOwed then
+			-- The same while it comes down out of its spray for it.
+			line -= (line - (lines[begun + 2] or 0)) * Tune.RAISING_SHARE
+			begun += 0.5
+		end
 	end
 	if begun == boss.StopAt then return end
 	boss.StopAt = begun
@@ -3442,25 +3574,41 @@ local function updateStop(boss: TBoss, maxHealth: number)
 	end
 end
 
--- Down to its line in the middle of a move: its shield goes up there and then, so the blows it stops are seen to be
--- stopped, and what holds it comes as soon as that move is over. Never over a scene with a body in its jaws.
-local function raiseEarly(boss: TBoss, share: number)
-	if
-		boss.IsShieldEarly
-		or boss.Brood
-		or redQueen.IsShowing(boss.Queen)
-		or boss.Leap
-		or boss.Burrow
-		or boss.Execution
-	then
-		return
-	end
-	if next(boss.Guards) ~= nil or EnemyWorld:has(boss.Entity, Tags.Shielded) then return end
+-- Down to a line of its shield (goalChangerOf): the move that raises it begins there and then, whatever it was in the
+-- middle of, and the shield comes up in that move, never before it. What is not cut short is waited for: a body in its
+-- jaws or waiting for it, the air, a dive, and coming down or lying dazed (HeldUntil). A run skids to its stop first,
+-- and up on its hind legs in a spray it falls back onto its front ones first (endSpray).
+-- True when it began one.
+local function stepLine(boss: TBoss, now: number, position: vector, yaw: number, share: number): boolean
+	if boss.IsRaising or boss.Brood or boss.Leap or boss.Burrow or next(boss.Guards) ~= nil then return false end
+	local queen = boss.Queen
+	if queen and queen.Show then return false end
+	local execution = boss.Execution
+	if execution and execution.Phase ~= "View" then return false end
 	local attack = goalChangerOf(boss)
-	if not attack or linesPassed(attack, share) <= boss.Summoned then return end
-	boss.IsShieldEarly = true
-	EnemyWorld:add(boss.Entity, Tags.Shielded)
-	sendBareShield(boss)
+	if not attack or linesPassed(attack, share) <= boss.Summoned then return false end
+	if queen and redQueen.Wake(boss, queen, now, position) then return false end
+	if now < boss.HeldUntil then return false end
+	local run = boss.Run
+	if run and run.Phase ~= "Turn" then
+		run.ChainsLeft = 0
+		if run.Phase == "Run" then beginSkid(boss, run, now, position) end
+		return false
+	end
+	local spray = boss.Spray
+	if spray then
+		local clipAt = (now - spray.StartedAt) / spray.Tempo
+		if clipAt >= BossesCore.STORM_REARS and clipAt < BossesCore.STORM_DOWN then
+			spray.IsLineOwed = true
+			if clipAt < BossesCore.STORM_OVER then endSpray(boss, spray, now, position) end
+			return false
+		end
+	end
+
+	local index = table.find(boss.Data.Attacks, attack) :: number
+	breakOff(boss, now, position, yaw)
+	start(boss, index, now, position, yaw, share)
+	return true
 end
 
 -- Its next dart or hold (TEnemySkitter): a dart goes straight for a target far off, on another level, or a decoy,
@@ -3606,7 +3754,6 @@ EnemiesService.OnEnemyRemoving:Connect(function(entity)
 	bosses[entity] = nil
 	local guards = boss.Guards
 	boss.Guards = {}
-	if boss.IsShieldEarly then ServerNetworkBosses.Shield.FireAll(boss.InstanceId, {}, 0) end
 	if next(guards) == nil and next(boss.Rushing) == nil then return end
 	-- Deferred: this runs inside the boss's own removal.
 	task.defer(function()
@@ -3640,7 +3787,6 @@ RunService.Heartbeat:Connect(function(dt: number)
 		local queen = boss.Queen
 		local isCarried = queen ~= nil and redQueen.Step(boss, queen, now, position, yaw)
 		updateStop(boss, maxHealth)
-		raiseEarly(boss, share)
 		local brood = boss.Brood
 		if brood then
 			stepBrood(boss, brood, now, share)
@@ -3648,7 +3794,10 @@ RunService.Heartbeat:Connect(function(dt: number)
 			updateShield(boss, now)
 		end
 		stepSlow(boss, now)
-		if isCarried then continue end
+		if isCarried or stepLine(boss, now, position, yaw, share) then continue end
+
+		local spray = boss.Spray
+		if spray then stepSpray(boss, spray, now, position) end
 
 		local leap = boss.Leap
 		if leap then

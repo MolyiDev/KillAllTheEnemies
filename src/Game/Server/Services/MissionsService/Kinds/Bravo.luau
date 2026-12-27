@@ -17,6 +17,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 local jecs = require(ReplicatedStorage.Packages.jecs)
 local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
+local Bursts = require(script.Parent.Parent.Bursts)
 local Raises = require(script.Parent.Parent.Raises)
 local Troopers = require(script.Parent.Parent.Troopers)
 local BossIntroService = require(script.Parent.Parent.Parent.BossIntroService)
@@ -103,14 +104,12 @@ local Tune = table.freeze({
 	LAST_SETTLE_SECONDS = 8.6,
 	-- How far off its crystal a trooper may come out, where their own ground is not open floor.
 	OUT_MOST = 26,
-	-- The dap: the dead that come up round the two of them after the last burst, that far off them, and how fast and
-	-- how far the blast goes out. It takes the small ones alone (HEAVY times a Basic's health and over stays).
+	-- The dap: the dead that come up round the two of them after the last burst, that far off them. Its blast
+	-- (bravoOut.BLAST_REACH) takes the small ones alone (HEAVY times a Basic's health and over stays).
 	DAP_RAISED = 11,
 	DAP_RAISE_AT = 0.45,
 	DAP_RAISE_NEAR = 13,
 	DAP_RAISE_FAR = 21,
-	DAP_REACH = 26,
-	DAP_SPEED = 95,
 	DAP_HEAVY = 2.5,
 })
 
@@ -128,8 +127,6 @@ type TOpening = {
 	Answered: number,
 	Due: { { At: number, Spot: vector } },
 }
--- A body a burst will reach: the game clock it goes at, and whose kill it is.
-type TDoomed = { At: number, By: jecs.Entity<any>? }
 type TSite = {
 	-- Each trooper's crystal, by number: its foot and how it is turned; and the middle of the four.
 	Crystals: { vector },
@@ -174,7 +171,7 @@ local opening: TOpening? = nil
 -- Whose kill brought the last piece: its burst's kills are theirs.
 local lastBy: Player? = nil
 local brood: { [jecs.Entity<any>]: boolean } = {}
-local doomed: { [jecs.Entity<any>]: TDoomed } = {}
+local doomed: Bursts.TDoomed = {}
 local settlesAt = 0
 -- The big one that comes for Doc as he is out: when and where.
 local comesFor: { At: number, Spot: vector }? = nil
@@ -184,9 +181,6 @@ local dapAt: number? = nil
 local random = Random.new()
 local reusablePool: { TData.TEnemy } = {}
 local reusableBodies: { jecs.Entity<any> } = {}
-local reusableKilled: { [any]: { jecs.Entity<any> } } = {}
--- reusableKilled's key for a kill that is nobody's.
-local NOBODY = {}
 
 local function crystalKey(who: number): string
 	return `BravoCrystal{who}`
@@ -585,12 +579,12 @@ local function doom(at: vector, now: number, isWhole: boolean, by: jecs.Entity<a
 	end
 
 	local longest = 0
+	local burst: Bursts.TBurst = { At = at, Since = now, Speed = Tune.BURST_SPEED, By = by }
 	for _, entity in reusableBodies do
 		local position = EnemyWorld:get(entity, Components.Position)
 		if not position then continue end
-		local after = vector.magnitude(position - at) / Tune.BURST_SPEED
-		longest = math.max(longest, after)
-		doomed[entity] = { At = now + after, By = by }
+		longest = math.max(longest, vector.magnitude(position - at) / Tune.BURST_SPEED)
+		doomed[entity] = burst
 	end
 	table.clear(reusableBodies)
 	return longest
@@ -689,17 +683,17 @@ local function raiseForDap(here: TSite)
 	if #spots > 0 then ServerNetworkMissions.BravoRaised.FireAll(KANE, spots :: any, false) end
 end
 
--- Their palms meet: the small ones within DAP_REACH of it are thrown, each as the blast gets to it. A blow of the
+-- Their palms meet: the small ones within BLAST_REACH of it are thrown, each as the blast gets to it. A blow of the
 -- squad's, so nobody's own.
 local function blowDap(here: TSite, now: number)
 	local middle3 = bravoOut.Dap(here.Ground).Middle
 	local middle = vector.create(middle3.X, middle3.Y, middle3.Z)
+	local burst: Bursts.TBurst = { At = middle, Since = now, Speed = bravoOut.BLAST_SPEED, By = nil }
 	for entity, data in EnemyWorld:query(Components.Data) do
 		if doomed[entity] or not isSmall(data) then continue end
 		local position = EnemyWorld:get(entity, Components.Position)
 		if not position then continue end
-		local away = vector.magnitude(position - middle)
-		if away <= Tune.DAP_REACH then doomed[entity] = { At = now + away / Tune.DAP_SPEED, By = nil } end
+		if vector.magnitude(position - middle) <= bravoOut.BLAST_REACH then doomed[entity] = burst end
 	end
 end
 
@@ -743,38 +737,6 @@ local function stepOpening(now: number)
 	end
 	if now >= one.RaiseAt then raise(one, now) end
 	stepAnswers(one, now)
-end
-
--- The bodies a burst has reached, blown apart together: one volley for each player whose burst it is.
-local function stepDoomed(now: number)
-	if next(doomed) == nil then return end
-	table.clear(reusableKilled)
-	for entity, fate in doomed do
-		if now < fate.At then continue end
-		doomed[entity] = nil
-		if not EnemyWorld:contains(entity) then continue end
-		local by: any = fate.By
-		if not by or not World:contains(by) then by = NOBODY end
-		local list = reusableKilled[by]
-		if not list then
-			list = {}
-			reusableKilled[by] = list
-		end
-		table.insert(list, entity)
-	end
-
-	for by, list in reusableKilled do
-		local toughest = 1
-		for _, entity in list do
-			toughest = math.max(toughest, EnemyWorld:get(entity, Components.MaxHealth) or 1)
-		end
-		EnemiesService.KillMultiple(
-			if by == NOBODY then nil else by,
-			list,
-			toughest * EnemiesService.OVERKILL_DAMAGE_RATIO
-		)
-	end
-	table.clear(reusableKilled)
 end
 
 -- ============================== The breaker comes down
@@ -839,7 +801,8 @@ function Bravo.Lay()
 end
 
 function Bravo.Step(now: number, dt: number)
-	stepDoomed(now)
+	Bursts.Hold(doomed, now, settlesAt)
+	Bursts.Step(doomed, now)
 	stepScenes(now)
 	if not site and not place() then return end
 	stepBreaker(now)
@@ -873,6 +836,7 @@ function Bravo.Reset()
 	table.clear(carriers)
 	table.clear(brood)
 	table.clear(doomed)
+	Bursts.LetGo()
 	fallsAt, landsAt, locksAt, opening, lastBy = nil, nil, nil, nil, nil
 	comesFor, dapRaisesAt, dapAt = nil, nil, nil
 	isLanded = false

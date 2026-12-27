@@ -20,10 +20,15 @@ local data: TData.TEnemy = {
 	AnimationSet = "LongNeck",
 	IsCreature = true,
 	Sounds = { Group = "Enemies.LongNeck", Idle = "Idle", Attack = "Attack", Death = "Death" },
-	Colors = {
-		Skin = Color3.fromRGB(233, 213, 170),
-		Top = Color3.fromRGB(64, 214, 86),
-		Legs = Color3.fromRGB(173, 151, 120),
+	Pieces = {
+		Of = "Bone",
+		Bricks = {
+			Color3.fromRGB(233, 213, 170),
+			Color3.fromRGB(233, 213, 170),
+			Color3.fromRGB(198, 174, 132),
+			Color3.fromRGB(64, 214, 86),
+		},
+		Hero = Color3.fromRGB(64, 214, 86),
 	},
 	-- 4.4 as the Stone Colossus: at 5 it wedged for good in the Fossil Dig's narrowest way (tools/maps/crowd.luau).
 	CollisionSize = Vector3.new(4.4, 10, 4.4),

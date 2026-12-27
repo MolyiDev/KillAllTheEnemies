@@ -8,8 +8,8 @@
 --
 -- A discovery not shown yet is drawn unknown until its page comes up, then revealed on its card (Parts.Known): the
 -- padlock rattles, springs open and blows away, the silhouette burns white, the card pops, flashes and throws a ring,
--- and the enemy comes through in its colours. It keeps NEW until it is picked. Its prize is paid as the page settles,
--- struck on the card (Prize, Claims).
+-- and the enemy comes through in its colours. Its prize is paid as the page settles, struck on the card (Prize,
+-- Claims), and it wears NEW until it has been looked at (Claims) or is picked.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
@@ -226,7 +226,15 @@ local function card(
 		Picture = spec.Picture(burned, lit, hand),
 		Children = {
 			lock(unlocking, rattle, hand.Rise),
-			Prize.Chip(actions, prize, spec.Key, spec.Id),
+			-- The card itself is what its Gems fly out of, and what tells whether it is in view.
+			vide.action(function(face: Instance)
+				local key = Parts.PrizeKey(spec.Key, spec.Id)
+				actions.MarkGlyph(key, face :: GuiObject)
+				vide.cleanup(function()
+					actions.MarkGlyph(key, face :: GuiObject, true)
+				end)
+			end),
+			Prize.Check(prize),
 			Prize.Band(spec.Key, spec.Id, prize.IsOwed, lit, Layout.CARD),
 			Ribbon.Build({
 				Corner = "TopRight",

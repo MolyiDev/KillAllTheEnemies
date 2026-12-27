@@ -90,6 +90,7 @@ local OPTIONS: { TOption } = {
 
 export type TState = {
 	Now: () -> number,
+	-- PAUSE is up, and when it came in and went out.
 	IsUp: () -> boolean,
 	UpAt: () -> number,
 	DownAt: () -> number,

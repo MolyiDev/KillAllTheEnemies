@@ -72,11 +72,11 @@ export type TStep = {
 	Picture: any,
 }
 
--- The ? itself: a tab's own plate. `at` is its middle, `grown` 0 to 1.
-function HowTo.Button(onPress: () -> (), grown: () -> number, at: () -> Vector2): TextButton
+-- The ? itself: a tab's own plate. `at` is its middle, `grown` 0 to 1; `name`, its own on a screen with another ? ("Help").
+function HowTo.Button(onPress: () -> (), grown: () -> number, at: () -> Vector2, name: string?): TextButton
 	local hand = Hand.React("Operate")
 	return Components.Button({
-		Name = "Help",
+		Name = name or "Help",
 		AnchorPoint = CENTRE,
 		Position = function()
 			local middle = at()

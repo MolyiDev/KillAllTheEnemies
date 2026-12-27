@@ -16,6 +16,7 @@
 -- No --!native: this is engine calls end to end.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
+local heldFx = require(script.Parent.heldFx)
 local kitLayers = require(script.Parent.kitLayers)
 local burstLayers = require(script.Parent.burstLayers)
 local thrownPieces = require(script.Parent.thrownPieces)
@@ -246,7 +247,7 @@ type TSky = { At: Vector3, Radius: number, LandAt: number, Next: number, Sound: 
 -- the whole stage's outline.
 type TPictures = { Core: { { string } }, Glow: { { string } }, Edge: { string } }
 
-local kit = kitLayers.New({
+local kit = heldFx.Kit(kitLayers.New({
 	Wash = true,
 	Frame = true,
 	Echo = true,
@@ -254,7 +255,7 @@ local kit = kitLayers.New({
 	Pool = true,
 	Under = true,
 	Scorch = true,
-})
+}))
 local pictures: { TPictures } = {}
 for index in Tune.SHAPES do
 	pictures[index] = { Core = { {}, {}, {} }, Glow = { {}, {}, {} }, Edge = {} }
@@ -580,7 +581,7 @@ local function drawStrand(
 		coreBright, glowBright = taken.Core.Brightness, taken.Glow.Brightness
 	end
 
-	local now = os.clock()
+	local now = heldFx.Now()
 	taken.Pictures = picturesFor((to - from).Magnitude, width)
 	taken.Beat = 1
 	taken.From = from
@@ -728,7 +729,7 @@ end
 function lightningFx.Cast(muzzle: Attachment, isClose: boolean)
 	local folder = templates()
 	if not folder then return end
-	local now = os.clock()
+	local now = heldFx.Now()
 	local holder = muzzle:FindFirstAncestorWhichIsA("Model")
 	-- A first-person copy is the staff scaled down: the crystals' offsets are in its own studs.
 	local gunScale = if holder then holder:GetScale() else 1
@@ -793,7 +794,7 @@ function lightningFx.Bolt(
 	leave: Vector3?
 )
 	if not isNear(from, Tune.FAR) and not isNear(to, Tune.FAR) then return end
-	local now = os.clock()
+	local now = heldFx.Now()
 	local startWidth = if isClose then Tune.CLOSE_START_WIDTH else Tune.BOLT_WIDTH
 	local bolt = drawStrand(Workspace.Terrain, from, to, Tune.BOLT_WIDTH, Tune.BOLT_SECONDS, true, startWidth)
 	local braid = Tune.BOLT_WIDTH * Tune.BRAID_WIDTH
@@ -821,7 +822,7 @@ function lightningFx.Chain(points: { TPointOf }, hopSeconds: number, sound: stri
 	chains[#chains + 1] = {
 		Points = points,
 		Seen = table.create(#points),
-		StartAt = os.clock(),
+		StartAt = heldFx.Now(),
 		Next = 1,
 		HopSeconds = hopSeconds,
 		Sound = sound,
@@ -834,7 +835,7 @@ function lightningFx.Strike(at: Vector3, delay: number, radius: number, sound: s
 	if not isNear(at, Tune.FAR) then return end
 	local drawn = radius / Tune.THUNDER_DRAWN
 	burst("Mark", Tune.MARK, at + Vector3.yAxis * 0.1, Vector3.yAxis, drawn)
-	skies[#skies + 1] = { At = at, Radius = radius, LandAt = os.clock() + delay, Next = 1, Sound = sound }
+	skies[#skies + 1] = { At = at, Radius = radius, LandAt = heldFx.Now() + delay, Next = 1, Sound = sound }
 end
 
 -- The staff whose crystal's tip is `muzzle` is raised to call a strike: pixels and arcs drawn in to its crystals.
@@ -860,7 +861,7 @@ end
 function lightningFx.Hold(muzzle: Attachment?)
 	if muzzle == heldMuzzle then return end
 	heldMuzzle = muzzle
-	nextIdleAt = os.clock() + between(Tune.IDLE_EVERY)
+	nextIdleAt = heldFx.Now() + between(Tune.IDLE_EVERY)
 end
 
 -- The held staff's strike charge: `share` of the way (0 to 1), and whether the next cast calls it. Its crackle runs
@@ -1006,7 +1007,7 @@ local function stepHeld(muzzle: Attachment, now: number)
 end
 
 function lightningFx.Step()
-	local now = os.clock()
+	local now = heldFx.Now()
 	for index = #chains, 1, -1 do
 		if stepChain(chains[index], now) then continue end
 		table.remove(chains, index)
@@ -1030,7 +1031,7 @@ function lightningFx.Step()
 	for _, slot in lights do
 		if slot.Light.Enabled and now >= slot.OffAt then slot.Light.Enabled = false end
 	end
-	thrownPieces.Step(pieces)
+	thrownPieces.Step(pieces, heldFx.Scale())
 	kitLayers.EndFrame(kit)
 end
 

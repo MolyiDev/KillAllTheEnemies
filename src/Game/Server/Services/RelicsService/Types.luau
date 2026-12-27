@@ -1,5 +1,5 @@
 -- The contract a relic's kind answers (Kinds/*, one module a TData.TRelicKind): every hook optional, each handed the
--- holder, the relic and its copies as they count now (a Blood Moon's extra one included). init.luau calls a hook only
+-- holder, the relic and its copies as they count now (a Red Moon's extra one included). init.luau calls a hook only
 -- for players holding a relic of that kind, so a hook nobody holds costs nothing.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local jecs = require(ReplicatedStorage.Packages.jecs)
@@ -29,7 +29,7 @@ export type TKind = {
 	-- and one that saves a life last, seeing only what is left.
 	GuardOrder: number?,
 	-- `player` cast an ability (`isUltimate` their ultimate) from `root`. A kind that answers a number makes every other
-	-- relic of theirs count one more copy for that many game seconds (a Blood Moon's).
+	-- relic of theirs count one more copy for that many game seconds (a Red Moon's).
 	Cast: ((player: Player, relic: TRelic, copies: number, isUltimate: boolean, root: BasePart) -> number?)?,
 	-- A wave was cleared and paid.
 	WaveCleared: ((player: Player, relic: TRelic, copies: number) -> ())?,

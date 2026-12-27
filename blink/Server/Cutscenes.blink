@@ -44,12 +44,12 @@ event Extraction {
 
 -- To each player extracting, as the scene starts: what the run pays them. (the run's Gems, the bonus extracting adds,
 -- its share of the run's Gems, the Gems the run's mission pays, 0 with none done, the Id of the piece of equipment the
--- done mission gave them, 0 for none)
+-- done mission gave them, 0 for none, the BOX SNACKS it gave, the first time they take it home)
 event Extracted {
 	from: Server,
 	type: Reliable,
 	call: SingleAsync,
-	data: (u32, u32, f32, u16, u8)
+	data: (u32, u32, f32, u16, u8, u8)
 }
 
 -- The tutorial's intro (TutorialService), to each player it is for: their body is parked off the map, and their pod

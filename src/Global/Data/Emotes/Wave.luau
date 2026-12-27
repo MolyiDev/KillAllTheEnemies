@@ -9,7 +9,6 @@ local data: TData.TEmote = {
 	Enabled = true,
 	Title = "WAVE",
 	Rarity = "Common",
-	Description = "Say hi.",
 	Icon = EIcons.EmoteWave,
 	Kind = "Solo",
 	CanWalk = true,

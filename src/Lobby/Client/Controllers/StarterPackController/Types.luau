@@ -62,7 +62,7 @@ export type TBadgeState = {
 	FlickAt: () -> number,
 	PressedAt: () -> number,
 	EndedAt: () -> number,
-	-- Whole seconds the offer has left; one with a price instead (Robux) does not run out.
+	-- Whole seconds the offer has left; one with a price instead (Robux) has no clock running.
 	Left: () -> number,
 	Robux: (() -> number)?,
 	-- The offer's saving, in whole percents (ShopCore.Saving); under Badge.LEAST_SAVING none is slapped on.

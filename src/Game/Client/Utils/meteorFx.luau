@@ -20,6 +20,7 @@ local houseFire = require(script.Parent.Parent.Parent.GlobalClient.Utils.houseFi
 local gargoyleFx = require(script.Parent.Parent.Parent.GlobalClient.Utils.gargoyleFx)
 local reachFx = require(script.Parent.reachFx)
 local scaledEmitters = require(script.Parent.Parent.Parent.GlobalClient.Utils.scaledEmitters)
+local motorParts = require(script.Parent.Parent.Parent.GlobalClient.Utils.motorParts)
 local thrownPieces = require(script.Parent.Parent.Parent.GlobalClient.Utils.thrownPieces)
 local voxels = require(script.Parent.Parent.Parent.GlobalClient.Utils.voxels)
 local ETelegraphs = require(ReplicatedStorage.Types.Enums.ETelegraphs)
@@ -42,7 +43,6 @@ local Fire = table.freeze({
 	Pale = Color3.fromRGB(255, 244, 196),
 	Hue = Color3.fromRGB(255, 146, 36),
 	Deep = Color3.fromRGB(222, 62, 14),
-	Cool = Color3.fromRGB(92, 26, 10),
 	Soot = Color3.fromRGB(38, 31, 33),
 	Smoke = Color3.fromRGB(74, 66, 68),
 })
@@ -179,6 +179,9 @@ local Tune = table.freeze({
 		CrystalRing = 1,
 	}),
 	BURST_SHARDS = 20,
+	-- The shards of a pair of crystals, built ahead (WantShards): of each size, and how many a frame.
+	SHARDS_AHEAD = 18,
+	SHARDS_A_FRAME = 1,
 	-- A boss took it: it fizzles into the floor.
 	FIZZLE = table.freeze({ Glints = 8, Dust = 6 }),
 	-- A meteor still falling as a boss came burns up where it is.
@@ -256,6 +259,9 @@ local folder: Folder? = nil
 local slabs = brokenFloor.NewPool("MeteorSlabs", Tune.SLABS)
 local pieces = thrownPieces.NewPool("MeteorPieces", Tune.PIECES)
 pieces.Landed = thrownPieces.BrickLanded
+-- The crystals' shards apart: in the rocks' pool what bursts out of the floor before them took the ones built ahead.
+local shardPieces = thrownPieces.NewPool("MeteorShards", Tune.PIECES)
+shardPieces.Landed = thrownPieces.BrickLanded
 local plates = thrownPieces.NewPool("MeteorPlates", Tune.PLATES)
 plates.Landed = thrownPieces.BrickLanded
 -- A meteor's plate thrown where it lands: two low bounces, a beat lying in the crater, then it sinks (lying long, a
@@ -265,14 +271,14 @@ local PLATE_HERO: thrownPieces.THero = table.freeze({
 	Bounces = 2,
 	ReboundMax = 9,
 	Rest = 0.25,
-	Moved = nil,
-	MovedBounces = 0,
 })
 local rockTemplates: { BasePart } = {}
 local gritTemplates: { BasePart } = {}
 local hotTemplates: { BasePart } = {}
 local slabTemplates: { BasePart } = {}
 local shardTemplates: { BasePart } = {}
+-- Whether a crystal's shards are still to be built (WantShards).
+local areShardsWanted = false
 local scorches: { TScorch } = {}
 -- Scorches faded out, out of sight under the map, kept for the next landing.
 local freeScorches: { TScorch } = {}
@@ -452,7 +458,7 @@ local function buildFire(anchor: Attachment, bursts: { [string]: ParticleEmitter
 	rays.Brightness = 2
 	bursts.Rays = rays
 
-	-- A third of the pixels in the deep tone, unlit: the dark among the bright, hanging where the drag stops them.
+	-- A third of the pixels burnt, unlit: the dark among the bright, hanging where the drag stops them.
 	local shade = newEmitter("Shade", Sprites.BLOCK, anchor)
 	shade.EmissionDirection = Enum.NormalId.Top
 	shade.SpreadAngle = Vector2.new(80, 80)
@@ -460,7 +466,7 @@ local function buildFire(anchor: Attachment, bursts: { [string]: ParticleEmitter
 	shade.Speed = NumberRange.new(24, 44)
 	shade.Drag = 8
 	shade.Size = numbers({ 0, 1.2, 0.2, 1.6, 0.75, 1, 1, 0 })
-	shade.Color = colors(Fire.Deep, Fire.Cool)
+	shade.Color = colors(houseFire.Flame.Burnt, houseFire.Flame.BurntDark)
 	bursts.Shade = shade
 
 	-- The black smoke that rolls up out of the crater and hangs: big puffs, slow, long.
@@ -787,11 +793,12 @@ local function throwPieces(
 )
 	local camera = Workspace.CurrentCamera
 	local distance = if camera then (camera.CFrame.Position - from).Magnitude else 0
-	for _ = 1, thrownPieces.Allowed(pieces, count, distance) do
+	local pool = if templates == shardTemplates then shardPieces else pieces
+	for _ = 1, thrownPieces.Allowed(pool, count, distance) do
 		local turn = random:NextNumber(-math.pi, math.pi)
 		local way = Vector3.new(math.cos(turn), 0, math.sin(turn))
 		thrownPieces.Throw(
-			pieces,
+			pool,
 			templates[random:NextInteger(1, #templates)],
 			palette[random:NextInteger(1, #palette)],
 			from + way * random:NextNumber(0, 1.5),
@@ -1102,8 +1109,15 @@ end
 
 -- A crystal grown at `feet`: its sparkle and ring out of the crater.
 function meteorFx.Grow(feet: Vector3, middle: Vector3)
+	meteorFx.WantShards()
 	emitAll(Tune.GROW, middle)
 	emit("CrystalRing", 1, feet + UP * 0.25)
+end
+
+-- A crystal is coming: its shards are built a few a frame from now on (Step). Built by the first one mined, the 36 of them
+-- were 3.6 of the 5 ms its breaking took on a PC.
+function meteorFx.WantShards()
+	areShardsWanted = true
 end
 
 -- A prism shoved out of its rock at `at`, coming `way`, over a floor at `floorY`: the rock crumbles round it.
@@ -1316,6 +1330,13 @@ function meteorFx.RunFree(isOn: boolean)
 	isFree = isOn
 end
 
+local function buildShards()
+	for _, template in shards() do
+		if not motorParts.WarmFree(shardPieces.Parts, template, Tune.SHARDS_AHEAD, Tune.SHARDS_A_FRAME) then return end
+	end
+	areShardsWanted = false
+end
+
 -- Once a frame, at `scale` (the match's clock): its own clock, its particles, its pieces and craters, its scorches and
 -- the statue's kit it borrows.
 function meteorFx.Step(scale: number)
@@ -1325,8 +1346,10 @@ function meteorFx.Step(scale: number)
 	local dt = math.min(now - lastStepAt, 1 / 20) * scale
 	lastStepAt = now
 	clock += dt
+	if areShardsWanted then buildShards() end
 	scaledEmitters.Set(particles, scale)
 	thrownPieces.Step(pieces, scale)
+	thrownPieces.Step(shardPieces, scale)
 	thrownPieces.Step(plates, scale)
 	brokenFloor.Step(slabs, scale)
 	gargoyleFx.Step(scale)

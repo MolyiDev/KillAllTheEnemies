@@ -22,7 +22,8 @@
 -- the screen: ClaimPage (MONSTERS opening, which pays itself as it settles), ClaimFar (RELICS the same, cards out of the
 -- window among them), ClaimReveal (two of it still being revealed), ClaimAll (CLAIM ALL pressed at 2.6 s, once the page has
 -- paid), ClaimTogether (pressed as the page settles), ClaimLeave (RELICS picked between two strikes), ClaimShut (the screen
--- shut there), PagesDone (two pages finished: their prizes gone), for
+-- shut there), ClaimEvents (EVENTS opening on six met in runs, each revealed, paid and read), ClaimMany (MONSTERS with every
+-- one of them found), PagesDone (two pages finished: their prizes gone), for
 -- `rur-native sequence`. The pieces read the
 -- lab's recipes through the index state, as MutationController waits on the network offline. The group-owned images
 -- 403 offline, so they are swapped for the local
@@ -209,6 +210,8 @@ return {
 			"ClaimTogether",
 			"ClaimLeave",
 			"ClaimShut",
+			"ClaimEvents",
+			"ClaimMany",
 			"PagesDone",
 		},
 		-- The event on the stage in EventModels.
@@ -252,6 +255,12 @@ return {
 				kills[id] = 8
 			end
 		end
+		if moment == "ClaimMany" then
+			for _, record in Parts.RecordsOf(Parts.CATEGORIES[1]) do
+				kills[record.Id] = 8
+				unread[record.Id] = true
+			end
+		end
 		if isReveal then
 			kills[EEnemiesIds.SarcophagusGuard] = 12
 			kills[EEnemiesIds.Slammer] = 0
@@ -284,7 +293,12 @@ return {
 			[EPotionsIds.Archmage] = { Brewed = 7, IsNew = false },
 		}
 		local isEventModels = moment == "EventModels"
-		local isEvents = moment == "Events" or moment == "EventReveal" or moment == "EventUnknown" or isEventModels
+		local isClaimEvents = moment == "ClaimEvents"
+		local isEvents = moment == "Events"
+			or moment == "EventReveal"
+			or moment == "EventUnknown"
+			or isEventModels
+			or isClaimEvents
 		local isEventReveal = moment == "EventReveal"
 		local eventsMet = {
 			[EEventsIds.GoldZombie] = 6,
@@ -297,6 +311,16 @@ return {
 			end
 		end
 		local eventsRevealAt, eventsUnread = {}, {}
+		if isClaimEvents then
+			local order = 0
+			for _, event in Parts.RecordsOf(Parts.CATEGORIES[Parts.EVENTS]) do
+				if order == 6 then break end
+				eventsMet[event.Id] = 1
+				eventsRevealAt[event.Id] = at + REVEAL_DELAY + REVEAL_STAGGER * order
+				eventsUnread[event.Id] = true
+				order += 1
+			end
+		end
 		if isEventReveal then
 			eventsMet[EEventsIds.MeteorShower] = 1
 			eventsMet[EEventsIds.GemZombie] = 1
@@ -496,6 +520,24 @@ return {
 				return LEVEL, xp
 			end,
 			Stir = noop,
+			UnreadOf = function(key: number): { [number]: boolean }
+				local marks = if key == Parts.EVENTS
+					then state.EventsUnread
+					elseif key == Parts.POTIONS then state.PotionsUnread
+					elseif Parts.IsRelicPage(key) then state.RelicsUnread
+					else state.Unread
+				return marks()
+			end,
+			Read = function(key: number, id: number)
+				local marks = if key == Parts.EVENTS
+					then state.EventsUnread
+					elseif key == Parts.POTIONS then state.PotionsUnread
+					elseif Parts.IsRelicPage(key) then state.RelicsUnread
+					else state.Unread
+				local left = table.clone(marks())
+				left[id] = nil
+				marks(left)
+			end,
 		})
 		local actAt = os.clock() + (ACTS_AT[moment] or math.huge)
 		RunService.Heartbeat:Connect(function()

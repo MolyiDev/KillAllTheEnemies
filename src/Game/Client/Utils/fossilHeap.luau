@@ -195,10 +195,17 @@ function fossilHeap.Gone()
 	fossilHeap.Hide()
 end
 
--- Kept gone once it has gone, however long, while `held` (the tutorial: the T-Rex is up from the dig's rise on, wherever
--- he walks, and his heap is not back in the pit behind him).
+-- The tutorial's, while `held`: he lies there from now until his rise (Gone), and is kept gone from then on, however long
+-- (wherever he walks, his heap is not back in the pit behind him). Put back here: every other run hides it from its first
+-- frame, and kept gone it was never there for the shard to fall into (2026-12-26).
 function fossilHeap.Hold(held: boolean)
 	isHeld = held
+	if held and not isLaid and find() then setHidden(false) end
+end
+
+-- Whether the tutorial holds it (Hold): its story is on, or about to be.
+function fossilHeap.IsHeld(): boolean
+	return isHeld
 end
 
 -- The wreck's body and its heap (as his Rebuild finds it, and as his Death leaves it: a breath higher, an arm another

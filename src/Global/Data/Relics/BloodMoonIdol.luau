@@ -6,7 +6,7 @@ local TData = require(ReplicatedStorage.Types.TData)
 
 local data: TData.TRelic = {
 	Id = ERelicsIds.BloodMoonIdol,
-	Name = "Blood Moon",
+	Name = "Red Moon",
 	Enabled = true,
 	Rarity = ERarities.Legendary,
 	Icon = EIcons.RelicBloodMoonIdol,

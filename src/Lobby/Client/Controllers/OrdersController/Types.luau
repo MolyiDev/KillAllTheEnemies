@@ -5,13 +5,15 @@ local vide = require(ReplicatedStorage.Packages.vide)
 
 export type Source<T> = vide.Source<T>
 
--- One board as the server last told it (Orders.State), in its places: order Ids, progress, paid, each one's progress
--- at the last look (nil: never looked at). EndsAt is the os.clock it is dealt again at.
+-- One board as the server last told it (Orders.State), in its places: order Ids, progress, finished, each one's
+-- progress at the last look (nil: never looked at). EndsAt is the os.clock it is dealt again at.
 export type TBoardView = {
 	Ids: { number },
 	Progress: { number },
 	Claimed: { boolean },
 	Seen: { number }?,
+	-- The orders of earlier boards whose prizes still wait here, by Id, one each time.
+	Earlier: { number },
 	EndsAt: number,
 }
 
@@ -28,7 +30,7 @@ export type TReplay = {
 	From: { number },
 	-- When each order finished since the last look is stamped (its prizes flash and fly after it), by slot.
 	StampAt: { [number]: number },
-	-- When its last prize has flashed: the board is told seen then.
+	-- When its last prize has flashed.
 	EndsAt: number,
 }
 
@@ -49,6 +51,8 @@ export type TOrdersState = {
 	SecondsLeft: Source<number>,
 	-- This open's replay of each board shown, by board number.
 	Replays: Source<{ [number]: TReplay }>,
+	-- How many orders of earlier boards this look at each board got the prizes of, by board number.
+	EarlierGot: Source<{ [number]: number }>,
 }
 
 -- The achievements' tab, whose state and pieces are AchievementsController's (its Page's TPlace). The story hands in

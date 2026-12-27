@@ -12,11 +12,13 @@ local create = vide.create
 local Palette = Theme.Palette
 local Font = Theme.Font
 
--- His card colours: gold for Gems (his coins), blue for XP (his tokens), violet for the jackpot (his booster).
+-- His card colours: gold for Gems (his coins), blue for XP (his tokens), violet for the jackpot (his booster); pink for
+-- the snack.
 local ACCENTS = table.freeze({
 	Gems = Palette.Gold,
 	Xp = Color3.fromRGB(89, 191, 255),
 	Jackpot = Color3.fromRGB(139, 92, 255),
+	Snacks = Palette.Pink,
 })
 
 local Parts = {}
@@ -34,7 +36,14 @@ end
 -- Its picture, on its card and on its odds' row.
 function Parts.PictureOf(prize: SpinsCore.TPrize): string
 	if prize.Kind == "Xp" then return EIcons.Rank end
+	if prize.Kind == "Snacks" then return EIcons.BoxSnack end
 	return if prize.IsJackpot then EIcons.GemPile else EIcons.Gem
+end
+
+-- The word after its amount.
+local WORDS = table.freeze({ Gems = "GEMS", Xp = "XP", Snacks = "SNACK" }) :: { [string]: string }
+function Parts.WordOf(prize: SpinsCore.TPrize): string
+	return WORDS[prize.Kind]
 end
 
 -- The same throw for the same piece every time, so two landings read alike: 0 to 1.

@@ -49,7 +49,7 @@ local Tune = table.freeze({
 	ARM_FROM = "ArmR",
 	-- None within this of the way to the lens (the cosine, flat): one that near is a wall of a few pixels.
 	LENS = 0.8,
-	LIE = table.freeze({ Bounce = 0.38, Bounces = 3, ReboundMax = 15, Rest = 3.2, MovedBounces = 0 }),
+	LIE = table.freeze({ Bounce = 0.38, Bounces = 3, ReboundMax = 15, Rest = 3.2 }),
 })
 -- Where on him they come off: the bones the beam took the most from, the chest first.
 local FROM = table.freeze({ "Chest", "ArmR", "Chest", "Neck2", "Belly", "Chest", "Head", "Tail3" })

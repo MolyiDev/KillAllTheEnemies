@@ -3551,15 +3551,16 @@ function SerdesFunctions.Server_Cutscenes_ReadEVENT_Extraction(): ({ Player }, {
 	return Value1, Value2, Value3, Value4
 end
 
-function SerdesFunctions.Server_Cutscenes_ReadEVENT_Extracted(): (number, number, number, number, number)
-	-- Read BLOCK: 15 bytes
-	local BLOCK_START = Read(15)
+function SerdesFunctions.Server_Cutscenes_ReadEVENT_Extracted(): (number, number, number, number, number, number)
+	-- Read BLOCK: 16 bytes
+	local BLOCK_START = Read(16)
 	local Value1 = buffer.readu32(RecieveBuffer, BLOCK_START + 0)
 	local Value2 = buffer.readu32(RecieveBuffer, BLOCK_START + 4)
 	local Value3 = buffer.readf32(RecieveBuffer, BLOCK_START + 8)
 	local Value4 = buffer.readu16(RecieveBuffer, BLOCK_START + 12)
 	local Value5 = buffer.readu8(RecieveBuffer, BLOCK_START + 14)
-	return Value1, Value2, Value3, Value4, Value5
+	local Value6 = buffer.readu8(RecieveBuffer, BLOCK_START + 15)
+	return Value1, Value2, Value3, Value4, Value5, Value6
 end
 
 function SerdesFunctions.Server_Cutscenes_ReadEVENT_TutorialIntro(): ({ At: Vector3, Yaw: number })
@@ -7632,14 +7633,14 @@ Reliable.OnClientEvent:Connect(function(Buffer: buffer, Instances: {Instance})
 				table.insert(Queue.Reliable[181], {Value1, Value2, Value3, Value4} :: {any})
 			end
 		elseif Index == 182 then
-			local Value1: number, Value2: number, Value3: number, Value4: number, Value5: number = SerdesFunctions.Server_Cutscenes_ReadEVENT_Extracted()
+			local Value1: number, Value2: number, Value3: number, Value4: number, Value5: number, Value6: number = SerdesFunctions.Server_Cutscenes_ReadEVENT_Extracted()
 			if Events.Reliable[182] ~= nil then
-				task.spawn(Events.Reliable[182], Value1, Value2, Value3, Value4, Value5)
+				task.spawn(Events.Reliable[182], Value1, Value2, Value3, Value4, Value5, Value6)
 			else
 				if #Queue.Reliable[182] > 256 then
 					warn("[Blink]: Event queue of \"Extracted\" exceeded 256, did you forget to implement a listener?")
 				end
-				table.insert(Queue.Reliable[182], {Value1, Value2, Value3, Value4, Value5} :: {any})
+				table.insert(Queue.Reliable[182], {Value1, Value2, Value3, Value4, Value5, Value6} :: {any})
 			end
 		elseif Index == 183 then
 			local Value: { At: Vector3, Yaw: number } = SerdesFunctions.Server_Cutscenes_ReadEVENT_TutorialIntro()
@@ -11106,7 +11107,7 @@ local Returns = table.freeze({
 				end
 			},
 			Extracted = {
-				On = function(Listener: (Value1: number, Value2: number, Value3: number, Value4: number, Value5: number) -> ()): () -> ()
+				On = function(Listener: (Value1: number, Value2: number, Value3: number, Value4: number, Value5: number, Value6: number) -> ()): () -> ()
 					Events.Reliable[182] = Listener
 					for Index, Arguments in Queue.Reliable[182] do
 						task.spawn(Listener, table.unpack(Arguments))

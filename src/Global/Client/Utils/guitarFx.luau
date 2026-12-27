@@ -20,6 +20,7 @@ local blasts = require(script.Parent.blasts)
 local burstLayers = require(script.Parent.burstLayers)
 local fxBudget = require(script.Parent.fxBudget)
 local heldRide = require(script.Parent.heldRide)
+local houseFire = require(script.Parent.houseFire)
 local kitLayers = require(script.Parent.kitLayers)
 local GraphicsQualityController = require(script.Parent.Parent.Controllers.GraphicsQualityController)
 local GuitarCore = require(ReplicatedStorage.GlobalShared.Core.GuitarCore)
@@ -138,7 +139,7 @@ local Tune = table.freeze({
 	BURN_EVERY = 0.035,
 	BURN_SECONDS = 1.0,
 	MAX_BURNING = 12,
-	CHAR_COLOR = Color3.fromRGB(150, 52, 22),
+	CHAR_COLOR = houseFire.Flame.Burnt,
 	-- Notes off the guitar at rest a second, and sparks off the strings a second while the pyro is due.
 	IDLE_RATE = 0.5,
 	SIZZLE_RATE = 26,

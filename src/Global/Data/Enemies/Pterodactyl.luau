@@ -19,10 +19,15 @@ local data: TData.TEnemy = {
 	AnimationSet = "Pterodactyl",
 	IsCreature = true,
 	Sounds = { Group = "Enemies.Pterodactyl", Idle = "Idle", Attack = "Attack", Death = "Death" },
-	Colors = {
-		Skin = Color3.fromRGB(233, 213, 170),
-		Top = Color3.fromRGB(64, 214, 86),
-		Legs = Color3.fromRGB(198, 177, 142),
+	Pieces = {
+		Of = "Bone",
+		Bricks = {
+			Color3.fromRGB(233, 213, 170),
+			Color3.fromRGB(198, 174, 132),
+			Color3.fromRGB(233, 213, 170),
+			Color3.fromRGB(64, 214, 86),
+		},
+		Hero = Color3.fromRGB(64, 214, 86),
 	},
 	CollisionSize = Vector3.new(2.6, 5, 2.6),
 	-- Its body and its head ahead of it, as it flies and as it hangs from its beak (pteroTune.STUCK).

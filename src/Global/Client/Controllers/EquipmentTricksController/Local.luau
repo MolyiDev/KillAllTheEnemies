@@ -15,11 +15,12 @@ local Local = {}
 -- The local player's root while their body stands, written by EquipmentTricksController.
 Local.SelfRoot = nil :: BasePart?
 
--- The head of a body killed near `at` (its feet), taken off it to be eaten (the Queen's Fangs' bite): where it was
--- and its skin, the body falling on headless. nil where nothing has a corpse there (it burst, or past the corpse
--- cap). EquipmentTricksController.SetHeadTaker writes it (the match's EnemiesController, the range's RangeController).
-export type THead = { At: Vector3, Color: Color3 }
-Local.TakeHead = nil :: ((at: Vector3) -> THead?)?
+-- A body killed near `at` (its feet), for the Queen's Fangs' silk to be spun round: its middle's frame as it falls, how
+-- tall it is, and Release, which takes it away whole once the silk hides it. nil where nothing has a corpse there (it
+-- burst, or past the corpse cap). EquipmentTricksController.SetBodyTaker writes it (the match's EnemiesController, the
+-- range's RangeController).
+export type TBody = { Frame: () -> CFrame, Height: number, Release: () -> () }
+Local.TakeBody = nil :: ((at: Vector3) -> TBody?)?
 
 local Tune = table.freeze({
 	-- Where the tricks' sounds live (Sounds.Equipment.Tyrant, Sounds.Equipment.Brood).
@@ -80,9 +81,10 @@ function Local.Impale(character: Model)
 	EquipmentWearController.Impale(character)
 end
 
--- A leg of `character`'s Spider Legs spears a head at `target` and holds it where `point` answers (world points each
--- frame; nil lets go). Returns the leg's side (1 right, -1 left), or nil with no leg drawn.
-function Local.Skewer(character: Model, target: Vector3, point: () -> Vector3?): number?
+-- A leg of `character`'s Spider Legs spears what is at `target` and holds it where `point` answers (world points each
+-- frame; nil lets go). Returns the leg's side (1 right, -1 left) and the attachment at its blade's tip, or nil with
+-- no leg drawn.
+function Local.Skewer(character: Model, target: Vector3, point: () -> Vector3?): (number?, Attachment?)
 	return EquipmentWearController.Skewer(character, target, point)
 end
 

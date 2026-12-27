@@ -25,6 +25,7 @@ local mummyFx = require(script.Parent.mummyFx)
 local raiseShard = require(script.Parent.raiseShard)
 local siegeFx = require(script.Parent.siegeFx)
 local upgradePodFx = require(script.Parent.upgradePodFx)
+local blasts = require(script.Parent.Parent.Parent.GlobalClient.Utils.blasts)
 local fxLater = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxLater)
 local trexFx = require(script.Parent.Parent.Parent.GlobalClient.Utils.trexFx)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
@@ -1525,6 +1526,8 @@ function breakerShow.Freed(who: number, isLast: boolean, speed: number): Vector3
 	siegeFx.Chips(middle + UP * 5, 20, ICE)
 	siegeFx.Glints(middle, 40, PALE)
 	local reach = if isLast then Tune.BURST_REACH else 60
+	-- What it takes is thrown out of it as its edge gets there.
+	blasts.Roll(feet + UP * 2, speed, reach)
 	-- Steady: the server takes each body as it comes to it.
 	for index = 1, Tune.BURST_WAVES do
 		breakerFrames.Floor(

@@ -92,7 +92,7 @@ local stir = UiClock.Motion(state.Now)
 -- applied with it).
 local latest: { Day: number, IsClaimable: boolean, SecondsLeft: number, Owned: { number }, Slipped: number }? = nil
 -- Day 7's gun as it is drawn on its card (what it is revealed out of), and one to reveal and when.
-local gunPicture: GuiObject? = nil
+local gunPicture: (() -> GuiObject?)? = nil
 local revealGun: TData.TGun? = nil
 local revealAt = math.huge
 -- A claim's let-go, still to come: its moment, and the impact its stamp makes.
@@ -336,10 +336,11 @@ DailyRewardsController.OnStart = function()
 	RunService.PreRender:Connect(frameLabel("DailyRewardsController", function()
 		local now = UiClock.Now()
 		local gun = revealGun
-		if gun and gunPicture and now >= revealAt then
+		local picture = if gun and gunPicture and now >= revealAt then gunPicture() else nil
+		if gun and picture then
 			revealGun = nil
 			state.IsGunOut(true)
-			weaponReveal.Play(gun, gunPicture, function()
+			weaponReveal.Play(gun, picture, function()
 				state.IsGunOut(false)
 			end)
 		end
@@ -410,7 +411,7 @@ ServerNetworkDailyRewards.Claimed.On(function(day: number, gems: number, gunId: 
 		releaseAt = math.max(now, state.PressedAt() + Screen.WIND_UP_SECONDS)
 		-- A gun is revealed first: its card stays wound until it slams back in, and is let go by it.
 		local gun = DataCore.Weapons.ById[gunId]
-		if gun and gunPicture and state.IsOpen() then
+		if gun and gunPicture and gunPicture() and state.IsOpen() then
 			revealGun, revealAt = gun, releaseAt
 			releaseAt += weaponReveal.Seconds(gun)
 		end

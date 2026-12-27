@@ -8,10 +8,12 @@ export type TPlaying = {
 	Emote: TData.TEmote,
 	-- Seconds since it began, on the emotes' own clock (it stands while the match does).
 	Clock: number,
+	-- What its clock is over at; a pair's own is the pair's.
+	EndsAt: number,
 	Pair: TPair?,
 }
 
--- A hand and its answer. One held it out, Two answered.
+-- A hand and its answer. One held it out, Two answered (nobody, on a stage: EmotesController.Preview).
 export type TPair = {
 	One: Player,
 	Two: Player,

@@ -34,7 +34,7 @@ local Tune = table.freeze({
 	HAUL_TO = 0.86,
 	-- The heaves of its Strike before the one that frees it, seconds into it.
 	TUGS = table.freeze({ 1.2, 1.45 }),
-	WOUND_EVERY = 0.07,
+	CHIP_EVERY = 0.07,
 	-- Its Burrow clip's pulls.
 	PULLS = table.freeze({ 0.05, 0.33, 0.58 }),
 	-- Its Death clip's landings: when, and how hard.
@@ -59,7 +59,7 @@ type TWorm = {
 	Windup: number,
 	NextHaul: number,
 	IsStuck: boolean,
-	NextWound: number,
+	NextChip: number,
 }
 
 local worms: { [number]: TWorm } = {}
@@ -213,7 +213,7 @@ local RockWorm: Types.TCreatureKind = {
 			Windup = 0,
 			NextHaul = 0,
 			IsStuck = false,
-			NextWound = 0,
+			NextChip = 0,
 		}
 		worms[id] = worm
 		if isArriving then EnemiesController.Say(id, "Burst", at) end
@@ -300,10 +300,10 @@ local RockWorm: Types.TCreatureKind = {
 	end,
 	Hurt = function(id: number, at: Vector3, from: Vector3?): boolean
 		local worm = worms[id]
-		if not worm or not worm.IsStuck or clock < worm.NextWound then return false end
-		worm.NextWound = clock + Tune.WOUND_EVERY
+		if not worm or not worm.IsStuck or clock < worm.NextChip then return false end
+		worm.NextChip = clock + Tune.CHIP_EVERY
 		local neck = EnemiesController.BoneOf(id, "Mid")
-		wormFx.Wound(if neck then neck.Position else at, from)
+		wormFx.Chip(if neck then neck.Position else at, from)
 		return false
 	end,
 	Warm = wormFx.Warm,

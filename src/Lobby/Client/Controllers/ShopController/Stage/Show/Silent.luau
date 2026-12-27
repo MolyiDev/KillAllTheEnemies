@@ -68,7 +68,7 @@ function Silent.New(spec: TSpec): { [string]: any }
 		OnLanded = nil :: any,
 		Start = noop,
 		Brake = noop,
-		Gore = noop,
+		Take = noop,
 		Drop = noop,
 		HeapFrame = real.bullRushFx.HeapFrame,
 	}

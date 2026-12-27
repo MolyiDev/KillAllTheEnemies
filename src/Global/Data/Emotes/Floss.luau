@@ -9,7 +9,6 @@ local data: TData.TEmote = {
 	Enabled = true,
 	Title = "FLOSS",
 	Rarity = "Rare",
-	Description = "The one everybody still knows. Dance beside somebody and you are on the same beat.",
 	Icon = EIcons.EmoteFloss,
 	Kind = "Solo",
 	Dance = "Floss",

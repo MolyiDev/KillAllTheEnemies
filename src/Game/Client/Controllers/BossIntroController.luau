@@ -1726,7 +1726,7 @@ local function stepHeap(dt: number)
 	local needed = MatchController.BossWayNeeded
 	local way = if isNextRebuilder and needed > 0 then MatchController.BossWayKills / needed else 0
 	-- After the tutorial nobody lies there: he crawled off, and comes back as the wreck.
-	local isAway = not storyRun.IsOn()
+	local isAway = not (storyRun.IsOn() or fossilHeap.IsHeld())
 	fossilHeap.Step(dt, now, way, isAway or isRebuilderUp or (playing ~= nil and playing.IsRebuild))
 end
 

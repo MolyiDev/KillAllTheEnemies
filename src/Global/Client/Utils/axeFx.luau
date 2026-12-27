@@ -44,11 +44,11 @@ local PALE = Color3.fromRGB(255, 222, 170)
 local EMBER = Color3.fromRGB(255, 132, 64)
 local FLAME = Color3.fromRGB(244, 86, 40)
 local RED = Color3.fromRGB(214, 40, 30)
--- The hue's deep tones (a dark red of it, never near black: VFX.md 68): what a slash ends in, the tail behind it and
--- the stain it leaves on the floor, all unlit.
+-- The hue's deep tones (a dark red of it, never near black: VFX.md 68): what a slash ends in and the tail behind it. Its
+-- stain on the floor is soot: a red one reads as blood (VFX.md 142). All unlit.
 local DEEP = Color3.fromRGB(150, 40, 22)
 local TAIL = Color3.fromRGB(196, 38, 26)
-local STAIN = Color3.fromRGB(64, 26, 18)
+local STAIN = Color3.fromRGB(66, 52, 46)
 -- A box's three axes, each edge running along one with the other two across it.
 local BOX_AXES = { Vector3.xAxis, Vector3.yAxis, Vector3.zAxis }
 

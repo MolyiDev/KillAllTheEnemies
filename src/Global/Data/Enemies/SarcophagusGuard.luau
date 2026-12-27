@@ -18,10 +18,15 @@ local data: TData.TEnemy = {
 	IndexSilhouette = EIcons.EnemySarcophagusGuardSilhouette,
 	AnimationSet = "MummyGuard",
 	Sounds = { Group = "Enemies.SarcophagusGuard", Idle = "Idle", Attack = "Attack", Death = "Death" },
-	Colors = {
-		Skin = Color3.fromRGB(220, 198, 156),
-		Top = Color3.fromRGB(186, 122, 30),
-		Legs = Color3.fromRGB(104, 62, 30),
+	Pieces = {
+		Of = "Linen",
+		Bricks = {
+			Color3.fromRGB(138, 84, 46),
+			Color3.fromRGB(238, 178, 54),
+			Color3.fromRGB(138, 84, 46),
+			Color3.fromRGB(236, 218, 180),
+		},
+		Hero = Color3.fromRGB(238, 178, 54),
 	},
 	CollisionSize = Vector3.new(2.6, 5, 2),
 	Mass = 3,

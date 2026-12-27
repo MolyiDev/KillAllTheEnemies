@@ -1,6 +1,7 @@
 --!nonstrict
--- An achievement finished in the match (Achievements.Completed), and already paid, on the big notice (StruckCard): its
--- medal comes in still a blank and is struck, lit in its rarity's colour. No stamp: the medal is the stamp.
+-- An achievement finished in the match (Achievements.Completed), its prizes waiting in ORDERS, on the big notice
+-- (StruckCard): its medal comes in still a blank and is struck, lit in its rarity's colour. No stamp: the medal is the
+-- stamp.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)

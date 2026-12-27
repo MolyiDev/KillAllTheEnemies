@@ -1,5 +1,5 @@
 -- What two of Bravo's four hold in the squad's photo (scene 12, StationController/PhotoProps): Mira's phone and Doc's
--- mug (Assets/models/PhotoProps, Models.md 128). Built on the client from their uploaded meshes and maps, as trophyHead
+-- mug (Assets/models/PhotoProps, Models.md 128). Built on the client from their uploaded meshes and maps, as zombieMask
 -- is, so no place holds them. Each is one anchored part about its middle, standing on its +Y, its front (the phone's
 -- screen) along its -Z, the mug's handle along its -X.
 local AssetService = game:GetService("AssetService")

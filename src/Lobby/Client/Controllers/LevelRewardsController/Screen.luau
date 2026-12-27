@@ -137,6 +137,24 @@ local function header(state: Types.TLevelsState, elapsed: () -> number): { Insta
 		}, {
 			Position = inPanel(Layout.RULE),
 		}),
+		create("Frame")({
+			Name = "Waiting",
+			BackgroundTransparency = 1,
+			Position = inPanel(Layout.WAITING),
+			Visible = function(): boolean
+				return state.WaitingXp() > 0
+			end,
+			ZIndex = 4,
+			Heading.Info({
+				Glyph = EIcons.Scroll,
+				Text = function(): string
+					return Translate.F("OPEN ORDERS FOR {xp} XP", { xp = Components.Commas(state.WaitingXp()) })
+				end,
+				Color = Palette.Green,
+				Slide = slide,
+				Shown = shown,
+			}, {}),
+		}),
 		Heading.Info({
 			Text = function(): string
 				return Translate.F(

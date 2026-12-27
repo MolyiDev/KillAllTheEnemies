@@ -25,7 +25,8 @@ end
 -- The floor held by what is set down on the map, by its owner's key (the upgrade pod, each event's body, a mission's
 -- crystals, the weapon pads' points, the chests, a rest's pods): an event and a mission's stage are on the map together,
 -- and neither may land on the other. `Reach` is its prompt's (flat, from `At`), nil with none.
-local held: { [string]: { At: vector, Radius: number, Reach: number? } } = {}
+export type THeld = { At: vector, Radius: number, Reach: number? }
+local held: { [string]: THeld } = {}
 
 -- Studs of floor kept between two prompts' reaches: no spot is pressed from both (every prompt is on one key, and the
 -- engine answers whichever it picked).
@@ -41,16 +42,43 @@ function mapRoom.Free(key: string)
 	held[key] = nil
 end
 
+-- Whether `at` is off the floor of `one` by `radius` and, with `reach` (a prompt's on `at`), off its prompt's reach by
+-- PROMPT_GAP.
+local function isOff(one: THeld, at: vector, radius: number, reach: number?): boolean
+	local dx, dz = one.At.x - at.x, one.At.z - at.z
+	local away = one.Radius + radius
+	local otherReach = one.Reach
+	if reach and otherReach then away = math.max(away, reach + otherReach + mapRoom.PROMPT_GAP) end
+	return dx * dx + dz * dz >= away * away
+end
+
 -- Whether nobody holds any floor within `radius` (flat) of `at`, and with `reach` (a prompt's on `at`), no held prompt's
 -- reach comes within PROMPT_GAP of it. `but`: the start of the keys that do not count.
 function mapRoom.IsFree(at: vector, radius: number, reach: number?, but: string?): boolean
 	for key, one in held do
 		if but and string.sub(key, 1, #but) == but then continue end
-		local dx, dz = one.At.x - at.x, one.At.z - at.z
-		local away = one.Radius + radius
-		local otherReach = one.Reach
-		if reach and otherReach then away = math.max(away, reach + otherReach + mapRoom.PROMPT_GAP) end
-		if dx * dx + dz * dz < away * away then return false end
+		if not isOff(one, at, radius, reach) then return false end
+	end
+	return true
+end
+
+-- What is held under no key starting with one of `starts`, for a look over thousands of spots (IsFreeOf).
+function mapRoom.HeldBut(starts: { string }): { THeld }
+	local list = {}
+	for key, one in held do
+		local isCounted = true
+		for _, start in starts do
+			if string.sub(key, 1, #start) == start then isCounted = false end
+		end
+		if isCounted then table.insert(list, one) end
+	end
+	return list
+end
+
+-- IsFree, of `list` alone (HeldBut).
+function mapRoom.IsFreeOf(list: { THeld }, at: vector, radius: number, reach: number?): boolean
+	for _, one in list do
+		if not isOff(one, at, radius, reach) then return false end
 	end
 	return true
 end

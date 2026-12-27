@@ -342,18 +342,22 @@ function EquipmentWearController.Impale(character: Model)
 	end
 end
 
--- A leg of the Spider Legs `character` wears spears a head at `target` (world): the one stabbing it now, else the
+-- A leg of the Spider Legs `character` wears spears what is at `target` (world): the one stabbing it now, else the
 -- nearest free one, its blade then held where `point` answers each frame (nil lets go). Returns that leg's side (1
--- right, -1 left), or nil when no leg is drawn.
-function EquipmentWearController.Skewer(character: Model, target: Vector3, point: () -> Vector3?): number?
+-- right, -1 left) and the attachment at its blade's tip, or nil when no leg is drawn.
+function EquipmentWearController.Skewer(
+	character: Model,
+	target: Vector3,
+	point: () -> Vector3?
+): (number?, Attachment?)
 	local wearer = wearers[character]
-	if not wearer then return nil end
+	if not wearer then return nil, nil end
 	local now = os.clock()
 	for _, brood in broodOf(character, broods) do
 		local leg = Brood.Skewer(brood, target, now, point)
-		if leg then return leg.Side end
+		if leg then return leg.Side, Brood.TipPoint(leg) end
 	end
-	return nil
+	return nil, nil
 end
 
 -- Whether `character` is drawn wearing the Spider Legs.
@@ -525,6 +529,7 @@ local function shedStaged(copy: Model, isGone: boolean)
 	if worn.Kind == "Lich" then doomFx.Aura(copy, false) end
 	if worn.Aura then championAura.Shed(worn.Aura) end
 	if worn.Parade then toyParade.Shed(worn.Parade, isGone) end
+	if worn.Kind == "Bats" then animalBox.Shed(copy, BATS) end
 end
 
 -- Wears aura `kind` (TCosmetic.Aura) on `copy`, a body a screen stands up in the world (the dressing room's), in
@@ -561,6 +566,8 @@ function EquipmentWearController.StageAura(
 			end),
 		}
 		stagedAuras[copy] = worn
+		-- A rider's came over with its worn folder (copyCharacter), hung at rest.
+		if kind == "Bats" and not isRider then animalBox.Stage(copy, BATS, folder, equipmentPieces.BodyScale(copy)) end
 	end
 
 	local paint = auraPaint.Of(kind, paints)
@@ -840,12 +847,6 @@ local function stop(worn: TWorn)
 	moving[#moving] = nil
 end
 
--- The Animal Box look `look` is (TCosmetic.Animal), nil for any other.
-local function animalOf(look: EquipmentCore.TLook): string?
-	local cosmetic = look.Cosmetic
-	return if cosmetic then cosmetic.Animal else nil
-end
-
 local function destroy(worn: TWorn)
 	stop(worn)
 	local rig = worn.Rig
@@ -853,7 +854,7 @@ local function destroy(worn: TWorn)
 	for _, part in worn.Parts do
 		part.Accessory:Destroy()
 	end
-	local animal = animalOf(worn.Look)
+	local animal = EquipmentCore.AnimalOf(worn.Look)
 	if animal then animalBox.Shed(worn.Character, animal) end
 end
 
@@ -862,14 +863,18 @@ end
 local function cover(wearer: TWearer)
 	local attachments = {}
 	local sitsOn = {}
+	local lift: number? = nil
 	local function mark(worn: TWorn)
+		lift = EquipmentCore.LiftOf(worn.Look) or lift
 		local isCovering = EquipmentCore.Covers(worn.Look)
 		for _, part in worn.Parts do
 			sitsOn[part.Attachment.Name] = true
 			if isCovering then attachments[part.Attachment.Name] = true end
 		end
 		-- An animal worn as a hat covers what a hat does.
-		if isCovering and animalOf(worn.Look) and worn.Look.Place == "Head" then attachments.HatAttachment = true end
+		if isCovering and EquipmentCore.AnimalOf(worn.Look) and worn.Look.Place == "Head" then
+			attachments.HatAttachment = true
+		end
 	end
 	for _, worn in wearer.Worn do
 		mark(worn)
@@ -877,7 +882,7 @@ local function cover(wearer: TWearer)
 	for _, worn in moving do
 		if worn.IsLeaving and worn.Character == wearer.Character then mark(worn) end
 	end
-	equipmentPieces.CoverAvatar(wearer.Character, attachments, sitsOn, wearer.Kept)
+	equipmentPieces.CoverAvatar(wearer.Character, attachments, sitsOn, wearer.Kept, lift)
 end
 
 -- How `player` has `look` moved (ADJUST's values, at rest for none) and as a key.
@@ -909,7 +914,7 @@ local function putOn(wearer: TWearer, look: EquipmentCore.TLook, isMoved: boolea
 	local values, key = adjustOf(wearer.Player, look)
 	local adjust, size, spread = EquipmentCore.AdjustFrame(values, wearer.Scale)
 	local parts = {}
-	local animal = animalOf(look)
+	local animal = EquipmentCore.AnimalOf(look)
 	if animal then animalBox.Wear(wearer.Character, animal, wearer.Folder, wearer.Scale) end
 	for _, accessory in if animal then {} else equipmentPieces.CloneModel(look.ModelName) do
 		local part = equipmentPieces.Attach(wearer.Character, accessory, wearer.Folder, adjust, size, spread)
@@ -1012,7 +1017,7 @@ local function refresh(wearer: TWearer, isMoved: boolean)
 	local wanted: { [number]: EquipmentCore.TLook } = {}
 	for _, lookId in drawnIds[wearer.Player] or {} do
 		local look = EquipmentCore.LookById[lookId]
-		if look and (look.ModelName ~= "" or animalOf(look)) then wanted[lookId] = look end
+		if look and (look.ModelName ~= "" or EquipmentCore.AnimalOf(look)) then wanted[lookId] = look end
 	end
 
 	local now = os.clock()
@@ -1449,6 +1454,7 @@ ServerNetworkEquipment.Worn.On(
 		drawnClasses[player] = classId
 		warmAssets.Class(classId)
 		warmAssets.Pieces(pieces)
+		warmAssets.Animals(looks)
 		for _, wearer in wearers do
 			if wearer.Player == player then refresh(wearer, isChange) end
 		end

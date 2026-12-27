@@ -17,6 +17,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local fxBudget = require(script.Parent.fxBudget)
+local heldFx = require(script.Parent.heldFx)
 local kitLayers = require(script.Parent.kitLayers)
 local burstLayers = require(script.Parent.burstLayers)
 local fxPaint = require(script.Parent.fxPaint)
@@ -234,7 +235,7 @@ type TCork = {
 	LieUntil: number,
 }
 
-local kit = kitLayers.New({ Frame = true, Stain = true })
+local kit = heldFx.Kit(kitLayers.New({ Frame = true, Stain = true }))
 local helds: { [any]: THeld } = {}
 local flights: { TFlight } = {}
 local puddles: { TPuddle } = {}
@@ -305,6 +306,7 @@ local function emittersInto(name: string, box: BasePart): { ParticleEmitter }?
 	for _, child in template:GetChildren() do
 		if not child:IsA("ParticleEmitter") then continue end
 		local emitter = child:Clone()
+		heldFx.Add(emitter)
 		emitter.Enabled = false
 		emitter.Parent = box
 		made[#made + 1] = emitter

@@ -3,11 +3,11 @@ local ECosmeticsIds = require(ReplicatedStorage.Types.Enums.Data.ECosmeticsIds)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local TData = require(ReplicatedStorage.Types.TData)
 
--- Of the Animal Box (PlanCosmeticBoxes.md): kept from players until the box is in.
+-- Of the Animal Box (PlanCosmeticBoxes.md).
 local data: TData.TCosmetic = {
 	Id = ECosmeticsIds.BatSwarm,
 	Name = "Bat Swarm",
-	Enabled = false,
+	Enabled = true,
 	Place = "Aura",
 	Rarity = "Epic",
 	Description = "Nine bats that flutter around you, hang off your arms and burst out in a cloud.",

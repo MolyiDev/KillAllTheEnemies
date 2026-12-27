@@ -39,6 +39,7 @@ local KINDS: { [PrizesCore.TKind]: TKindLook } = table.freeze({
 		Word = Translate.Mark("{amount} SPIN"),
 		Plural = Translate.Mark("{amount} SPINS"),
 	},
+	Snacks = { Picture = EIcons.BoxSnack, Color = Palette.Gold },
 	Brews = {
 		Picture = EIcons.Flask,
 		Color = Palette.Green,

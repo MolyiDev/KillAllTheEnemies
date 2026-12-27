@@ -1,6 +1,8 @@
 -- The cosmetic boxes (BoxesCore's rules): what each player's counts and snacks are, told to their screen (Boxes.State),
 -- and the openings themselves. Up to ten are drawn, given and paid for in one write, before anything moves on a screen,
--- so nothing is lost by leaving half way through the show.
+-- so nothing is lost by leaving half way through the show. The rest of the lobby is told of each to draw it in the plaza,
+-- and the chat of the great ones: an Epic in this lobby, a Legendary or a Mythic in every one.
+local MessagingService = game:GetService("MessagingService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
@@ -11,6 +13,7 @@ local EquipmentService = require(ServerScriptService.GlobalServer.Services.Equip
 local ShopService = require(ServerScriptService.GlobalServer.Services.ShopService)
 local BoxesCore = require(ReplicatedStorage.GlobalShared.Core.BoxesCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local EEconomySources = require(ReplicatedStorage.Types.Enums.EEconomySources)
 local TData = require(ReplicatedStorage.Types.TData)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
@@ -23,6 +26,20 @@ local ClientNetworkBoxes = NetworkMeta.Client.Boxes
 local FIRST_SNACKS = 1
 -- The largest count of snacks the network carries.
 local MAX_TOLD = 65535
+-- Told between lobbies: a great prize won in one of them.
+local TOPIC = "BoxPrizes"
+-- What the chat is told of: how great each rarity is, and the seconds from the press to its line, once everybody has seen
+-- the prize held up and never ahead of it (boxTimes' beats and the little one's way out: tools/lune/boxes.luau): of one
+-- box, of several, and with AUTO SKIP, which hurries nothing greater than an Epic.
+type TTold = { Rank: number, One: number, Many: number, Hurried: number? }
+local TOLD: { [string]: TTold } = table.freeze({
+	Epic = { Rank = 1, One = 7.5, Many = 11, Hurried = 3.5 },
+	Legendary = { Rank = 2, One = 8.5, Many = 11.5 },
+	Mythic = { Rank = 3, One = 12.5, Many = 15.5 },
+})
+-- The least the other lobbies hear of.
+local EVERYWHERE = 2
+local SKIP_PASS = "BoxSkip"
 
 -- What an opening did: each box's outcome in the order drawn, and what they took.
 export type TOpened = {
@@ -38,14 +55,6 @@ local random = Random.new()
 local function ownedOf(profile: TProfile.TProfile): { [string]: boolean }
 	local save = profile.Equipment
 	return if save and save.CosmeticsOwned then save.CosmeticsOwned else {}
-end
-
--- Whether any box is there for players now: with none, nobody is told or given anything.
-local function hasBox(): boolean
-	for _, box in DataCore.Boxes.Every do
-		if BoxesCore.IsOut(box) then return true end
-	end
-	return false
 end
 
 -- Opens up to `asked` of `box` for `player`, paid for as BoxesCore.CostOf says. Fewer when the box is complete before
@@ -106,7 +115,7 @@ function BoxesService.Open(player: Player, box: TData.TBox, asked: number): TOpe
 end
 
 local function send(player: Player, profile: TProfile.TProfile)
-	if not hasBox() then return end
+	if not BoxesCore.HasOut() then return end
 	local snacks = profile.Snacks or BoxesCore.NoSnacks()
 	local list = {}
 	for _, box in DataCore.Boxes.Every do
@@ -140,8 +149,48 @@ local function packed(box: TData.TBox, result: BoxesCore.TResult): any
 	return { Prize = result.Prize, Looks = places, Back = result.Back }
 end
 
+-- Tells the chat of the best new prize of `opened`, if it is great enough. A piece owned already is never told of.
+local function tell(player: Player, box: TData.TBox, opened: TOpened, isHurried: boolean)
+	local best, bestRank, told = 0, 0, nil :: TTold?
+	for _, result in opened.Results do
+		local one = TOLD[box.Prizes[result.Prize].Rarity]
+		if not one or #result.Looks == 0 or one.Rank <= bestRank then continue end
+		best, bestRank, told = result.Prize, one.Rank, one
+	end
+	if not told then return end
+
+	local name = player.DisplayName
+	local seconds = if isHurried and told.Hurried
+		then told.Hurried
+		elseif #opened.Results > 1 then told.Many
+		else told.One
+	task.delay(seconds, function()
+		ServerNetworkBoxes.Announced.FireAll(name, box.Id, best)
+		if bestRank < EVERYWHERE then return end
+		local message = { Name = name, Box = box.Id, Prize = best, From = game.JobId }
+		local ok, err = pcall(MessagingService.PublishAsync, MessagingService, TOPIC, message)
+		if not ok then warn(`[BoxesService] telling the other lobbies failed: {err}`) end
+	end)
+end
+
+-- One of another lobby's.
+local function hear(message: any)
+	local data = message.Data
+	if type(data) ~= "table" or data.From == game.JobId or type(data.Name) ~= "string" then return end
+	local box = DataCore.Boxes.ById[data.Box]
+	if not box or not BoxesCore.IsOut(box) or not box.Prizes[data.Prize] then return end
+	ServerNetworkBoxes.Announced.FireAll(data.Name, data.Box, data.Prize)
+end
+
+BoxesService.OnStart = function()
+	task.spawn(function()
+		local ok, err = pcall(MessagingService.SubscribeAsync, MessagingService, TOPIC, hear)
+		if not ok then warn("[BoxesService] SubscribeAsync failed:", err) end
+	end)
+end
+
 BoxesService.OnDataLoaded = function(player: Player)
-	if not hasBox() then return end
+	if not BoxesCore.HasOut() then return end
 	giveFirst(player)
 	local profile = DatabaseService.Get(player)
 	if profile then send(player, profile) end
@@ -168,6 +217,10 @@ ClientNetworkBoxes.Open.On(function(player: Player, boxId: number, count: number
 		results[index] = packed(box, result)
 	end
 	ServerNetworkBoxes.Opened.Fire(player, boxId, opened.Snacks, opened.Gems, results)
+	local profile = DatabaseService.Get(player)
+	local isHurried = profile ~= nil and ShopCore.HasPass(profile, SKIP_PASS)
+	ServerNetworkBoxes.Shown.FireExcept(player, player.UserId, boxId, results, opened.Snacks, isHurried)
+	tell(player, box, opened, isHurried)
 end)
 
 return Ignis.Register(BoxesService)

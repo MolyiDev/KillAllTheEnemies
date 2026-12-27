@@ -758,10 +758,10 @@ function pteroFx.DieStuck(at: Vector3, middle: Vector3, broken: TBreak?)
 	if broken then pteroFx.Shut(broken, 1.1) end
 end
 
--- A blow on it while the floor holds it, at `at` from `from`: its light knocked out of it.
-function pteroFx.Wound(at: Vector3, from: Vector3?)
+-- A blow on it while the floor holds it, at `at` from `from`: chips off its bone.
+function pteroFx.Chip(at: Vector3, from: Vector3?)
 	local back = if from then from - at else UP
-	throw(at, back + UP * back.Magnitude * 0.6, { { "Shell", 4 }, { "Shade", 2 } })
+	dinoFx.Burst("Bone", 6, at, back + UP * back.Magnitude * 0.6)
 end
 
 -- ============================== The step

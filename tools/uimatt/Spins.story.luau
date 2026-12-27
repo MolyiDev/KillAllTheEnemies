@@ -57,6 +57,9 @@ local SWAPS = {
 	[Icons.IMAGE] = ROOT .. "Icons.png",
 	[Icons.PANEL_TEXTURE] = ROOT .. "PanelTexture.png",
 }
+for index, image in Icons.PICTURE_PAGES do
+	SWAPS[image] = `file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures{index}.png`
+end
 for page, image in BakedLooks.Pages do
 	SWAPS[image] = `file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/baked/BakedPage{page}.png`
 end
@@ -67,6 +70,7 @@ local PRIZES = {
 	Gems = { 3, 2, 6, 5, 3 },
 	Xp = { 4, 7, 2, 4, 6 },
 	Jackpot = { 1, 6, 3, 7, 2 },
+	Snack = { 8, 6, 3, 7, 2 },
 }
 local JITTERS = { 0.7, -0.4, 0.2, -0.8, 0.5 }
 -- At 1080 the HUD's scale is 1: the pill's glyph and the level bar where LobbyController's Hud draws them.
@@ -103,6 +107,7 @@ return {
 			"Gems",
 			"Xp",
 			"Jackpot",
+			"Snack",
 			"Buy",
 			"None",
 			"Menu",

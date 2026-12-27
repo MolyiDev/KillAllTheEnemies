@@ -24,10 +24,16 @@ local data: TData.TEnemy = {
 		Death = "Death",
 		IsBloodless = true,
 	},
-	Colors = {
-		Skin = Color3.fromRGB(197, 58, 46),
-		Top = Color3.fromRGB(163, 42, 42),
-		Legs = Color3.fromRGB(124, 30, 42),
+	Pieces = {
+		Of = "Clay",
+		Hue = Color3.fromRGB(218, 132, 72),
+		Bricks = {
+			Color3.fromRGB(184, 108, 58),
+			Color3.fromRGB(208, 124, 66),
+			Color3.fromRGB(218, 136, 78),
+			Color3.fromRGB(208, 124, 66),
+		},
+		Hero = Color3.fromRGB(208, 124, 66),
 	},
 	CollisionSize = Vector3.new(2.6, 5, 2),
 	Mass = 1.5,

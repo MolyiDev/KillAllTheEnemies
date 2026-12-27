@@ -19,6 +19,7 @@ local Own = require(script.Own)
 local Types = require(script.Parent.Types)
 local bodyPoseTune = require(script.Parent.Parent.BodyPoseController.Tune)
 local emoteLayers = require(script.Parent.Parent.Parent.Utils.emoteLayers)
+local equipmentPieces = require(script.Parent.Parent.Parent.Utils.equipmentPieces)
 local fingerHands = require(script.Parent.Parent.Parent.Utils.fingerHands)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EmotesCore = require(ReplicatedStorage.GlobalShared.Core.EmotesCore)
@@ -26,6 +27,7 @@ local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local decoyPose = require(ReplicatedStorage.GlobalShared.Utils.decoyPose)
 local EEmotesIds = require(ReplicatedStorage.Types.Enums.Data.EEmotesIds)
+local TData = require(ReplicatedStorage.Types.TData)
 local bodyFit = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.bodyFit)
 local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 
@@ -90,6 +92,10 @@ local Tune = table.freeze({
 	BLEND = 0.25,
 	-- Dances this near (studs) to each other are on one beat.
 	TOGETHER = 60,
+	-- What a dance throws as a round ends goes off as the next begins: played once, it goes on for this much of it.
+	ROUND_ENDS = 0.1,
+	-- And no longer than this: one that has no end is held till its player walks off.
+	ONCE_MOST = 12,
 	-- First person comes back this long after the last emote (an answered hand goes from one straight into the other).
 	WATCH_ON = 0.3,
 })
@@ -97,6 +103,8 @@ local NONE: Moves.TShares = table.freeze({ Torso = 0, Head = 0, ArmR = 0, ArmL =
 local WHOLE: Moves.TShares = table.freeze({ Torso = 1, Head = 1, ArmR = 1, ArmL = 1, Legs = 1 })
 -- Sat on a mount or gliding, a dance is of the arms and the head alone.
 local RIDING: Moves.TShares = table.freeze({ Torso = 0, Head = 1, ArmR = 1, ArmL = 1, Legs = 0 })
+-- The arms of a body whose hand has fingers: R6's own both, however round its avatar's are.
+local ARMS = table.freeze({ ["Left Arm"] = true, ["Right Arm"] = true })
 local ONE_ARM: Moves.TShares = table.freeze({ Torso = 0, Head = 0, ArmR = 0, ArmL = 1, Legs = 0 })
 
 -- Where a pair's hands meet, on the floor, worked out from where the two can really be: both parts read the one.
@@ -161,16 +169,15 @@ type TActor = {
 	Rows: decoyPose.TRows?,
 	-- Which way a dance that turns round was facing as it was let go of (radians).
 	LetGoFacing: number?,
-	-- The hand that plays rock, paper, scissors, and its shape.
+	-- The hand that plays rock, paper, scissors, its shape and how far its wrist is bent (0 in the fist).
 	Hand: fingerHands.THand?,
 	Shown: string?,
+	Bend: number,
 	-- From then on it is only on its way back, off the root as it was then.
 	IsLetGo: boolean,
 	Off: CFrame,
 	-- This took the body's movement look off it (BodyPoseController.Hold).
 	IsHolding: boolean,
-	-- A stage's copy: its clock runs by itself, to here.
-	EndsAt: number?,
 }
 
 local Bodies = {}
@@ -210,10 +217,10 @@ local function begin(model: Model, move: Moves.TMove, want: Moves.TShares, isLay
 			LetGoFacing = nil,
 			Hand = nil,
 			Shown = nil,
+			Bend = 0,
 			IsLetGo = false,
 			Off = CFrame.identity,
 			IsHolding = false,
-			EndsAt = nil,
 		}
 		actors[model] = made
 		return made
@@ -227,7 +234,7 @@ local function begin(model: Model, move: Moves.TMove, want: Moves.TShares, isLay
 	actor.Move, actor.Kicked = move, 0
 	actor.Now, actor.Clock = 0, 0
 	actor.Want, actor.IsLayer = want, isLayer
-	actor.Part, actor.IsLetGo, actor.EndsAt = nil, false, nil
+	actor.Part, actor.IsLetGo = nil, false
 	actor.Dance = nil
 
 	return actor
@@ -238,6 +245,7 @@ local function removeHand(actor: TActor)
 	if not hand then return end
 	actor.Hand, actor.Shown = nil, nil
 	fingerHands.Remove(hand)
+	equipmentPieces.HoldPlain(actor.Model, nil)
 end
 
 local function release(actor: TActor)
@@ -321,7 +329,8 @@ end
 -- The fingers of the hand that plays rock, paper, scissors: rock through everything it does, but each throw as it is shown
 -- (the winner's stays out). With no `part` it is held out, or on its way back.
 local function stepHand(actor: TActor, part: TPart?, t: number, dt: number)
-	local shape = "Fist"
+	local rock = Moves.SHAPES[EmotesCore.ROCK]
+	local shape, bend = rock, 0
 	if part then
 		local each = EmotesCore.THROW_SECONDS
 		local over = part.Goes * each
@@ -332,19 +341,27 @@ local function stepHand(actor: TActor, part: TPart?, t: number, dt: number)
 		local go = math.clamp(t // each + 1, 1, part.Goes)
 		local since = t - (go - 1) * each
 		local isThrown = since >= Moves.OPENS_AT and (go == part.Goes or since < each - 0.1)
-		if isThrown and (part.IsWinner or t < over + 0.2) then shape = part.Shape[go] end
+		if isThrown and (part.IsWinner or t < over + 0.2) then
+			shape = part.Shape[go]
+			if shape ~= rock then bend = if t < over + 0.1 then Moves.SIGN_BEND else Moves.SIGN_BEND_WON end
+		end
 	end
 	local hand = actor.Hand
 	if not hand then
 		local arm = actor.Model:FindFirstChild("Left Arm")
 		if not arm or not arm:IsA("BasePart") then return end
 		local worn = fingerHands.Wear(actor.Model, "Left", { Skin = arm.Color })
-		fingerHands.Set(worn, "Fist")
-		actor.Hand, actor.Shown, hand = worn, "Fist", worn
+		fingerHands.Set(worn, rock)
+		equipmentPieces.HoldPlain(actor.Model, ARMS)
+		actor.Hand, actor.Shown, actor.Bend, hand = worn, rock, 0, worn
 	end
 	if shape ~= actor.Shown then
 		actor.Shown = shape
 		fingerHands.Pose(hand :: fingerHands.THand, shape, Tune.HAND_RATE)
+	end
+	if bend ~= actor.Bend then
+		actor.Bend = bend
+		fingerHands.Turn(hand :: fingerHands.THand, if bend == 0 then 0 else Moves.SIGN_TURN, bend)
 	end
 	fingerHands.Step(hand :: fingerHands.THand, dt)
 end
@@ -510,13 +527,6 @@ local function stepActor(actor: TActor, dt: number)
 	local body = acting :: Acting.TActing
 
 	local part = actor.Part
-	if actor.EndsAt and not actor.IsLetGo then
-		actor.Now += dt
-		if part then
-			part.Now += dt
-		end
-		if actor.Now >= actor.EndsAt then letGo(actor) end
-	end
 	stepShares(actor, dt)
 	local step = dt
 	if actor.Hand then
@@ -609,7 +619,7 @@ local function pose(frameDt: number)
 			continue
 		end
 		local offset = actor.Joints.Root.Position - camera
-		if not actor.EndsAt and offset:Dot(offset) > Tune.RANGE * Tune.RANGE then
+		if offset:Dot(offset) > Tune.RANGE * Tune.RANGE then
 			if actor.IsLetGo then drop(actor) end
 			continue
 		end
@@ -893,45 +903,35 @@ function Bodies.IsMiss(pair: Types.TPair): boolean
 	return part ~= nil and part.Meeting.IsMiss
 end
 
-local function nothing() end
+-- How long `emote` is played on a stage: one that goes round and round, once, to the hit that ends the round.
+function Bodies.OnceSeconds(emote: TData.TEmote): number
+	local round = if emote.Dance then Moves.ROUNDS[emote.Dance] + Tune.ROUND_ENDS else math.huge
+	return math.min(emote.Seconds, round, Tune.ONCE_MOST)
+end
 
--- Plays emote `id` once on a stage's copy of an avatar (the locker), alone; a pair's shows its own half. The function
--- handed back ends it.
-function Bodies.Preview(model: Model, id: number): () -> ()
-	local isDap = id == EEmotesIds.Dap
-	if not isDap and id ~= EEmotesIds.RockPaperScissors then
-		local solo = beginSolo(model, id)
-		if not solo then return nothing end
-		local dance = solo.Dance
-		solo.EndsAt = if dance and dance.Move then Moves.ROUNDS[dance.Name] else DataCore.Emotes.ById[id].Seconds
-		return function()
-			letGo(solo)
-		end
-	end
-
-	local root = model:FindFirstChild("HumanoidRootPart") :: BasePart?
-	local move = if isDap then Moves.DapOf(true) else Moves.Rps(1, true, true)
-	local actor = if root then begin(model, move, WHOLE, false) else nil
-	if not root or not actor then return nothing end
-	fingerHands.Warm()
+-- A pair with nobody opposite (a stage's copy of an avatar): One's half of it alone, where that body stands.
+function Bodies.MeetAlone(pair: Types.TPair)
+	local root = rootOf(pair.One)
+	if not root then return end
+	local isDap = pair.Emote.Id == EEmotesIds.Dap
+	if not isDap then fingerHands.Warm() end
 	local scale = bodyFit.Of(root)
-	local way = (root.CFrame.LookVector * FLAT).Unit
 	local meeting: TMeeting = {
-		Middle = root.Position + way * Moves.DAP_APART / 2 * scale - UP * 3 * scale,
+		Middle = root.Position + pair.Way * Moves.DAP_APART / 2 * scale - UP * 3 * scale,
 		Gap = 0,
 		IsMiss = false,
 		IsSettled = true,
 	}
-	local meets = if isDap then 1.5 else 0.7
-	local part = newPart(root, true, isDap, meets, way, meeting)
-	part.High, part.Goes, part.IsWinner = scale, if isDap then 0 else 1, not isDap
-	part.Shape[1] = Moves.SHAPES[EmotesCore.SCISSORS]
-	actor.Part, actor.Clock = part, -meets
-	actor.EndsAt = if isDap then meets + Moves.STOP + Moves.FREE + 0.7 else meets + EmotesCore.THROW_SECONDS + 1.9
-
-	return function()
-		letGo(actor)
+	local part = newPart(root, true, isDap, pair.MeetsAt, pair.Way, meeting)
+	part.High, part.Goes, part.IsWinner = scale, #pair.Throws // 2, true
+	for go = 1, part.Goes do
+		part.Shape[go] = Moves.SHAPES[pair.Throws[go * 2 - 1]]
 	end
+	local move = if isDap then Moves.DapOf(true) else Moves.Rps(part.Goes, true, true)
+	local actor = begin(root.Parent :: Model, move, WHOLE, false)
+	if not actor then return end
+	actor.Part, actor.Clock = part, -part.MeetsAt
+	byPlayer[pair.One] = actor
 end
 
 -- ============================== Wiring ==============================

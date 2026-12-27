@@ -30,6 +30,7 @@ local StationController = require(script.Parent.Parent.Controllers.StationContro
 local StoryScenesController = require(script.Parent.Parent.Controllers.StoryScenesController)
 local TutorialController = require(script.Parent.Parent.Controllers.TutorialController)
 local WeaponRunController = require(script.Parent.Parent.Controllers.WeaponRunController)
+local enemyImpacts = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.enemyImpacts)
 local goalGuide = require(script.Parent.Parent.Utils.goalGuide)
 local megaDrillShow = require(script.Parent.Parent.Utils.megaDrillShow)
 local missionDusk = require(script.Parent.Parent.Utils.missionDusk)
@@ -37,6 +38,7 @@ local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
 local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local EnemiesCore = require(ReplicatedStorage.Shared.Core.EnemiesCore)
 local RestCore = require(ReplicatedStorage.Shared.Core.RestCore)
 local MapCrystalsCore = require(ReplicatedStorage.Shared.Core.MapCrystalsCore)
 local StoryScenesCore = require(ReplicatedStorage.Shared.Core.StoryScenesCore)
@@ -71,6 +73,14 @@ local Tune = table.freeze({
 	-- The fight things are turned off and on in (turns/), and with (true) or without in this order.
 	TURNS_CROWD = 255,
 	TURNS = table.freeze({ true, false, false, true, true, false, false, true }),
+	-- The blows of a fight at its worst with nothing else on (turns/storm): bodies hit and killed a frame, how far before the
+	-- camera they stand and how wide, and every how many kills are overkills. enemyImpacts' caps a frame do the rest.
+	STORM_HITS = 24,
+	STORM_KILLS = 12,
+	STORM_OVERKILL = 3,
+	STORM_NEAR = 14,
+	STORM_FAR = 46,
+	STORM_WIDE = 18,
 	WAVE_BATCH = 20,
 	-- The last is the most there can be (EnemiesCore.MAX_ALIVE).
 	CROWDS = table.freeze({ 60, 120, 255, 600 }),
@@ -136,6 +146,8 @@ local Tune = table.freeze({
 	LESSONS_CROWD = 15,
 	-- More bodies than NUKE ALL asks to be bought over.
 	NUKE_CROWD = 60,
+	-- The longest a wave is given to pour in and die, and the drill to end after it.
+	RACE_SECONDS = 60,
 	-- A held prompt let go this soon was tapped.
 	TAP_SECONDS = 0.1,
 	-- How far into the drill's ring its guard stands, and how long.
@@ -553,6 +565,67 @@ local function addParts(cases: { Types.TCase })
 	end
 end
 
+-- The blows alone, more of them than a fight ever has, on bodies that are not there, in the empty arena, turned off and on by
+-- turns as addTurns does (read by tools/bench/turns.py). The same every run and on every build, which a crowd is not: two
+-- builds' differences are their looks' costs.
+local function addStorm(cases: { Types.TCase })
+	local bodies: { TData.TEnemy } = {}
+	for _, id in EEnemiesIds :: { [string]: number } do
+		local enemy = DataCore.Enemies.ById[id]
+		if not enemy or not enemy.Enabled or enemy.IsBoss or enemy.IsProp or enemy.Treasure then continue end
+		if enemy.Maps and not table.find(enemy.Maps, MatchController.MapName) then continue end
+		table.insert(bodies, enemy)
+	end
+	if #bodies == 0 then return end
+	table.sort(bodies, function(a, b)
+		return a.Id < b.Id
+	end)
+
+	local part = Parts.BURSTS
+	local random = Random.new(1)
+	local undo: (() -> ())? = nil
+	local count = 0
+	local function strike(emit: string, view: CFrame, ahead: Vector3, right: Vector3, feet: number)
+		count += 1
+		local enemy = bodies[count % #bodies + 1]
+		local aim = EnemiesCore.AimShape(enemy)
+		local chest = Vector3.new(view.X, feet + aim.x, view.Z)
+			+ ahead * random:NextNumber(Tune.STORM_NEAR, Tune.STORM_FAR)
+			+ right * random:NextNumber(-Tune.STORM_WIDE, Tune.STORM_WIDE);
+		(enemyImpacts :: any)[emit](enemy, chest, aim, view.Position)
+	end
+	local function storm()
+		local view = (Workspace.CurrentCamera :: Camera).CFrame
+		local ahead = Vector3.new(view.LookVector.X, 0, view.LookVector.Z).Unit
+		local right = Vector3.new(view.RightVector.X, 0, view.RightVector.Z).Unit
+		local feet = (if home then home.Position else view.Position).Y - Tune.STAND
+		for _ = 1, Tune.STORM_HITS do
+			strike("EmitHit", view, ahead, right, feet)
+		end
+		for kill = 1, Tune.STORM_KILLS do
+			strike(if kill % Tune.STORM_OVERKILL == 0 then "EmitOverkill" else "EmitKill", view, ahead, right, feet)
+		end
+	end
+	-- The first pass builds the pools and fetches the pieces: not one of the halves.
+	local phases: { Types.TPhase } = { { Name = "warm", Seconds = 3, Each = storm } }
+	for index, isWith in Tune.TURNS do
+		table.insert(phases, {
+			Name = `turn {index}`,
+			Seconds = 1.5,
+			Run = function()
+				if undo then undo() end
+				undo = if isWith then nil else part.Off()
+			end,
+			Each = storm,
+		})
+		table.insert(phases, { Name = `{if isWith then "with" else "without"} {index}`, Seconds = 3, Each = storm })
+	end
+	add(cases, `turns/storm {part.Name}`, emptied, phases, function()
+		if undo then undo() end
+		undo = nil
+	end)
+end
+
 -- A fight that goes on, one thing (Parts.TURNS) turned off and on in it by turns: with, without, without, with, twice over,
 -- so what the crowd does meanwhile falls on both alike. Two runs of one crowd are up to a third apart on a phone; two
 -- halves of one fight are not. Read by tools/bench/turns.py.
@@ -715,7 +788,7 @@ end
 
 -- How long story scene `sceneId` plays, with room; `least` without one.
 local function sceneSeconds(sceneId: number?, least: number): number
-	return if sceneId then math.max(StoryScenesCore.Seconds(sceneId) + Tune.SCENE_ROOM, least) else least
+	return if sceneId then math.max(StoryScenesCore.HeldSeconds(sceneId) + Tune.SCENE_ROOM, least) else least
 end
 
 -- The camera kept on the boss up, for a shot at it.
@@ -913,6 +986,56 @@ local function addEvents(cases: { Types.TCase })
 	end
 end
 
+-- The Gem Drill with its wave fought out and the boss due: it races to its end (Hurry), what its veins pay bursting out in
+-- seconds. The bodies go as they pour in.
+local function addDrillRace(cases: { Types.TCase })
+	local hasEnded, isRacing = false, false
+	EventsController.Drill.OnEnded:Connect(function()
+		hasEnded = true
+	end)
+	add(cases, "event/drill races to its end", function()
+		local why = emptied()
+		if why then return why end
+		Kit.Command("event clear")
+		Kit.Command("pod clear")
+		Kit.Command(`wave {Tune.MISSION_WAVE}`)
+		Kit.Command("nextwave")
+		task.wait(1)
+		hasEnded = false
+		return nil
+	end, {
+		{ Name = "come", Seconds = 8, Run = command("event drill") },
+		{
+			Name = "its wave dies and it races",
+			Seconds = Tune.RACE_SECONDS,
+			Run = function()
+				isRacing = true
+				task.spawn(function()
+					Kit.Command("pause reset")
+					Kit.Command("boss due")
+					while isRacing and not hasEnded do
+						Kit.Command("enemy clear")
+						task.wait(Tune.ASK_EVERY)
+					end
+				end)
+			end,
+			Until = function()
+				return hasEnded
+			end,
+		},
+		{ Name = "paid", Seconds = 5 },
+	}, function()
+		isRacing = false
+		Kit.Command("pause reset")
+		Kit.Command("pause spawns")
+		Kit.Command("event clear")
+		Kit.Command("enemy clear")
+	end)
+	cases[#cases].Note = function()
+		return { HasEnded = hasEnded }
+	end
+end
+
 -- How each event ended, on its card (HudController/EventCard), and one that got away: the card alone, with no event on,
 -- as its controller tells the HUD.
 local CARDS: { { Name: string, Show: () -> () } } = {
@@ -1088,6 +1211,31 @@ end
 local STAGE_DONE: Types.TPhase = { Name = "done", Seconds = 5, Run = command("mission next") }
 local MISSION_STEPS: { [string]: { Types.TPhase } } = {
 	bravo = bravoSteps(),
+	-- To its last pair, broken with a crowd on the map: the last one's burst takes all of it.
+	crystals = {
+		{ Name = "first pair broken", Seconds = 5, Run = command("mission next") },
+		{ Name = "second pair", Seconds = 8, Run = nextStage },
+		{ Name = "second pair broken", Seconds = 5, Run = command("mission next") },
+		{ Name = "last pair", Seconds = 8, Run = nextStage },
+		{ Name = "crowd in", Seconds = 7, Run = command(`horde {Tune.TURNS_CROWD}`) },
+		-- With the boss's bar full, as its kills may fill it in play: he waits for the burst to end. The waves run again
+		-- from here (what pauses them holds him too).
+		{
+			Name = "the last one bursts",
+			Seconds = 7,
+			Run = function()
+				task.spawn(function()
+					Kit.Command("mission next")
+					Kit.Command("pause reset")
+					Kit.Command("boss due")
+				end)
+			end,
+		},
+		{
+			Name = "its boss comes after it",
+			Seconds = sceneSeconds(EStoryScenes.QueenEntrance, Tune.INTRO_SECONDS) + 4,
+		},
+	},
 	drill = {
 		{ Name = "guarded in its ring", Seconds = Tune.RING_SECONDS, Run = guardDrill },
 		{
@@ -1158,6 +1306,10 @@ local function addMissions(cases: { Types.TCase })
 			function()
 				rest()
 				Kit.Command("mission clear")
+				if word == "crystals" then
+					Kit.Command("pause reset")
+					Kit.Command("pause spawns")
+				end
 				Kit.Command("enemy clear")
 				-- Its run ended on the way home.
 				if word == "bravo" then startOver("restart none") end
@@ -1779,6 +1931,7 @@ function Cases.Build(): { Types.TCase }
 	addMass(cases)
 	addParts(cases)
 	addTurns(cases)
+	addStorm(cases)
 	addUltimate(cases)
 	addAsks(cases)
 	Common.Guns(cases, atCrowd, function(word: string)
@@ -1789,6 +1942,7 @@ function Cases.Build(): { Types.TCase }
 	Common.Emotes(cases, emptied, 3)
 	addEmotes(cases)
 	addEvents(cases)
+	addDrillRace(cases)
 	addCards(cases)
 	addSunset(cases)
 	addMissions(cases)

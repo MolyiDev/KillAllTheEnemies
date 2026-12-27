@@ -772,6 +772,14 @@ return function(map: any, island: any, backdrop: any)
 		print(`crystals: {#spots - hung} on the floor, {hung} hung, {lost} of his with no room`)
 	end
 
+	-- The stalactite her shell hangs into in the Red Queen's fight (tools/maps/shell_clear.luau took it out of the built map).
+	for _, piece in ceiling:GetDescendants() do
+		if not piece:IsA("BasePart") then continue end
+		local at = piece.CFrame.Position
+		if math.max(math.abs(at.X + 38), math.abs(at.Z - 26)) > 6 or at.Y - piece.Size.Y / 2 > 52 then continue end
+		piece:Destroy()
+	end
+
 	------------------------------------------------------------------------------------------------------------------
 	-- The Spider Queen's (Maps.md 21): her den cut up into the roof, once all that hangs from it is hung, and her silk, which
 	-- tools/maps/webs.py ties to this very rock: a build that moves any of it asks for that again.

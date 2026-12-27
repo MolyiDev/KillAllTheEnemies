@@ -10,7 +10,6 @@ local data: TData.TEmote = {
 	Enabled = true,
 	Title = "67",
 	Rarity = "Uncommon",
-	Description = "Weigh it up. Six. Seven. Faster and faster.",
 	Icon = EIcons.EmoteSixSeven,
 	Kind = "Solo",
 	Dance = "SixSeven",

@@ -58,16 +58,21 @@ RestController.OnChoice = Signal.new()
 -- The rest is over.
 RestController.OnEnded = Signal.new()
 
+-- A choice moves the timer too (RestService: a paused one runs while anybody sits in a pod), heard as the choice alone
+-- for this long after it.
+local CHOICE_HEARD_SECONDS = 0.5
+
 local now = source(0)
 local upAt = source(-math.huge)
 local downAt = source(-math.huge)
 local canPause = source(false)
+-- Whether PAUSE is up: the whole rest, but for while anybody sits in a pod, when nothing holds the timer.
+local isPauseUp = source(false)
 local bosses = RestController.Bosses
 
 local state: Panel.TState = {
 	Now = now,
-	-- PAUSE stays the whole rest, whatever the host chose at their pod.
-	IsUp = RestController.IsUp,
+	IsUp = isPauseUp,
 	UpAt = upAt,
 	DownAt = downAt,
 	IsPaused = RestController.IsPaused,
@@ -77,6 +82,7 @@ local state: Panel.TState = {
 -- Game seconds left, counted down here between the server's word.
 local secondsLeft = 0
 local choices: { [Player]: number } = {}
+local choseAt = -math.huge
 -- How many chose each choice, and the squad's size, for the pod's tips (ChoiceTip).
 local counts: { [number]: number } = {}
 local squadSize = 1
@@ -112,7 +118,7 @@ local function mount()
 		ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets,
 		DisplayOrder = 5,
 		Enabled = function()
-			local isShowing = RestController.IsUp() or state.Now() - state.DownAt() < Panel.Timing.OUT
+			local isShowing = isPauseUp() or state.Now() - state.DownAt() < Panel.Timing.OUT
 			return isShowing and UiFade.IsUp()
 		end,
 		UiFade.Group({ root }),
@@ -143,11 +149,23 @@ function RestController.ChoiceTip(choice: number): nearTip.TInfo?
 	}
 end
 
+-- PAUSE in or out, when that changes.
+local function showPause()
+	local isUp = RestController.IsUp() and (counts[EChoices.Extract] or 0) == 0
+	if isUp == isPauseUp() then return end
+	if isUp then
+		upAt(UiClock.Now())
+	else
+		downAt(UiClock.Now())
+	end
+	isPauseUp(isUp)
+end
+
 local function close()
 	RestController.IsWaiting = false
 	if not RestController.IsUp() then return end
-	downAt(UiClock.Now())
 	RestController.IsUp(false)
+	showPause()
 end
 
 -- The boss's health reaches the client a tick after the rest opens (EnemiesService's BOSS_BAR_SECONDS), so a rest
@@ -165,8 +183,8 @@ local function step(dt: number)
 	if RestController.IsWaiting and isBossBarGone(t) then
 		RestController.IsWaiting = false
 		RestController.IsUp(true)
-		upAt(t)
 	end
+	showPause()
 	if not RestController.IsUp() and not RestController.IsWaiting then return end
 	if state.IsPaused() then return end
 	secondsLeft = math.max(secondsLeft - TimeCore.GetDeltaTime(dt), 0)
@@ -192,7 +210,10 @@ end)
 
 ServerNetworkRest.Timer.On(function(seconds: number, isHeld: boolean, hostUserId: number)
 	secondsLeft = seconds
-	if isHeld ~= state.IsPaused() and RestController.IsUp() then
+	-- Held, the frame step leaves the number alone: the time a pod got out of gives back is written here.
+	if isHeld then RestController.SecondsShown(math.ceil(seconds)) end
+	local isByChoice = UiClock.Now() - choseAt < CHOICE_HEARD_SECONDS
+	if isHeld ~= state.IsPaused() and RestController.IsUp() and not isByChoice then
 		if isHeld then
 			uiSounds.Play("Back")
 		else
@@ -205,6 +226,7 @@ end)
 
 ServerNetworkRest.Choice.On(function(player: Player, choice: number)
 	choices[player] = if choice ~= EChoices.None then choice else nil
+	choseAt = UiClock.Now()
 	if player == LocalPlayer then
 		if choice == EChoices.None then
 			uiSounds.Play("Back")

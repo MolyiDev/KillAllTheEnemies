@@ -36,7 +36,6 @@ local create = vide.create
 local derive = vide.derive
 local Palette = Theme.Palette
 local Progress = Motion.Progress
-local Label = Parts.Label
 
 -- His drawn rects in px at 1080, from the screen's top left. The header (tabs, words, rule) is every tab bar's (TabBar),
 -- laid from the panel's corner.
@@ -204,28 +203,28 @@ local function screenFlash(state: Types.TLabState): Frame
 	})
 end
 
-local function toast(state: Types.TLabState): TextLabel
+local function toast(state: Types.TLabState): Frame
 	local shown = derive(function(): number
 		local since = state.Now() - state.RefusedAt()
 		if since < 0 or since > Timing.TOAST then return 0 end
 		return math.min(since / 0.12, 1, (Timing.TOAST - since) / 0.3)
 	end)
 
-	return Label({
+	-- Lettered: it stands over the panel, on the dimmed lobby.
+	return Lettered.Words({
 		Name = "Toast",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = function()
 			return UDim2.fromOffset(Layout.DESIGN.X / 2, Layout.TOAST_Y - math.round(8 * (1 - shown())))
 		end,
-		Size = UDim2.fromOffset(900, Layout.TOAST_TEXT),
-		TextSize = Layout.TOAST_TEXT,
-		TextXAlignment = Enum.TextXAlignment.Center,
-		TextColor3 = Palette.Pink,
+		Size = Layout.TOAST_TEXT,
+		MaxWidth = 900,
+		Color = Palette.Pink,
 		TextTransparency = function()
 			return 1 - shown()
 		end,
 		-- Translated where the refusal is made.
-		AutoLocalize = false,
+		IsVerbatim = true,
 		Text = state.RefusedText,
 		Visible = function()
 			return shown() > 0

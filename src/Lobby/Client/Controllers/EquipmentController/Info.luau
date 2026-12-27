@@ -518,9 +518,10 @@ local function slabWords(
 		local current = item()
 		return current ~= nil and Parts.IsWorn(state, current.Id, current.Slot)
 	end)
-	-- 1 while the hand is on an EQUIPPED slab: its words become what a press does.
+	-- 1 while the hand is on an EQUIPPED slab: its words become what a press does. Not while GOOBER teaches (EXIT away): the
+	-- hand is still on it from his EQUIP, and no press takes it off then.
 	local asking = Hand.Spring(function(): number
-		return if isWorn() and hand.IsHovered() then 1 else 0
+		return if isWorn() and hand.IsHovered() and state.ExitAway() < 0.5 then 1 else 0
 	end, Timing.SWAP)
 	local checked = derive(function(): number
 		local current = item()

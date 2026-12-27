@@ -111,7 +111,7 @@ export type TComeback = {
 }
 
 -- One board of orders (OrdersCore): the period it was dealt for (a UTC day, or a UTC week from Monday), and its orders
--- by Name with how far each has got and whether it was paid (Claimed: paid the moment it reached its goal), in the
+-- by Name with how far each has got and whether it is finished (Claimed: its prizes went to Waiting then), in the
 -- same order. Seen is each order's progress the last time its player looked at the board in the lobby (nil until the
 -- first look): the screen replays what happened since.
 export type TOrderBoard = {
@@ -120,6 +120,19 @@ export type TOrderBoard = {
 	Progress: { number },
 	Claimed: { boolean },
 	Seen: { number }?,
+}
+
+-- What an order or an achievement (its Name) paid and its player has still to get by looking at its tab of ORDERS: the
+-- prizes as they were when it was finished. Period: the board an order was on; one from an earlier board waits on as
+-- well, its later ones joined to it (Times: how many, nil for one). Title: the one the achievement gives (TitlesCore),
+-- theirs with the rest. IsGiven: finished by a console command.
+export type TWaitingPrize = {
+	Name: string,
+	Prizes: { { Kind: string, Amount: number?, Name: string? } },
+	Period: number?,
+	Times: number?,
+	Title: string?,
+	IsGiven: boolean?,
 }
 
 -- The daily spins (SpinsCore): the UTC day the free ones were last used on and how many of them, and the extra spins
@@ -181,6 +194,9 @@ export type TEquipmentSave = {
 	Outfits: { [string]: TOutfit }?,
 	-- Outfit slots bought (EProducts.OutfitSlot), on top of EquipmentCore.FREE_OUTFITS.
 	OutfitSlots: number?,
+	-- GOOBER's lesson on a boss's piece (EquipmentCore.GuideOf): "Given" once his prize is, "Done" once it is over or skipped,
+	-- nil before it.
+	Guide: string?,
 }
 
 -- One potion brewed and not used up (PotionsCore): its recipe by data Name, its rarity by ERarities key, and the
@@ -373,9 +389,16 @@ export type TProfile = {
 	-- The free rewards' steps claimed (FreeRewardsCore.STEPS' Keys, and Grand for the prize after them all), each true.
 	-- Nil until the first, so adding it needed no store wipe.
 	FreeRewards: { [string]: boolean }?,
-	-- The achievements finished and paid (AchievementsCore), by Name: the os.time() of it, or 0 for one the console gave
+	-- The achievements finished (AchievementsCore), by Name: the os.time() of it, or 0 for one the console gave
 	-- (it has no badge). How far an unfinished one has got is worked out from the rest of the profile, never kept.
 	Achievements: { [string]: number },
+	-- What orders and achievements paid and the player has not got yet, by its tab of ORDERS (waitingPrizes). Nil for
+	-- nothing, so what was paid before there was a wait stays as it was.
+	Waiting: {
+		Daily: { TWaitingPrize }?,
+		Weekly: { TWaitingPrize }?,
+		Achievements: { TWaitingPrize }?,
+	}?,
 	-- How far each had got the last time its player looked at the ACHIEVEMENTS tab, by Name: the tab replays what
 	-- happened since. Nil until the first look, so adding it needed no store wipe.
 	AchievementsSeen: { [string]: number }?,
@@ -404,9 +427,9 @@ export type TProfile = {
 	-- one open past it still has its unlock to play. Nil until the first, so adding it needed no store wipe.
 	DifficultyShown: { [string]: number }?,
 	-- What this player has of each mission, by its Name (MissionsCore): its goal done with them in the run (its boss is
-	-- DifficultyBest's to say), opened with Robux before its level, and its unlock played on the mission map. Nil until the first of
-	-- them, so adding it needed no store wipe.
-	Missions: { [string]: { IsDone: boolean?, IsBought: boolean?, IsShown: boolean? } }?,
+	-- DifficultyBest's to say), opened with Robux before its level, its unlock played on the mission map, and the BOX SNACK
+	-- of its first prize paid. Nil until the first of them, so adding it needed no store wipe.
+	Missions: { [string]: { IsDone: boolean?, IsBought: boolean?, IsShown: boolean?, HasSnack: boolean? } }?,
 	-- Game passes and one-time products, by name ("DoubleGems", "Vip", "StarterPack").
 	Entitlements: { [string]: boolean },
 	-- When the Starter Pack stops being offered to them (ShopCore.STARTER_SECONDS), os.time(). Nil until the first lobby

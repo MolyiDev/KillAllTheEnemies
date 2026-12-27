@@ -30,6 +30,7 @@ local equipmentPieces = require(StarterPlayer.StarterPlayerScripts.GlobalClient.
 local lookPaint = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.lookPaint)
 local EquipmentWearController =
 	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.EquipmentWearController)
+local animalBox = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.animalBox)
 local avatarTurntable = require(script.Parent.Parent.Parent.Utils.avatarTurntable)
 local classAvatar = require(script.Parent.Parent.Parent.Utils.classAvatar)
 local panelTop = require(script.Parent.Parent.Parent.Utils.panelTop)
@@ -217,6 +218,8 @@ local function dress(state: Types.TEquipmentState, avatar: () -> Model?, celebra
 		for _, part in entry.Parts do
 			part.Accessory:Destroy()
 		end
+		local animal = EquipmentCore.AnimalOf(entry.Look)
+		if animal and model then animalBox.Shed(model, animal) end
 	end
 
 	-- The avatar's own accessories under the looks on and still flicking off are hidden, where those looks cover them:
@@ -225,11 +228,16 @@ local function dress(state: Types.TEquipmentState, avatar: () -> Model?, celebra
 		if not model then return end
 		local attachments = {}
 		local sitsOn = {}
+		local lift: number? = nil
 		local function mark(entry: TDressed)
+			lift = EquipmentCore.LiftOf(entry.Look) or lift
 			for _, part in entry.Parts do
 				sitsOn[part.Attachment.Name] = true
 				if entry.Covers then attachments[part.Attachment.Name] = true end
 			end
+			-- An animal worn as a hat covers what a hat does.
+			local isHat = EquipmentCore.AnimalOf(entry.Look) ~= nil and entry.Look.Place == "Head"
+			if isHat and entry.Covers then attachments.HatAttachment = true end
 		end
 		for _, entry in dressed do
 			mark(entry)
@@ -237,7 +245,7 @@ local function dress(state: Types.TEquipmentState, avatar: () -> Model?, celebra
 		for _, entry in moving do
 			if entry.IsLeaving then mark(entry) end
 		end
-		equipmentPieces.CoverAvatar(model, attachments, sitsOn)
+		equipmentPieces.CoverAvatar(model, attachments, sitsOn, nil, lift)
 	end
 
 	-- `entry`'s moving parts (a tail, a jaw, wings, a crown, a jar) moved as a player's are, a rig of its own; or no
@@ -334,7 +342,10 @@ local function dress(state: Types.TEquipmentState, avatar: () -> Model?, celebra
 		if not model or not folder then return nil end
 		local adjust, size, spread = EquipmentCore.AdjustFrame(values, equipmentPieces.BodyScale(model))
 		local parts = {}
-		for _, accessory in equipmentPieces.CloneModel(look.ModelName) do
+		-- One of the Animal Box's hangs on the body's joints and moves by itself: it is on at once, never falling.
+		local animal = EquipmentCore.AnimalOf(look)
+		if animal then animalBox.Stage(model, animal, folder, equipmentPieces.BodyScale(model)) end
+		for _, accessory in if animal then {} else equipmentPieces.CloneModel(look.ModelName) do
 			local part = equipmentPieces.Attach(model, accessory, folder, adjust, size, spread)
 			if part then
 				table.insert(parts, part)
@@ -355,7 +366,10 @@ local function dress(state: Types.TEquipmentState, avatar: () -> Model?, celebra
 			Adjust = table.clone(values),
 			IsStaged = false,
 		}
-		if isMoved then
+		if isMoved and animal then
+			entry.HasLanded = true
+			celebrate()
+		elseif isMoved then
 			for _, part in parts do
 				equipmentPieces.Step(part, 0, false)
 			end
@@ -395,10 +409,12 @@ local function dress(state: Types.TEquipmentState, avatar: () -> Model?, celebra
 			end
 			if not model then return end
 
-			local looks = EquipmentCore.DressLooks(now)
+			local looks = EquipmentCore.SeenOf(EquipmentCore.DressLooks(now))
 			local wanted: { [number]: EquipmentCore.TLook } = {}
 			for _, look in looks do
-				if look.ModelName ~= "" then wanted[look.Id] = look end
+				-- An animal that is ridden is the movement's (classAvatar.Move).
+				local isAnimal = EquipmentCore.AnimalOf(look) ~= nil and look.Place ~= "Movement"
+				if look.ModelName ~= "" or isAnimal then wanted[look.Id] = look end
 			end
 			-- A look put on or taken off by the hand moves; a move (ADJUST), a repaint and anything else (a copy just
 			-- taken, a Sync) are set straight there.
@@ -437,7 +453,7 @@ local function dress(state: Types.TEquipmentState, avatar: () -> Model?, celebra
 				end
 				dressed[lookId] = nil
 				stage(entry, false)
-				if isMoved then
+				if isMoved and #entry.Parts > 0 then
 					entry.IsLeaving = true
 					move(entry)
 				else

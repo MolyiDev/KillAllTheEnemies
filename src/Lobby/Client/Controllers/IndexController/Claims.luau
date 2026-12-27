@@ -1,12 +1,15 @@
 --!nonstrict
 -- Paying the index's prizes, and showing it. The page on show is asked for the moment it comes up, so a quick look pays
 -- as a long one does, and is played once its cards have settled, as an order's stamp is (OrdersController): each
--- strikes and its Gems burst out of its chip into the HUD's Gems counter (GemPayout), the XP into the level plate's
+-- strikes and its Gems burst out of it into the HUD's Gems counter (GemPayout), the XP into the level plate's
 -- bar. CLAIM ALL pays every other page, each struck on its page's card.
 --
 -- The profile holds it all at once: what is still to land is held back from the HUD (HeldGems, HeldXp). A page left
 -- with cards still to strike strikes once on its own card; with the screen shut all that has not flown goes straight to
 -- the HUD.
+--
+-- What is paid and has been looked at is read: its NEW comes off by itself (readSeen), as nobody should have to press
+-- each.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
@@ -32,9 +35,14 @@ local Tune = table.freeze({
 	PAGE_GAP = 0.17,
 	-- A card still being revealed strikes once it is all there.
 	AFTER_REVEAL = 0.08,
-	-- Cards whose Gems are in the air at once: one past them takes the oldest's place, which hands over what it still
-	-- carried.
-	PAYOUTS = 8,
+	-- Cards whose Gems are in the air at once, as many as strike while one's fly: one past them takes the oldest's
+	-- place, which hands over what it still carried.
+	PAYOUTS = 16,
+	-- The Gems in the air, shared by the cards that throw together: six each on a page of sixteen.
+	IN_AIR = 96,
+	-- How long a card's fly (GemPayout's last landing).
+	FLIGHT = 1.45,
+	LEAST = 4,
 	-- Strikes closer together than this are one sound.
 	SOUND_GAP = 0.06,
 	-- The clock runs this long past the last strike.
@@ -43,6 +51,9 @@ local Tune = table.freeze({
 	RETRY = 5,
 	-- With no answer for this long it is let go of: CLAIM ALL can be pressed again.
 	ANSWER_SECONDS = 6,
+	-- A paid card in view wears NEW this long, looked for this often.
+	READ_SECONDS = 2.5,
+	READ_GAP = 0.1,
 })
 
 -- What is asked for the whole index in place of a page.
@@ -63,6 +74,9 @@ export type TDeps = {
 	LevelAndXp: () -> (number, number),
 	-- Keeps the screen's clock running until a moment.
 	Stir: (untilAt: number) -> (),
+	-- Page `key`'s NEW marks, by its records' Ids, and `id` of it seen: its NEW comes off.
+	UnreadOf: (key: number) -> { [number]: boolean },
+	Read: (key: number, id: number) -> (),
 }
 
 -- One strike to come. `Glyph`: what its Gems fly out of (a card's prize key, a page's key); `Page` whose they are.
@@ -76,6 +90,8 @@ type TJob = {
 	IsWhole: boolean,
 	Order: number,
 	Total: number,
+	-- The most pieces its Gems fly as.
+	Most: number,
 }
 
 -- The page on show paid, its cards still settling: which strike, and when, is worked out then, by what is in view.
@@ -132,6 +148,9 @@ function Claims.New(state: Types.TIndexState, deps: TDeps): TClaims
 	end
 	local retryAt = -math.huge
 	local soundedAt = -math.huge
+	-- When each card wearing NEW was first in view with its prize paid, by its prize key.
+	local seenAt: { [number]: number } = {}
+	local readAt = -math.huge
 
 	local function hold()
 		local gems, unstruck = waitingGems, 0
@@ -191,7 +210,7 @@ function Claims.New(state: Types.TIndexState, deps: TDeps): TClaims
 			payouts[slot].Burst(from, job.Gems, now, function(left: number)
 				owed[slot] = left
 				hold()
-			end)
+			end, job.Most)
 			owed[slot] = job.Gems
 		end
 		local payout = xpPayout
@@ -244,6 +263,13 @@ function Claims.New(state: Types.TIndexState, deps: TDeps): TClaims
 
 	local function addJobs(made: { TJob })
 		for _, job in made do
+			local together = 0
+			for _, other in made do
+				if math.abs(other.At - job.At) < Tune.FLIGHT then
+					together += 1
+				end
+			end
+			job.Most = math.max(Tune.IN_AIR // math.min(together, Tune.PAYOUTS), Tune.LEAST)
 			table.insert(jobs, job)
 		end
 		table.sort(jobs, function(a: TJob, b: TJob): boolean
@@ -267,6 +293,7 @@ function Claims.New(state: Types.TIndexState, deps: TDeps): TClaims
 				IsWhole = false,
 				Order = 1,
 				Total = gems,
+				Most = 0,
 			},
 		})
 	end
@@ -297,6 +324,7 @@ function Claims.New(state: Types.TIndexState, deps: TDeps): TClaims
 				IsWhole = false,
 				Order = #made + 1,
 				Total = gems,
+				Most = 0,
 			})
 		end
 		local lastAt = math.max(last, now)
@@ -361,6 +389,34 @@ function Claims.New(state: Types.TIndexState, deps: TDeps): TClaims
 		waitingGems, waitingXp = 0, 0
 		state.Strikes({})
 		hold()
+	end
+
+	-- NEW comes off a card by itself: seen in the window for READ_SECONDS once it is all there and paid, or seen and
+	-- its page left. One further down keeps it until it is scrolled to.
+	local function readSeen(now: number)
+		if now < readAt + Tune.READ_GAP then return end
+		readAt = now
+		local open = if state.IsOpen() then state.Category() else nil
+		local unread = if open then deps.UnreadOf(open) else {}
+		if open and next(unread) ~= nil then
+			local strikes = state.Strikes()
+			for _, record in Parts.RecordsOf(Parts.CATEGORIES[open]) do
+				local id = record.Id
+				local card = Parts.PrizeKey(open, id)
+				if not unread[id] or seenAt[card] or Parts.IsReady(state, open, id) then continue end
+				if now < (strikes[card] or -math.huge) or now < revealedAt(open, id) or not isInView(card) then
+					continue
+				end
+				seenAt[card] = now
+			end
+		end
+		for card, at in seenAt do
+			local page = card // Parts.PrizeKey(1, 0)
+			if page == open and now < at + Tune.READ_SECONDS then continue end
+			seenAt[card] = nil
+			deps.Read(page, card % Parts.PrizeKey(1, 0))
+			deps.Stir(now + Tune.TAIL)
+		end
 	end
 
 	local function ask(page: number)
@@ -441,6 +497,7 @@ function Claims.New(state: Types.TIndexState, deps: TDeps): TClaims
 				IsWhole = page == WHOLE,
 				Order = #made + 1,
 				Total = 0,
+				Most = 0,
 			})
 		end
 		-- The XP of them all is one burst, on the last.
@@ -480,6 +537,7 @@ function Claims.New(state: Types.TIndexState, deps: TDeps): TClaims
 			else
 				letThrough()
 			end
+			readSeen(now)
 
 			local isGemsBusy = false
 			for _, payout in payouts do

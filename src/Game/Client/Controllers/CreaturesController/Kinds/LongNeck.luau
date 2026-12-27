@@ -85,7 +85,7 @@ local Tune = table.freeze({
 	SLING_FROM = 1.5,
 	-- A warning of its belongs to the attack begun this near it.
 	SAME_MOVE = 0.4,
-	WOUND_EVERY = 0.07,
+	CHIP_EVERY = 0.07,
 	-- Its Burrow's plunge, and its club going last.
 	UNDER = 0.66,
 	CLUB_UNDER = 1.62,
@@ -123,9 +123,9 @@ type TNeck = {
 	ShedTo: number,
 	NextSweep: number,
 	NextGrind: number,
-	NextWound: number,
+	NextChip: number,
 	-- Where a shot into its stuck skull came from, owed its spark.
-	Wound: Vector3?,
+	ChipFrom: Vector3?,
 	IsStuck: boolean,
 	Stride: number,
 	UnderAt: number,
@@ -566,8 +566,8 @@ local LongNeck: Types.TCreatureKind = {
 			ShedTo = 0,
 			NextSweep = 0,
 			NextGrind = 0,
-			NextWound = 0,
-			Wound = nil,
+			NextChip = 0,
+			ChipFrom = nil,
 			IsStuck = state == longNeckTune.STUCK_STATE,
 			Stride = -1,
 			UnderAt = 0,
@@ -615,10 +615,10 @@ local LongNeck: Types.TCreatureKind = {
 	end,
 	Hurt = function(id: number, spot: Vector3, from: Vector3?): boolean
 		local neck = necks[id]
-		if not neck or not neck.IsStuck or clock < neck.NextWound then return false end
-		neck.NextWound = clock + Tune.WOUND_EVERY
+		if not neck or not neck.IsStuck or clock < neck.NextChip then return false end
+		neck.NextChip = clock + Tune.CHIP_EVERY
 		-- Drawn in Step, where its skull is this frame.
-		neck.Wound = from or spot + UP
+		neck.ChipFrom = from or spot + UP
 		return false
 	end,
 	Warm = longNeckFx.Warm,
@@ -638,11 +638,11 @@ local LongNeck: Types.TCreatureKind = {
 				stepBoulder(id, neck, t)
 				if t >= ROCK.LENGTH then neck.Index = 0 end
 			end
-			local from = neck.Wound
+			local from = neck.ChipFrom
 			if from then
-				neck.Wound = nil
+				neck.ChipFrom = nil
 				local skull = placeOf(id, "Head", CROWN + random:NextUnitVector() * 0.7)
-				if skull then longNeckFx.Wound(skull, from) end
+				if skull then longNeckFx.Chip(skull, from) end
 			end
 			shed(id, neck, t)
 			stepBurrow(id, neck)

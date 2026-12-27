@@ -19,6 +19,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local GraphicsQualityController = require(script.Parent.Parent.Controllers.GraphicsQualityController)
 local burstLayers = require(script.Parent.burstLayers)
+local heldFx = require(script.Parent.heldFx)
 local kitLayers = require(script.Parent.kitLayers)
 local rayShape = require(script.Parent.rayShape)
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
@@ -359,7 +360,7 @@ type TShard = {
 	Seconds: number,
 }
 
-local kit = kitLayers.New({})
+local kit = heldFx.Kit(kitLayers.New({}))
 local rays: { TRay } = {}
 local spareRays: { TRay } = {}
 -- The ribbons that are rows of pixels racing down the ray.
@@ -382,7 +383,7 @@ local lastSeen: { [number]: { Chest: Vector3, Height: number, At: number } } = {
 local shattered: { [number]: number } = {}
 local folder: Folder? = nil
 local random = Random.new()
-local lastStep = os.clock()
+local lastStep = heldFx.Now()
 -- Scratch: the chilled bodies near enough this frame, nearest first, and how near.
 local ranked: { TBody } = {}
 local rankDistance: { [TBody]: number } = {}
@@ -537,6 +538,7 @@ local function newCarrier(part: BasePart, names: { string }, at: CFrame, light: 
 			child.Enabled = false
 			list[#list + 1] = child
 			rates[child] = child.Rate
+			heldFx.Add(child)
 		end
 		copy.Parent = part
 	end
@@ -644,7 +646,7 @@ function freezeFx.Charge(owner: Model, muzzleOf: () -> (Attachment?, boolean), s
 	ball.Core.Parent = parentFolder()
 	ball.Shell.Parent = parentFolder()
 	ball.Core.Transparency = 0
-	local now = os.clock()
+	local now = heldFx.Now()
 	charges[owner] = {
 		MuzzleOf = muzzleOf,
 		Seconds = seconds,
@@ -900,7 +902,7 @@ function freezeFx.Shot(
 	ray.Mid.WorldPosition = from
 	ray.End.WorldPosition = from
 	ray.From, ray.Unit, ray.Length = from, unit, length
-	ray.Born = os.clock()
+	ray.Born = heldFx.Now()
 	ray.IsBody = isBody
 	ray.Wall = if wall then wall.Normal else nil
 	ray.IsClose = isClose
@@ -1045,7 +1047,7 @@ function freezeFx.Chilled(instanceId: number, share: number, untilAt: number, is
 	found.Level = 1
 	found.Until = untilAt
 	if not isNew then return end
-	found.FrozenAt = os.clock()
+	found.FrozenAt = heldFx.Now()
 	local ground = hostFrame(entity)
 	if not ground then return end
 	local feet = ground.Position + UP * 0.2
@@ -1075,6 +1077,11 @@ local function dropCarrier(body: TBody)
 	body.Rate = -1
 	setRates(carrier, "Chill", 0)
 	setRates(carrier, "Frozen", 0)
+	for _, list in carrier.Emitters do
+		for _, emitter in list do
+			heldFx.LetGo(emitter)
+		end
+	end
 	spareCarriers[#spareCarriers + 1] = carrier
 end
 
@@ -1230,7 +1237,7 @@ end
 -- its chest, its case flung off in pieces, frost left on the floor under it. Drawn once, whichever comes first, the
 -- kill or the server's shards.
 function freezeFx.Shatter(instanceId: number)
-	local now = os.clock()
+	local now = heldFx.Now()
 	if shattered[instanceId] and now - shattered[instanceId] < Tune.SHATTER_MEMORY then return end
 	local body = bodies[instanceId]
 	local seen = lastSeen[instanceId]
@@ -1312,7 +1319,7 @@ function freezeFx.Shards(fromId: number, toIds: { number })
 		end
 		local shard = table.remove(spareShards) or newShard()
 		shard.From, shard.To, shard.Last = start, toPoint, to
-		shard.Born = os.clock()
+		shard.Born = heldFx.Now()
 		shard.Seconds = math.min((start - to).Magnitude / Tune.SHARD_SPEED, Tune.SHARD_MOST_SECONDS)
 		shard.Part.Transparency = 0
 		shard.Part.CFrame = CFrame.lookAt(start, to)
@@ -1377,7 +1384,7 @@ end
 
 -- Each frame, after everything shot that frame. `enemyNow` is the enemy clock the chills run on.
 function freezeFx.Step(enemyNow: number)
-	local now = os.clock()
+	local now = heldFx.Now()
 	local dt = math.min(now - lastStep, 0.1)
 	lastStep = now
 	local rateScale = GraphicsQualityController.Scale()
@@ -1388,7 +1395,7 @@ function freezeFx.Step(enemyNow: number)
 		if stepRay(rays[index], now) then continue end
 		table.remove(rays, index)
 	end
-	if next(bodies) ~= nil then stepBodies(enemyNow, now, rateScale) end
+	if next(bodies) ~= nil and not heldFx.IsResting() then stepBodies(enemyNow, now, rateScale) end
 	for index = #shards, 1, -1 do
 		if stepShard(shards[index], now) then continue end
 		shards[index] = shards[#shards]

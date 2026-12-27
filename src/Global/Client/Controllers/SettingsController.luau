@@ -173,7 +173,7 @@ local function toggleRows(): { Types.TToggleRow }
 			ESettings.ShouldShowRewardFlights,
 			3,
 			"REWARD FLIGHTS",
-			"Coins and Gems flying to you; you get them anyway"
+			"Coins and Gems flying to you in a run; you get them anyway"
 		),
 	}
 	if game.PlaceId ~= EPlaceIds.Game then
@@ -362,7 +362,8 @@ local function applyToggle(row: Types.TToggleRow)
 	elseif row.Id == ESettings.ShouldShowHeadTags then
 		SettingsController.ShouldShowHeadTags = row.IsOn()
 	elseif row.Id == ESettings.ShouldShowRewardFlights then
-		rewardFlights.IsShown = row.IsOn()
+		-- It is about the run: in the lobby and the AFK world a prize being paid is what the player came to see.
+		rewardFlights.IsShown = row.IsOn() or game.PlaceId ~= EPlaceIds.Game
 	end
 end
 

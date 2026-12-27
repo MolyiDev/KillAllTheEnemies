@@ -25,6 +25,11 @@ export type TEventKind = {
 	SendState: (player: Player) -> (),
 	-- Once a frame while the match runs, with the match's game clock and the real `dt`.
 	Step: (now: number, dt: number) -> (),
+	-- Every frame while the wave is fought out and only this event holds it open (init.luau's hurry): it ends as if waited
+	-- out, paying in full. Nil for one that still asks something of the player or hunts them (a treasure to catch, a
+	-- totem to break, mounds to dig, the potato to pass, the boulder to dodge, the siege's rush): its prize is never
+	-- handed over.
+	Hurry: (() -> ())?,
 	-- The console's `event clear`: it ends now (no-op when it is not running).
 	Sink: () -> (),
 	-- The run ended: everything of it is gone at once.

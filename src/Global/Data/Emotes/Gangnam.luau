@@ -10,7 +10,6 @@ local data: TData.TEmote = {
 	Enabled = true,
 	Title = "GANGNAM STYLE",
 	Rarity = "Uncommon",
-	Description = "Ride it, rope it, kick it. Dance beside somebody and you are on the same beat.",
 	Icon = EIcons.EmoteGangnam,
 	Kind = "Solo",
 	Dance = "Gangnam",

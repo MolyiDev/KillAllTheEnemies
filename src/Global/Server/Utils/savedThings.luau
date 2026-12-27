@@ -3,7 +3,7 @@
 -- store's offers are their own services' to change (EquipmentService, ShopService).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
-local prizes = require(ServerScriptService.GlobalServer.Utils.prizes)
+local waitingPrizes = require(ServerScriptService.GlobalServer.Utils.waitingPrizes)
 local AbilitiesCore = require(ReplicatedStorage.GlobalShared.Core.AbilitiesCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EmotesCore = require(ReplicatedStorage.GlobalShared.Core.EmotesCore)
@@ -11,7 +11,6 @@ local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local MissionsCore = require(ReplicatedStorage.GlobalShared.Core.MissionsCore)
 local PotionsCore = require(ReplicatedStorage.GlobalShared.Core.PotionsCore)
-local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
 local ShardsCore = require(ReplicatedStorage.GlobalShared.Core.ShardsCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local OrdersCore = require(ReplicatedStorage.GlobalShared.Core.OrdersCore)
@@ -439,8 +438,8 @@ function savedThings.TakeLevels(profile: TProfile.TProfile, levels: number): num
 	return before - profile.Level
 end
 
--- Fills the unpaid orders on `kind`'s current board (the one in `slot`, or every one) to their goal and pays them, as a
--- match would. Returns the orders it paid.
+-- Fills the unfinished orders on `kind`'s current board (the one in `slot`, or every one) to their goal and finishes them,
+-- as a match would. Returns them.
 function savedThings.FinishOrders(
 	profile: TProfile.TProfile,
 	userId: number,
@@ -455,19 +454,11 @@ function savedThings.FinishOrders(
 	end
 	profile.Orders[kind] = board
 
-	local finished = OrdersCore.TakeReady(board)
-	if #finished == 0 then return finished end
-	local paying = table.create(#finished)
-	for index, order in finished do
-		paying[index] = order.Prizes
-	end
-	prizes.Grant(profile, PrizesCore.Merge(paying))
-
-	return finished
+	return waitingPrizes.KeepReady(profile, kind, board, true)
 end
 
 -- Starts orders on `kind`'s current board over (the one in `slot`, or every one): nothing done, and paid again when
--- they are. What they paid is kept.
+-- they are. What they paid is kept; what still waits goes.
 function savedThings.ResetOrders(
 	profile: TProfile.TProfile,
 	userId: number,
@@ -479,6 +470,9 @@ function savedThings.ResetOrders(
 	for index in board.Names do
 		if slot and index ~= slot then continue end
 		if (board.Progress[index] or 0) == 0 and not board.Claimed[index] then continue end
+		waitingPrizes.Take(profile, kind, function(waiting: TProfile.TWaitingPrize): boolean
+			return waiting.Name == board.Names[index] and waiting.Period == board.Period
+		end)
 		board.Progress[index] = 0
 		board.Claimed[index] = false
 		-- The lobby's screen replays what happened since it was last seen: nothing has.

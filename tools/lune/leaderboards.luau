@@ -228,6 +228,8 @@ function World:Start(isLobby: boolean?)
 		Boards = {},
 		Statues = {},
 		Uncrowned = {},
+		-- When each crown was first given, by the crown then by user id.
+		Crowned = {},
 		-- Each Donated told to everybody: { UserId, Robux, Total }.
 		Donated = {},
 		-- The last donors' list told to everybody: tier by user id.
@@ -363,7 +365,10 @@ function World:Start(isLobby: boolean?)
 			Register = function() end,
 		},
 		["ServerScriptService/GlobalServer/Services/EquipmentService"] = {
-			HoldCosmetic = function()
+			HoldCosmetic = function(player, cosmetic)
+				local at = server.Crowned[cosmetic.Leaderboard] or {}
+				server.Crowned[cosmetic.Leaderboard] = at
+				at[player.UserId] = at[player.UserId] or self.Now
 				return false
 			end,
 			ReleaseCosmetic = function(player, _, now)
@@ -961,6 +966,35 @@ do
 	check(lobby.Profiles[ANN].Equipment.Given == 1, "and is not given them again on her next load")
 	check(lobby.Profiles[BOB].Equipment == nil, "Bob, who never gave, has none")
 	check(#lobby.Errors == 0, `no errors ({errorsOf(lobby)})`)
+end
+
+print("Home from a run that made them #1 on both: the kills' crown, the wave's and the grand one come together")
+do
+	local worst = 0
+	for turn = 0, 8 do
+		local world = World.new()
+		local lobby = world:Start(true)
+		world:Join(lobby, BOB)
+		-- Wherever the lobby's reading has got to as they come home.
+		world:Run(20 + turn * 15)
+		local match = world:Start()
+		local ann = world:Join(match, ANN)
+		world:Run(5)
+		match.Service.AddKills(ann, 500)
+		match.Service.ReachWave(ann, 12)
+		world:Leave(match, ANN)
+		world:Run(8)
+		world:Join(lobby, ANN)
+		world:Run(LeaderboardsCore.COUNT * 15 + 5)
+		local kills, wave = (lobby.Crowned.Kills or {})[ANN], (lobby.Crowned.Wave or {})[ANN]
+		local both = (lobby.Crowned.Both or {})[ANN]
+		if not kills or not wave or not both then
+			check(false, `a crown never came (kills {kills}, wave {wave}, both {both})`)
+			continue
+		end
+		worst = math.max(worst, math.abs(kills - wave), both - math.min(kills, wave))
+	end
+	check(worst < 2, `{worst} s apart at most`)
 end
 
 if failures > 0 then

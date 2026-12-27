@@ -9,7 +9,7 @@ local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
 local TData = require(ReplicatedStorage.Types.TData)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 
--- A day's reward: a prize (PrizesCore), Gems or a gun, which pays its GemsIfOwned instead once the gun is owned.
+-- A day's reward: a prize (PrizesCore), Gems, a snack or a gun, which pays its GemsIfOwned instead once the gun is owned.
 export type TReward = PrizesCore.TPrize
 
 local DailyRewardsCore = {}
@@ -25,8 +25,16 @@ DailyRewardsCore.MAX_GAP = 2
 DailyRewardsCore.SLIP = DailyRewardsCore.WEEK
 
 -- Every week the same climb, Survive a Million Monkeys' (500 to 15,000, then its prize) at our prices, about a tenth
--- of its: a week's six days of Gems pay 3,400, about twelve runs to wave 30 (RoundCore's wave Gems).
-local WEEK_GEMS = { 50, 100, 250, 500, 1000, 1500 }
+-- of its: a week's days of Gems pay 2,400, about eight runs to wave 30 (RoundCore's wave Gems), and its fifth is a BOX
+-- SNACK, worth 1,000 more (PlanCosmeticBoxes.md 5b).
+local WEEK_DAYS: { TReward } = {
+	PrizesCore.Gems(50),
+	PrizesCore.Gems(100),
+	PrizesCore.Gems(250),
+	PrizesCore.Gems(500),
+	PrizesCore.Snacks(1),
+	PrizesCore.Gems(1500),
+}
 local PRIZES: { TReward } = {
 	PrizesCore.Gun("Rocket Launcher", 5000),
 	PrizesCore.Gems(5000),
@@ -35,8 +43,8 @@ local PRIZES: { TReward } = {
 }
 local rewards: { TReward } = table.create(DailyRewardsCore.DAYS)
 for week, prize in PRIZES do
-	for slot, gems in WEEK_GEMS do
-		rewards[(week - 1) * DailyRewardsCore.WEEK + slot] = PrizesCore.Gems(gems)
+	for slot, reward in WEEK_DAYS do
+		rewards[(week - 1) * DailyRewardsCore.WEEK + slot] = reward
 	end
 	rewards[week * DailyRewardsCore.WEEK] = prize
 end
@@ -78,11 +86,18 @@ function DailyRewardsCore.GunOf(day: number): TData.TGun?
 	return LoadoutCore.ByName[reward.Name :: string]
 end
 
--- The Gems day `day` pays: a day of Gems its Amount, a gun day what it pays once the gun is owned.
+-- The Gems day `day` pays: a day of Gems its Amount, a gun day what it pays once the gun is owned, a snack's none.
 function DailyRewardsCore.GemsOf(day: number): number
 	local reward = DailyRewardsCore.REWARDS[day]
 	if not reward then return 0 end
-	return if reward.Kind == "Gun" then reward.GemsIfOwned or 0 else reward.Amount or 0
+	if reward.Kind == "Gun" then return reward.GemsIfOwned or 0 end
+	return if reward.Kind == "Gems" then reward.Amount or 0 else 0
+end
+
+-- The BOX SNACKS day `day` gives.
+function DailyRewardsCore.SnacksOf(day: number): number
+	local reward = DailyRewardsCore.REWARDS[day]
+	return if reward and reward.Kind == "Snacks" then reward.Amount or 0 else 0
 end
 
 -- The first day of the cycle that gives the gun named `name`, nil for none.

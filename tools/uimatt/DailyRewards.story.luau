@@ -92,7 +92,7 @@ local function noop() end
 return {
 	vide = vide,
 	controls = {
-		Moment = { "Rest", "Enter", "Claim", "Week", "Prize", "Owned", "Refused", "Locked", "Focus" },
+		Moment = { "Rest", "Enter", "Claim", "Week", "Prize", "Owned", "Refused", "Locked", "Focus", "Snack" },
 		-- Days away put the streak back a week: the header says it is safe.
 		IsSlipped = false,
 		-- The art behind day 7's prize (Showcase.LOOKS); Game is the look the game draws.
@@ -104,7 +104,7 @@ return {
 		Showcase.Looks.Prize = if look == "Game" then Showcase.GAME_LOOKS.Prize else look
 		local at = os.clock() + MOMENT_AT
 		local isPrize = moment == "Prize" or moment == "Owned"
-		local day = if isPrize then 7 else 2
+		local day = if isPrize then 7 elseif moment == "Snack" then 5 else 2
 
 		local state = {
 			Scale = source(1),

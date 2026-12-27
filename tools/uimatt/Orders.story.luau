@@ -101,6 +101,7 @@ local function boardsOf(moment: string, now: number)
 		Progress = { 150, 40, 6, 0, 12 },
 		Claimed = { true, true, false, false, false },
 		Seen = { 150, 40, 6, 0, 12 } :: { number }?,
+		Earlier = {},
 		EndsAt = now + 13 * 3600 + 24 * 60 + 58,
 	}
 	local weekly = {
@@ -108,6 +109,7 @@ local function boardsOf(moment: string, now: number)
 		Progress = { 1830, 200, 14, 1, 150 },
 		Claimed = { false, true, false, false, true },
 		Seen = { 1830, 200, 14, 1, 150 } :: { number }?,
+		Earlier = {},
 		EndsAt = now + 4 * 86400 + 13 * 3600 + 120,
 	}
 	if moment == "Return" then
@@ -360,6 +362,7 @@ return {
 		Moment = {
 			"Rest",
 			"Return",
+			"Earlier",
 			"Deal",
 			"Weekly",
 			"Tab",
@@ -418,6 +421,7 @@ return {
 			Boards = source(boards),
 			SecondsLeft = source(0),
 			Replays = source({}),
+			EarlierGot = source(if moment == "Earlier" then { 2 } else {}),
 		}
 		-- A board at rest was replayed long ago; an opening one replays from the open.
 		if boards[board] then
@@ -429,7 +433,7 @@ return {
 		local isFed = source(false)
 		for index, view in boards do
 			for slot in view.Ids do
-				if isWall or not Parts.IsUnseenPaid(view, slot) or (index == board and not isOpening) then continue end
+				if isWall or not Parts.IsWaiting(view, slot) or (index == board and not isOpening) then continue end
 				local order = OrdersCore.ById[view.Ids[slot]]
 				owedGems(owedGems() + PrizesCore.AmountOf(order.Prizes, "Gems"))
 				owedXp(owedXp() + PrizesCore.AmountOf(order.Prizes, "Xp"))
@@ -582,7 +586,7 @@ return {
 				end
 				nextPayout = nextPayout % 3 + 1
 			end,
-			Seen = noop,
+			Over = noop,
 		})
 		local function startLook(now: number)
 			tab.ShownAt(now)

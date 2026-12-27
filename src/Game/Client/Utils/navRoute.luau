@@ -4,7 +4,8 @@
 -- (goalGuide): round the rock and up the stairs, where a straight line went through both. Each place keeps its own cost
 -- field, flooded once over the client's nav grid (ArenaCore.Nav, baked with no reversed links: each step is asked of
 -- the node it comes from) a slice of a frame at a time, and the way is read down it from wherever the player is, then
--- pulled straight into a few corners. With no grid, or from where no walk leads there, there are no corners: the way is
+-- pulled straight into a few corners. What stands on that floor without the grid knowing (the trader's stall) is told
+-- here (Block), and gone round. With no grid, or from where no walk leads there, there are no corners: the way is
 -- the straight line.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ArenaCore = require(ReplicatedStorage.Shared.Core.ArenaCore)
@@ -44,6 +45,8 @@ export type TRoute = {
 	-- Each node's cost to walk there (INF: none), whole once IsReady.
 	Dist: buffer,
 	IsReady: boolean,
+	-- Which floors were blocked as it was flooded (blockedAs).
+	BlockedAs: number,
 	Nav: ArenaCore.TNavGrid?,
 	Cost: number,
 	Pending: number,
@@ -52,6 +55,54 @@ export type TRoute = {
 }
 
 local reusableWay: { number } = {}
+-- What stands on the floor by its owner's key: boxes, each its frame on the floor and its half size there; the nodes
+-- under them (nil: none), marked for the grid they were marked on, and a number that is another each time they change.
+export type TBox = { Frame: CFrame, HalfX: number, HalfZ: number }
+local boxes: { [string]: { TBox } } = {}
+local blocked: buffer? = nil
+local blockedNav: ArenaCore.TNavGrid? = nil
+local blockedAs = 0
+-- A box takes in this much floor round it, and only floor this near its height.
+local BOX_AIR = 1.5
+local BOX_RISE = 3
+
+-- The nodes under the boxes, on `nav`.
+local function markBlocked(nav: ArenaCore.TNavGrid)
+	blockedNav, blocked = nav, nil
+	if next(boxes) == nil then return end
+	local marks = buffer.create(nav.NodeCount)
+	for _, list in boxes do
+		for _, box in list do
+			local at = box.Frame.Position
+			local halfX, halfZ = box.HalfX + BOX_AIR, box.HalfZ + BOX_AIR
+			local reach = math.sqrt(halfX * halfX + halfZ * halfZ)
+			local fromX, fromZ = ArenaCore.CellOf(nav, at.X - reach, at.Z - reach)
+			local toX, toZ = ArenaCore.CellOf(nav, at.X + reach, at.Z + reach)
+			for cz = math.max(fromZ, 0), math.min(toZ, nav.Depth - 1) do
+				for cx = math.max(fromX, 0), math.min(toX, nav.Width - 1) do
+					local cell = cz * nav.Width + cx
+					local first = readu32(nav.CellFirstNode, cell * 4)
+					for node = first, first + readu8(nav.CellLayerCount, cell) - 1 do
+						local y = readf32(nav.NodeHeight, node * 4)
+						if math.abs(y - at.Y) > BOX_RISE then continue end
+						local x, z = ArenaCore.NodeXZ(nav, node)
+						local off = box.Frame:PointToObjectSpace(Vector3.new(x, at.Y, z))
+						if math.abs(off.X) <= halfX and math.abs(off.Z) <= halfZ then buffer.writeu8(marks, node, 1) end
+					end
+				end
+			end
+		end
+	end
+	blocked = marks
+end
+
+-- `list` stands on the floor from now on (nil: no more), by its owner's `key`: every way is worked out again round it.
+function navRoute.Block(key: string, list: { TBox }?)
+	if not list and not boxes[key] then return end
+	boxes[key] = list :: any
+	blockedNav = nil
+	blockedAs += 1
+end
 
 -- The node a body with its feet at `at` stands on, or the nearest beside it.
 local function nodeOf(nav: ArenaCore.TNavGrid, at: Vector3): number
@@ -71,6 +122,7 @@ function navRoute.New(to: Vector3): TRoute
 		To = to,
 		Dist = buffer.create(0),
 		IsReady = false,
+		BlockedAs = -1,
 		Nav = nil,
 		Cost = 0,
 		Pending = 0,
@@ -101,8 +153,10 @@ end
 function navRoute.Step(route: TRoute, untilAt: number): boolean
 	local nav = ArenaCore.Nav
 	if not nav then return false end
-	if route.Nav ~= nav then
+	if blockedNav ~= nav then markBlocked(nav) end
+	if route.Nav ~= nav or route.BlockedAs ~= blockedAs then
 		route.IsReady = false
+		route.BlockedAs = blockedAs
 		begin(route, nav)
 	end
 	if route.IsReady then return true end
@@ -111,6 +165,7 @@ function navRoute.Step(route: TRoute, untilAt: number): boolean
 	local links, height = nav.NodeLinks, nav.CellLayerCount
 	local first, cellOf = nav.CellFirstNode, nav.NodeCell
 	local width, depth = nav.Width, nav.Depth
+	local marks = blocked
 	local cost, pending = route.Cost, route.Pending
 	while pending > 0 do
 		if cost % COSTS_A_LOOK == 0 and os.clock() >= untilAt then
@@ -125,6 +180,9 @@ function navRoute.Step(route: TRoute, untilAt: number): boolean
 			if readu32(dist, node * 4) ~= cost then continue end
 			local cell = readu32(cellOf, node * 4)
 			local cx, cz = cell % width, cell // width
+			-- Under a box a way only leads out of it, so who stands against a stand still has one and nobody's goes
+			-- through.
+			local isUnder = marks ~= nil and cost > 0 and readu8(marks, node) ~= 0
 			local onto = cost
 			for d = 1, 4 do
 				if readi32(links, node * 32 + (d - 1) * 4) ~= NO_NODE then continue end
@@ -140,6 +198,7 @@ function navRoute.Step(route: TRoute, untilAt: number): boolean
 				for from = start, start + readu8(height, fromCell) - 1 do
 					if readi32(links, from * 32 + (d - 1) * 4) ~= node then continue end
 					if readu32(dist, from * 4) <= total then continue end
+					if isUnder and marks and readu8(marks, from) == 0 then continue end
 					writeu32(dist, from * 4, total)
 					local target = total % BUCKETS + 1
 					counts[target] += 1
@@ -156,6 +215,11 @@ function navRoute.Step(route: TRoute, untilAt: number): boolean
 	-- Its lists are done with: the field is what is kept.
 	route.Lists, route.Counts = {}, {}
 	return true
+end
+
+-- Whether `route` is whole for the floor as it is now: else Step has it to work out.
+function navRoute.IsFresh(route: TRoute): boolean
+	return route.IsReady and route.BlockedAs == blockedAs and route.Nav == ArenaCore.Nav
 end
 
 -- How far it is to walk there from `from`, about, in studs (nil: not known yet, or no walk leads there).
@@ -186,7 +250,7 @@ local function isOpen(
 		if nextX == cx and nextZ == cz then continue end
 		cx, cz = nextX, nextZ
 		local node = ArenaCore.StepTarget(nav, cx, cz, y)
-		if node == NO_NODE then return false, y end
+		if node == NO_NODE or blocked and readu8(blocked, node) ~= 0 then return false, y end
 		y = readf32(nav.NodeHeight, node * 4)
 	end
 	return true, y
@@ -212,17 +276,20 @@ end
 -- The nodes of the way from `node` down the field, into reusableWay. Returns how many.
 local function readWay(route: TRoute, nav: ArenaCore.TNavGrid, node: number): number
 	table.clear(reusableWay)
-	local dist = route.Dist
+	local dist, marks = route.Dist, blocked
 	local count = 0
 	while node ~= NO_NODE and count < MOST_NODES do
 		count += 1
 		reusableWay[count] = node
 		local least, nextNode = readu32(dist, node * 4), NO_NODE
 		if least == 0 then break end
+		local isUnder = marks and readu8(marks, node) ~= 0
 		for d = 1, 8 do
 			local to = readi32(nav.NodeLinks, node * 32 + (d - 1) * 4)
 			if to == NO_NODE then continue end
 			local cost = readu32(dist, to * 4)
+			-- In under a box only from under one, or to the place itself.
+			if marks and not isUnder and cost > 0 and readu8(marks, to) ~= 0 then continue end
 			if cost < least then
 				least, nextNode = cost, to
 			end

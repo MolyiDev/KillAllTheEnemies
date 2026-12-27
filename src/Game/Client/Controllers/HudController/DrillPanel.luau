@@ -1,8 +1,9 @@
 -- The Gem Drill's panel (EventsController.Drill.Bar, fed by HudController's syncDrill): up for the whole event
 -- (EventPanel), as the shower's is. Its row is the dig: a depth bar filling as it goes down with a gem on it for each
 -- vein, lit and punched in with a ring as it is struck (the last, the jackpot, gold), and under it the drill's health
--- in the players' bar (HealthBar: cells, the bite left white, chips off its cut) painted as the drill is (its navy steel,
--- its yellow paint and floor warning's gold, souring to its alarm red); JAMMED! blinks by its name while it is bitten.
+-- in a guarded thing's bar (HealthBar: cells, the bite left white, chips off its cut) painted as the drill is (its navy steel,
+-- its yellow paint and floor warning's gold, souring to its alarm red); JAMMED! blinks by its name while it is bitten,
+-- and FULL SPEED! stands there while it races to the bottom (every monster dead).
 -- The same bar stands over the drill in the world while it digs (Overhead), easing in and out.
 -- Its columns roll up the Gems and Gold it paid this player.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -370,6 +371,24 @@ function DrillPanel.Build(
 		drill.GoldAt
 	)
 
+	-- In JAMMED!'s place, lit for as long as it races to the bottom: why its bar is flying.
+	local rushed = create("TextLabel")({
+		Name = "Rushed",
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.fromOffset(Shared.TEXT_LEFT + EventPanel.ROW_WIDTH, Shared.NAME_TOP),
+		Size = UDim2.fromOffset(EventPanel.ROW_WIDTH, Layout.JAM_SIZE),
+		BackgroundTransparency = 1,
+		FontFace = Theme.Font.Display,
+		TextSize = Layout.JAM_SIZE,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		TextColor3 = Palette.Gold,
+		Text = "FULL SPEED!",
+		ZIndex = 3,
+		Visible = function()
+			return drill.IsRushed() and not isOver()
+		end,
+	})
+
 	return EventPanel.Build({
 		Name = "DrillPanel",
 		BarBottom = barBottom,
@@ -396,7 +415,7 @@ function DrillPanel.Build(
 		FlashColor = function()
 			return if drill.Struck() >= DrillPanel.VEINS then Palette.Gold else GEM
 		end,
-		Children = { depthBar, health, jammed, veins },
+		Children = { depthBar, health, jammed, rushed, veins },
 		Columns = { gemsColumn, goldColumn },
 	}, clocks)
 end

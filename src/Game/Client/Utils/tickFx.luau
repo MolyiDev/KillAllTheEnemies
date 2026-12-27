@@ -1,7 +1,7 @@
 -- The Burst Tick's effects (CreaturesController/Kinds/BurstTick times them): a mine dug into the floor (a ring of slabs
--- round it, red light swelling out of its cracks, and its blast's reach drawn dim on the floor, a wave rolling out to it on
--- each beat), the heaves that force it up, and its burst (red fire, bars, shrapnel, its shell thrown as real pieces). In
--- the family's colours and pools (creatureFx, VFX.md 30, 51, 69); stepped on the enemies' clock.
+-- round it, a fire's light swelling out of its cracks, and its blast's reach drawn dim on the floor, a wave rolling out
+-- to it on each beat), the heaves that force it up, and its burst (the house fire, bars, shrapnel, its shell thrown as
+-- real pieces). In the family's colours and pools (creatureFx, VFX.md 30, 51, 69); stepped on the enemies' clock.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 -- Up through PlayerScripts (this module runs there), the copies that run (see HudController).
@@ -62,8 +62,22 @@ local Tune = table.freeze({
 local REACH_COLOR = Color3.new(1.15, 0.16, 0.14)
 -- selene: allow(roblox_incorrect_color3_new_bounds)
 local REACH_HOT = Color3.new(2, 0.34, 0.28)
-local FIRE = ramp(C.RED_HOT, Color3.fromRGB(255, 96, 66), C.RED, C.RED, C.RED_DEEP, C.RED_DARK)
-local FIRE_DARK = ramp(C.RED_DEEP, C.RED_DARK)
+local Flame = houseFire.Flame
+local LIGHT = creatureFx.LIGHTS.Fire
+-- Out of the yellow at once and dark at the last (a ball this dense left pale is one yellow blob), and never the house
+-- fire's own deep red: a red burst off a body reads as a splash.
+local FIRE = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, Flame.Hot),
+	ColorSequenceKeypoint.new(0.05, Flame.Yellow),
+	ColorSequenceKeypoint.new(0.16, Flame.Amber),
+	ColorSequenceKeypoint.new(0.36, Flame.Orange),
+	ColorSequenceKeypoint.new(0.66, Color3.fromRGB(198, 82, 20)),
+	ColorSequenceKeypoint.new(0.86, Color3.fromRGB(126, 56, 26)),
+	ColorSequenceKeypoint.new(1, LIGHT.Dark),
+})
+local FIRE_DARK = ramp(Color3.fromRGB(138, 66, 28), LIGHT.Dark)
+-- Its spines come out of the fire black.
+local CHARRED = Color3.fromRGB(70, 56, 52)
 
 export type TMine = {
 	At: Vector3,
@@ -122,12 +136,12 @@ local function newMine(): TMine
 	swell.Speed = NumberRange.new(0)
 	swell.Size = numbers({ 0, 3, 0.3, 10, 0.5, 9, 1, 5 })
 	swell.Transparency = numbers({ 0, 1, 0.25, 0.42, 0.45, 0.55, 1, 1 })
-	swell.Color = ramp(Color3.fromRGB(255, 120, 84), C.RED, C.RED, C.RED_DEEP)
+	swell.Color = ramp(Flame.Yellow, Flame.Orange, Flame.Orange, LIGHT.Dark)
 	swell.LightEmission = 1
 	-- Over whoever walks across it: a crowd on it must not hide it.
 	swell.ZOffset = 3
 
-	-- Red pixels let out of the cracks at the top of a beat.
+	-- Fire let out of the cracks at the top of a beat.
 	local vent = creatureFx.NewEmitter("Vent", SPRITES.BLOCK, host)
 	vent.EmissionDirection = Enum.NormalId.Top
 	vent.SpreadAngle = Vector2.new(48, 48)
@@ -346,7 +360,7 @@ local function newBlast(): TBlast
 	flash.Speed = NumberRange.new(0)
 	flash.Size = numbers({ 0, 27, 1, 15 })
 	flash.Transparency = numbers({ 0, 0.2, 0.4, 0.4, 1, 1 })
-	flash.Color = ramp(C.RED_HOT, Color3.fromRGB(255, 120, 84))
+	flash.Color = ramp(Flame.Hot, Flame.Amber)
 	flash.LightEmission = 1
 	flash.ZOffset = 3
 
@@ -354,7 +368,7 @@ local function newBlast(): TBlast
 	heart.Lifetime = NumberRange.new(0.09)
 	heart.Speed = NumberRange.new(0)
 	heart.Size = numbers({ 0, 11, 1, 3 })
-	heart.Color = ramp(Color3.new(1, 1, 1), C.RED_HOT)
+	heart.Color = ramp(Color3.new(1, 1, 1), Flame.Hot)
 	heart.LightEmission = 1
 	heart.Brightness = 2
 	heart.ZOffset = 4
@@ -365,7 +379,7 @@ local function newBlast(): TBlast
 	afterglow.Speed = NumberRange.new(0)
 	afterglow.Size = numbers({ 0, 14, 1, 21 })
 	afterglow.Transparency = numbers({ 0, 0.4, 0.5, 0.6, 1, 1 })
-	afterglow.Color = ramp(C.RED_HOT, C.RED, C.RED_DEEP)
+	afterglow.Color = ramp(Flame.Yellow, Flame.Orange, LIGHT.Dark)
 	afterglow.LightEmission = 1
 	afterglow.ZOffset = -0.5
 
@@ -378,7 +392,7 @@ local function newBlast(): TBlast
 	rays.Speed = NumberRange.new(62, 105)
 	rays.Drag = 7
 	rays.Size = numbers({ 0, 1.5, 1, 0.5 })
-	rays.Color = ramp(C.RED_HOT, C.RED, C.RED_DEEP)
+	rays.Color = ramp(Flame.Hot, Flame.Yellow, Flame.Orange)
 	rays.LightEmission = 1
 	rays.Brightness = 2
 	rays.ZOffset = 1.5
@@ -397,7 +411,7 @@ local function newBlast(): TBlast
 	streaks.Drag = 2.5
 	streaks.Acceleration = Vector3.new(0, -34, 0)
 	streaks.Size = numbers({ 0, 0.85, 1, 0.3 })
-	streaks.Color = ramp(C.RED_HOT, C.RED, C.RED_DEEP)
+	streaks.Color = ramp(Flame.Hot, Flame.Amber, Flame.Orange)
 	streaks.LightEmission = 0.8
 	streaks.Brightness = 2
 
@@ -409,7 +423,7 @@ local function newBlast(): TBlast
 	pops.Speed = NumberRange.new(38, 56)
 	pops.Drag = 5
 	pops.Size = numbers({ 0, 0, 0.36, 0, 0.42, 2.7, 0.75, 1.7, 1, 0 })
-	pops.Color = ramp(C.RED_HOT, C.RED_HOT, C.RED, C.RED_DEEP, C.RED_DARK)
+	pops.Color = ramp(Flame.Hot, Flame.Hot, Flame.Amber, Flame.Orange, LIGHT.Dark)
 	pops.LightEmission = 0.5
 	pops.Brightness = 1.5
 
@@ -421,7 +435,7 @@ local function newBlast(): TBlast
 	glints.Acceleration = Vector3.new(0, 2.5, 0)
 	glints.Size = numbers({ 0, 0.8, 0.7, 0.62, 1, 0 })
 	glints.Transparency = numbers({ 0, 0, 0.3, 0.6, 0.45, 0, 0.62, 0.75, 0.75, 0.05, 1, 0.8 })
-	glints.Color = ramp(C.RED_HOT, C.RED, C.RED_DEEP)
+	glints.Color = ramp(Flame.Hot, Flame.Yellow, Flame.Orange)
 	glints.LightEmission = 0.8
 
 	-- A column of it straight up: only for one set off by a shot.
@@ -440,7 +454,7 @@ local function newBlast(): TBlast
 	local soot = houseFire.Soot(add("Soot", SPRITES.PUFF), 6.5)
 	soot.SpreadAngle = Vector2.new(48, 48)
 	soot.Speed = NumberRange.new(8, 15)
-	soot.Color = ramp(Color3.fromRGB(74, 40, 50), Color3.fromRGB(52, 48, 62))
+	soot.Color = ramp(Color3.fromRGB(78, 56, 46), Color3.fromRGB(52, 48, 62))
 
 	return { Host = host, Emitters = made }
 end
@@ -474,7 +488,7 @@ local function piecePool(): thrownPieces.TPool
 	pieces = pool
 	shell[1] = { Part = studPart(Vector3.new(1.7, 0.5, 1.4)), Color = C.BONE }
 	shell[2] = { Part = studPart(Vector3.new(1.2, 0.5, 1)), Color = C.BONE:Lerp(C.BONE_DEEP, 0.4) }
-	shell[3] = { Part = studPart(Vector3.new(0.6, 1.5, 0.6)), Color = C.RED_DEEP }
+	shell[3] = { Part = studPart(Vector3.new(0.6, 1.5, 0.6)), Color = CHARRED }
 	return pool
 end
 
@@ -497,9 +511,9 @@ function tickFx.Burst(at: Vector3, radius: number, isShot: boolean)
 	if isShot then fxBudget.Emit(copy.Emitters.Geyser, BLAST_SHOT.Geyser, middle) end
 	creatureFx.Burst("Gravel", 14, at + Vector3.new(0, 0.5, 0))
 	creatureFx.Ring("RingRock", 3, at + Vector3.new(0, 0.6, 0), radius / 12)
-	-- The red ring a beat behind the grey one, so each is seen.
+	-- The soot's ring a beat behind the grey one, so each is seen.
 	creatureFx.Later(0.05, function()
-		creatureFx.Ring("RingRed", 2, at + Vector3.new(0, 1, 0), radius / 12)
+		creatureFx.Ring("RingSoot", 2, at + Vector3.new(0, 1, 0), radius / 12)
 	end)
 	creatureFx.Crater(at, radius * 0.42, 1.7, 0.42)
 	creatureFx.Shake(at, if isShot then 2.6 else 2, 55)
@@ -521,12 +535,12 @@ function tickFx.Throws(at: Vector3, radius: number)
 	blasts.Add(at + Vector3.new(0, 1, 0), radius * 1.15, nil, Tune.THROW_LIFT)
 end
 
--- One heave of the red forcing its way out, `strength` 0 to 1: light through its cracks, bars, the floor shaken.
+-- One heave of the fire forcing its way out, `strength` 0 to 1: light through its cracks, bars, the floor shaken.
 function tickFx.Heave(at: Vector3, strength: number)
 	local middle = at + Vector3.new(0, 1.6 + strength, 0)
-	creatureFx.Burst("Glow", 1, middle)
-	creatureFx.Burst("Bars", math.round(3 + 7 * strength), middle)
-	creatureFx.Burst("Pixels", math.round(3 + 6 * strength), middle)
+	creatureFx.Burst("Glow", 1, middle, nil, "Fire")
+	creatureFx.Burst("Bars", math.round(3 + 7 * strength), middle, nil, "Fire")
+	creatureFx.Burst("Bone", math.round(3 + 6 * strength), middle)
 	creatureFx.Burst("Gravel", math.round(3 + 5 * strength), at + Vector3.new(0, 0.4, 0))
 	creatureFx.Shake(at, 0.35 + 0.6 * strength, 32)
 end

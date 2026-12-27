@@ -169,7 +169,8 @@ local HealthUpgrade = require(hud.HealthUpgrade)
 local Shop = require(hud.Shop)
 local Hotbar = require(hud.Hotbar)
 local Gold = require(hud.Gold)
-local HealthBar = require(hud.HealthBar)
+local Overhead = require(hud.Overhead)
+local PlayerBar = require(hud.PlayerBar)
 local Squad = require(hud.Squad)
 local Teammates = require(hud.Teammates)
 local BakedLooks = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.BakedLooks)
@@ -323,7 +324,11 @@ local function swapImages(root: Instance)
 	root.DescendantAdded:Connect(swap)
 end
 
-local LADDER = GunsCore.STARTER_LADDER
+local LADDER = table.clone(GunsCore.STARTER_LADDER)
+-- Past its top, the run weapon levels (Offer 5 the first).
+for level = 1, 12 do
+	table.insert(LADDER, GunsCore.RunLevelStep(LADDER[#GunsCore.LADDER_PRICES].Gun, level))
+end
 local MOMENT_AT = 0.2
 -- The achievement each Achievement moment tells of (AchievementsCore's Ids).
 local ACHIEVEMENT_IDS = { AchievementMythic = 30, AchievementLong = 15, AchievementTitle = 27, AchievementAura = 25 }
@@ -683,6 +688,7 @@ local function state(phase: string, moment: string)
 			HealthShownAt = source(-math.huge),
 			HealthHiddenAt = source(-math.huge),
 			IsJammed = source(false),
+			IsRushed = source(false),
 			Struck = source(0),
 			StruckAt = source(-math.huge),
 			Gems = source(0),
@@ -924,6 +930,7 @@ return {
 		-- Gold counter, and the toast (Market) rises out of its way.
 		Goober = false,
 		-- The ladder's step the weapon card sells (2 to 4; the one before it in hand): the black guns on their dark card.
+		-- 5 to 16: the run weapon levels past its top.
 		Offer = 2,
 		-- Three squadmates down: their chips by the boss strip, and HEAL ALL asking to be bought as REVIVE ALL.
 		Downed = false,
@@ -2598,8 +2605,9 @@ return {
 				hudState.BarHealth(health(t))
 			end
 			local isGrowing = hudState.BarMax() ~= hudState.MaxHealth()
-			local bite = BarJuice.Step(healthChase, hudState.BarHealth(), hudState.BarMax(), dt, now, isGrowing)
-			BarJuice.Write(hudState.HealthTrack, healthChase, bite, hudState.BarHealth() / hudState.BarMax(), now)
+			local bite, given = BarJuice.Step(healthChase, hudState.BarHealth(), hudState.BarMax(), dt, now, isGrowing)
+			local share = hudState.BarHealth() / hudState.BarMax()
+			BarJuice.Write(hudState.HealthTrack, healthChase, bite, share, now, given)
 			local drillBite = BarJuice.Step(drillChase, drillHealth, 1, dt, now, false)
 			BarJuice.Write(hudState.Drill.Bar, drillChase, drillBite, drillHealth, now)
 			MissionPanel.Sync(hudState, missionSeen.Goal, missionSeen.Pair, now, dt, false, function(source, at)
@@ -2684,10 +2692,11 @@ return {
 		local weaponUpgrade = WeaponUpgrade.Build(hudState, weaponPicture, Upgrades.PICTURE_SIZE, Upgrades.PICTURE_TILT)
 		local healthUpgrade = HealthUpgrade.Build(hudState, Upgrades.HEALTH_PICTURE, Upgrades.HEALTH_PICTURE_SIZE)
 		-- Where a match draws it: over the character, in the middle of the screen (the designer's stood right of it).
-		local healthBar = HealthBar.Build(hudState, {
+		local healthBar = PlayerBar.Own(hudState, Overhead.WIDTH, Overhead.HEIGHT, function()
+			return not props.controls.FirstPerson()
+		end, {
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.new(0.5, 0, 0, 465),
-			Size = UDim2.fromOffset(200, 22),
 			Visible = not props.controls.FirstPerson(),
 		})
 		local squad = Squad.Build(

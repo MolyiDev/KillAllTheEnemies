@@ -113,8 +113,8 @@ function Parts.GemsWord(props: { [any]: any }, size: number?): Frame
 	words.Name = "GemsWord"
 	words.AnchorPoint = Vector2.new(0.5, 0.5)
 	words.Size = size or Parts.GEMS_TEXT
-	words.Color = Parts.GEM_BLUE
-	words.Text = "GEMS"
+	words.Color = words.Color or Parts.GEM_BLUE
+	words.Text = words.Text or "GEMS"
 	words.ZIndex = 5
 	return Lettered.Words(words)
 end

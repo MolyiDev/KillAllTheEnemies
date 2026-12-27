@@ -26,6 +26,9 @@ local AchievementsCore = H.require(CORE .. "AchievementsCore")
 local DataCore = H.require(CORE .. "DataCore")
 local EIcons = H.require("ReplicatedStorage/Types/Enums/EIcons")
 H.Stub("ServerScriptService/GlobalServer/Utils/prizes", {})
+for _, name in { "AnalyticsEventsService", "DatabaseService" } do
+	H.Stub(`ServerScriptService/GlobalServer/Services/{name}`, {})
+end
 local savedThings = H.require("ServerScriptService/GlobalServer/Utils/savedThings")
 
 -- ============================== The cards ==============================

@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
+local Conch = require(ReplicatedStorage.Packages.conch)
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local vide = require(ReplicatedStorage.Packages.vide)
 local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
@@ -27,6 +28,7 @@ local Types = require(script.Types)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local classAvatar = require(script.Parent.Parent.Utils.classAvatar)
+local photoTest = require(script.Parent.Parent.Utils.photoTest)
 local fitBody = require(ReplicatedStorage.GlobalShared.Utils.Functions.fitBody)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
@@ -283,6 +285,19 @@ ServerNetworkResults.Show.On(function(record: TProfile.TMatchRecord)
 end)
 
 LobbyEnteringController.OnStart = function()
+	Conch.register("photo", {
+		permissions = {},
+		description = "Capture the squad's old photo with you in it, and try Roblox's share menu and SAVE on this device",
+		arguments = function() end,
+		callback = function()
+			-- The last run's results hold the camera.
+			actions.Close()
+			while isStaged do
+				task.wait()
+			end
+			photoTest.RunAsync()
+		end,
+	})
 	-- On a pad: the selection on LOBBY, and B does what it does.
 	GamepadController.Screen({
 		Name = "LastRun",

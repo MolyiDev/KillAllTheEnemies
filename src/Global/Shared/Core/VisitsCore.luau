@@ -69,6 +69,7 @@ VisitsCore.SCREENS = table.freeze({
 	"Receipt",
 	"Admin",
 	"SaveNotice",
+	"LessonSkip",
 })
 
 -- What the list may grow to. MAX_CHARS is its length as JSON, what a DataStore counts: about 1% of the 4,194,304 a key

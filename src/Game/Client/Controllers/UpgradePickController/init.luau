@@ -32,6 +32,7 @@ local TextFit = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextF
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
+local WorldPrompt = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.WorldPrompt)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local UpgradesCore = require(ReplicatedStorage.GlobalShared.Core.UpgradesCore)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
@@ -122,6 +123,7 @@ local function onTriggered(face: upgradePodShow.TFace)
 	if face.Index == upgradePodPieces.DIE_FACE then
 		if MatchController.Gold < hand.RerollPrice then
 			uiSounds.Play("Back")
+			WorldPrompt.Refuse(face.Prompt, Translate.Mark("NOT ENOUGH GOLD"))
 			cannotAfford("Reroll")
 			return
 		end

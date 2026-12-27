@@ -54,6 +54,8 @@ local CATCHERS = table.freeze({
 })
 -- A focus that will not take (its screen still being built, still sliding in) is tried this many frames.
 local MAX_APPLY_FRAMES = 30
+-- And at least this long (seconds): thirty frames of a fast screen are over before a turned page is drawn.
+local MIN_APPLY_SECONDS = 0.5
 -- The left stick is held left or right (HeldDirection) once tilted this far that way.
 local STICK_TILT = 0.5
 -- The ticks in the hands as the selection moves and as A presses it.
@@ -291,12 +293,12 @@ local function applyFocus()
 	isApplying = true
 	task.spawn(function()
 		local seen = applyToken
-		local framesLeft = MAX_APPLY_FRAMES
+		local framesLeft, since = MAX_APPLY_FRAMES, os.clock()
 		while true do
 			RunService.Heartbeat:Wait()
 			if applyToken ~= seen then
 				seen = applyToken
-				framesLeft = MAX_APPLY_FRAMES
+				framesLeft, since = MAX_APPLY_FRAMES, os.clock()
 			end
 			if not GamepadController.IsGamepad() or desiredFocus == nil then
 				if GuiService.SelectedObject ~= nil then GuiService.SelectedObject = nil end
@@ -308,7 +310,7 @@ local function applyFocus()
 				if GuiService.SelectedObject == gui then break end
 			end
 			framesLeft -= 1
-			if framesLeft <= 0 then break end
+			if framesLeft <= 0 and os.clock() - since >= MIN_APPLY_SECONDS then break end
 		end
 		isApplying = false
 	end)

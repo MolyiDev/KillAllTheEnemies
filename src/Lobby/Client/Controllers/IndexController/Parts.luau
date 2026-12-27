@@ -282,7 +282,7 @@ function Parts.PotionColor(recipe: TData.TPotion): Color3
 	return if shard then shard.Color else Palette.Violet
 end
 
--- Whether `recipeId` wears NEW: found and not shown yet, or shown this session and not picked since.
+-- Whether `recipeId` wears NEW: found and not shown yet, or shown this session and not read since.
 function Parts.IsPotionNew(state: Types.TIndexState, recipeId: number): boolean
 	if state.PotionsUnread()[recipeId] then return true end
 	local found = state.Potions()[recipeId]

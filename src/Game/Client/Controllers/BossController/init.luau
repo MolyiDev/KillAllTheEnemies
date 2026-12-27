@@ -674,6 +674,21 @@ local function onAttack(boss: TBoss, index: number, from: Vector3, yaw: number, 
 	end
 end
 
+-- It breaks off the move it is in: what that still had coming, what it had in the air and its cues go as they do when
+-- it falls (release), and its clip blends into what it does next. What it left on the floor stays.
+local function onBreakOff(boss: TBoss)
+	table.clear(boss.Timeline)
+	trexSounds.FadeOut(boss.InstanceId, Tune.LET_GO_SOUND_SECONDS)
+	trexFx.LetGo()
+	if boss.Data.AnimationSet == "Spider" then
+		spiderFx.LetGo()
+		Spider.BreakOff(boss)
+	end
+	if RedQueen.Is(boss) then RedQueen.BreakOff(boss) end
+	EnemiesController.StopMoves(boss.InstanceId)
+	EnemiesController.Drive(boss.InstanceId, nil)
+end
+
 -- The run: drawn along its line at `speed`, held at its end until the skid takes it.
 local function onChargeRun(boss: TBoss, from: Vector3, to: Vector3, speed: number)
 	local id = boss.InstanceId
@@ -1085,7 +1100,8 @@ local function setBeams(boss: TBoss, guardIds: { number })
 	end
 end
 
--- `total` 0 with the boss itself for its only guard: its shield is up ahead of what will hold it (BossService's raiseEarly).
+-- `total` 0 with the boss itself for its only guard: its shield is up with nothing to kill for it (BossService's
+-- sendBareShield).
 local function onShield(boss: TBoss, guardIds: { number }, total: number)
 	local holders = if total > 0 then guardIds else {}
 	boss.Guards = holders
@@ -1248,7 +1264,7 @@ local function hurt(boss: TBoss)
 	EnemiesController.Flash(id)
 	local at = WeaponController.BossContact(id) or bonePosition(boss, "Chest") or (here.Position + UP * Tune.BOSS_CHEST)
 	if boss.Data.AnimationSet == "Spider" then
-		spiderFx.Shatter(at, if RedQueen.Is(boss) then RedQueen.FLESH else nil)
+		spiderFx.Shatter(at, if RedQueen.Is(boss) then RedQueen.SHELL else nil)
 		spiderSounds.Play("Shatter", at)
 		-- A take a quarter, in order: the first quarter gone plays the first.
 		spiderSounds.PlayTake("Hurt", Tune.QUARTERS - boss.Quarters, headOf(boss, here.Position), boss.InstanceId)
@@ -1291,7 +1307,10 @@ local function release(boss: TBoss)
 	table.clear(boss.Timeline)
 	trexSounds.FadeOut(boss.InstanceId, Tune.LET_GO_SOUND_SECONDS)
 	trexFx.LetGo()
-	if boss.Data.AnimationSet == "Spider" then spiderFx.LetGo() end
+	if boss.Data.AnimationSet == "Spider" then
+		spiderFx.LetGo()
+		Spider.BreakOff(boss)
+	end
 	if RedQueen.Is(boss) then RedQueen.Release(boss) end
 	if boss.Data.AnimationSet == "CrystalTRex" then Crystal.Release(boss, boss.IsTaken) end
 end
@@ -1449,6 +1468,10 @@ ServerNetworkBosses.Move.On(
 		trexFx.SetBare(boss.Data.AnimationSet == "CrystalTRex")
 		if move == EBossMoves.Attack then
 			onAttack(boss, index, from, value, tempo)
+		elseif move == EBossMoves.BreakOff then
+			onBreakOff(boss)
+		elseif move == EBossMoves.SprayOver then
+			Spider.OnSprayOver(api, boss, from, tempo)
 		elseif move == EBossMoves.ChargeRun then
 			onChargeRun(boss, from, to, value)
 		elseif move == EBossMoves.Skid then

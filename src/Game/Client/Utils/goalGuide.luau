@@ -1,15 +1,17 @@
 -- Where the run wants this player to go now, shown as the tutorial shows its crystal (the user's, 2026-12-26: a tester
 -- stood at wave 6 with none of the six broken): arrows on the floor from their feet to it (podGuide), round what is in
--- the way (navRoute), and a beat on it, gold rings out of its foot. A mission's thing and an event's each keep a goal
--- here (New), told of every one that is coming (Expect), stands (Stand) and is over (Drop); of several the nearest is
--- shown, and it changing hands is seen, the arrows whipping round. One at a time
--- (EPriority).
+-- the way (navRoute), and a beat on it, gold rings out of its foot. A mission's thing, an event's, a boss's chest each
+-- keep a goal here (New), told of every one that is coming (Expect), stands (Stand) and is over (Drop).
 --
--- It asks only while it helps. A thing to be shot (Until "Struck") is let be once this player has hit it, and asked for
--- again after AGAIN seconds without a hit; a place to be (Until "Near") is let be once they are in it, and again once
--- they are BACK studs out. As it starts to ask it calls: three quick beats, heard, the arrows dealt from their feet;
--- and calls again, each time later than the last, while they come no nearer. It is quiet under a boss, through a rest,
--- in a scene and for a body that is down (Context).
+-- **Everything that stands has its arrows until it is over** (the user's, 2026-12-26: they went out as another crystal
+-- was hit): two crystals have two trails, an event's thing one beside them, and where two ways run together only one is
+-- laid (podGuide's Row, in the order of EPriority, then the nearest to walk to). A place reached has no
+-- arrows left to lay.
+-- The beat is what lets be: a thing to be shot (Until "Struck") beats no more once this player has hit it, and again
+-- after AGAIN seconds without a hit; a place to be (Until "Near") once they are in it, and again once they are BACK
+-- studs out. As a goal starts to ask it calls: three quick beats, heard, white run out along its arrows; and calls
+-- again, each time later than the last, while they come no nearer. All of it is gone under a boss, through a rest (but
+-- for a goal of the rest's: InRest), in a scene and for a body that is down (Context).
 -- On os.clock, as podGuide.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -27,16 +29,22 @@ local Tune = table.freeze({
 	-- The tutorial's gold (TutorialController/Shoot): here is where you go.
 	GOLD = Color3.fromRGB(255, 193, 59),
 	PALE = Color3.fromRGB(255, 240, 190),
-	-- The nearest is looked for this often; another takes its place only this many studs nearer, or this share.
-	PICK_EVERY = 0.25,
+	-- The most arrows a trail has, by how many trails are out.
+	MOST = table.freeze({ 10, 8, 6 }),
+	-- Of one goal's, the nearest's trail is the one that lies whole: looked for this often, another takes its place
+	-- only this many studs nearer, and this share.
+	RANK_EVERY = 0.25,
 	GAP = 8,
 	GAP_SHARE = 0.2,
+	-- A trail reached is laid again this far out of its end.
+	OUT = 4,
 	-- The way's corners are kept up this often. A frame gives a way still being worked out FLOOD seconds, and the
 	-- arrows wait for it up to WAIT, then lie straight.
 	FOLLOW_EVERY = 0.1,
 	FLOOD = 0.001,
 	WAIT = 3,
-	-- Struck, it is let be this long after the last hit; with another left, one that is over hands on after NEXT.
+	-- Struck, it beats no more for this long after the last hit; with another left, one that is over hands on after
+	-- NEXT.
 	AGAIN = 12,
 	NEXT = 1.2,
 	-- Left, a place is asked for again this far out of it, or its goal's own Back.
@@ -61,8 +69,10 @@ local Tune = table.freeze({
 })
 
 -- One thing that may be asked for: its place on the floor, where the arrows end off it, how far its rings run, where
--- the arrows pour in, whether it stands, and since when.
+-- the arrows pour in, whether it stands, and since when; its trail (nil: none yet), whether they are at its end, and
+-- when its corners are kept up next.
 type TSpot = {
+	Goal: any,
 	Name: any,
 	At: Vector3,
 	Stop: number,
@@ -72,13 +82,17 @@ type TSpot = {
 	OpenAt: number,
 	Route: navRoute.TRoute,
 	Corners: { Vector3 },
+	Trail: podGuide.TGuide?,
+	IsIn: boolean,
+	FollowAt: number,
 }
 
--- Of two goals with something standing, the higher is shown: what goes soonest.
+-- Of two goals with something standing, the higher's trail lies whole and is Place's: what goes soonest.
 goalGuide.EPriority = table.freeze({
 	Mission = 1,
 	Event = 2,
 	Pod = 3,
+	Chest = 4,
 })
 
 export type TSpec = {
@@ -91,6 +105,8 @@ export type TSpec = {
 	Back: number?,
 	-- Whether this player needs it shown now (nil: always).
 	IsWanted: (() -> boolean)?,
+	-- Shown through a rest too.
+	InRest: boolean?,
 }
 
 export type TGoal = {
@@ -98,6 +114,14 @@ export type TGoal = {
 	Spots: { [any]: TSpot },
 	QuietUntil: number,
 	IsNear: boolean,
+	-- Whether it asks now, when it beats and calls next, the loud beats left, how often it has called and how far its
+	-- nearest was as it last did.
+	IsAsking: boolean,
+	BeatAt: number,
+	CallAt: number,
+	LoudLeft: number,
+	Calls: number,
+	CalledFrom: number,
 }
 
 -- Filled by its owner (MissionsController): the root of this player's living body, whether nothing else has them now,
@@ -120,38 +144,30 @@ local Context = goalGuide.Context
 
 local goals: { TGoal } = {}
 local connection: RBXScriptConnection? = nil
-local trail: podGuide.TGuide? = nil
--- What is asked for now (nil: nothing), and whether it was last frame.
-local shown: TSpot? = nil
-local shownGoal: TGoal? = nil
-local isAsking = false
-local pickAt, followAt, beatAt, callAt = 0, 0, 0, 0
-local loudLeft, calls = 0, 0
--- How far it was as it last called.
-local calledFrom = math.huge
+-- What stands, by its goal's priority, then the nearest first.
+local standing: { TSpot } = {}
+local rankAt = 0
+-- The trails out, in that order.
+local row = podGuide.Row
 
 local function feetOf(): Vector3?
 	local root = Context.RootOf()
 	return if root then root.Position - Vector3.yAxis * Tune.BODY else nil
 end
 
--- The trail, made with the first thing asked for and kept for the rest.
-local function trailTo(spot: TSpot): podGuide.TGuide
-	local made = trail
-	if made then
-		made.Corners = spot.Corners
-		podGuide.Aim(made, spot.At, spot.Stop, spot.Middle)
-		return made
-	end
+local function trailOf(spot: TSpot): podGuide.TGuide
+	local made = spot.Trail
+	if made then return made end
 	local new = podGuide.NewRound(spot.At, spot.Stop, spot.Middle, Tune.GOLD, Tune.PALE, feetOf)
 	new.Corners = spot.Corners
 	new.FloorAt = navRoute.FloorAt
-	trail = new
+	new.Row = row
+	spot.Trail = new
 	return new
 end
 
-local function hideTrail()
-	local made = trail
+local function hideTrail(spot: TSpot)
+	local made = spot.Trail
 	if made then podGuide.SetShown(made, false) end
 end
 
@@ -163,23 +179,13 @@ local function hasOpen(goal: TGoal): boolean
 	return false
 end
 
--- The goal that has the player: the highest with something standing, whether it asks or lets be.
-local function ownerOf(): TGoal?
-	local best: TGoal? = nil
-	for _, goal in goals do
-		if best and best.Spec.Priority >= goal.Spec.Priority then continue end
-		if hasOpen(goal) then best = goal end
-	end
-	return best
-end
-
 -- How far `spot` is to walk from `feet`, or straight until its way is known.
 local function farOf(spot: TSpot, feet: Vector3): number
 	return navRoute.Far(spot.Route, feet) or ((spot.At - feet) * FLAT).Magnitude
 end
 
--- The nearest of `goal`'s that stand, `current` kept while it is as good as any.
-local function nearestOf(goal: TGoal, feet: Vector3, current: TSpot?): TSpot?
+-- The nearest of `goal`'s that stand.
+local function nearestOf(goal: TGoal, feet: Vector3): TSpot?
 	local best: TSpot?, least = nil, math.huge
 	for _, spot in goal.Spots do
 		if not spot.IsOpen then continue end
@@ -188,40 +194,52 @@ local function nearestOf(goal: TGoal, feet: Vector3, current: TSpot?): TSpot?
 			best, least = spot, far
 		end
 	end
-	if not current or best == current or goal.Spots[current.Name] ~= current then return best end
-	local mine = farOf(current, feet)
-	return if least < mine - math.max(Tune.GAP, mine * Tune.GAP_SHARE) then best else current
+	return best
 end
 
--- Whether `goal` asks for `spot` of a player whose feet are at `feet`; a place is told whether they are in it.
-local function isWanting(goal: TGoal, spot: TSpot, feet: Vector3, now: number): boolean
-	local isWanted = goal.Spec.IsWanted
-	if isWanted and not isWanted() then return false end
+-- Whether `goal` may show its things to this player now.
+local function isWanted(goal: TGoal, isResting: boolean): boolean
+	if isResting and not goal.Spec.InRest then return false end
+	local wants = goal.Spec.IsWanted
+	return not wants or wants()
+end
+
+-- Whether `goal` beats for a player whose feet are at `feet`; a place is told whether they are in it.
+local function isBeating(goal: TGoal, feet: Vector3, now: number): boolean
 	if goal.Spec.Until == "Struck" then return now >= goal.QuietUntil end
-	local away = ((spot.At - feet) * FLAT).Magnitude
-	goal.IsNear = away < spot.Stop + (if goal.IsNear then goal.Spec.Back or Tune.BACK else 0)
+	local out = if goal.IsNear then goal.Spec.Back or Tune.BACK else 0
+	goal.IsNear = false
+	for _, spot in goal.Spots do
+		if spot.IsOpen and ((spot.At - feet) * FLAT).Magnitude < spot.Stop + out then goal.IsNear = true end
+	end
 	return not goal.IsNear
 end
 
-local function call(spot: TSpot, feet: Vector3, now: number)
-	calls += 1
-	callAt = now + math.min(Tune.CALL * calls, Tune.CALL_MOST)
-	calledFrom = farOf(spot, feet)
-	loudLeft, beatAt = Tune.LOUD, now
-	local made = trail
-	if made and made.IsShown then podGuide.Deal(made) end
+local function call(goal: TGoal, far: number, now: number)
+	goal.Calls += 1
+	goal.CallAt = now + math.min(Tune.CALL * goal.Calls, Tune.CALL_MOST)
+	goal.CalledFrom = far
+	goal.LoudLeft, goal.BeatAt = Tune.LOUD, now
+	for _, spot in goal.Spots do
+		local made = spot.Trail
+		if made then podGuide.Call(made) end
+	end
 end
 
-local function beat(goal: TGoal, spot: TSpot, now: number)
-	local isLoud = loudLeft > 0
-	loudLeft = math.max(loudLeft - 1, 0)
-	beatAt = now + (if loudLeft > 0 then Tune.LOUD_EVERY else Tune.BEAT)
-	local ring = spot.Ring * (if isLoud then Tune.LOUD_RING else 1)
-	siegeFx.Wave(spot.At, ring, Tune.RING_SECONDS, Tune.GOLD, math.min(ring * Tune.RING_THICK, Tune.THICK_MOST))
-	siegeFx.Glints(spot.Middle, Tune.GLINTS, Tune.GOLD)
-	if isLoud then SoundsCore.PlayFlatNamed("Station.Field", "Beckon") end
+-- Every one of `goal`'s beats at once, heard once.
+local function beat(goal: TGoal, now: number)
+	local isLoud = goal.LoudLeft > 0
+	goal.LoudLeft = math.max(goal.LoudLeft - 1, 0)
+	goal.BeatAt = now + (if goal.LoudLeft > 0 then Tune.LOUD_EVERY else Tune.BEAT)
 	local own = goal.Spec.Beat
-	if own then own(spot.Name, isLoud) end
+	for _, spot in goal.Spots do
+		if not spot.IsOpen then continue end
+		local ring = spot.Ring * (if isLoud then Tune.LOUD_RING else 1)
+		siegeFx.Wave(spot.At, ring, Tune.RING_SECONDS, Tune.GOLD, math.min(ring * Tune.RING_THICK, Tune.THICK_MOST))
+		siegeFx.Glints(spot.Middle, Tune.GLINTS, Tune.GOLD)
+		if own then own(spot.Name, isLoud) end
+	end
+	if isLoud then SoundsCore.PlayFlatNamed("Station.Field", "Beckon") end
 end
 
 -- One way still being worked out, carried on a slice.
@@ -229,27 +247,83 @@ local function floodOne()
 	local untilAt = os.clock() + Tune.FLOOD
 	for _, goal in goals do
 		for _, spot in goal.Spots do
-			if spot.Route.IsReady then continue end
+			if navRoute.IsFresh(spot.Route) then continue end
 			navRoute.Step(spot.Route, untilAt)
 			return
 		end
 	end
 end
 
+-- Its beat and its calls, while it asks.
+local function stepBeat(goal: TGoal, feet: Vector3, now: number)
+	if not isBeating(goal, feet, now) then
+		goal.IsAsking = false
+		return
+	end
+	if not goal.IsAsking then
+		goal.IsAsking, goal.Calls = true, 0
+		goal.CallAt = now
+	end
+	if now >= goal.CallAt then
+		local nearest = nearestOf(goal, feet)
+		local far = if nearest then farOf(nearest, feet) else 0
+		-- On their way there, they are not called again.
+		if goal.Calls > 0 and far < goal.CalledFrom - Tune.NEARER then
+			goal.CalledFrom, goal.CallAt = far, now + Tune.CALL
+		else
+			call(goal, far, now)
+		end
+	end
+	if now >= goal.BeatAt then beat(goal, now) end
+end
+
+-- One thing's trail, laid while there is some way to walk to it.
+local function stepTrail(spot: TSpot, feet: Vector3, now: number)
+	local away = ((spot.At - feet) * FLAT).Magnitude
+	spot.IsIn = away < spot.Stop + (if spot.IsIn then Tune.OUT else 0)
+	if spot.IsIn then
+		hideTrail(spot)
+		return
+	end
+	if now >= spot.FollowAt then
+		spot.FollowAt = now + Tune.FOLLOW_EVERY
+		navRoute.Follow(spot.Route, feet, spot.Corners)
+	end
+	if not spot.Trail and not spot.Route.IsReady and now - spot.OpenAt < Tune.WAIT then return end
+	local made = trailOf(spot)
+	table.insert(row, made)
+	podGuide.SetShown(made, true)
+end
+
+-- Of one goal's, one plainly nearer goes before.
+local function rank(feet: Vector3, now: number)
+	if now < rankAt then return end
+	rankAt = now + Tune.RANK_EVERY
+	for index = 2, #standing do
+		local before, spot = standing[index - 1], standing[index]
+		if before.Goal ~= spot.Goal then continue end
+		local far = farOf(before, feet)
+		if farOf(spot, feet) >= far - math.max(Tune.GAP, far * Tune.GAP_SHARE) then continue end
+		standing[index - 1], standing[index] = spot, before
+	end
+end
+
 local function letBe()
-	isAsking = false
-	hideTrail()
+	for _, spot in standing do
+		hideTrail(spot)
+	end
+	for _, goal in goals do
+		goal.IsAsking = false
+	end
 end
 
 local function step()
 	local now = os.clock()
 	floodOne()
-	local goal = ownerOf()
-	if not goal then
-		shown, shownGoal = nil, nil
-		letBe()
-		for _, each in goals do
-			if next(each.Spots) ~= nil then return end
+	table.clear(row)
+	if #standing == 0 then
+		for _, goal in goals do
+			if next(goal.Spots) ~= nil then return end
 		end
 		-- Nothing is coming either.
 		if connection then
@@ -260,45 +334,30 @@ local function step()
 	end
 
 	local feet = feetOf()
-	if not feet or Context.IsResting() or not Context.IsFree() then
+	if not feet or not Context.IsFree() then
 		letBe()
 		return
 	end
-	if goal ~= shownGoal or not shown or now >= pickAt then
-		pickAt = now + Tune.PICK_EVERY
-		local spot = nearestOf(goal, feet, if goal == shownGoal then shown else nil)
-		if spot and spot ~= shown then
-			shown, shownGoal = spot, goal
-			navRoute.Follow(spot.Route, feet, spot.Corners)
-			trailTo(spot)
-			-- Another is asked for: called at once.
-			isAsking = false
+	rank(feet, now)
+	local isResting = Context.IsResting()
+	for _, goal in goals do
+		if not hasOpen(goal) then continue end
+		if isWanted(goal, isResting) then
+			stepBeat(goal, feet, now)
+			continue
+		end
+		goal.IsAsking = false
+		for _, spot in goal.Spots do
+			hideTrail(spot)
 		end
 	end
-	local spot = shown
-	if not spot then return end
-	if not isWanting(goal, spot, feet, now) then
-		letBe()
-		return
+	for _, spot in standing do
+		if isWanted(spot.Goal, isResting) then stepTrail(spot, feet, now) end
 	end
-
-	if not isAsking then
-		isAsking, calls = true, 0
-		call(spot, feet, now)
-	elseif now >= callAt then
-		-- On their way there, they are not called again.
-		if farOf(spot, feet) < calledFrom - Tune.NEARER then
-			calledFrom, callAt = farOf(spot, feet), now + Tune.CALL
-		else
-			call(spot, feet, now)
-		end
+	local most = Tune.MOST[math.min(#row, #Tune.MOST)]
+	for _, made in row do
+		made.Most = most
 	end
-	if now >= followAt then
-		followAt = now + Tune.FOLLOW_EVERY
-		navRoute.Follow(spot.Route, feet, spot.Corners)
-	end
-	if spot.Route.IsReady or now - spot.OpenAt >= Tune.WAIT then podGuide.SetShown(trail :: podGuide.TGuide, true) end
-	if now >= beatAt then beat(goal, spot, now) end
 end
 
 local function wake()
@@ -306,18 +365,42 @@ local function wake()
 	connection = RunService.PreRender:Connect(frameLabel("goalGuide", step))
 end
 
+-- `spot` off what stands, its trail let go: poured into the thing (`isPoured`), or faded where it lies.
+local function forget(spot: TSpot, isPoured: boolean)
+	local index = table.find(standing, spot)
+	if index then table.remove(standing, index) end
+	local made = spot.Trail
+	if not made then return end
+	spot.Trail = nil
+	index = table.find(row, made)
+	if index then table.remove(row, index) end
+	if isPoured and made.IsShown then podGuide.Pour(made) end
+	podGuide.Destroy(made)
+end
+
 -- ===== API
 
 -- A goal of the run's, kept for the session: nothing is shown until one of its things stands.
 function goalGuide.New(spec: TSpec): TGoal
-	local goal: TGoal = { Spec = spec, Spots = {}, QuietUntil = 0, IsNear = false }
+	local goal: TGoal = {
+		Spec = spec,
+		Spots = {},
+		QuietUntil = 0,
+		IsNear = false,
+		IsAsking = false,
+		BeatAt = 0,
+		CallAt = 0,
+		LoudLeft = 0,
+		Calls = 0,
+		CalledFrom = math.huge,
+	}
 	table.insert(goals, goal)
 	return goal
 end
 
 -- Where the run wants this player now, on the floor; nil with nothing standing.
 function goalGuide.Place(): Vector3?
-	local spot = shown
+	local spot = standing[1]
 	return if spot then spot.At else nil
 end
 
@@ -325,7 +408,9 @@ end
 function goalGuide.Expect(goal: TGoal, name: any, at: Vector3)
 	local had = goal.Spots[name]
 	if had and had.At == at then return end
+	if had then forget(had, false) end
 	goal.Spots[name] = {
+		Goal = goal,
 		Name = name,
 		At = at,
 		Stop = 0,
@@ -335,6 +420,9 @@ function goalGuide.Expect(goal: TGoal, name: any, at: Vector3)
 		OpenAt = 0,
 		Route = navRoute.New(at),
 		Corners = {},
+		Trail = nil,
+		IsIn = false,
+		FollowAt = 0,
 	}
 	wake()
 end
@@ -346,41 +434,33 @@ function goalGuide.Stand(goal: TGoal, name: any, at: Vector3, stop: number, ring
 	if spot.IsOpen then return end
 	-- The first of a new lot is asked for whatever was struck before.
 	if not hasOpen(goal) then
-		goal.QuietUntil, goal.IsNear = 0, false
+		goal.QuietUntil, goal.IsNear, goal.IsAsking = 0, false, false
 	end
 	spot.Stop, spot.Ring, spot.Middle = stop, ring, middle
 	spot.IsOpen, spot.OpenAt = true, os.clock()
+	local place = #standing + 1
+	while place > 1 and standing[place - 1].Goal.Spec.Priority < goal.Spec.Priority do
+		place -= 1
+	end
+	table.insert(standing, place, spot)
 end
 
--- A blow of `attackerId`'s on `name`: this player's lets it be, the arrows poured into it.
-function goalGuide.Struck(goal: TGoal, name: any, attackerId: number)
-	if not Context.IsSelf(attackerId) then return end
-	local now = os.clock()
-	local wasAsking = isAsking and shownGoal == goal and now >= goal.QuietUntil
-	goal.QuietUntil = now + Tune.AGAIN
-	local spot, made = goal.Spots[name], trail
-	if not wasAsking or not spot or not made or not made.IsShown then return end
-	isAsking = false
-	made.Door = spot.Middle
-	podGuide.Pour(made)
+-- A blow of `attackerId`'s on one of `goal`'s: this player's quiets its beat, never its arrows.
+function goalGuide.Struck(goal: TGoal, attackerId: number)
+	if Context.IsSelf(attackerId) then goal.QuietUntil = os.clock() + Tune.AGAIN end
 end
 
--- `name` is over: done with (`isDone`: the arrows still out pour into it, and what is left of the goal is asked for
--- next), or taken away.
+-- `name` is over: done with (`isDone`: the arrows still out pour into it, and what is left of the goal calls next), or
+-- taken away.
 function goalGuide.Drop(goal: TGoal, name: any, isDone: boolean)
 	local spot = goal.Spots[name]
 	if not spot then return end
 	goal.Spots[name] = nil
-	if isDone then goal.QuietUntil = os.clock() + Tune.NEXT end
-	if shown ~= spot then return end
-	shown, isAsking = nil, false
-	local made = trail
-	if not made or not made.IsShown then return end
 	if isDone then
-		podGuide.Pour(made)
-	else
-		podGuide.SetShown(made, false)
+		goal.QuietUntil = os.clock() + Tune.NEXT
+		goal.IsAsking = false
 	end
+	forget(spot, isDone)
 end
 
 return goalGuide

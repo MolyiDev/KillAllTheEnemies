@@ -9,6 +9,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local Grid = require(script.Parent.Grid)
+local HowToGear = require(script.Parent.HowToGear)
 local Info = require(script.Parent.Info)
 local Locker = require(script.Parent.Locker)
 local Parts = require(script.Parent.Parts)
@@ -74,6 +75,7 @@ function Screen.Build(state: Types.TEquipmentState, actions: Types.TEquipmentAct
 			Kept.Later(function(): Instance
 				return Locker.Build(lockerState, actions, isLockerUp)
 			end, isLockerUp),
+			HowToGear.Button(state, actions),
 		}),
 	}
 end

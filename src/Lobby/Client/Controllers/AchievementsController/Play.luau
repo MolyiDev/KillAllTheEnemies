@@ -1,8 +1,8 @@
 --!nonstrict
 -- Plays a look's beats (Parts.Replay) as its clock reaches them: the wall scrolled to what is next, the medal's way off
--- it and home, each strike, each prize thrown, and the server told once all of it has been seen. The pieces draw
--- themselves off the same replay; this is what happens once at a moment. What it does is handed in (THooks), so the
--- story plays the very beats the game does.
+-- it and home, each strike, each prize thrown, and the controller told once all of it has played (Over; the server
+-- paid as the look began). The pieces draw themselves off the same replay; this is what happens once at a moment. What
+-- it does is handed in (THooks), so the story plays the very beats the game does.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local AchievementsCore = require(ReplicatedStorage.GlobalShared.Core.AchievementsCore)
 local Parts = require(script.Parent.Parts)
@@ -18,7 +18,7 @@ local FILL_TICKS = 5
 -- Sent home this soon after its last prize has left, at the soonest.
 local SKIP_AFTER = 0.12
 
-export type TCue = "Fill" | "Quick" | "Leave" | "Charge" | "Strike" | "Forge" | "Land"
+export type TCue = "Fill" | "Quick" | "Leave" | "Rise" | "Charge" | "Strike" | "Forge" | "Land"
 export type THooks = {
 	-- `step` counts the ticks of a run, 0 the first; `index` is the achievement it is about.
 	Sound: (cue: TCue, index: number, step: number) -> (),
@@ -28,7 +28,7 @@ export type THooks = {
 	-- Prize `order` of the one on the stage leaves; every prize of those struck on the wall leaves together.
 	Pay: (index: number, order: number) -> (),
 	PayTogether: (indexes: { number }) -> (),
-	Seen: () -> (),
+	Over: () -> (),
 }
 
 export type TPlay = {
@@ -75,6 +75,7 @@ function Play.New(state: Types.TAchievementsState, hooks: THooks): TPlay
 			pick(index, now)
 			hooks.Sound("Leave", index, 0)
 		end
+		if reached(now, finish.StrikeAt - Beat.RISE, `{order}Rise`) then hooks.Sound("Rise", index, 0) end
 		local chargeAt = finish.StartAt + Beat.FLY
 		local ticks = if LIST[index].IsHardest then HARDEST_TICKS else CHARGE_TICKS
 		for tick = 1, ticks do
@@ -197,14 +198,14 @@ function Play.New(state: Types.TAchievementsState, hooks: THooks): TPlay
 
 		if now >= (state.Replay() :: Types.TReplay).EndsAt then
 			isOver = true
-			hooks.Seen()
+			hooks.Over()
 		end
 	end
 
 	function play.Settle()
 		if isOver then return end
 		isOver = true
-		hooks.Seen()
+		hooks.Over()
 	end
 
 	return play

@@ -18,6 +18,7 @@ local EnemiesService = require(script.Parent.Parent.Parent.EnemiesService)
 local EnemyMovementService = require(script.Parent.Parent.Parent.EnemyMovementService)
 local Shares = require(script.Parent.Parent.Parent.EventsService.Shares)
 local RoundService = require(script.Parent.Parent.Parent.RoundService)
+local Bursts = require(script.Parent.Parent.Bursts)
 local Raises = require(script.Parent.Parent.Raises)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
@@ -129,9 +130,6 @@ type TCrystal = {
 	Nodes: { number },
 }
 
--- A body a burst will reach: the game clock it goes at, and whose kill it is.
-type TDoomed = { At: number, By: jecs.Entity<any>? }
-
 local Crystals = {}
 
 Crystals.Name = "Crystals"
@@ -142,14 +140,12 @@ Crystals.ComesBack = nil :: number?
 local standing: { [number]: TCrystal } = {}
 local broken = 0
 local settlesAt = 0
-local doomed: { [jecs.Entity<any>]: TDoomed } = {}
+-- The bodies a burst will reach, each with its burst.
+local doomed: Bursts.TDoomed = {}
 -- Holes broken ones left, their nodes walled until each clock.
 local pits: { { At: number, Nodes: { number } } } = {}
 local healthAccumulator = 0
 local reusableBodies: { jecs.Entity<any> } = {}
-local reusableKilled: { [any]: { jecs.Entity<any> } } = {}
--- doomed's key for a kill that is nobody's.
-local NOBODY = {}
 
 function Crystals.Done(): number
 	return broken
@@ -275,12 +271,12 @@ end
 -- game seconds the last one takes.
 local function doom(bodies: { jecs.Entity<any> }, at: vector, speed: number, now: number, by: jecs.Entity<any>?): number
 	local longest = 0
+	local burst: Bursts.TBurst = { At = at, Since = now, Speed = speed, By = by }
 	for _, entity in bodies do
 		local position = EnemyWorld:get(entity, Components.Position)
 		if not position then continue end
-		local after = vector.magnitude(position - at) / speed
-		longest = math.max(longest, after)
-		doomed[entity] = { At = now + after, By = by }
+		longest = math.max(longest, vector.magnitude(position - at) / speed)
+		doomed[entity] = burst
 	end
 
 	return longest
@@ -436,35 +432,6 @@ local function stepCrystal(crystal: TCrystal, now: number, isHealthDue: boolean)
 	ServerNetworkMissions.CrystalHealth.FireAll(crystal.Slot, share)
 end
 
--- The bodies a burst has reached, blown apart together: one volley for each player whose burst it is.
-local function stepDoomed(now: number)
-	if next(doomed) == nil then return end
-	table.clear(reusableKilled)
-	for entity, fate in doomed do
-		if now < fate.At then continue end
-		doomed[entity] = nil
-		if not EnemyWorld:contains(entity) then continue end
-		local by: any = fate.By
-		if not by or not World:contains(by) then by = NOBODY end
-		local list = reusableKilled[by]
-		if not list then
-			list = {}
-			reusableKilled[by] = list
-		end
-		table.insert(list, entity)
-	end
-
-	for by, list in reusableKilled do
-		local toughest = 1
-		for _, entity in list do
-			toughest = math.max(toughest, EnemyWorld:get(entity, Components.MaxHealth) or 1)
-		end
-		local damage = toughest * EnemiesService.OVERKILL_DAMAGE_RATIO
-		EnemiesService.KillMultiple(if by == NOBODY then nil else by, list, damage)
-	end
-	table.clear(reusableKilled)
-end
-
 -- ============================== A stage (MissionsService/Types)
 
 -- Lets pair `index` come. Returns whether it did: not with one standing, nobody standing, or no two floors far enough
@@ -515,7 +482,8 @@ function Crystals.SendState(player: Player)
 end
 
 function Crystals.Step(now: number, dt: number)
-	stepDoomed(now)
+	Bursts.Hold(doomed, now, settlesAt)
+	Bursts.Step(doomed, now)
 	stepPits(now)
 	if next(standing) == nil then return end
 	healthAccumulator += dt
@@ -549,6 +517,7 @@ function Crystals.Reset()
 	end
 	table.clear(pits)
 	table.clear(doomed)
+	Bursts.LetGo()
 	broken = 0
 	settlesAt = 0
 end

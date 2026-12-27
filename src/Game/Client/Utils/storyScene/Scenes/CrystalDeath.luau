@@ -2487,6 +2487,7 @@ return table.freeze({
 		{ At = 8.38, Group = "Bosses.TRexStory", Name = "FallsApart" },
 		{ At = 10.51, Group = "Bosses.TRexStory", Name = "EyeOut" },
 		{ At = 10.8, Group = "Bosses.TRexStory", Name = "DayComes" },
+		{ At = 11.8, Group = "Bosses.SceneRings", Name = "CrystalDeath" },
 	},
 	Sweep = 7.2291,
 })

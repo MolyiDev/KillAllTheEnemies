@@ -101,7 +101,7 @@ function skinStrip.Build(spec: TSpec): { Instance }
 		GroupTransparency = spec.PlateFade,
 		Visible = spec.Visible,
 		ZIndex = 3,
-		Components.Panel({ Brackets = true }, {
+		Components.Panel({ Brackets = true, HasInsetLine = false }, {
 			Name = "Plate",
 			Position = UDim2.fromOffset(48, 48),
 			Size = UDim2.fromOffset(Layout.PLATE_SIZE.X, Layout.PLATE_SIZE.Y),

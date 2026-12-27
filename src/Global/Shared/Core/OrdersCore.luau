@@ -1,8 +1,8 @@
 -- The orders' rules, the same in every place (the Game place counts progress, the lobby shows the boards and pays the
 -- claims): two boards, Daily (a UTC day) and Weekly (a UTC week from Monday), of one order from each group. A board is
 -- dealt from the player's UserId and the period, so every server deals the same one; the profile keeps it by Name
--- (TProfile.Orders) and the wire carries Ids. Progress is capped at the goal, and a order pays its Prizes the moment it
--- reaches it, wherever that happens (Claimed: paid).
+-- (TProfile.Orders) and the wire carries Ids. Progress is capped at the goal, and a order is finished the moment it
+-- reaches it, wherever that happens (Claimed); its Prizes wait for its player's next look at ORDERS (waitingPrizes).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local IndexCore = require(ReplicatedStorage.GlobalShared.Core.IndexCore)
@@ -477,11 +477,6 @@ function OrdersCore.Current(
 	return OrdersCore.Deal(kind, userId, period)
 end
 
--- The Gems `order` pays.
-function OrdersCore.GemsOf(order: TOrder): number
-	return PrizesCore.AmountOf(order.Prizes, "Gems")
-end
-
 -- Whether a order counts this event (`enemyId` 0 for an event about no body).
 function OrdersCore.Counts(order: TOrder, metric: TMetric, enemyId: number): boolean
 	if order.Metric ~= metric then return false end
@@ -510,15 +505,15 @@ function OrdersCore.Apply(board: TProfile.TOrderBoard, metric: TMetric, enemyId:
 	return hasMoved
 end
 
--- Whether the order in `slot` is done and not paid yet.
+-- Whether the order in `slot` is done and not finished yet.
 function OrdersCore.IsReady(board: TProfile.TOrderBoard, slot: number): boolean
 	local order = OrdersCore.ByName[board.Names[slot]]
 	if not order or board.Claimed[slot] then return false end
 	return (board.Progress[slot] or 0) >= order.Goal
 end
 
--- Marks every order on `board` that is done and not paid yet as paid, in place, and returns them: the caller pays
--- their Prizes in the same write.
+-- Marks every order on `board` that is done and not finished yet as finished, in place, and returns them: the caller
+-- keeps their Prizes in the same write (waitingPrizes.KeepReady).
 function OrdersCore.TakeReady(board: TProfile.TOrderBoard): { TOrder }
 	local taken = {}
 	local count = 0

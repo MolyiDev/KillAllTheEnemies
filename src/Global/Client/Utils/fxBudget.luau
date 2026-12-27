@@ -40,6 +40,11 @@ local function distanceShare(tune: typeof(BY_TIER[1]), at: Vector3): number
 	return 1
 end
 
+-- Whether anything emitted at `at` now would be drawn at all, for what is moved by hand after it.
+function fxBudget.IsDrawn(at: Vector3): boolean
+	return distanceShare(BY_TIER[GraphicsQualityController.Tier()], at) > 0
+end
+
 -- The graphics setting's scale (GraphicsQualityController.Scale), for what thins an emitter's Rate itself.
 function fxBudget.Scale(): number
 	return GraphicsQualityController.Scale()
@@ -53,6 +58,12 @@ end
 -- The estimate of burst particles alive now, the one the budget is spent from (the debug readout's).
 function fxBudget.Alive(): number
 	return alive * math.exp((aliveAt - os.clock()) / LIFETIME_SECONDS)
+end
+
+-- Whether a burst of `count` would be thrown whole, at this tier.
+function fxBudget.HasRoom(count: number): boolean
+	local tune = BY_TIER[GraphicsQualityController.Tier()]
+	return fxBudget.Alive() + count * tune.Share <= tune.Budget
 end
 
 -- emitter:Emit(count) as much as this client can afford. `at`, where it is drawn, defaults to the emitter's parent. A

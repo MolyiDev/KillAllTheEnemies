@@ -7,7 +7,8 @@
 -- 2026-12-19).
 -- The same trail leads to a thing with no door too (NewRound: the tutorial's crystal to shoot): straight from the player
 -- to so far short of it whatever side they come from, and swung round their feet onto another (Aim); or round what is
--- in the way, by the corners its owner keeps up (Corners: goalGuide's, for a run's missions and events).
+-- in the way, by the corners its owner keeps up (Corners: goalGuide's, for a run's missions and events). Several out at
+-- once never lie over each other: one begins where its way parts from those before it in its Row.
 -- On os.clock, as the rest's pods: it runs while the match is held.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -58,6 +59,8 @@ local Tune = table.freeze({
 	RECAST = 0.3,
 	-- Within SETTLED studs of its spot it stands on it, so an arrow at rest is written no more.
 	SETTLED = 0.02,
+	-- One at rest is drawn again once its spot or its facing has moved this much.
+	STILL = 0.01,
 	-- Dealt in from the player's end one after another, DEAL_EVERY apart, each landing as a warning does: POP its size
 	-- and white-hot at POP_AT, settling by SETTLE into its hue. Its colour is GLOW past 1 at rest (a Texture's colour
 	-- glows past 1, VFX.md 33), GLOW_POP on its pop.
@@ -96,6 +99,13 @@ local Tune = table.freeze({
 	SWING_SECONDS = 0.75,
 	SWING_TINT = 0.8,
 	SWING_DEAL = 0.18,
+	-- Two ways are apart, each with arrows of its own, once this far from each other (an arrow and some floor); where
+	-- they part is looked for every PART_LOOK studs, PART_EVERY seconds apart.
+	APART = 5.5,
+	PART_LOOK = 1.7,
+	PART_EVERY = 0.1,
+	-- Calling: a white swell runs out along it from the player, nothing of it going away.
+	CALL_SWELL = 0.3,
 	-- Let go: shrinking to FADE_SCALE and gone in FADE seconds.
 	FADE = 0.25,
 	FADE_SCALE = 0.55,
@@ -131,8 +141,9 @@ type TSlot = {
 	Floor: Vector3,
 	Normal: Vector3,
 	CastAt: Vector3?,
-	-- What it last drew, for leaving from there.
+	-- What it last drew, for leaving from there; and whether that was at rest, where it lies now.
 	Lit: number,
+	IsResting: boolean,
 }
 
 -- One straight stretch of a way with corners: its end nearer the thing, its end nearer the player, the way out from the
@@ -169,6 +180,14 @@ export type TGuide = {
 	-- nowhere), each on the floor; and the floor's height at a point of the way, nil where its owner knows none.
 	Corners: { Vector3 }?,
 	FloorAt: ((at: Vector3) -> number?)?,
+	-- The most arrows it lays, the trails out with it, the first the one that lies whole (nil: it is alone), how far
+	-- out from its end its way parts from theirs and os.clock that was last looked for, and os.clock it last called
+	-- (Call).
+	Most: number,
+	Row: { any }?,
+	PartsAt: number,
+	PartedAt: number,
+	CalledAt: number,
 	Color: Color3,
 	Pale: Color3,
 	GetFrom: () -> Vector3?,
@@ -178,6 +197,10 @@ export type TGuide = {
 	Leaving: { TSlot },
 	Path: TPath,
 }
+
+-- The trails goalGuide has out now, the first the one that lies whole. A guide with this for its Row lies clear of them
+-- all.
+podGuide.Row = {} :: { TGuide }
 
 local guides: { TGuide } = {}
 local spare: { TArrow } = {}
@@ -423,6 +446,44 @@ local function pointAt(guide: TGuide, along: number): (Vector3, Vector3)
 	return at, forward
 end
 
+-- How near (flat, squared) `at` comes to `path`.
+local function nearTo(path: TPath, at: Vector3): number
+	local least = math.huge
+	for index = 1, math.max(path.LegCount, 1) do
+		local start, unit, length = path.LineStart, path.LineUnit, path.Length - path.ArcLength
+		if path.LegCount > 0 then
+			local leg = path.Legs[index]
+			start, unit, length = leg.From, leg.Unit, leg.Length
+		end
+		local x, z = at.X - start.X, at.Z - start.Z
+		local along = math.clamp(x * unit.X + z * unit.Z, 0, math.max(length, 0))
+		x -= unit.X * along
+		z -= unit.Z * along
+		least = math.min(least, x * x + z * z)
+	end
+	return least
+end
+
+-- How far out from its end `guide`'s way, just planned, parts from those before it in its row (math.huge: from the
+-- player's feet on; under 0: not within a trail's length of them, so none of it is laid yet). Counted from its end, in
+-- steps from there, it stands still while the way is walked.
+local function partOf(guide: TGuide): number
+	local row = guide.Row
+	if not row or row[1] == guide or not row[1] then return math.huge end
+	local length = guide.Path.Length
+	local first = math.max(length - Tune.MAX * Tune.SPACING, 0) // Tune.PART_LOOK * Tune.PART_LOOK
+	for out = first, length, Tune.PART_LOOK do
+		local at = pointAt(guide, out)
+		for _, other in row do
+			if other == guide then break end
+			if nearTo(other.Path, at) < Tune.APART * Tune.APART then
+				return if out == first and first > 0 then -math.huge else out - Tune.PART_LOOK
+			end
+		end
+	end
+	return math.huge
+end
+
 -- The floor under `at`, and its normal.
 local function floorUnder(guide: TGuide, at: Vector3): (Vector3, Vector3)
 	local floorAt = guide.FloorAt
@@ -476,15 +537,19 @@ local function place(guide: TGuide, isDeal: boolean, after: number?)
 	local from = guide.GetFrom()
 	if not from then return end
 	plan(guide, from)
-	local top = topOf(guide)
-	local bottom = math.max(1, top - Tune.MAX + 1)
 	local now = os.clock()
+	if isDeal or now >= guide.PartedAt + Tune.PART_EVERY then
+		guide.PartsAt, guide.PartedAt = partOf(guide), now
+	end
+	local walked = topOf(guide)
+	local top = math.min(walked, math.max(guide.PartsAt // Tune.SPACING + 1, 0))
+	local bottom = math.max(1, top - guide.Most + 1)
 	for index, slot in guide.Slots do
-		if index > top then
+		if index > walked then
 			if release(guide, slot, "Pick", now) then
 				throwPixels(slot.Floor + UP * 0.4, guide.Color, Tune.PICK_PIXELS)
 			end
-		elseif index < bottom then
+		elseif index > top or index < bottom then
 			release(guide, slot, "Fade", now)
 		end
 	end
@@ -505,6 +570,7 @@ local function place(guide: TGuide, isDeal: boolean, after: number?)
 			Normal = UP,
 			CastAt = nil,
 			Lit = 0,
+			IsResting = false,
 		}
 		dealt += 1
 	end
@@ -562,8 +628,10 @@ local function stepSlots(guide: TGuide, now: number, dt: number)
 	local wave = now / Tune.WAVE
 	local ease = follow(dt, Tune.FOLLOW)
 	local swung = (now - guide.SwungAt) / Tune.SWING_SECONDS
+	local called = now - guide.CalledAt
+	local isCalling = called < Tune.TINT_SETTLE + guide.Most * Tune.DEAL_EVERY
 	local top = 0
-	if swung < 1 then
+	if swung < 1 or isCalling then
 		for index in guide.Slots do
 			top = math.max(top, index)
 		end
@@ -589,6 +657,17 @@ local function stepSlots(guide: TGuide, now: number, dt: number)
 				end
 			end
 		end
+		local isMoved = last == nil
+			or (at - last).Magnitude > Tune.STILL
+			or (forward - slot.Forward).Magnitude > Tune.STILL
+		-- The light passing: a sharp lift falling off over its share of the pass.
+		local phase = (wave + index * Tune.WAVE_LAG) % 1
+		local lit = if phase < Tune.LIT_SHARE then 1 - phase / Tune.LIT_SHARE else 0
+		lit = stepped(lit * lit)
+		-- Most of a trail, most of the time: drawn as it lies already.
+		if slot.IsResting and not isMoved and lit == 0 and swung >= 1 and not isCalling then continue end
+		slot.IsResting = lit == 0 and age >= Tune.TINT_SETTLE and swung >= 1 and not isCalling
+
 		slot.At, slot.Forward = at, forward
 		local castAt = slot.CastAt
 		if not castAt or (castAt - at).Magnitude > Tune.RECAST then
@@ -612,12 +691,17 @@ local function stepSlots(guide: TGuide, now: number, dt: number)
 			glow = Tune.GLOW_POP + (Tune.GLOW - Tune.GLOW_POP) * t
 		end
 
+		if isCalling then
+			local t = (called - (top - index) * Tune.DEAL_EVERY) / Tune.TINT_SETTLE
+			if t >= 0 and t < 1 then
+				local lift = stepped((1 - t) * (1 - t))
+				scale += Tune.CALL_SWELL * lift
+				tint = math.max(tint, lift)
+				glow = math.max(glow, Tune.GLOW + (Tune.GLOW_POP - Tune.GLOW) * lift)
+			end
+		end
 		if swung < 1 then tint = math.max(tint, stepped(Tune.SWING_TINT * (1 - swung) ^ 2)) end
 
-		-- The light passing: a sharp lift falling off over its share of the pass.
-		local phase = (wave + index * Tune.WAVE_LAG) % 1
-		local lit = if phase < Tune.LIT_SHARE then 1 - phase / Tune.LIT_SHARE else 0
-		lit = stepped(lit * lit)
 		slot.Lit = lit
 		scale *= 1 + Tune.SWELL * lit
 		tint = math.max(tint, Tune.LIT_TINT * lit)
@@ -730,6 +814,11 @@ local function newGuide(
 		SwungAt = -math.huge,
 		Corners = nil,
 		FloorAt = nil,
+		Most = Tune.MAX,
+		Row = nil,
+		PartsAt = math.huge,
+		PartedAt = 0,
+		CalledAt = -math.huge,
 		Color = color,
 		Pale = pale,
 		GetFrom = getFrom,
@@ -812,6 +901,11 @@ function podGuide.Deal(guide: TGuide)
 	if guide.IsDestroyed or not guide.IsShown then return end
 	fadeAll(guide)
 	place(guide, true)
+end
+
+-- The trail calls a player who has not moved, where it lies: white runs out along it from their feet.
+function podGuide.Call(guide: TGuide)
+	guide.CalledAt = os.clock()
 end
 
 -- Shows the trail (dealt out from the player's end), or lets it go where it lies.

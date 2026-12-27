@@ -1,9 +1,9 @@
 --!nonstrict
--- A daily or weekly order finished in the match (Orders.Completed), and already paid, under the Gold packs: the
--- announcements' own gesture (UI/BurstCard) at its smallest. The order's picture slams down over a little light, its card
--- shoots out from behind it in the green of a thing done, DAILY ORDER, COMPLETE unrolls along its edge, and each prize
--- flashes once it can be read. One card at a time (init queues them), all of it off state.Order.At and its own Clock,
--- written only while a card is up.
+-- A daily or weekly order finished in the match (Orders.Completed), its prizes waiting in ORDERS, under the Gold
+-- packs: the announcements' own gesture (UI/BurstCard) at its smallest. The order's picture slams down over a little
+-- light, its card shoots out from behind it in the green of a thing done, DAILY ORDER, COMPLETE unrolls along its edge,
+-- and each prize flashes once it can be read. One card at a time (init queues them), all of it off state.Order.At and
+-- its own Clock, written only while a card is up.
 --
 -- An achievement (board ACHIEVEMENT) and a difficulty opened (DIFFICULTY) take their turn in the same queue and the
 -- same corner, on a bigger card (StruckCard: AchievementToast, DifficultyToast), built here beside the orders'. An order
@@ -187,7 +187,7 @@ local function orderCard(state: Types.THudState, isMine: () -> boolean): Frame
 		PictureAt = Layout.PICTURE_AT,
 	}
 
-	-- The prizes on a dark strip, already paid: lit from the start, each flashing in its turn.
+	-- The prizes on a dark strip: lit from the start, each flashing in its turn.
 	local function strip(): Frame
 		return create("Frame")({
 			Name = "Strip",

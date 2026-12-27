@@ -10,6 +10,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
+local InertialBlend = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.inertialBlend)
 local copyCharacter = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.copyCharacter)
 local isPosed = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.isPosed)
 -- By the PlayerScripts path: fxBudget and BodyPoseController read the same copy's hidden bodies.
@@ -41,7 +42,16 @@ local Tune = table.freeze({
 	-- One whose pod is not in the sky yet waits this far under its landing spot: it would sit in the open there.
 	UNSEEN_UNDER = 200,
 	POSE_WAIT = 0.3,
+	-- A copy taking over from its body mid-stride (TakeOver) carries that pose and place into its clip over this long,
+	-- and each clip of its after that into the next.
+	-- Longer for one still far off (its way was blocked): no faster than this on the whole (studs a second).
+	TAKE_BLEND = 0.35,
+	TAKE_PACE = 8,
+	CLIP_BLEND = 0.25,
 })
+
+-- The joints a body's pose is read off for its copy.
+local JOINTS = { "RootJoint", "Neck", "Right Shoulder", "Left Shoulder", "Right Hip", "Left Hip" }
 
 -- What a rider's feet come down on in the pod: its metal cabin and ramp, whose parts take no ray. Past the ramp's foot
 -- a step is on the floor under it.
@@ -73,9 +83,21 @@ export type TRider = {
 	-- The copy's worn pieces' folder, beside it (wornLooks'), and the copy of the gun it holds once it draws.
 	Worn: Instance?,
 	Gun: Tool?,
+	-- Of a copy that takes over from its walking body (Ready): each joint of the body's and the copy's own, and the
+	-- blend its clips switch through.
+	Joints: { { Body: Motor6D, Own: Motor6D } }?,
+	Blend: InertialBlend.TInertialBlend?,
+	-- The same over the body's own joints, as it takes its place back (Return).
+	Back: InertialBlend.TInertialBlend?,
 }
 
 local Riders = {}
+
+-- The copies whose clips are blended (StepBlends).
+local blended: { [TRider]: true } = {}
+-- Those whose hidden bodies are held in their pose, about to take their place back, and the blends of those that have.
+local returning: { [TRider]: true } = {}
+local settling: { [InertialBlend.TInertialBlend]: true } = {}
 
 -- How long before its getting out ends a copy draws its gun (the tutorial's landing draws the commander's on it too).
 Riders.DRAW_BEFORE_END = Tune.DRAW_BEFORE_END
@@ -277,6 +299,9 @@ function Riders.Build(player: Player?, body: Model, seat: CFrame, isActed: boole
 		Dressing = dressing,
 		Worn = worn,
 		Gun = nil,
+		Joints = nil,
+		Blend = nil,
+		Back = nil,
 	}
 end
 
@@ -287,6 +312,15 @@ end
 
 -- The copy gone and its real body shown again.
 function Riders.Destroy(rider: TRider)
+	blended[rider] = nil
+	if returning[rider] then
+		returning[rider] = nil
+		local back = rider.Back
+		if back and back.Shown[1] then
+			back:Start(Tune.TAKE_BLEND)
+			settling[back] = true
+		end
+	end
 	rider.Dressing:Disconnect()
 	FootstepsController.Forget(rider.Puppet)
 	wornLooks.Set(rider.Puppet, nil)
@@ -340,7 +374,9 @@ function Riders.Play(rider: TRider, name: string, from: number?)
 
 	local before = rider.Track
 	-- The first clip is the pose it appears in: no fade from standing at rest.
-	local fade = if before then Tune.FADE else 0
+	local blend = rider.Blend
+	local fade = if before and not blend then Tune.FADE else 0
+	if before and blend then blend:Start(Tune.CLIP_BLEND) end
 	if before then before:Stop(fade) end
 	track:Play(fade, 1, 1)
 	if from and from > 0 then track.TimePosition = math.min(from, math.max(clip.Seconds - Tune.HOLD_BEFORE_END, 0)) end
@@ -360,6 +396,126 @@ local function stepFeet(rider: TRider, clip: podClips.TClip, since: number)
 			FootstepsController.StepOn(rider.Puppet, nextStep.Foot, if nextStep.OnPod then POD_FLOOR else nil)
 		end
 		nextStep = steps[rider.NextStep]
+	end
+end
+
+-- Has it wait under its seat on the clip `name`, `from` seconds in, to take over from its body mid-stride (TakeOver).
+function Riders.Ready(rider: TRider, name: string, from: number)
+	local track = trackOf(rider, name)
+	local joints, own = {}, {}
+	for _, joint in JOINTS do
+		local onBody = rider.Body:FindFirstChild(joint, true)
+		local onCopy = rider.Puppet:FindFirstChild(joint, true)
+		if not onBody or not onBody:IsA("Motor6D") or not onCopy or not onCopy:IsA("Motor6D") then return end
+		table.insert(joints, { Body = onBody, Own = onCopy })
+		table.insert(own, onCopy)
+	end
+	if not track then return end
+	track:Play(0, 1, 0)
+	track.TimePosition = from
+	rider.Joints = joints
+	rider.Blend = InertialBlend.new(own, true)
+end
+
+-- Whether the clip `name` is here to be played.
+function Riders.IsReady(rider: TRider, name: string): boolean
+	local track = trackOf(rider, name)
+	return track ~= nil and track.Length > 0
+end
+
+-- What its body will be drawn as after this frame's physics, on its own joints from `seat` (its root's place): kept,
+-- with the frame's before it, for TakeOver. Called once everything has written the body's joints (PreSimulation).
+function Riders.Mirror(rider: TRider, seat: CFrame, dt: number)
+	local joints, blend = rider.Joints, rider.Blend
+	local root = rider.Body:FindFirstChild("HumanoidRootPart")
+	if not joints or not blend or not root or not root:IsA("BasePart") then return end
+	-- A frame of no time would leave two poses alike, and the copy starting from a standstill.
+	if dt <= 0 then return end
+	local shown, before = blend.ShownBefore, blend.Shown
+	for index, joint in joints do
+		local onBody, own = joint.Body, joint.Own
+		local at = onBody.C0 * onBody.Transform * onBody.C1:Inverse()
+		-- The torso alone is off the root, which the copy has in its seat.
+		if index == 1 then at = seat:Inverse() * ((root.CFrame + root.AssemblyLinearVelocity * dt) * at) end
+		shown[index] = own.C0:Inverse() * at * own.C1
+	end
+	blend.Shown, blend.ShownBefore = shown, before
+	blend.ShownGap = dt
+end
+
+-- It takes over from its body, in its place and pose as last mirrored and at its speed, and goes on with the clip
+-- `name` from `from` seconds in. The body may be hidden from the next frame on (IsUp). One never mirrored just plays
+-- the clip.
+function Riders.TakeOver(rider: TRider, seat: CFrame, name: string, from: number)
+	local blend = rider.Blend
+	local track = trackOf(rider, name)
+	local clip = podClips.CLIPS[name]
+	if not blend or not track or not clip or not blend.Shown[1] then
+		Riders.Play(rider, name, from)
+		return
+	end
+	track.TimePosition = from
+	track:AdjustSpeed(1)
+	rider.Clip = name
+	rider.Track = track
+	rider.ClipAt = os.clock() - from
+	rider.NextStep = 1
+	rider.Seat = seat
+	rider.Root.CFrame = seat
+	local fresh = blend.Joints[1].Transform
+	for index, joint in blend.Joints do
+		joint.Transform = blend.Shown[index]
+	end
+	local off = blend.Shown[1].Position - fresh.Position
+	blend:Start(math.max(Tune.TAKE_BLEND, off.Magnitude / Tune.TAKE_PACE))
+	blended[rider] = true
+	rider.IsUp = true
+end
+
+-- Its hidden body is about to take its place back (BodyPoseController.TakeOver): held in the copy's pose until the copy
+-- goes (Destroy), and out of it into its own from there, whatever its walk was left in.
+function Riders.Return(rider: TRider)
+	local joints = rider.Joints
+	if not joints or rider.Back then return end
+	local own = {}
+	for index, joint in joints do
+		own[index] = joint.Body
+	end
+	rider.Back = InertialBlend.new(own, true)
+	returning[rider] = true
+end
+
+local function holdAsCopy(rider: TRider, dt: number)
+	local joints, back = rider.Joints, rider.Back
+	local root = rider.Body:FindFirstChild("HumanoidRootPart")
+	if not joints or not back or not root or not root:IsA("BasePart") then return end
+	local shown = back.ShownBefore
+	for index, joint in joints do
+		local onBody, own = joint.Body, joint.Own
+		local at = own.C0 * own.Transform * own.C1:Inverse()
+		if index == 1 then at = root.CFrame:Inverse() * (rider.Root.CFrame * at) end
+		local pose = onBody.C0:Inverse() * at * onBody.C1
+		shown[index] = pose
+		onBody.Transform = pose
+	end
+	back.Shown, back.ShownBefore = shown, back.Shown
+	back.ShownGap = dt
+end
+
+-- One frame of every blend (PreSimulation, after whatever else writes the joints), at real time as their clips.
+function Riders.StepBlends(dt: number)
+	for rider in blended do
+		local blend = rider.Blend
+		if blend then blend:Step(dt, 1) end
+	end
+	for rider in returning do
+		holdAsCopy(rider, dt)
+	end
+	for back in settling do
+		back:Step(dt, 1)
+		if back.IsPending or back.IsBlending then continue end
+		back:Cancel()
+		settling[back] = nil
 	end
 end
 

@@ -9,25 +9,47 @@ local Tune = table.freeze({
 	HOLD_SECONDS = 0.8,
 	-- A body this many radii out of a blast's middle or more is not its.
 	REACH = 1.15,
+	-- A burst's edge (Roll) throws as a blast this many times as wide as it has gone would, and this many studs more.
+	EDGE_THROW = 2,
+	EDGE_PAST = 16,
 })
 
 -- What a blast of fire does to a body it throws: the colour its corpse burns to in place of the ash, and its thrown
 -- ragdoll (the corpse's body, Client/Utils/ragdoll's) handed over to be drawn burning.
 export type TBurn = { AshColor: Color3, OnThrown: (body: any) -> () }
 
-type TBlast = { At: Vector3, Radius: number, Until: number, Burn: TBurn?, Lift: number }
+-- A burst whose edge runs out from its middle, taking a whole crowd: where it started, how fast it goes (studs a second)
+-- and how far. Its Radius follows it.
+type TEdge = { Since: number, Speed: number, Reach: number }
+
+type TBlast = { At: Vector3, Radius: number, Until: number, Burn: TBurn?, Lift: number, Edge: TEdge? }
 
 -- The match's blasts (Add, Near); a scene apart from it keeps a List of its own.
 local recent: { TBlast } = {}
 
-local function add(list: { TBlast }, at: Vector3, radius: number, burn: TBurn?, lift: number?)
+local function add(list: { TBlast }, at: Vector3, radius: number, burn: TBurn?, lift: number?, edge: TEdge?)
 	local now = os.clock()
 	for index = #list, 1, -1 do
 		if list[index].Until > now then continue end
 		list[index] = list[#list]
 		list[#list] = nil
 	end
-	list[#list + 1] = { At = at, Radius = radius, Until = now + Tune.HOLD_SECONDS, Burn = burn, Lift = lift or 1 }
+	list[#list + 1] = {
+		At = at,
+		Radius = radius,
+		Until = now + Tune.HOLD_SECONDS + (if edge then edge.Reach / edge.Speed else 0),
+		Burn = burn,
+		Lift = lift or 1,
+		Edge = edge,
+	}
+end
+
+-- One rolling out throws what its edge is on at half of its middle's force, and what died just ahead of it here (the kill
+-- and the burst come to this client each on its own).
+local function radiusOf(blast: TBlast, now: number): number
+	local edge = blast.Edge
+	if not edge then return blast.Radius end
+	return math.min((now - edge.Since) * edge.Speed, edge.Reach) * Tune.EDGE_THROW + Tune.EDGE_PAST
 end
 
 local function near(list: { TBlast }, point: Vector3): (Vector3?, number, TBurn?, number)
@@ -37,7 +59,7 @@ local function near(list: { TBlast }, point: Vector3): (Vector3?, number, TBurn?
 	local best, closeness, burn, lift = nil, 0, nil, 1
 	for _, blast in list do
 		if blast.Until <= now then continue end
-		local share = 1 - (point - blast.At).Magnitude / (blast.Radius * Tune.REACH)
+		local share = 1 - (point - blast.At).Magnitude / (radiusOf(blast, now) * Tune.REACH)
 		if share > closeness then
 			best, closeness, burn, lift = blast.At, share, blast.Burn, blast.Lift
 		end
@@ -49,6 +71,23 @@ end
 -- A blast of `radius` studs at `at`, now; `burn` for one of fire, `lift` for one that throws higher (nil: 1).
 function blasts.Add(at: Vector3, radius: number, burn: TBurn?, lift: number?)
 	add(recent, at, radius, burn, lift)
+end
+
+-- A burst from `at` whose edge runs out at `speed` to `reach`, taking the whole crowd as it gets to it: its dead are thrown
+-- away from its middle, and fall even as nobody's kills (Takes).
+function blasts.Roll(at: Vector3, speed: number, reach: number, lift: number?)
+	add(recent, at, 0, nil, lift, { Since = os.clock(), Speed = speed, Reach = reach })
+end
+
+-- Whether a burst that takes the crowd has reached `point`.
+function blasts.Takes(point: Vector3): boolean
+	local now = os.clock()
+	for _, blast in recent do
+		if not blast.Edge or blast.Until <= now then continue end
+		if (point - blast.At).Magnitude <= radiusOf(blast, now) * Tune.REACH then return true end
+	end
+
+	return false
 end
 
 -- The nearest recent blast round `point`: its middle, how near `point` is to it (1 at its middle, 0 at its edge), its

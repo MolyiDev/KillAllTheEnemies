@@ -17,16 +17,15 @@ local Pad = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Pad)
 local TextFit = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextFit)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
-local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local TData = require(ReplicatedStorage.Types.TData)
 
 local create = vide.create
 local derive = vide.derive
 local Palette = Theme.Palette
 
--- One slot of the wheel. No Emote: an empty one. Not owned: it stands dark under a padlock with its goal. For sale: gold,
--- its padlock and its price its owner's to draw (the locker's).
-export type TSlot = { Emote: TData.TEmote?, IsOwned: boolean, IsForSale: boolean? }
+-- One slot of the wheel. No Emote: an empty one, dark. For sale: gold, its padlock and its price its owner's to draw (the
+-- locker's).
+export type TSlot = { Emote: TData.TEmote?, IsForSale: boolean? }
 
 export type TSpec = {
 	-- Clockwise from the top, 4 to 8 of them (EmotesCore.FREE_SLOTS to SLOTS). A new table on every change.
@@ -46,9 +45,9 @@ export type TSpec = {
 	-- A press on a slot, on its middle (0) or beside it inside its square (nil). None: it takes no input at all. Each
 	-- slot has a button named Slot<n> for the pad's selection.
 	Pressed: ((slot: number?) -> ())?,
-	-- The slot pointed at lights whatever it holds (a slot to fill). Else a locked or empty one stays dark.
+	-- The slot pointed at lights whatever it holds (a slot to fill). Else an empty one stays dark.
 	LightsAll: boolean?,
-	-- false: no names and no goals, each picture as big as its slice holds (a wheel drawn too small for words to be read).
+	-- false: no names, each picture as big as its slice holds (a wheel drawn too small for words to be read).
 	HasWords: boolean?,
 }
 
@@ -80,10 +79,8 @@ local PINK = Color3.fromRGB(255, 46, 139)
 local VIOLET = Color3.fromRGB(140, 90, 255)
 local HALO = Color3.fromRGB(150, 120, 255)
 local GOLD = Palette.Gold
--- What a slice's resting face is multiplied by with nothing to play in it: a locked one's grey, and an empty one's.
-local LOCKED_FACE = Color3.fromRGB(150, 160, 140)
+-- What a slice's resting face is multiplied by with nothing to play in it.
 local EMPTY_FACE = Color3.fromRGB(104, 111, 97)
-local LOCKED_PICTURE = Color3.fromRGB(58, 50, 84)
 local RING_OPEN = Color3.fromRGB(205, 180, 255)
 local RING_GONE = Color3.fromRGB(255, 150, 200)
 
@@ -101,7 +98,6 @@ local Tune = table.freeze({
 	LEAVE = 0.13,
 	-- A frame longer than this counts as this: a clock that stood while nothing moved starts again where it was.
 	MAX_STEP = 0.07,
-	LOCK = 0.4,
 	-- A slot for sale: how much gold lies on its face, and how much more as it is pointed at; and its glow's, the same.
 	SALE_FACE = 0.12,
 	SALE_FACE_HOT = 0.22,
@@ -194,7 +190,6 @@ type TSlice = {
 	Halo: ImageLabel,
 	Picture: ImageLabel,
 	PictureScale: UIScale,
-	Lock: ImageLabel,
 	-- Nil on a wheel with no words.
 	Words: TextLabel?,
 	Stroke: UIStroke?,
@@ -204,14 +199,12 @@ type TSlice = {
 	HotAt: number,
 }
 
--- `slice` given its words: its emote's name, or what a locked one asks for.
+-- `slice` given its words: its emote's name.
 local function addWords(slice: TSlice, slot: () -> TSlot, art: EmoteWheelArt.TWheel, place: EmoteWheelArt.TSlice)
 	local words = derive(function(): { any }
-		local held = slot()
-		local emote = held.Emote
+		local emote = slot().Emote
 		if not emote then return { "", art.Words } end
-		local text, width =
-			cut(Translate.T(if held.IsOwned then emote.Title else emote.Goal), art.Words, place.WordsRoom)
+		local text, width = cut(Translate.T(emote.Title), art.Words, place.WordsRoom)
 		return {
 			text,
 			math.max(math.floor(art.Words * math.min(place.WordsRoom / math.max(width, 1), 1)), Tune.LEAST_WORDS),
@@ -234,9 +227,7 @@ local function addWords(slice: TSlice, slot: () -> TSlot, art: EmoteWheelArt.TWh
 		TextSize = function(): number
 			return words()[2]
 		end,
-		TextColor3 = function(): Color3
-			return if slot().IsOwned then WHITE else Palette.Gold
-		end,
+		TextColor3 = WHITE,
 		-- Cut into its lines here, in the player's language.
 		AutoLocalize = false,
 		Text = function(): string
@@ -255,7 +246,7 @@ local function sliceOf(spec: TSpec, art: EmoteWheelArt.TWheel, index: number): T
 		at, longest = place.BareAt, place.Bare
 	end
 	local slot = derive(function(): TSlot
-		return spec.Slots()[index] or { Emote = nil, IsOwned = false }
+		return spec.Slots()[index] or { Emote = nil }
 	end)
 	local middle = UDim2.new(0.5, at.X, 0.5, at.Y)
 	local frame, scale = whole(`Slice{index}`, 2)
@@ -278,23 +269,9 @@ local function sliceOf(spec: TSpec, art: EmoteWheelArt.TWheel, index: number): T
 			Position = middle,
 			Size = Components.PictureBox(longest),
 			ZIndex = 6,
-			ImageColor3 = function(): Color3
-				return if slot().IsOwned then WHITE else LOCKED_PICTURE
-			end,
 			pictureScale,
 		}),
 		PictureScale = pictureScale,
-		Lock = Components.Picture(EIcons.Lock, {
-			Name = "Lock",
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = middle,
-			Size = Components.PictureBox(math.round(longest * Tune.LOCK + 6)),
-			ZIndex = 7,
-			Visible = function(): boolean
-				local held = slot()
-				return held.Emote ~= nil and not held.IsOwned
-			end,
-		}),
 		Words = nil,
 		Stroke = nil,
 		HeatFrom = 0,
@@ -303,7 +280,7 @@ local function sliceOf(spec: TSpec, art: EmoteWheelArt.TWheel, index: number): T
 	}
 	slice.Halo.Position = middle
 	slice.Halo.Size = UDim2.fromOffset(longest * 1.7, longest * 1.7)
-	for _, part in { slice.Glow, slice.Rest, slice.Hot, slice.Flash, slice.Halo, slice.Picture, slice.Lock } do
+	for _, part in { slice.Glow, slice.Rest, slice.Hot, slice.Flash, slice.Halo, slice.Picture } do
 		part.Parent = frame
 	end
 	if hasWords then addWords(slice, slot, art, place) end
@@ -485,7 +462,6 @@ local function body(spec: TSpec, count: number): Frame
 		for index, slice in slices do
 			local held = slots[index]
 			local isEmpty = held == nil or held.Emote == nil
-			local isDark = isEmpty or not held.IsOwned
 			local isHot = index == point
 			local heat = heatOf(slice, isHot)
 			local u = since - Tune.IN_AFTER - (index - 1) * Tune.IN_SPREAD / count
@@ -493,7 +469,7 @@ local function body(spec: TSpec, count: number): Frame
 			local hop = clock - slice.HotAt
 			local kick = if isHot then math.exp(-15 * hop) * math.sin(hop * 30) else 0
 			local flash = if isHot then 0.55 * math.exp(-hop * 20) else 0
-			if isDark and not spec.LightsAll then
+			if isEmpty and not spec.LightsAll then
 				flash *= 0.3
 			end
 			if u >= 0 then flash = math.max(flash, 0.9 * math.exp(-u * 17)) end
@@ -507,17 +483,17 @@ local function body(spec: TSpec, count: number): Frame
 				grow, fade = 1 - 0.45 * leave ^ 2, 1 - leave
 			end
 			local seen = clamp(u / 0.07) * fade
-			local lit = if isDark and not spec.LightsAll then 0 else heat
-			local off = if isDark then 0.35 + 0.65 * lit else 1
+			local lit = if isEmpty and not spec.LightsAll then 0 else heat
+			local off = if isEmpty then 0.35 + 0.65 * lit else 1
 
 			slice.Scale.Scale = math.max(open * grow * (1 + 0.04 * heat + 0.02 * kick), 0.001)
 			slice.Frame.ZIndex = if isHot then 6 else 2
 			slice.Rest.ImageTransparency = 1 - seen * (if isEmpty then 0.82 else 1)
-			slice.Rest.ImageColor3 = if isEmpty then EMPTY_FACE elseif isDark then LOCKED_FACE else WHITE
+			slice.Rest.ImageColor3 = if isEmpty then EMPTY_FACE else WHITE
 			slice.Hot.ImageTransparency = 1 - seen * lit
 			slice.Glow.ImageTransparency = 1
 				- seen * (0.12 + 0.78 * heat) * off * (if isEmpty then 0.4 + 0.6 * lit else 1)
-			slice.Glow.ImageColor3 = (if isDark then Palette.Lavender else VIOLET):Lerp(PINK, lit)
+			slice.Glow.ImageColor3 = (if isEmpty then Palette.Lavender else VIOLET):Lerp(PINK, lit)
 			slice.Flash.ImageTransparency = 1 - seen * flash
 			slice.Flash.ImageColor3 = WHITE
 			if held and held.IsForSale then
@@ -527,15 +503,12 @@ local function body(spec: TSpec, count: number): Frame
 				slice.Flash.ImageTransparency = 1 - seen * math.max(flash, Tune.SALE_FACE + Tune.SALE_FACE_HOT * heat)
 				slice.Flash.ImageColor3 = GOLD
 			end
-			slice.Halo.ImageTransparency = if isEmpty then 1 else 1 - seen * (0.62 - 0.1 * heat) * off
+			slice.Halo.ImageTransparency = if isEmpty then 1 else 1 - seen * (0.62 - 0.1 * heat)
 			slice.Halo.ImageColor3 = HALO:Lerp(WHITE, lit)
 			slice.Picture.ImageTransparency = 1 - seen
-			slice.Picture.Rotation = (if isDark then 0 else 9) * kick
-			slice.PictureScale.Scale = (1 + (if isDark then 0.04 else 0.17) * heat + 0.13 * kick)
+			slice.Picture.Rotation = 9 * kick
+			slice.PictureScale.Scale = (1 + 0.17 * heat + 0.13 * kick)
 				* (if isPlayed then 1 + 0.3 * settle(gone, 18, 40) else 1)
-			-- A padlock pointed at rattles: it is what says no.
-			slice.Lock.ImageTransparency = 1 - seen
-			slice.Lock.Rotation = 14 * kick
 			local words, stroke = slice.Words, slice.Stroke
 			if words and stroke then
 				words.TextTransparency, stroke.Transparency = 1 - seen, 1 - seen
@@ -646,7 +619,6 @@ local function told(spec: TScreen): (string, boolean)
 	end
 	local emote = slot.Emote
 	if not emote then return Translate.T("EMPTY: FILL IT IN COSMETICS"), false end
-	if not slot.IsOwned then return Translate.F("{goal} TO GET IT", { goal = Translate.T(emote.Goal) }), false end
 	if not spec.IsLatched() then return Translate.T(emote.LetGo), true end
 	-- A pad has nothing to click: the wheel's button again picks.
 	return if kind == "Stick" then Translate.T("PRESS {key} TO PLAY IT") else Translate.T("CLICK TO PLAY IT"), true

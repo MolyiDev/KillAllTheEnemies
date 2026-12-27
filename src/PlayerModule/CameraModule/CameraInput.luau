@@ -453,6 +453,9 @@ do
 				-- visually distinct levels instead of the engine's {0, 10, 20} which
 				-- collapsed to two perceivable steps under our default zoom range.
 
+				-- Local change: a drag already held as a scene gives the camera back goes on turning it, instead of being
+				-- dead until the button is pressed again.
+				if UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) then incPanInputCount() end
 				table.insert(connectionList, UserInputService.InputBegan:Connect(inputBegan))
 				table.insert(connectionList, UserInputService.InputChanged:Connect(inputChanged))
 				table.insert(connectionList, UserInputService.InputEnded:Connect(inputEnded))

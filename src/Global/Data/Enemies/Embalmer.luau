@@ -17,10 +17,16 @@ local data: TData.TEnemy = {
 	IndexSilhouette = EIcons.EnemyEmbalmerSilhouette,
 	AnimationSet = "MummyEmbalmer",
 	Sounds = { Group = "Enemies.Embalmer", Idle = "Idle", Attack = "Attack", Death = "Death" },
-	Colors = {
-		Skin = Color3.fromRGB(69, 50, 63),
-		Top = Color3.fromRGB(220, 198, 156),
-		Legs = Color3.fromRGB(196, 170, 136),
+	Pieces = {
+		Of = "Linen",
+		Bricks = {
+			Color3.fromRGB(122, 94, 66),
+			Color3.fromRGB(216, 192, 146),
+			Color3.fromRGB(236, 218, 180),
+			Color3.fromRGB(216, 192, 146),
+			Color3.fromRGB(238, 178, 54),
+		},
+		Hero = Color3.fromRGB(236, 218, 180),
 	},
 	CollisionSize = Vector3.new(2, 5.7, 1.4),
 	Mass = 1,

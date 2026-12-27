@@ -45,6 +45,11 @@ export type TCall = {
 	Clear: number?,
 	-- The call over its target, for one along the screen's foot with others beside it.
 	IsAbove: boolean?,
+	-- The call under its target, for one along the screen's top with others beside it: over it where the speaker's line
+	-- leaves no room under.
+	IsBelow: boolean?,
+	-- How far right of the screen's middle a call over or under its target may reach, px at 1080: a panel stands there.
+	Right: number?,
 }
 
 export type TSpotlight = {
@@ -213,7 +218,7 @@ local function placeCall(
 	local rightRoom = viewport.X - (at.X + size.X) - gap - clear - edge
 	local room = math.max(leftRoom, rightRoom)
 	local width = math.max(natural.X, 1)
-	if not call.IsAbove and room >= width * unit * Tune.LEAST_BESIDE then
+	if not call.IsAbove and not call.IsBelow and room >= width * unit * Tune.LEAST_BESIDE then
 		-- Held by the end at the target, so it grows away from it.
 		local isLeft = leftRoom >= rightRoom
 		local x = if isLeft then at.X - gap - clear else at.X + size.X + gap + clear
@@ -228,6 +233,7 @@ local function placeCall(
 	local isAbove = call.IsAbove or at.Y + size.Y + gap + tall + edge > viewport.Y
 	local half = width * fit / 2 + edge
 	local x = math.clamp(at.X + size.X / 2, half, math.max(half, viewport.X - half))
+	if call.Right then x = math.min(x, viewport.X / 2 + call.Right * unit - width * fit / 2) end
 	local y = if isAbove then at.Y - gap - tall / 2 else at.Y + size.Y + gap + tall / 2
 	return Vector2.new(0.5, 0.5), Vector2.new(x, y), fit
 end
@@ -739,7 +745,13 @@ function Spotlight.New(order: number): TSpotlight
 				local half = natural.Y * fit * (1 - anchor.Y)
 				local top = speaker.AbsolutePosition.Y - originAt.Y - edge
 				local foot = top + speaker.AbsoluteSize.Y + edge * 2
-				if spot.Y + half > top and spot.Y - half < foot then spot = Vector2.new(spot.X, top - half) end
+				if spot.Y + half > top and spot.Y - half < foot then
+					spot = Vector2.new(spot.X, top - half)
+					-- Raised onto its own target.
+					if call.IsBelow and spot.Y - half < tightPosition.Y + tightSize.Y then
+						spot = Vector2.new(spot.X, tightPosition.Y - Tune.WORD_GAP * unit - half)
+					end
+				end
 			end
 			-- In steps, so a swell writes its labels a few times, not every step.
 			local drawn = math.max(math.round(fit * grown * 100) / 100, 0.01)
@@ -803,8 +815,10 @@ function Spotlight.New(order: number): TSpotlight
 				half = cap.AbsoluteSize / 2
 				to = cap.AbsolutePosition - originAt + half
 			end
-			-- A call over a button at the screen's foot is under the face, unless the face stands under the button.
-			local isUnder = call ~= nil and call.IsAbove == true and face.AbsolutePosition.Y - originAt.Y < position.Y
+			-- A call over a button at the screen's foot is under the face, unless the face stands down there too. By where the
+			-- line ends, never by the ring: still settling, it crossed the face's top and threw the line behind the words.
+			local faceFoot = face.AbsolutePosition.Y - originAt.Y + face.AbsoluteSize.Y
+			local isUnder = call ~= nil and call.IsAbove == true and to.Y > faceFoot
 			local strength = if side
 				then math.clamp(1 - (clock - pointedAt - Tune.POINT_LINE) / Tune.POINT_LINE_FADE, 0, 1)
 				else 1

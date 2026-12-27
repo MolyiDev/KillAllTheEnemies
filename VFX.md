@@ -290,7 +290,7 @@ Every step was a round of feedback once. Doing them up front is the difference b
    lifetime; something that emits every frame for a while OWNS one emitter. Never fire one emitter at two places in a
    frame.
 6. **Light every piece of one effect the same way** (`LightEmission`, `LightInfluence`, `Brightness`), unless a piece
-   is meant to sit in the world (blood lit by the scene, on purpose).
+   is meant to sit in the world (dust lit by the scene, on purpose).
 7. **Scale by what it plays on, and make ground marks bigger than the thing standing in them.**
 8. **A mark left behind many times gets several drawings** ("make variances for the black png that is leaved on the
    floor", 2026-11-12): a few with different art (not one sprite moved several ways), one picked per mark, plus a
@@ -1067,8 +1067,8 @@ sources and every number in `Assets/effects/pistol/` (its README).
 ### What the look is
 
 - **A toy's, and the pieces are the point.** Whatever is shot throws real stud Parts of its own colour that bounce and
-  sink, and the gun throws a casing. The user: the pieces come out of what is shot, enemies too, "like blood",
-  "disassembling" them. Light frames the pieces; it never covers or replaces them. **Never retune the bricks or the
+  sink, and the gun throws a casing. The user: the pieces come out of what is shot, enemies too, "disassembling" them
+  (bricks and dry chips, never blood: section 142). Light frames the pieces; it never covers or replaces them. **Never retune the bricks or the
   casing in passing: they were liked first and stayed.**
 - **(Since 2026-12-17 each loose one is drawn as a studded voxel: section 105.) The particles are glowing PIXELS**: plain hard-edged squares, never turned, tinted and lit by their emitters,
   moving softly (they swell as they fly out, hang, pop). Rings are square. The game is not pixel ART (models, maps and
@@ -1221,20 +1221,25 @@ Built the same day from this recipe in one pass: section 31.
 
 What a blow does to a body, for every weapon: `src/Global/Client/Utils/enemyImpacts.luau` off the server's damage and
 kill events, templates `Effects.EnemyFx`, every number in `Assets/effects/enemy/` (its README). The user's brief: the
-pieces come out of what is shot "like blood", "disassembling the enemies piece by piece". So the PIECES are the effect
-and the light frames them.
+pieces come out of what is shot, "disassembling the enemies piece by piece". So the PIECES are the effect and the light
+frames them. **A monster breaks as a toy of a dry material** (2026-12-27, section 142): nothing red, no limb, no head.
 
 | Rung | When | Light | Pieces (a 5 stud body) |
 |---|---|---|---|
-| Hit | every blow in view, 4 a frame | a white-hot pixel (1.9 studs, 0.08 s), 6 to 9 skin pixels in a 55 degree cone | 2 or 3, skin or top, 3 to 9 studs a second across the floor and 11 to 17 up |
+| Hit | every blow in view, 4 a frame | a white-hot pixel (1.9 studs, 0.08 s), 6 to 9 pixels of what it is made of in a 55 degree cone | 2 or 3 of its bricks, 3 to 9 studs a second across the floor and 11 to 17 up |
 | Kill | the killing blow, 4 a frame | a hit's | 5 or 6, thrown harder |
-| Overkill | a blow worth 4x max health, no corpse | a 4.2 stud pixel in a bloom, a flat square ring to 9 studs in 0.3 s, 16 to 22 skin pixels and 6 to 9 white flecks all round, puffs | 13 to 16, one from each slice of the body in what it wears |
+| Overkill | a blow worth 4x max health, no corpse | a 4.2 stud pixel in a bloom, a flat square ring to 9 studs in 0.3 s, 18 to 23 pixels of what it is made of and 9 to 12 flecks all round, puffs | 13 to 16, one from each slice of the body in that height's colour, and one big 2x2 brick, all 0.045 s after the flash |
 | Vanish | a body that cannot fall, over the kill | 7 to 9 pale puffs, a few pixels | 4 or 5, dropped where it stood |
 
-- **A body's colours are data** (`TEnemy.Colors`: `Skin`, `Top`, `Legs`), read once off the model's texture: nothing
-  can read a texture at run time and a skinned mesh has no part colours. Pixels and puffs take the skin; pieces take
-  all three. An overkill gives each piece its slice's colour (legs under 40% of the height, head over 80%, top between
-  with an arm's skin three times in ten): that is what reads as the body coming apart.
+- **What a body is made of is data** (`TEnemy.Pieces`; nothing can read a texture at run time and a skinned mesh has no
+  part colours): `Of` a material (`enemyImpacts`' `MATERIALS`: Bone, Stone, Linen, Metal, Crystal, Silk...), whose
+  light, hue, deep and dark its voxels, dust and sparks cool through, no dark of it a red; `Bricks`, its stud bricks'
+  colours from the feet up, so an overkill gives each piece its height's: that is what reads as the body coming apart;
+  `Hero`, the colour it is known by, for the big brick (section 50).
+- **Every brick is a colour a player sees on that body, in about its share, and its red is left out** (the user, of the
+  Red Queen's yellow, purple and grey: "it doesn't really have any sense"): she, the Rock Worm, the Burst Tick, the
+  Crystal Eye, the Web Spinner and the Spiderling are red and drop bone. `Assets/effects/noblood/hits/`:
+  `body_colours.py` counts a body's paint, `data_pieces.py` holds every one.
 - **Put the burst where the shooter can see it**: the aim point is inside the mesh, so the burst sits 0.7 of the
   body's half width toward the blow, its cone leaning back that way, its flash drawn 1.5 studs toward the camera
   (`ZOffset`).
@@ -1418,7 +1423,8 @@ when and stepped by each kind (`AbilityController/Kinds/`). Templates `Effects.H
 - **A steady layer is counted against the frame's length** (`owed`): rates a second with the remainder carried, the
   same at 30 and 144 fps.
 - **What the beam leaves is paint, not light**: an ember at `LightEmission` 1 was invisible on sand; at 0.25, bigger
-  and nearly opaque, it shows as a red trail.
+  and nearly opaque, it shows as a trail, white-hot to orange to soot (2026-12-27: red patches off a red beam read as
+  blood, section 142). The beam stays red; what it throws is gold and orange embers ending burnt brown.
 - **Foam is blocks that push out of the body** one after another, round it and up it; they follow a shoved body
   (written only when its CFrame changes), are thrown hard when it dies, dropped when the foam lets go.
 - **A foamed body's tint is its own Highlight** (`EnemiesController.SetStiff`: fill at the foam's colour resting at
@@ -1556,7 +1562,7 @@ All on a boss only (`EnemiesController.Bosses`):
 
 | Moment | What it shows | Where |
 | --- | --- | --- |
-| A bullet lands | a soft white bloom in a warm halo, a white-hot pixel, a faint square ring, sparks and skin pixels spat back toward the gun, a chip or two; sized by the bullet's damage, never the body | `EnemyImpacts.EmitBossHit`, called by gunFx and tracers as the bullet arrives; template `EnemyFx.BossHit` |
+| A bullet lands | a soft white bloom in a warm halo, a white-hot pixel, a faint square ring, brass sparks and pixels of what it is made of spat back toward the gun, a chip or two; sized by the bullet's damage, never the body | `EnemyImpacts.EmitBossHit`, called by gunFx and tracers as the bullet arrives; template `EnemyFx.BossHit` |
 | The server's word on a blow | a faint tint (fill 0.8), no flinch, no burst on the trunk; its number thrown within 3 studs of where the player's last bullet went in | `EnemiesController.onDamaged`, `WeaponController.BossContact`, `DamageNumbersController` |
 | A quarter of its health gone (the bar's segments) | the full white flash, bone bursting off at the hits (`trexFx.Shatter`), its cry, the view shaken, the body rearing: hips, neck and head thrown up and away from the shots, jaws open, the tail lashing, legs untouched | `BossController.hurt`, `poseHurts` |
 | Its fall | the full flash, the overkill burst, the bones, the death clip, in slow motion for everybody: 0.25 speed, held 0.5 s, back over 0.6 s | `TimeService.SlowMotion` from `BossService` on `OnEnemyDied` |
@@ -1598,6 +1604,8 @@ All on a boss only (`EnemiesController.Bosses`):
   moves and right under it as it touches, from 1.2 studs over itself so a deck over it is never its floor; it slides
   only on the same floor with nothing between (`preview_step.sh`).
 - **Born white-hot**: Neon white for 0.06 s, cooling over 0.16 s (slower read washed out).
+- **A boss's burst has none of the kit's pink** (`Crumble` and `Spark` given the body's colour): white light, pixels in that
+  colour; wine out of the Spider Queen's cocoon read as blood. Its bricks are cut ahead, a few a frame, out of sight (`Cut`).
 - **Cost** (ree, 68 bricks, 370 decals): the crumble's frame 1.7 ms, then 0.12 ms a frame (worst 0.39) while it
   settles; no table built per test, each resting brick's footprint kept.
 
@@ -1613,20 +1621,23 @@ these lessons became; here is what each looked like on her.
 - **A second boss is a second light, not the first one's kit**: a red body landing in the T-Rex's green read as two
   bosses. Shared is only what has no colour: `brokenFloor`, `thrownPieces`, `motorParts`, the generator's floor dust,
   floor pixels, bone flecks, rubble and bones (`make_spider_effects_rbxmx.py` imports them from the T-Rex's).
-- **Two lights in one kit, split by what makes them**: red for blades and weight, white silk for the spinnerets.
+- **Lights split by what makes them**: her own red for her eyes, her core and her warnings, white silk for the
+  spinnerets. **What her blades and her weight do to the floor is the floor's** (2026-12-27, section 142; it was red cubes
+  and red patches): cut open it glows white-hot, gold, orange, then cold dark stone, thrown with chips of it and bone-white bits.
 - **Its shapes are its own**: the slash and crack (blades), a star of cracks with a crown of chunks (a stab), a crack
   out of every foot (a landing), the orb web (the patch), the wound strand (lines and a sac's strings).
 - **A cut in the floor** ("the red lines on the floor look cheap": six jagged Neon strips) is glowing SQUARES lying
   along the rake (biggest where the blade bit, two sizes taking turns, laid over the 0.1 s the blade takes), pixels
   rising off them, chunks pushed up either side 2.1 studs out so the glow shows between (at 1.4 they hid it).
 - **A swing is drawn by what the blade swept**: each frame of the chop a neon strip between where the edge was and is
-  (its outer 0.6, on `motorParts`), white-hot 0.05 s, red, gone in 0.24 s, 0.2 see-through so it does not hide the
+  (its outer 0.6, on `motorParts`), white-hot 0.05 s, red (steel in the execution), gone in 0.24 s, 0.2 see-through so it does not hide the
   head. It follows the clip at any tempo with nothing authored; pixels alone along the edge read as a cloud.
 - **"Underwhelming beside the T-Rex" was weight**: both landings and the fall roll a wave lifting chunks (`Front`) and
   leave a crater.
 - **A sac is laid along its line**: the line shot down in 0.35 s, the sac unseen until it arrives, a splat, its strings
   shot out one after another. The reveal runs on the game's clock, not the boss's timeline (her death clears it).
-  Shot, it squirts back at the shooter and its strings twang; shot open, its yolk goes up in a pillar and splashes.
+  Shot, chips of its shell and a tuft of silk fly back at the shooter and its strings twang; shot open, its shell and silk
+  go up in a pillar, dry.
 - **Small rings in the air are boxes too** (a glint's frame was two UI buttons in the sky, one round a popped sac a
   picture frame): glints are a heart and a few sparks.
 - **The patch is one flat particle with the patch's lifetime** (thrown open in its first three frames, held, faded in
@@ -1635,8 +1646,7 @@ these lessons became; here is what each looked like on her.
 - **Until 2026-12-24 it was drawn twice as wide as it slows** (a particle's `Size` is half its drawn width): players stood on the web and nothing happened. The user's yes to shrink it: `PATCH_DRAWN`, the
   studs out its outer thread really lies, filmed with the slowing edge drawn on (`Assets/effects/redqueen/scenes/webwidth.luau`).
 - **White silk over a white pool is a sheet of paper**: a thin ring and a wash at 0.78 see-through read as a splash.
-- **Additive red on sand is white**: pools 0.7 see-through or more, a glow under a gash red from its first frame. A
-  light on each of eight stabs strobed the body pink.
+- **Additive red on sand is white**: pools 0.7 see-through or more. A light on each of eight stabs strobed the body.
 - **Daze cubes in the body's own neon are lost against it**: spark yellow reads on red.
 - **Something leaking out of a body starts over it, not in it** (motes from inside the rib cage never showed).
 - **A rig after its death has no row to ask** (`GetModel` answers nil): what rides a dying body is placed off the frame
@@ -1675,7 +1685,14 @@ these lessons became; here is what each looked like on her.
   `reach / speed`, and what lands is queued with the same flight so the splash is under the stream's end.
 
 **The execution** (`BossController/Execution`; the kit README has the table): the victim watches from 6 to 9 studs,
-everybody else from 30.
+everybody else from 30. **She winds the body in a cocoon and bursts it on the floor** (2026-12-27; PlanBosses.md has the scene): no
+head is bitten, nothing is torn off, and all her light round a body she holds is silk white, steel or gold, never her red.
+
+- **What she charges in her mouth is silk** (`spiderFx.WebBall`: threads drawn in off her blade tips and the air, three pumps, a held
+  breath, `ShootBall`; the escape's first shot tears it, `PopBall`), her head back and clear of the body: over it, she read as about to bite.
+- **A thread is seen to come from somewhere, and never crosses her face**: held out before her fangs, on both blade tips until just after the slam.
+- **The cocoon hides the change** (`Cocoon`, `Sip`): the body is unseen from the moment the silk covers it and its bricks are cut
+  under it, so the slam's frame only throws them. What she drinks is a gold bead up the thread to her core.
 
 - **Film a scene from its own camera and from beside it**: the preview writes the scene's shots onto the camera
   (`cameraPath` over `BossesCore.EXECUTION_SHOTS`), ree records `record/camera.json`, and `ror video ...
@@ -1683,7 +1700,7 @@ everybody else from 30.
 - **At 6 studs a boss-sized burst is the whole frame**: pixels 0.4 to 0.7 studs, hearts 1.5 to 2.8 there. What is
   thrown back at a gun flies into the lens beside it: wide, short and dragged. A solid slash across a close shot is
   half see-through.
-- **Nothing red lies on the floor in a scene** (it reads as a warning). A heal is a bead of light run to her core and
+- **Nothing red lies on the floor in a scene** (it reads as a warning, or as blood). A heal is a bead of light run to her core and
   motes rising: inward and up, where a hurt bursts outward.
 - **Weight goes where the steel lands, checked against who else stands there**: one landing between her blades put its
   crater on the freed player; a stab under each blade keeps the player clear.
@@ -2038,7 +2055,7 @@ for before / after films of every idea before anything went in, liked all six, a
 | Moment | Theirs | Ours now |
 | --- | --- | --- |
 | A body dies | every corpse fades to a "dying colour" as it drops, so the dead read apart in a crowd | corpse ash (below) |
-| An overkill | at 4x max health, as ours; blood chunks bounce leaving trails, and one SKULL pops up, spins, bounces at 0.7 and lies 2-3 s | the head (below) |
+| An overkill | at 4x max health, as ours; chunks bounce leaving trails, and one piece pops up over the rest, spins, bounces at 0.7 and lies 2-3 s | the big brick (below) |
 | A crit | chance a shot, double damage, its own burst and sound, a number 2x the size in orange | the Crit tier and number (below) |
 | An overkill and pierce | the bullet keeps the pierce it would have spent, at 75% damage after | the same, in WeaponService |
 | Each heavy shot | the view narrows 2 degrees (pistol, rifle) or 4 (shotgun, rocket), 1-2 while aiming, and lerps back | ShotFov (below) |
@@ -2058,11 +2075,11 @@ puffs (our particles are pixels, section 30), a physics push on every enemy from
   corpse's own Highlight fills in ash (38, 36, 42) to 0.35 transparency over 0.3 s. **Enemy rigs carry their texture as
   `MeshPart.TextureID`, not a SurfaceAppearance**, so `Color` cannot tint them; the Highlight is the one tint, and the
   first to give way over the 255 cap (under about 215 alive it shows).
-- **The overkill head** (`enemyImpacts` `throwHead`, `Tune.HEAD_*`; `thrownPieces.ThrowHero`): the skin-coloured
-  `Brick` from the top of the body thrown 34-40 studs a second up, the highest thing in the burst, bouncing three times
-  at 0.62, lying 1.2 s, then sinking, shedding pixels through two bounces. A hero piece is a `THero` on the piece (nil
-  elsewhere), so other owners' pieces are untouched. Each trail is its own emitter, four in turn (one burst an emitter a
-  frame, section 6).
+- **The overkill's big brick** (`enemyImpacts`, `Tune.HERO_*`; `thrownPieces.ThrowHero`; a head until 2026-12-27, section
+  142): one 2x2 brick in the colour the monster is known by, popped off its top 14 to 16.5 studs a second up (9 more far
+  from the eye, over the crowd), hanging in 0.62 of the bricks' fall, end over end, bouncing three times at 0.6 with a few
+  voxels knocked off its floor, and standing right way up 0.75 s before it sinks. No trail behind it (the user's). A hero
+  piece is a `THero` on the piece (nil elsewhere), so other owners' pieces are untouched.
 - **The shot's zoom** (`WeaponController.ShotFov`, `Tune.SHOT_FOV_*`, read by `TweensController` and
   `RangeController`): a gun that is no stream (`FireInterval` 0.25 s or more) narrows the view by 0.8 plus its kick in
   degrees, at most 4, half while focused, easing back on a 0.2 s time constant. A bigger punch replaces what is left; a
@@ -2362,13 +2379,14 @@ degrees), throbs and grows over 1.4 s of steady fire, burns where it lands (its 
   crystal blew the over-the-shoulder view white: 2.0 studs, mostly see-through.
 - **A sweep writes a short scorch**: one every 0.9 studs its end moves (up to 6 a frame, so no gaps), paint as the
   Orbital Cannon's ember (`LightEmission` 0.25, big enough to overlap, the white-hot moment a separate square of light),
-  cooling to black in about 1.2 s. Short on purpose: at 4 s players could write with it (the user's call).
+  cooling through orange to soot in about 1.2 s. Short on purpose: at 4 s players could write with it (the user's call).
 - Round 2 ("more juice, take inspiration from the Orbital Cannon's trail; in first person the laser is too tiny"):
   ribbons half as wide again; in first person they leave the crystal at 0.55 of that and end 1.7 times as wide
   (`CLOSE_START`, `CLOSE_FAR`).
 - **Flat particles turn with their emitter** in ror: the scorch's copies are kept by the surface's rounded normal and
   never turned (`markCopy`).
-- Rising pixels cooling through pale pink read as confetti: orange to red, held lower.
+- Rising pixels cooling through pale pink read as confetti: held lower, and like all it throws gold to orange to burnt brown
+  (2026-12-27, section 142: red sparks off a body read as blood). The beam and its core stay red.
 - **An effect that casts must take the lobby's params**: `sightCast` with no params casts at `Workspace.Arena`, so in
   the lobby the beam burned nothing and went through the range's walls. The range hands its hall to
   `laserFx.SightParams`, as to WeaponController and gunFx.
@@ -2388,8 +2406,8 @@ is the model's own fire ramp (`make_fireball.py`'s `F`).
 flies straight from the head along the aim; the server (`WeaponService/Spells/Fireball`, `RangeService`) bursts it in
 the first body or surface on its line when it gets there; every client traces the same line
 (`WeaponController.TraceLine`, padded as the server pads bodies) and draws the flight from the palm in the same time.
-The burst is a fireball with section 51's glow, a square ring at the reach (the hitbox), a scorch and a floor that burns
-1.1 s; what it kills is thrown out burning (`Utils/blasts` carrying a `TBurn`), its corpse charred ember red in place of
+The burst is a fireball with section 51's glow, a square ring at the reach (the hitbox), a scorch (amber,
+orange, then warm soot, never a red patch: section 142) and a floor that burns 1.1 s; what it kills is thrown out burning (`Utils/blasts` carrying a `TBurn`), its corpse charred ember red in place of
 ash (`CHAR_COLOR`).
 
 - **The tail is unbroken**: emitters in a box stretched over the way the ball came each frame, their Rate the ball's
@@ -2570,7 +2588,8 @@ What each moment draws is the table in `Assets/effects/guitar/README.md`. The le
 - Thirty jets of one jet's white-hot base read as a row of white balls: half-size orange bases, a third of the
   particles (about 1,000 at the pyro's height, through `fxBudget`). The fire's curtain at full light washed to yellow:
   half light, red-orange.
-- Scorches narrower than the gap between jets made a grid of dots: each is wider, so they run into one burnt fan.
+- Scorches narrower than the gap between jets made a grid of dots: each is wider, so they run into one burnt fan. They are soot with the
+  fire's heat in it for a moment, never its deep red (section 142).
 - First person: your own jets within 10 studs are drawn at half size (`GuitarController`'s CLOSE_JET), or the nearest
   rows bury the view; the neck runs off to the lower left (Viewmodel.md 17).
 - **The charge is the guitar catching fire part by part** (the user picked it from five mock-ups,
@@ -2679,20 +2698,22 @@ Added to 62's rules:
   enemies, not an effect"; "just webs to represent the full range of its slow"; "take the enemy close ... not eat it
   at a distance"). The reach is what the legs reach (6.5), the blade lands on the body (`WornHit`, nothing on the
   floor), the legs carry the body to the fangs, each web is drawn exactly as wide as it slows and lasts 1.5 s (1.8
-  with the boots: 4 s left a trail of 19). The eaten body is thrown away as the Queen throws a player.
-- **What is eaten is seen being eaten**: held upright at the face it hid the fangs; it hangs by the neck, out and down.
-  Only the head is eaten: the leg spears it off and it is swallowed whole (an overkill near a wearer whose fangs are
-  free keeps its head for the leg, `enemyImpacts.KeepsHead`).
+  with the boots: 4 s left a trail of 19).
+- **What is eaten is a bundle of silk, whole** (2026-12-27; until then a leg speared the head off: section 142). A leg lashes
+  into the body, silk climbs it from its feet as it is swung up over the shoulder on that blade, it trembles there in
+  sight of the player's own camera, and it is driven down into the fangs on `BITE.SNAP`; out of them fly its own bricks,
+  the big one last (`enemyImpacts.Crunch`), kept back from the killing blow so no more fly than off a body not eaten.
+- **A line comes from somewhere** (the user: it "comes out of nowhere"): one thread, off the tip of the blade that holds the
+  bundle (`Brood.TipPoint`), wound round it as it spins, and the bundle hangs from that tip until the fangs tear it.
 - **A client predicting the server's word runs a network trip late**: kills right on the edge of the fangs being free
-  threw the head before the bite found it. The prediction takes the fangs as free 0.15 s early, and a head with no
-  colour of its own wears the skin of the body killed there (`enemyImpacts.SkinNear`).
+  threw their bricks before the bite found them. The prediction takes the fangs as free 0.15 s early.
 
 ## 64. Kill All The Monsters: the Double Axe, a combo of full sweeps and a slam, its own range, a crater, its heat, its rage and souls of health (built 2026-12-04)
 
 The Minotaur bundle's tier 4 Mythic (PlanEquipment.md section 6, Models.md 38). Kit `AxeFx` (`Assets/effects/axe`, its
 README, every moment's table), drawn by `Client/Utils/axeFx` from `AxeController`; the swings are `axeMotion`
 (Animations.md 31). Colour its own: polished steel edges white-hot, cooling through the ember its mask glows in to its
-rage's blood red.
+rage's deep red. What the blade knocks off a body is dry chips and brass sparks (`Gash`, section 142).
 
 **The combo** (`AxeCore`): sweeps left, right, left, right, then an overhead slam forward every fifth swing. A sweep
 cuts the front (70 degrees either side, 34 studs, dealt 1.5 past); its slash flies out at 260 studs/s and each body
@@ -2718,7 +2739,7 @@ weapon toward the big move and hold colour. What went in:
   dealt half width, rising as the front passes, a cap where its damage ends. **Rocks biggest by the holder, smallest
   at the far end** (the user: "the slam loses force"): 5 studs down to 1.6. The floor's bricks thrown out
   (`thrownPieces`, the game's brick sound).
-- A geyser, a light (0.3 s), a soft red scorch; blades of light (`Spike`, solid Beams wide at the floor) up out of the
+- A geyser, a light (0.3 s), a soft scorch of soot (142); blades of light (`Spike`, solid Beams wide at the floor) up out of the
   fissure as its front passes, 4 to 9 studs tall; the crack licks flame and smoulders.
 - **The combo heats the axe**: each sweep leaves it hotter (flames off the head, mask brighter, each slash deeper 0.85
   to 1.4x); the slam spends it. A sweep is white-hot only where just thrown and fire behind; where it lands on its
@@ -2785,7 +2806,7 @@ own weapon, and its floor blows import the axe's `Slam`, `Erupt` and `Rubble`: a
 
 | Moment | What it draws |
 | --- | --- |
-| Bull Rush, running | an ember ribbon off each horn's tip (`HornTrail`), the arrow on the floor ahead as wide as the heap (`Wedge` over `WedgeGlow`: the catch is as wide as drawn), `Plough` off the heap's front corners, `RushDust`, embers off the body, `Gore` for a volley taken |
+| Bull Rush, running | an ember ribbon off each horn's tip (`HornTrail`), the arrow on the floor ahead as wide as the heap (`Wedge` over `WedgeGlow`: the catch is as wide as drawn), `Plough` off the heap's front corners, `RushDust`, embers off the body, `Take` for a volley taken (dry chips and brass sparks) |
 | The heap | the caught bodies, piled two deep on the horns, leaning and jostling (`bullRushFx.HeapFrame` through `EnemiesController.Drive`): the charge outruns the stream, so they cannot be left to it |
 | Braking (last 0.5 s) | `RushDust` thrown on ahead of the hooves every 1.6 studs: the floor is the brake |
 | The roar (a charge that ran out) | the heap thrown into its clump, `minotaurFx.Shock` round the charger out to the 11 dealt studs and a thinner echo, `LeapKick`, a light, `Roar` out of the mouth (square `Wave` rings growing as they slow) |
@@ -2918,7 +2939,7 @@ The user's rounds, as rules:
   switching laws by a distance test chatters and drifts. Checked on a grid of 121 crowd spots at three speeds and two
   sizes: every one reached. The client carries the server's 10 Hz word on at the last two's speed and turn
   (`graspFx.Move`).
-- **The hand's attack is one motion** (the user's reference, a hand of blood, measured at 12 fps): rises, slides from
+- **The hand's attack is one motion** (the user's reference, a hand of liquid, measured at 12 fps): rises, slides from
   35% of its speed to all of it over 0.4 s, and the topple is part of the slide (0.6 s, lean power 1.5: 2.2 stood it
   still then dropped it in two frames). No rearing back. What it ploughs through is hurt, shoved, thrown when killed.
 - **A thing that ploughs leaves a furrow**; the rock pool is shared (320 slabs): count what a mover lays a second times
@@ -3310,14 +3331,14 @@ Open: not seen in Studio or under its bloom, not in first person, the cost not m
 
 Potion Toss, the Cauldron, Midnight Ride and the class's look (PlanAbilities.md): kit `WitchFx` (`Assets/effects/witch`,
 its README and every moment; films in `preview/`), drawn by `Client/Utils/witchFx` under `potionFx`, `cauldronFx` and
-`rideFx`. Colours: the Healing Potion's brew (white-hot through rose to wine, gold sparkles), the campfire's orange
+`rideFx`. Colours: the Healing Potion's brew (white-hot through rose and pink to plum, never wine: it bursts over bodies, section 142; gold sparkles), the campfire's orange
 and a midnight violet; what heals is rose and gold, the poison's and the weapons' green kept out. Models: the Healing
 Potion, the Cauldron, the Broom (Models.md 49 to 52).
 
 In short: Potion Toss lobs the potion (1.25x, tumbling) onto the teammate's chest and smashes it (`PotionSmash`,
 `Healed` on them, the splash's reach as the kit's square `Ring`, `Burn` on each monster shoved); the Cauldron appears
 in a `Poof` 34 studs up, falls as a thing falls with its own `Shadow` growing under it, lands as `witchFx.Blow` (the
-Double Axe's slam as section 68 built it, in rose, with a fountain of brew and a wine stain), boils (`Fire`, `Steam`,
+Double Axe's slam as section 68 built it, in rose, with a fountain of brew and a plum shade on the floor), boils (`Fire`, `Steam`,
 ladle and bubbles), marks its heal's reach with `RingGlow` and pulses a square ring a second (`Gush`), spits monsters
 out (`Boil`) and sinks (`Sink`); Midnight Ride climbs (`Mount`, lens +9 degrees), a `Wave` frame races out at the
 heal's 120 studs/s, then `Rain` off the brush and a midnight grade on every eye within 70 studs (`WitchNight`).
@@ -3596,11 +3617,15 @@ kills leaderboard aura is the same as the lich but in different colors and the p
 Each has its own shapes, its own motion and its own beat (`championAura.BEATS`), and a chest light pulsing with it
 (`LIGHTS`). The Lich's alone rises as fire.
 
-- **MOST KILLS, bloodlust: a heart that beats** (a thump and a lighter one 0.2 s after, every 1.15 s). Each thump:
-  spikes of red light stabbed out all round (`Lash`, born on a Sphere's shell, leaving along its radius), a crown of
-  thorns up out of a ring round the feet (`Spikes`, a Disc's rim), a shock across the floor, the heart's flash and a
-  thin square ring off the outline (`KillsCore`), the haze swelling. Between beats things fall and snap, never rise:
-  rage crackling as static (lines 2 to 3 frames long), blood dripping, a dark pool of splats.
+- **MOST KILLS, rage: a heart that beats** (a thump and a lighter one 0.2 s after, every 1.15 s; made again 2026-12-27, section
+  142: it dripped, over a pool). Each thump: spikes of white-hot light stabbed out all round (`Lash`, born on a Sphere's
+  shell, leaving along its radius), the heart's flash behind the body, a thin red square opening across the floor with embers kicked up at
+  its corners (`KillsFeet`, only where there is a floor), and up to 15 voxels thrown out to a crown round the head and
+  shoulders (`KillsBurst`, `championAura`'s `SITES`), cooling white-hot, orange, dark while solid. Between beats rage crackles
+  as static (lines 2 to 3 frames long). Nothing drips, pools or rises, and no red stroke lies over the body.
+- **What is snapped in is wound up first** (the user: they should "go out a little bit and then go in again"): the voxels are drawn a
+  fifth of their way further out, slowing to a stop over 0.15 s, then into the heart faster and faster over 0.24 s, up to
+  0.05 s apart, so the ring breathes and never moves as one plate.
 - **HIGHEST WAVE, the tide: waves come in sets** (three swells 0.32 s apart every 2.6 s): a square ring over a faint
   sheet of sea rising level round the body (`WaveRings`, VelocityPerpendicular), a crown of water up out of a ring round
   the feet that rains back (`Crown`, `CrownDrops`), a ripple. Between sets: hollow squares wobbling up as bubbles, spray
@@ -4206,7 +4231,7 @@ modules, the cards drawn by rur: set `ROR_RUR`).
   cards tilt ... you could also use emissivemaps for the 'hot' effect just like we do for the weapons?"):
   - **Fire is the house fire, never a coloured puff**: the Fireball's and the Guitar's (`make_fireball_effects_rbxmx.py`
     `flames`): opaque BLOCK pixels sized with an envelope, white-hot to deep red while still solid, half light
-    (`SHAPE_EMISSION` 0.5), an unlit deep-red twin on the same flight, and warm grey soot over it
+    (`SHAPE_EMISSION` 0.5), an unlit burnt brown twin on the same flight (142), and warm grey soot over it
     (`upgradePodFx.fireOf`, `sootOf`). Puffs tinted fire read as smoke that changed colour.
   - **The `puff` sprite is a 2x2 sheet of four puffs**: an emitter that does not set `FlipbookLayout = Grid2x2` (and a
     random start) draws all four on every particle, a clump of balls. `upgradePodFx`'s `newEmitter` sets it on every
@@ -4275,10 +4300,13 @@ modules and local `.rbxmx` models).
   gets its smallest copy. `GlobalClient/Utils/ghostPictures` draws a copy before the lens at 0.995 see-through for the
   seconds before it is wanted: `domeFx.Ready(radius, seconds)`, `bossShield.Ready(kind, seconds)`. Whatever puts up
   something big and textured in code calls its like.
-- **The scanline** `Sweep` (a 16x96 bar with a dithered dot trail) is still flat tiles on the four side faces, stepped a
-  whole pixel at a time (section 87's way) and faster on rise and warning. The sides end 0.57 of the way up at their
-  corners and it was cut to scraps there: its tile is as tall as the dome (one bar at a time) and it fades out under
-  the fold (`domeFx.SweepFade`).
+- **The scanline** `Sweep` (a 16x96 bar with a dithered dot trail) runs down the ball from its crown to the floor, stepped a
+  whole pixel of its arc at a time and faster on rise and warning (2026-12-26). Laid as flat tiles on the shell's four side faces
+  it only ever showed from the middle down: those sides end 0.57 of the way up, and **a `Texture` on a MeshPart starts at the
+  part's MIDDLE, not its top**. It is four copies of the `Rim` mesh now, each keeping its own rows of the tile and sized to the
+  ball where it stands (`SWEEP_RINGS`). The tutorial's scan still wears the flat ones (`NewShell`, `SweepFade`).
+- **The glowing ring on the floor is two, one each side of the shell's foot** (`RIM_OUT`, `RIM_IN`; the user, 2026-12-26: "the dome
+  texture is seen in that bottom part"). With one outside, whoever stood in the dome saw the honeycomb end in front of the light.
 - **The bosses' shields have patterns of their own** (2026-12-25, the user's picks), so the honeycomb stays the word for a
   dome that keeps players safe: the T-Rex's a rib cage (`Ribs`), the Spider Queen's a web (`Web`), the Red Queen's a web
   whose threads end in blades (`Blades`). `Client/Utils/bossShield` (`Ready`, `New`, `Step`, `Drop`), placed by
@@ -4480,7 +4508,7 @@ its track, `track.py`, then on it). The HUD panel's rur renders are in `preview/
 - **A skid** (turning faster than 1.1 rad a second past 0.35 of its top speed): dust and grit off its outer side, at
   most every 0.07 s, a squint.
 - **Flattening**: the bodies thrown away from it whole (`launches.Landed`, as a flip's landing throws them); a puff,
-  grit, a green splat and a hot pop at its front; SPLAT xN over it for three or more at once.
+  grit, dry crumbs and a hot pop at its front; SQUASH xN over it for three or more at once.
 - **Growing a step**: rock pulled in to its skin from 2.4 of its radius (a ball shell emitting inward), glints, dust,
   a pop of 2.2 steps' radius springing back, BIGGER! (MAX SIZE! at its last), its cue a little lower each step. The
   first take's square dust ring on the floor read as a warning (a square that wide) and was dropped.
@@ -4574,7 +4602,7 @@ renders are in `Assets/ui/crusher/`.
   back, the thrusters flaring, the view shaken (a lens punch near). Then its word over it (SQUISH, CRUSH!, BIG CRUSH!,
   MEGA CRUSH! with `×N`, or MISS!), its pay squeezed out of all four sides (gold glints and a gold spout each, the
   coins thrown to every player from each side), a MEGA CRUSH! shaking the view again. A player under it lies flat
-  (`BodyPoseController.Flatten`) in a puff of dust and spinning gold squares; SPLAT! and a shake for this player.
+  (`BodyPoseController.Flatten`) in a puff of dust and spinning gold squares; SQUASH! and a shake for this player.
 - **Leaving**: the plate pulled in, then lifting off on its flames (roaring dust out along the floor) and gone.
 - **Lessons**: **every directional burst needs an emitter of its own, never one anchor turned between them**: the first
   take aimed one attachment at each edge in turn and its rings, emitted the same frame, stood up on end (and the engine
@@ -5491,7 +5519,7 @@ Open: silent until its sound round; the blast under the place's bloom; a wearer 
 
 ## 118. Kill All The Monsters: the Collector Aura, a parade of toys that rides its player through a fight (built 2026-12-22; picked over three rounds of films, filmed again through the game's own code, unplayed)
 
-The prize for the whole index: one of every page as a toy (T-Rex, zombie, Hot Potato, potion, Blood Moon Idol, doom skull)
+The prize for the whole index: one of every page as a toy (T-Rex, zombie, Hot Potato, potion, Red Moon Idol, doom skull)
 hopping round its wearer. `Assets/effects/index_aura` (`parade_films.sh` the films, `parade_game.sh` the game's own files),
 drawn by `GlobalClient/Utils/toyParade`; Architecture.md has the wiring.
 
@@ -5735,9 +5763,12 @@ under a roof (nil under a sky: their old fall is untouched). Films: `Assets/effe
 ## 128. Kill All The Monsters: the Spider Queen's cave family's moves (built 2026-12-24; filmed in ror through the real client code, played in Studio)
 
 Nine monsters, five makers (four for the moves, one for the sounds), one brief (`Assets/models/Enemies/Infested/INGAME.md`: how a creature is
-built, what juice means here, the rules of performance). The shared kit is `Client/Utils/creatureFx` (the family's colours, its rock, its red
-light, the shake, calls owed later); each kind's own is `crystalEyeFx`, `skullCrawlerFx`, `tickFx`, `crabFx`, `wormFx`, `walkerFx`, `silkLine`.
+built, what juice means here, the rules of performance). The shared kit is `Client/Utils/creatureFx` (the family's colours, its rock, its
+lights, the shake, calls owed later); each kind's own is `crystalEyeFx`, `skullCrawlerFx`, `tickFx`, `crabFx`, `wormFx`, `walkerFx`, `silkLine`.
 
+- **A creature's lit bursts are in its own light** (`creatureFx.LIGHTS`, the last argument of `Burst`; 2026-12-27, section 142): red cubes out of a
+  body read as blood whatever threw them. The Burst Tick burns as the house fire, the Nest Walker is an egg's lantern light, the Cave Scorpion its violet
+  shell, the Rock Worm the cave's stone, the Cart Crab gold off its iron, the Web Spinner silk. `Queen`, the red one, is the eye's ray and the Red Queen's light, never what comes off a body.
 - **The film stage** (`Assets/effects/infested/README.md`): the REAL kind, warnings, rigs and clips, 3 seconds filmed in 3. Built once, before the
   makers needed it: it is why four of them could judge about fifteen moves in one evening. Its one fault cost the most: it gave a body's facing
   turned round to the game's (a body faces its CFrame's **ZVector**).
@@ -5745,7 +5776,7 @@ light, the shake, calls owed later); each kind's own is `crystalEyeFx`, `skullCr
   slabs and fire thrown as it passes; the scorch cools to soot. Killed charging, its light blows up in its face.
 - **A mine** (Burst Tick): a dim ring on the floor at exactly the blast's edge, a wave rolling out to it on each beat and lighting it; the beat
   doubles as somebody comes near, twice. Seen from 40 studs, understood with no words.
-- **Steel or flesh** (Cart Crab): shut, a hit is sparks, a ping and a faint flash; open, it is lit red from inside and gushes light. A full white
+- **Steel or flesh** (Cart Crab): shut, a hit is sparks, a ping and a faint flash; open, it glows from inside as a forge does and gushes gold light. A full white
   flash on a shrugged-off blow says it hurt: the kind's `Hurt` returning true makes the flash faint (`EnemiesController.onDamaged`).
 - **The worm**: a ridge of cracking floor, the rock boiling, the burst, then a collar of slabs. **Broken floor may not lie on the next warning**: the
   collar was 5 studs of big slabs held 2.4 s, and it hid the lunge's cone from whoever stood in it; now 4 studs, small, gone in 0.7 s. Seen only in
@@ -5896,6 +5927,8 @@ Code: `Client/Utils/redQueenEggs`, `Client/Utils/redQueenHaul`, called by `BossC
 - **Two petals that meet share the way their seam moves**, or every swell opens it. Opening it is then a move of its own (the light before the burst).
 - **What stands in for a skinned mesh stands exactly where it was**: each egg sat on one bone, so a loose copy on that bone cannot be told from it, and the change of one for the other needs no cover. It is cut from the very mesh, never remade.
 - **What bursts out of a thing is thrown by the server from the first instant** (the Nest Walker's way): the real body, driven along the arc, so there is nobody to hand over to. It comes out from two studs deep, head first along the egg's own way: at full size on the first frame it appeared beside its egg.
+- **What flies out of an egg is dry** (2026-12-27, section 142): its shell in bits, its silk torn open, dust over the cup, never what was in it. The bits
+  torn off a hauled web stay white to the end (they died in her red, and fell round whoever stood on it).
 - **Growing back is five pushes, each a little too far, out of the cup**: folded, the shell is a skin bunched in the bottom of it.
 - **A web pulled off a floor is strings on its own picture's lines**: eleven spokes and three rings of thread laid where the picture has them, the picture gone in 0.2 s as the middle lifts. Only the middle is steered. It tents while the rim is stuck, tears from her side to the far one in 0.16 s, and then **its rings are drawn in to a third**: at their full length the net slid along open, a flat plate. Each knot catches on the floor by its own amount.
 - **A net closes on a body by leaning on it**: each ring is drawn a third of its way a step to a height round the body, in the body's own frame and at an R6 body's own width (2.08 by 0.72), and pushed out of it. Weaker, it trailed behind them; a round body left a gap.
@@ -5979,7 +6012,7 @@ The user, on the emotes' icons: "I like the explosions on the style of the model
 dap". `GlobalClient/Utils/dapRays.luau` (all three daps, the grip's wink, the far star), the spike and its paints `Assets/effects/dap/make_rays.py`.
 
 - **It is the icon's own spike** (`abilities/kit.py`'s `shard`) as a mesh on `paintedShapes`' joints, one mesh in eight paints: white before gold before deeper rings,
-  each a little further back, long and short points in turn. Plain: white, gold, then each player's own colour on their side. Super: gold over orange. Mega: gold, fire, blood.
+  each a little further back, long and short points in turn. Plain: white, gold, then each player's own colour on their side. Super: gold over orange. Mega: gold, fire, deep red.
 - **Each client lays it square to its own lens** as it is born, leaning off by up to 0.3: it is the icon's burst from everywhere, and never a spike into the camera.
 - **Painted shapes and additive light do not mix**: at `VertexColor` 1.9 (3.4 at birth) the bands burnt to flat yellow, and the light bars and rays of section 51 crossed
   the spikes as brown and white planks. 1.3 (2.2), a smaller glow behind, no bars, no rays, no square shell.
@@ -6012,11 +6045,17 @@ that for every mission and event: `New` a goal, `Expect` its thing while it fall
 - **An arrow through a wall is worse than none.** A straight trail left the floor on 7 of 10 ways in the cave and 3 of 10 on the
   dig, so `navRoute` floods the client's nav grid once from each thing (a slice of 1 ms a frame, started as it falls) and pulls the
   way straight into corners. A corner is dropped only once the next is walked straight to: the rest of the trail stays put.
-- **It asks, then lets be.** A thing to shoot: until this player hits it, again after 12 s without a hit. A place to be: until they
-  are in it, again 12 studs out of it. A trail that is always there is decoration by the second minute.
-- **It calls less and less**: three beats 0.5 s apart with the tutorial's cue, then a ring every 1.8 s, silent; again after 10, 20
+- **Its arrows stay until the thing is over; only the beat lets be** (the user's, the same day: hitting one crystal put the arrows
+  out, "they should always be there until I break the crystals", and both crystals want theirs). A thing to shoot beats until this player hits
+  one, again after 12 s without a hit; a place to be until they are in it, again 12 studs out of it. A place reached has no arrows left to lay.
+- **Several trails are one fork, never a heap** (`podGuide.Row`): where two ways run together only the first's arrows lie, the other's begin
+  where they part, 5.5 studs from each other, and each is shorter with more out (10, 8, 6 arrows). The first is the higher
+  priority's, then the nearest to walk to. `tools/lune/goaltrails.luau`: none missing, none over another, none blinking.
+- **It calls less and less**: three beats 0.5 s apart with the tutorial's cue, white run out along the arrows where they lie, then a ring every 1.8 s, silent; again after 10, 20
   and 30 s, never while the player is on their way.
-- **Never under a boss, in a rest or in a scene**, and one trail at a time: the upgrade pod's goes over an event's, an event's over the mission's.
+- **Never under a boss, in a rest or in a scene**, but for a boss's chest, which is the rest's own (`InRest`).
+- **What stands on the floor without the nav grid knowing is gone round** (`navRoute.Block(key, boxes)`): the trader's stands, table and
+  hole, told by the stall's `Pieces` while they stand, a rest's pods (`PodController`) and the squad's other chests (`ChestsController`). Without it the arrows to a chest behind the shop ran through its potion table.
 - Who has one, and what never does: UI.md, "Edge marks". Film: `Assets/effects/missioncrystals/cave.sh <map> goal`; the ways:
   `tools/lune/navroute.luau`.
 
@@ -6038,3 +6077,27 @@ filling the whole screen. `GlobalClient/Utils/nearView` fades them, writing `Loc
   the PC, not a phone).
 - **Not under a scene's camera** (Scriptable), and a piece goes back to its pool solid.
 - Film: `Assets/effects/nearview/preview.sh <map> <near|beside|slab><before|after>`. In ror a script's `CurrentCamera` is not the film's: set it.
+
+## 142. No blood and no gore, anywhere (the user, 2026-12-27; what changed was filmed beside the old one in ror and passed by him from the films)
+
+The game answers "None" for blood and gore in Roblox's content questionnaire (Europe 16 -> 7, most of the world 16+ -> 7+), and **the answer must be
+true of everything drawn**, so one careless burst can cost the rating. Roblox counts any liquid off a body, whatever its colour: green or glowing blood is still blood, and
+a splatter painted another colour is not a fix. The user's bar for what replaced it: "the most satisfying and juicier it can be", never a censored version.
+
+| Never | In its place |
+| --- | --- |
+| Red drops, cubes or sparks off a body | dry pieces of what it is made of: its bricks, bone, shell, stone, linen, silk; brass sparks off steel (31) |
+| A red patch, stain or pool on a floor | soot with the fire's heat in it for a moment (`burn_mark` in the pistol's generator, `SOOT`), or the cut stone glowing (43) |
+| A head, a limb or a jaw coming off; a wound; raw flesh; a severed part as a prop, a relic or an icon | the body whole: a cocoon, a bundle, a burst into bricks; a clean cut end, a hollow with crystals in it, a mask |
+| Blood, gore, wounds, bleeding in a player's words | Red Moon, Dark Magic, SQUASH!, "you heal" |
+
+- **Red stays where it is a colour**: warnings on the floor, eyes, cloth, stone, wax, crystals, eggs, a beam, light, the red family's bodies. The test is what it reads as:
+  something that left a body, or that a body left behind.
+- **Fire cools gold, orange, dark, and the dark is chosen by hand**: `deep_of` an orange is a dried red. So is any red ramp's end: a spark that dies in red
+  falls off a body as a red drop.
+- **A light of her own does not go round a body a boss holds** (43): the same red that is a mood on her is a wound on a player.
+- **The new one costs no more** (the user, on each: "the same count so its performant"): the same layers and counts in other colours wherever that was enough,
+  counted old against new (`Assets/effects/noblood/hits/cost.txt`, `queen/creatures/cost.txt`).
+- **A solid cube with no light of its own is burnt brown (`kit.BURNT`, `houseFire.Flame.Burnt`), never dark red, whichever way it flies**: a burst's unlit third (68)
+  read as drops, also the ones that drift up. `Assets/effects/noblood/audit/scorch/scan.py` finds them in the kits, and the red marks and lines left on a floor.
+- The rules it was made by, each part's films and generators: `Assets/effects/noblood/` (`BRIEF.md`; the models' and icons' in `audit/REPORT.md`).

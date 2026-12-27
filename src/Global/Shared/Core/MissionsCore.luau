@@ -21,8 +21,8 @@ export type TStanding = {
 }
 -- Why a mission is shut: not in the game yet (or off), the one before it not finished, or its level not reached.
 export type TLock = "Soon" | "Story" | "Level"
--- What a save keeps of a mission: its goal done, opened with Robux, its unlock seen.
-export type TMark = "IsDone" | "IsBought" | "IsShown"
+-- What a save keeps of a mission: its goal done, opened with Robux, its unlock seen, its BOX SNACK paid.
+export type TMark = "IsDone" | "IsBought" | "IsShown" | "HasSnack"
 -- What is left of a mission to finish it.
 export type TLeft = "Goal" | "Boss"
 
@@ -35,6 +35,9 @@ MissionsCore.ROBUX = table.freeze({
 	Bravo = table.freeze({ Price = 49, Product = EProducts.MissionBravo }),
 	TRex = table.freeze({ Price = 99, Product = EProducts.MissionTRex }),
 }) :: { [string]: { Price: number, Product: number } }
+
+-- The BOX SNACKS a mission's prize is taken home with the first time, whatever its difficulty.
+MissionsCore.FIRST_SNACKS = 1
 
 -- Each difficulty's share of a mission's prize, in MapsCore.DIFFICULTIES order.
 MissionsCore.PRIZE_SCALES = table.freeze({ 1, 1.5, 2, 3 })

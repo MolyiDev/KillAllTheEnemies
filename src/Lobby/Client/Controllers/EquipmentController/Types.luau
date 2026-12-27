@@ -76,6 +76,14 @@ export type TEquipmentState = {
 	IsHelpOpen: Source<boolean>,
 	HelpAt: Source<number>,
 
+	-- GOOBER's lesson on a boss's piece (Guide): where they are with it (Equipment.Sync, EquipmentCore.EGuide) and how far EXIT
+	-- is out of his way (0 to 1). HOW TO GEAR UP (HowToGear): up or not, when that last changed, and when its ? landed.
+	GuideStage: Source<number>,
+	ExitAway: Source<number>,
+	IsHowToOpen: Source<boolean>,
+	HowToAt: Source<number>,
+	HowToShownAt: Source<number>,
+
 	-- From Equipment.Looks: the cosmetics owned (look Id -> true; a piece's look is owned with the piece), what the
 	-- save wears, how every owned look is saved painted and moved (by look Id), the outfit slots open
 	-- (EquipmentCore.OutfitSlotsOf) and the outfits (1 to those, nil for an empty one).
@@ -175,6 +183,8 @@ export type TEquipmentActions = {
 	-- A WEARING slot pressed twice: takes out the piece it holds.
 	TakeOffSlot: (slot: string) -> (),
 	ToggleHelp: () -> (),
+	-- HOW TO GEAR UP, on both pages.
+	SetHowTo: (isOpen: boolean) -> (),
 
 	-- COSMETICS, the locker.
 	Section: (section: TSection) -> (),

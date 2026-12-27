@@ -2713,6 +2713,7 @@ return table.freeze({
 		{ At = 14.2, Group = "Bosses.TRexStory", Name = "Bite" },
 		{ At = 15.06, Group = "Bosses.TRexStory.Pants", Name = "TRexStory_Pants_1" },
 		{ At = 15.82, Group = "Bosses.TRexStory.Pants", Name = "TRexStory_Pants_2" },
+		{ At = 16, Group = "Bosses.SceneRings", Name = "CrystalEntrance" },
 		{ At = 16.05, Group = "Bosses.TRexStory", Name = "Stands" },
 	},
 	Sweep = 11.58,

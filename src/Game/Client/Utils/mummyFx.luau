@@ -235,8 +235,7 @@ local HIDDEN = CFrame.new(0, -500, 0)
 -- Thrown plates (the meteor's way: two low bounces, a beat lying, then sinking) and the floor broken up.
 local rockPlates = thrownPieces.NewPool("ColossusRockPlates", Tune.MAX_PLATES)
 rockPlates.Landed = thrownPieces.BrickLanded
-local PLATE_HERO: thrownPieces.THero =
-	table.freeze({ Bounce = 0.32, Bounces = 2, ReboundMax = 9, Rest = 0.5, Moved = nil, MovedBounces = 0 })
+local PLATE_HERO: thrownPieces.THero = table.freeze({ Bounce = 0.32, Bounces = 2, ReboundMax = 9, Rest = 0.5 })
 local slabs = brokenFloor.NewPool("ColossusSlabs", Tune.SLABS)
 -- The Stone Colossus's own sounds (Data/Enemies/StoneColossus's Sounds.Group): its fist through the floor, its rock.
 local COLOSSUS_SOUNDS = "Enemies.StoneColossus"

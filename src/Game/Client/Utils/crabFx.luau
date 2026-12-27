@@ -1,5 +1,5 @@
 -- The Cart Crab's effects (CreaturesController/Kinds/CartCrab times them): bullets ringing off its shut cart, the iron
--- banging down, the claw's sweep and its snap, and the red light of a body with its cart off, the moment to shoot it. In
+-- banging down, the claw's sweep and its snap, and the forge light of a body with its cart off, the moment to shoot it. In
 -- the family's colours and pools (creatureFx, VFX.md 30, 69); stepped on the enemies' clock.
 local Workspace = game:GetService("Workspace")
 -- Up through PlayerScripts (this module runs there), the copy that runs (see HudController).
@@ -12,6 +12,7 @@ local C = creatureFx.COLORS
 local SPRITES = creatureFx.SPRITES
 local numbers, ramp = creatureFx.Numbers, creatureFx.Ramp
 local UP = Vector3.yAxis
+local LIGHT = creatureFx.LIGHTS.Iron
 
 local Tune = table.freeze({
 	-- Emitters that run (a soft body's light, a claw's sweep) drawn at once, and how far off.
@@ -73,7 +74,7 @@ local function newRicochet(): TRicochet
 	sparks.Drag = 4
 	sparks.Acceleration = Vector3.new(0, -46, 0)
 	sparks.Size = numbers({ 0, 0.42, 0.6, 0.36, 1, 0 })
-	sparks.Color = ramp(C.STEEL_HOT, C.STEEL, C.STEEL, C.RED_DEEP)
+	sparks.Color = ramp(LIGHT.Hot, LIGHT.Full, LIGHT.Full, LIGHT.Deep)
 	sparks.LightEmission = 0.8
 	sparks.Brightness = 1.8
 
@@ -113,9 +114,8 @@ end
 -- A shut cart shaken from inside, its light leaking from under its front rim at `front` (it faces `way`): what gives its
 -- ambush away. `strength` 0 to 1, harder as it comes.
 function crabFx.Tell(front: Vector3, way: Vector3, strength: number)
-	creatureFx.Burst("Glow", 1, front + way * 0.6 + UP * 0.4)
-	creatureFx.Burst("Pixels", math.round(4 + 6 * strength), front, way * 1.6 + UP)
-	creatureFx.Burst("Sparks", math.round(4 + 5 * strength), front, way + UP)
+	creatureFx.Burst("Glow", 1, front + way * 0.6 + UP * 0.4, nil, "Iron")
+	creatureFx.Burst("Sparks", math.floor(8 + 11 * strength), front, way * 1.3 + UP)
 	creatureFx.Burst("Gravel", 3, front)
 	creatureFx.Shake(front, 0.15 + 0.25 * strength, 28)
 end
@@ -175,7 +175,7 @@ local function newRim(): TRim
 		sparks.Speed = NumberRange.new(26, 46)
 		sparks.Drag = 5
 		sparks.Size = numbers({ 0, 0.6, 1, 0.25 })
-		sparks.Color = ramp(C.STEEL_HOT, C.STEEL, C.RED_DEEP)
+		sparks.Color = ramp(LIGHT.Hot, LIGHT.Full, LIGHT.Deep)
 		sparks.LightEmission = 1
 		sparks.Brightness = 1.8
 		rim.Sparks[way] = sparks
@@ -212,7 +212,7 @@ local function buildSnap(): Attachment
 	flash.Speed = NumberRange.new(0)
 	flash.Size = numbers({ 0, 11, 1, 6 })
 	flash.Transparency = numbers({ 0, 0.25, 1, 1 })
-	flash.Color = ramp(C.STEEL_HOT, C.RED)
+	flash.Color = ramp(LIGHT.Hot, LIGHT.Full)
 	flash.LightEmission = 1
 	flash.ZOffset = 1.5
 
@@ -235,7 +235,7 @@ local function buildSnap(): Attachment
 	bars.Speed = NumberRange.new(48, 92)
 	bars.Drag = 6
 	bars.Size = numbers({ 0, 1.15, 1, 0.4 })
-	bars.Color = ramp(C.RED_HOT, C.RED, C.RED_DEEP)
+	bars.Color = ramp(LIGHT.Hot, LIGHT.Full, LIGHT.Deep)
 	bars.LightEmission = 1
 	bars.Brightness = 2
 
@@ -247,7 +247,7 @@ local function buildSnap(): Attachment
 	chips.Drag = 3
 	chips.Acceleration = Vector3.new(0, -26, 0)
 	chips.Size = numbers({ 0, 0.5, 0.2, 0.95, 0.7, 0.7, 1, 0 })
-	chips.Color = ramp(C.STEEL_HOT, C.STEEL, C.RED, C.RED_DARK)
+	chips.Color = ramp(LIGHT.Hot, LIGHT.Full, LIGHT.Deep, LIGHT.Dark)
 	chips.LightEmission = 0.5
 	chips.Brightness = 1.6
 
@@ -292,7 +292,7 @@ local function newSweep(): TSweep
 	trail.LightEmission = 0.75
 	trail.LightInfluence = 0
 	trail.Brightness = 1.6
-	trail.Color = ramp(Color3.fromRGB(255, 116, 82), C.RED, C.RED_DEEP, C.RED_DARK)
+	trail.Color = ramp(LIGHT.Hot, LIGHT.Full, LIGHT.Deep, LIGHT.Dark)
 	trail.Transparency = numbers({ 0, 0.1, 0.5, 0.35, 1, 1 })
 	trail.Enabled = false
 	trail.Parent = part
@@ -337,7 +337,7 @@ local function newGlow(): TGlow
 	light.Speed = NumberRange.new(0)
 	light.Size = numbers({ 0, 7, 0.5, 12, 1, 8 })
 	light.Transparency = numbers({ 0, 1, 0.4, 0.45, 1, 1 })
-	light.Color = ramp(Color3.fromRGB(255, 120, 84), C.RED, C.RED_DEEP)
+	light.Color = ramp(LIGHT.Hot, LIGHT.Full, LIGHT.Deep)
 	light.LightEmission = 1
 	light.LockedToPart = true
 	-- Over the cart that hangs round it.
@@ -352,7 +352,7 @@ local function newGlow(): TGlow
 	embers.Drag = 2.5
 	embers.Acceleration = Vector3.new(0, 7, 0)
 	embers.Size = numbers({ 0, 0.45, 0.3, 0.95, 0.75, 0.7, 1, 0 })
-	embers.Color = ramp(C.RED_HOT, C.RED, C.RED_DEEP, C.RED_DARK)
+	embers.Color = ramp(LIGHT.Hot, LIGHT.Full, LIGHT.Deep, LIGHT.Dark)
 	embers.LightEmission = 0.5
 	embers.Brightness = 1.5
 	embers.ZOffset = 1
@@ -360,7 +360,7 @@ local function newGlow(): TGlow
 	return { Host = host, Emitters = { light, embers }, IsUsed = false }
 end
 
--- The red light out of a body with its cart off it, until Dim; nil when too far, or as many are lit as may be.
+-- The light out of a body with its cart off it, until Dim; nil when too far, or as many are lit as may be.
 function crabFx.Light(at: Vector3): TGlow?
 	if not crabFx.IsSeen(at) then return nil end
 	for index = 1, Tune.GLOWS do
@@ -392,14 +392,13 @@ function crabFx.Dim(glow: TGlow)
 	end
 end
 
--- A shot into it while it is soft: it bleeds light, far more than any other hit.
+-- A shot into it while it is out of its cart: it chips and sparks, far more than from any other hit.
 function crabFx.Gush(at: Vector3, from: Vector3)
 	local back = (from - at) * Vector3.new(1, 0, 1)
 	local way = (if back.Magnitude > 1e-3 then back.Unit else UP) + UP * 0.7
-	creatureFx.Burst("Core", 1, at)
-	creatureFx.Burst("Glow", 1, at)
-	creatureFx.Burst("Bars", 7, at, way)
-	creatureFx.Burst("Pixels", 10, at, way)
+	creatureFx.Burst("Core", 1, at, nil, "Iron")
+	creatureFx.Burst("Sparks", 8, at, way)
+	creatureFx.Burst("Bone", 10, at, way)
 end
 
 return crabFx

@@ -81,7 +81,7 @@ export type TSquadMember = {
 	DiedAt: Source<number>,
 	-- UiClock time they came into a run this client was already in; -math.huge for everyone here before it.
 	JoinedAt: Source<number>,
-	-- Their relics' cards on their row, in the order found, and the UiClock time their boost (a Blood Moon's) ends (0:
+	-- Their relics' cards on their row, in the order found, and the UiClock time their boost (a Red Moon's) ends (0:
 	-- none).
 	Relics: Source<{ TRelicSlot }>,
 	BoostUntil: Source<number>,
@@ -184,6 +184,10 @@ export type TBarTrack = {
 	-- The newest blow's, for the flash.
 	HitAt: Source<number>,
 	HitBite: Source<number>,
+	-- The newest heal's: when, how much it gave and up to where, as shares of the bar.
+	GivenAt: Source<number>,
+	Given: Source<number>,
+	GivenTo: Source<number>,
 }
 
 -- One line of the boss's damage share: who ("" for nobody), whether it is the local player, the health they took off
@@ -314,7 +318,7 @@ export type TRelicSlot = {
 	Info: TTipInfo?,
 	-- What it is when not a relic (itemKinds: "Upgrade", "Ability"): the mark its card wears.
 	Kind: string?,
-	-- Its copies as they count now (a Blood Moon's extra one included).
+	-- Its copies as they count now (a Red Moon's extra one included).
 	Copies: Source<number>,
 	-- It landed in the row (its flight over; -math.huge for one held before this client heard of it), a copy last
 	-- joined it, and it last did something.
@@ -416,16 +420,22 @@ export type TChase = {
 }
 
 -- One squadmate's bar over their head (Teammates): whose it is and the body it stands over, their health moved by
--- BarJuice and its max, and the UiClock times it last came up and went.
+-- BarJuice, the max drawn and the one it grows to from GrowsFrom as a HEALTH they bought lands (at LandAt), and the UiClock
+-- times it last came up and went.
 export type TMate = {
 	Player: Player,
 	Body: Model,
 	Head: BasePart,
 	Chase: TChase,
 	Max: Source<number>,
+	MaxHealth: Source<number>,
+	GrowsFrom: number,
+	LandAt: Source<number>,
 	Track: TBarTrack,
 	ShownAt: Source<number>,
 	HiddenAt: Source<number>,
+	-- Whether their head is near enough and on the screen: nothing of the bar is worked out while it is not.
+	IsInView: Source<boolean>,
 }
 
 -- The squadmates with a body, and the bars' own UiClock clock, run (Stir) only while one of them moves: a squadmate's
@@ -448,8 +458,8 @@ export type THudState = {
 	-- UiClock time, written only in frames where something is moving (init's motion window), so a quiet HUD redraws
 	-- nothing. Every timed gesture reads it against one of the *At stamps below.
 	Now: Source<number>,
-	-- UiClock time, written every frame only while a prompted item or a full ultimate breathes. Their breathing reads it
-	-- instead of Now, so the fifty-odd gestures on Now do not rerun every frame of a long prompt.
+	-- UiClock time, written every frame only while something breathes (a prompted item, a full ultimate, a player's bar
+	-- low on health: init's updateFrame lists them). Their breathing reads it instead of Now, so the fifty-odd gestures on Now do not rerun every frame of a long prompt.
 	Breath: Source<number>,
 
 	Phase: Source<TPhase>,
@@ -573,6 +583,7 @@ export type THudState = {
 		HealthShownAt: Source<number>,
 		HealthHiddenAt: Source<number>,
 		IsJammed: Source<boolean>,
+		IsRushed: Source<boolean>,
 		Struck: Source<number>,
 		StruckAt: Source<number>,
 		Gems: Source<number>,

@@ -847,10 +847,15 @@ function TitlesCore.WordOf(entry: TTitle): string
 	return (string.gsub(string.lower(entry.Name), "%s", ""))
 end
 
--- Whether `profile` owns `entry`: its goal met, or given by hand. `progress` is its ProgressOf where already worked out.
+-- Whether `profile` owns `entry`: its goal met, or given by hand. One an achievement gives comes with the rest of its
+-- prizes: not while they wait in ORDERS (TProfile.Waiting). `progress` is its ProgressOf where already worked out.
 function TitlesCore.Owns(profile: TProfile.TProfile, entry: TTitle, progress: number?): boolean
 	local titles = profile.Titles
 	if titles and titles.Granted and titles.Granted[entry.Name] then return true end
+	local waiting = profile.Waiting
+	for _, prize in if waiting then waiting.Achievements or {} else {} do
+		if prize.Title == entry.Name then return false end
+	end
 	return (progress or TitlesCore.ProgressOf(profile, entry)) >= TitlesCore.TargetOf(entry)
 end
 

@@ -16,6 +16,7 @@ local bore = require(script.Parent.Parent.Parent.Utils.bore)
 local brokenRim = require(script.Parent.Parent.Parent.Utils.brokenRim)
 local chestHoleFx = require(script.Parent.Parent.Parent.Utils.chestHoleFx)
 local holeWalls = require(script.Parent.Parent.Parent.Utils.holeWalls)
+local navRoute = require(script.Parent.Parent.Parent.Utils.navRoute)
 local Clips = require(script.Parent.Clips)
 local Rig = require(script.Parent.Rig)
 local StallCore = require(ReplicatedStorage.Shared.Core.StallCore)
@@ -773,12 +774,28 @@ function Pieces.NewChest(pieces: TPieces): TChest
 	return newChest(pieces.Frames[EPieces.MythicChest], pieces.Folder)
 end
 
+-- The floor the stall stands on, for the arrows that go by it (navRoute).
+local function floorOf(frames: { CFrame }): { navRoute.TBox }
+	local function box(index: number, size: Vector3): navRoute.TBox
+		return { Frame = frames[index], HalfX = size.X / 2, HalfZ = size.Z / 2 }
+	end
+	return {
+		box(EPieces.Counter, Layout.COUNTER_SIZE),
+		box(EPieces.CardStand, Layout.STAND_SIZE),
+		box(EPieces.AbilityStand, Layout.STAND_SIZE),
+		box(EPieces.PotionTable, Layout.TABLE_SIZE),
+		box(EPieces.Shredder, Layout.SHREDDER_SIZE),
+		box(EPieces.ChestHole, Vector3.new(Tune.HOLE_HALF * 2, 0, Tune.HOLE_HALF * 2)),
+	}
+end
+
 -- Every piece at its place in `frames` (StallCore.PIECES' order): the robot (Robot holds it up in the sky until its Arrive
 -- brings it down), the stands under the floor (the robot conducts them up), the chest down its hole when it is offered.
 function Pieces.New(frames: { CFrame }, hasChest: boolean): TPieces
 	local folder = Instance.new("Folder")
 	folder.Name = "Stall"
 	folder.Parent = Workspace
+	navRoute.Block("Stall", floorOf(frames))
 
 	local ring, stroke, wash = newRing(frames[EPieces.SellRing], folder)
 	local lid = lidOf(frames[EPieces.ChestHole].Position)
@@ -1149,6 +1166,7 @@ function Pieces.Step(pieces: TPieces, clock: number, dt: number)
 end
 
 function Pieces.Destroy(pieces: TPieces)
+	navRoute.Block("Stall", nil)
 	chestHoleFx.Stop()
 	setLid(pieces, false)
 	holeWalls.Drop(pieces.Walls)

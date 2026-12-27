@@ -10,12 +10,12 @@ local data: TData.TCosmetic = {
 	Enabled = true,
 	Place = "Aura",
 	Rarity = "Mythic",
-	Description = "A heart of rage that beats, stabbing spikes of light out of the body and thorns out of the floor, blood dripping into a pool. Only the player with the most kills in a run wears it.",
+	Description = "A heart of rage that beats: spikes of light stab out of the body, a red ring bursts across the floor, and embers fly out and snap back in. Only the player with the most kills in a run wears it.",
 	Aura = "Kills",
 	Picture = EIcons.AuraKills,
 	Leaderboard = "Kills",
-	-- auraPaint's Kills families: the blood, then the rage crackling round it.
-	Colors = { "Blood", "Rage" },
+	-- auraPaint's Kills families: the glow and the ring, then the embers, the spikes and the static.
+	Colors = { "Glow", "Embers" },
 }
 
 return table.freeze(data)

@@ -143,12 +143,10 @@ local function holdMouse(isHeld: boolean)
 end
 
 local function readSlots()
-	local owned = emotes.Owned()
 	local ids = EmotesCore.WheelOf(emotes.Layout())
 	local list = table.create(#ids)
 	for index, id in ids do
-		local emote = DataCore.Emotes.ById[id]
-		list[index] = { Emote = emote, IsOwned = emote ~= nil and owned[id] == true }
+		list[index] = { Emote = DataCore.Emotes.ById[id] }
 	end
 	slots(list)
 end
@@ -167,7 +165,7 @@ local function shut(slot: number)
 	releaseBack = nil
 	press.IsLive = false
 	local held = slots()[slot]
-	local emote = if held and held.IsOwned then held.Emote else nil
+	local emote = if held then held.Emote else nil
 	local at = UiClock.Now()
 	stir(at + EmoteWheel.SHUT_SECONDS)
 	vide.batch(function()

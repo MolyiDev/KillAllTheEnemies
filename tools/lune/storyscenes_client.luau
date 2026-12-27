@@ -289,6 +289,10 @@ function storyScene.IsReady(id)
 	return not isSlow and warmed[#warmed] == id
 end
 function storyScene.Refresh() end
+local hushedFor: number? = nil
+function storyScene.Hush(seconds)
+	hushedFor = seconds
+end
 function storyScene.Play(id, options): boolean
 	if onScreen or not canPlay then return false end
 	check(shellAt == nil, "her shell hangs in a scene's picture")
@@ -413,7 +417,7 @@ check(
 	onScreen and not now.Crowd and hidden[body] and not now.Hud and now.Plate and now.Music < 1,
 	"the match is in the picture"
 )
-run(StoryScenesCore.Seconds(EStoryScenes.CrystalOpening) + 0.1)
+run(StoryScenesCore.HeldSeconds(EStoryScenes.CrystalOpening) + 0.1)
 check(now.HoldBlack and not now.Hud, "no black held for the pods")
 isWhole("after the opening", "day")
 land()
@@ -436,7 +440,11 @@ check(
 	onScreen and onScreen.Options.Boss == rigs[7] and onScreen.Options.InstanceId == 7,
 	"his own rig does not play it"
 )
-run(18.2)
+run(18)
+local rung = StoryScenesCore.Ring(EStoryScenes.CrystalEntrance)
+run(rung * 0.5)
+check(not onScreen and black() >= 1 and now.Music < 1, "its last sound does not ring on in the black")
+run(rung * 0.5 + 0.1)
 isWhole("after his entrance", "dusk")
 check(now.Hud and #taken == 0, "the HUD is not back, or his body was taken")
 run(1)
@@ -447,7 +455,7 @@ check(warmed[#warmed] == EStoryScenes.CrystalDeath, "his death is not fetched")
 tell(EStoryScenes.CrystalDeath, 7)
 check(taken[1] == 7, "his body was not taken")
 check(onScreen.Light == "day", "the scene gives back the dusk")
-run(14.4)
+run(StoryScenesCore.HeldSeconds(EStoryScenes.CrystalDeath) + 0.2)
 isWhole("after his death", "day")
 areLeft("dead", "CrystalOpening, CrystalEntrance")
 check(#laid == 1 and laid[1].Anchored and laid[1].CanCollide == false, "his bones do not lie")
@@ -492,14 +500,14 @@ sunAt(1, 25, 0.25, "a quarter of the way")
 sunAt(1, 100, 1, "the way full")
 rigs[7] = {}
 tell(EStoryScenes.BrokenEntrance, 7)
-run(StoryScenesCore.Seconds(EStoryScenes.BrokenEntrance) + 0.2)
+run(StoryScenesCore.HeldSeconds(EStoryScenes.BrokenEntrance) + 0.2)
 check(sun == 1, "he is up and it is not dark")
 areLeft("he is out of the sand", "BrokenOpening, BrokenEntrance")
 MissionsController.State.IsDone = true
 MissionsController.OnChanged:Fire()
 check(sun == 1, "the four freed bring the day back")
 tell(EStoryScenes.BrokenEnding, 7)
-run(StoryScenesCore.Seconds(EStoryScenes.BrokenEnding) + 0.2)
+run(StoryScenesCore.HeldSeconds(EStoryScenes.BrokenEnding) + 0.2)
 sunAt(1, 100, 0.6, "gone, his way still full")
 areLeft("he got away", "BrokenOpening, BrokenEntrance, BrokenEnding")
 sunAt(2, 0, 0.6, "the next way begun")
@@ -514,7 +522,7 @@ sunAt(3, 0, 0.6, "gone again")
 newRun("the run after it", { Sunset = 0.6, OpeningScene = EStoryScenes.BrokenOpening })
 areLeft("before its squad lands", "")
 tell(EStoryScenes.BrokenOpening, 0)
-run(StoryScenesCore.Seconds(EStoryScenes.BrokenOpening) + 0.2)
+run(StoryScenesCore.HeldSeconds(EStoryScenes.BrokenOpening) + 0.2)
 land()
 areLeft("after its opening", "BrokenOpening open")
 bosses[9] = {}
@@ -549,18 +557,18 @@ newRun("her own mission", { OpeningScene = EStoryScenes.QueenOpening })
 boss = kitOf("QueenEntrance", "QueenEnding")
 check(warmed[1] == EStoryScenes.QueenOpening, "its opening is not fetched")
 tell(EStoryScenes.QueenOpening, 0)
-run(StoryScenesCore.Seconds(EStoryScenes.QueenOpening) + 0.2)
+run(StoryScenesCore.HeldSeconds(EStoryScenes.QueenOpening) + 0.2)
 land()
 run(2)
 check(warmed[#warmed] == EStoryScenes.QueenEntrance, "her entrance is not fetched")
 isHung("she is alive in it", false)
 rigs[7] = {}
 tell(EStoryScenes.QueenEntrance, 7)
-run(StoryScenesCore.Seconds(EStoryScenes.QueenEntrance) + 2.5)
+run(StoryScenesCore.HeldSeconds(EStoryScenes.QueenEntrance) + 2.5)
 isWhole("after her entrance", "day")
 check(warmed[#warmed] == EStoryScenes.QueenEnding, "her ending is not fetched")
 tell(EStoryScenes.QueenEnding, 7)
-run(StoryScenesCore.Seconds(EStoryScenes.QueenEnding) + 0.2)
+run(StoryScenesCore.HeldSeconds(EStoryScenes.QueenEnding) + 0.2)
 isWhole("after her ending", "day")
 check(#laid == 0, "she left bones")
 -- The next one of the run comes in her Intro and falls in her Death clip: nothing is made ahead.
@@ -581,7 +589,7 @@ for _, way in { "played", "skipped", "none" } do
 		isHung("under the opening", false)
 		run(3)
 		if way == "skipped" then CutsceneController.OnSkipped:Fire() end
-		run(if way == "skipped" then 0.5 else StoryScenesCore.Seconds(EStoryScenes.RedOpening) - 2.8)
+		run(if way == "skipped" then 0.5 else StoryScenesCore.HeldSeconds(EStoryScenes.RedOpening) - 2.8)
 		check(not onScreen, "the opening is still on")
 		isHung("after the opening", true)
 	end
@@ -590,7 +598,7 @@ for _, way in { "played", "skipped", "none" } do
 	isHung("through the waves", true)
 	-- The console's scenes put it back.
 	tell(EStoryScenes.QueenEnding, 0)
-	run(StoryScenesCore.Seconds(EStoryScenes.QueenEnding) + 0.2)
+	run(StoryScenesCore.HeldSeconds(EStoryScenes.QueenEnding) + 0.2)
 	isHung("after a scene of the console's", true)
 	rigs[8] = nil
 	tell(EStoryScenes.RedEntrance, 8)
@@ -603,7 +611,7 @@ for _, way in { "played", "skipped", "none" } do
 	isWhole("her entrance skipped", "day")
 	isHung("fallen", false)
 	tell(EStoryScenes.RedEnding, 8)
-	run(StoryScenesCore.Seconds(EStoryScenes.RedEnding) + 0.2)
+	run(StoryScenesCore.HeldSeconds(EStoryScenes.RedEnding) + 0.2)
 	bosses[8] = nil
 	MatchController.OnChanged:Fire()
 	isHung("dead, her way still full", false)
@@ -643,6 +651,7 @@ run(2)
 CutsceneController.OnSkipped:Fire()
 run(0.1)
 check(onScreen and black() > 0 and black() < 1, "the skip does not go to black")
+check(hushedFor ~= nil, "what a skipped scene plays is not let go")
 run(0.3)
 check(not onScreen and now.HoldBlack, "skipped, and no black for the pods")
 isWhole("the opening skipped", "day")
@@ -764,7 +773,7 @@ send(EStoryScenes.BrokenEnding, 0)
 run(0.1)
 check(warmed[#warmed] == EStoryScenes.BrokenEnding and saidReady[1] == EStoryScenes.BrokenEnding, "it is not made")
 heardGo()
-run(StoryScenesCore.Seconds(EStoryScenes.BrokenEnding) + 1)
+run(StoryScenesCore.HeldSeconds(EStoryScenes.BrokenEnding) + 1)
 isWhole("one nobody foresaw", "day")
 table.clear(rigs)
 
@@ -772,7 +781,7 @@ newRun("the console's", nil)
 land()
 for name, id in EStoryScenes do
 	tell(id, 0)
-	run(StoryScenesCore.Seconds(id) + 1)
+	run(StoryScenesCore.HeldSeconds(id) + 1)
 	isWhole(name, "day")
 	check(now.Hud and not now.HoldBlack and black() == 0, `{name}: the screen is not given back`)
 end
@@ -784,7 +793,7 @@ tell(EStoryScenes.CrystalEntrance, 7)
 run(1)
 tell(EStoryScenes.CrystalDeath, 7)
 check(onScreen and onScreen.Id == EStoryScenes.CrystalDeath and not now.Crowd, "the second does not play")
-run(15.5)
+run(StoryScenesCore.HeldSeconds(EStoryScenes.CrystalDeath) + 0.2)
 isWhole("both over", "day")
 
 print(`{checks} checks, {failed} failed`)

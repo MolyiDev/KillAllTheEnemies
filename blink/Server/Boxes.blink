@@ -24,6 +24,24 @@ event State {
 	data: (u16, u16, BoxCounts[])
 }
 
+-- To everybody else in the lobby, as somebody opens: who, what came out in the order it was drawn, how many snacks it was
+-- fed (0: Gems), and whether they hold AUTO SKIP, whose shows are short. (user id, box id, the openings, snacks, hurried)
+event Shown {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (f64, u8, BoxResult[..10], u8, boolean)
+}
+
+-- To everybody in the lobby, once the show of it is over: a new Epic won in it, or a new Legendary or Mythic in any
+-- lobby, for the chat. (the winner's display name, box id, the prize's place in the box)
+event Announced {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (string, u8, u8)
+}
+
 -- To one player, after every Open, in the same frame as the State and the profile it changed: what came out, in the
 -- order it was drawn, and what it was paid with; nothing when it was refused. It may be fewer than asked: the snacks
 -- there were, or all that was left before the box was complete. The screen holds the HUD's numbers back until what is

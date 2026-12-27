@@ -31,6 +31,8 @@ local GHOST_PERIOD = 0.6
 local BAND_IMPULSE = 2.2
 -- Under this share of the bar a drop is a rounding wobble or a tick, not a blow: nothing flashes or flies.
 local BLOW_FLOOR = 0.002
+-- Health given back in one go is a heal to show from this share of the bar up: under it, a trickle.
+local HEAL_FLOOR = 0.04
 -- Closer than this (a share of the bar) and a spring is home: it is put there, so a settled bar writes nothing.
 local SETTLE = 1e-4
 
@@ -69,8 +71,11 @@ export type TChipLook = {
 	Spread: number?,
 	-- Chips that are pictures, near white and tinted (BossArmor.CHIPS), each lying its own way: nil for squares.
 	Pictures: { Image: string, Cells: { { Offset: Vector2, Rect: Vector2 } } }?,
-	-- A source of the bar's colour where it was cut.
-	Color: () -> Color3,
+	-- Born anywhere along the stretch the blow took, instead of on the cut.
+	IsAcrossBite: boolean?,
+	-- Its colour, one of the two: a source of the bar's where it was cut, or what a chip is over its life (0 to 1).
+	Color: (() -> Color3)?,
+	Paint: ((age: number) -> Color3)?,
 }
 
 function BarJuice.NewChase(value: number): TChase
@@ -104,6 +109,41 @@ function BarJuice.NewTrack(): Types.TBarTrack
 		Count = 0,
 		HitAt = source(-math.huge),
 		HitBite = source(0),
+		GivenAt = source(-math.huge),
+		Given = source(0),
+		GivenTo = source(0),
+	}
+end
+
+-- `track` for a bar that is not always on screen: hidden (`isShown` false) it holds what it showed last and hears of no
+-- blow or heal, so nothing in it is worked out or written.
+function BarJuice.WhileShown(track: Types.TBarTrack, isShown: () -> boolean): Types.TBarTrack
+	local function held(value: () -> any): any
+		return derive(function()
+			return if isShown() then value() else untrack(value)
+		end)
+	end
+	local function heard(value: () -> number, none: number): any
+		return derive(function(): number
+			return if isShown() then value() else none
+		end)
+	end
+	local blows = table.create(BarJuice.BLOWS)
+	for index, blow in track.Blows do
+		blows[index] = { At = blow.At, Cut = blow.Cut, Bite = heard(blow.Bite, 0), Seed = blow.Seed }
+	end
+
+	return {
+		Fill = held(track.Fill),
+		Ghost = held(track.Ghost),
+		IsHealing = held(track.IsHealing),
+		Blows = blows,
+		Count = 0,
+		HitAt = heard(track.HitAt, -math.huge),
+		HitBite = track.HitBite,
+		GivenAt = heard(track.GivenAt, -math.huge),
+		Given = track.Given,
+		GivenTo = track.GivenTo,
 	}
 end
 
@@ -130,16 +170,25 @@ function BarJuice.Spring(
 end
 
 -- Steps `chase` toward `target` (of `full`, the bar's whole length) by `dt`. `isSnap` puts it there with no motion
--- (the bar growing into a bought level). Returns the bite of a blow that landed this frame, a share of the bar, or 0.
-function BarJuice.Step(chase: TChase, target: number, full: number, dt: number, now: number, isSnap: boolean): number
+-- (the bar growing into a bought level). Returns the bite of a blow that landed this frame and the health a heal gave
+-- back, each a share of the bar, or 0.
+function BarJuice.Step(
+	chase: TChase,
+	target: number,
+	full: number,
+	dt: number,
+	now: number,
+	isSnap: boolean
+): (number, number)
 	if isSnap or full <= 0 then
 		chase.Fill, chase.FillVelocity = target, 0
 		chase.Ghost, chase.GhostVelocity = target, 0
 		chase.Target = target
-		return 0
+		return 0, 0
 	end
 
 	local bite = (chase.Target - target) / full
+	local given = if -bite >= HEAL_FLOOR then -bite else 0
 	chase.Target = target
 	if bite > BLOW_FLOOR then
 		-- The ghost keeps what was on show. A blow on a resting ghost holds it; one on a falling ghost throws it back.
@@ -182,7 +231,7 @@ function BarJuice.Step(chase: TChase, target: number, full: number, dt: number, 
 		chase.IsHealing = false
 	end
 
-	return bite
+	return bite, given
 end
 
 -- Puts a blow of `bite` (a share of the bar) cut at `cut` into `track`'s ring.
@@ -197,12 +246,18 @@ function BarJuice.Throw(track: Types.TBarTrack, cut: number, bite: number, now: 
 	track.HitBite(bite)
 end
 
--- Writes `chase` into `track`, and a blow of `bite` (from Step) cut at `cut`.
-function BarJuice.Write(track: Types.TBarTrack, chase: TChase, bite: number, cut: number, now: number)
+-- Writes `chase` into `track`, and a blow of `bite` (from Step) cut at `cut`; or a heal of `given` (from Step) up to it,
+-- for a bar that shows one (PlayerBar).
+function BarJuice.Write(track: Types.TBarTrack, chase: TChase, bite: number, cut: number, now: number, given: number?)
 	track.Fill(chase.Fill)
 	track.Ghost(chase.Ghost)
 	track.IsHealing(chase.IsHealing)
 	if bite > 0 then BarJuice.Throw(track, cut, bite, now) end
+	if given and given > 0 then
+		track.GivenAt(now)
+		track.Given(given)
+		track.GivenTo(cut)
+	end
 end
 
 -- A blow's light, as two sources a bar reads wherever it likes: the white it washes over the fill (as strong as its
@@ -247,9 +302,12 @@ type TFlight = {
 function BarJuice.Chips(state: Types.THudState, track: Types.TBarTrack, look: TChipLook): Frame
 	local chips = table.create(BarJuice.BLOWS * look.PerBlow)
 	local count = 0
-	local lifted = derive(function(): Color3
-		return look.Color():Lerp(Palette.White, CHIP_LIFT)
-	end)
+	local barColor, paint = look.Color, look.Paint
+	local lifted = if barColor
+		then derive(function(): Color3
+			return barColor():Lerp(Palette.White, CHIP_LIFT)
+		end)
+		else Palette.White
 
 	local fall = look.Gravity / CHIP_DRAG
 	for blowIndex, blow in track.Blows do
@@ -266,10 +324,11 @@ function BarJuice.Chips(state: Types.THudState, track: Types.TBarTrack, look: TC
 				local angle = math.rad((hash(seed * 17 + salt) * 2 - 1) * CHIP_SPREAD_DEG)
 				local speed = Motion.Lerp(look.SpeedMin, look.SpeedMax, hash(seed * 5 + salt * 3))
 				local isUp = hash(seed * 3 + salt * 5) < CHIP_UP_SHARE
-				local spread = look.Spread or 0
+				local along = hash(seed * 13 + salt * 1.7)
 				return {
 					Life = look.Life * (0.8 + 0.4 * hash(seed * 11 + salt * 2)),
-					Born = blow.Cut() + (hash(seed * 13 + salt * 1.7) - 0.5) * spread,
+					Born = blow.Cut()
+						+ (if look.IsAcrossBite then along * bite else (along - 0.5) * (look.Spread or 0)),
 					Edge = if isUp then 0 else 1,
 					Launch = Vector2.new(math.sin(angle), if isUp then -math.cos(angle) else math.cos(angle)) * speed,
 				}
@@ -284,7 +343,12 @@ function BarJuice.Chips(state: Types.THudState, track: Types.TBarTrack, look: TC
 				return math.clamp((state.Now() - at) / current.Life, 0, 1)
 			end)
 
-			local color: any = if index % 3 == 0 then Palette.White else lifted
+			local color: any = if paint
+				then function(): Color3
+					return paint(age())
+				end
+				elseif index % 3 == 0 then Palette.White
+				else lifted
 			local function transparency(): number
 				local t = age()
 				if t <= 0 or t >= 1 then return 1 end

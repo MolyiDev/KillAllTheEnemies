@@ -60,6 +60,12 @@
 --               seconds: whoever is off it by then is free.
 --   Hauled      that pull: web number `tempo` (`attack` 0), or the character whose instance id is in `tempo` (`attack` 1), is
 --               dragged from `from` to `to` in value seconds, both heaves of it (BossesCore.DragShare). Told once for each.
+-- Any boss's:
+--   BreakOff    it breaks off the move it is in: what that still had coming is gone (its warnings are taken back apart), its
+--               clip blends into what comes next. `attack` is that move.
+--   SprayOver   it gives up the Web Storm it is in (nobody is before it, or its shield is owed): no more of it is aimed, and its
+--               clip goes on from its last heave (BossesCore.STORM_OVER), `tempo` times as long as authored.
+--   Wake        the Red Queen, lying dazed, gets up now, over value seconds.
 return table.freeze({
 	Attack = 1,
 	ChargeRun = 2,
@@ -97,4 +103,7 @@ return table.freeze({
 	SwingFall = 34,
 	HaulTaut = 35,
 	Hauled = 36,
+	BreakOff = 37,
+	Wake = 38,
+	SprayOver = 39,
 })

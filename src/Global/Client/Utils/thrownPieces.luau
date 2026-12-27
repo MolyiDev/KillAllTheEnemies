@@ -78,16 +78,21 @@ type TPiece = {
 	Faded: number,
 }
 
--- A piece thrown to be followed by the eye (an overkill's head): bouncing as it says with no LIFE cut, lying Rest
--- seconds after its last bounce before it sinks, and Moved told how far it went each step while it has bounced fewer
--- than MovedBounces times.
+-- A piece thrown to be followed by the eye (an overkill's big brick): bouncing as it says with no LIFE cut, lying Rest
+-- seconds after its last bounce before it sinks.
 export type THero = {
 	Bounce: number,
 	Bounces: number,
 	ReboundMax: number,
 	Rest: number,
-	Moved: ((position: Vector3, travelled: number) -> ())?,
-	MovedBounces: number,
+	-- The share of the bricks' fall it falls at (nil: all of it).
+	Gravity: number?,
+	-- Told where it struck its floor, each time.
+	Struck: ((position: Vector3) -> ())?,
+	-- Thrown upright and turned end over end about this level world axis (so a brick lands square to the studs), Spin
+	-- radians a second, it comes to rest the right way up as it lands for the last time; nil tumbles as a brick does.
+	Axis: Vector3?,
+	Spin: number?,
 }
 
 export type TPool = {
@@ -267,7 +272,13 @@ function thrownPieces.ThrowHero(
 	hero: THero
 )
 	local piece = throw(pool, template, color, position, velocity, floor)
-	if piece then piece.Hero = hero end
+	if not piece then return end
+	piece.Hero = hero
+	local axis = hero.Axis
+	if not axis then return end
+	piece.Axis = axis
+	piece.Angle = 0
+	piece.Spin = hero.Spin or piece.Spin
 end
 
 local function remove(pool: TPool, index: number)
@@ -296,11 +307,21 @@ local function touchDown(pool: TPool, piece: TPiece, position: Vector3, velocity
 	if isLower then return position, velocity, false end
 
 	piece.Bounces += 1
-	piece.Spin *= 0.5
 	local hero = piece.Hero
 	local rebound = if hero
 		then math.min(-velocity.Y * hero.Bounce, hero.ReboundMax)
 		else math.min(-velocity.Y * Tune.BOUNCE, Tune.REBOUND_MAX)
+	if not hero or not hero.Axis then
+		piece.Spin *= 0.5
+	elseif piece.Bounces >= hero.Bounces then
+		piece.Angle = 0
+		piece.Spin = 0
+	elseif piece.Bounces == hero.Bounces - 1 then
+		-- What is left of its turn is done over its last hop, so it lands upright.
+		local hopSeconds = math.max(2 * rebound / (Tune.GRAVITY * (hero.Gravity or 1)), 0.05)
+		local wholeTurn = math.pi * 2
+		piece.Spin = (math.ceil((piece.Angle + 1) / wholeTurn) * wholeTurn - piece.Angle) / hopSeconds
+	end
 	return Vector3.new(position.X, floor + piece.Half, position.Z),
 		Vector3.new(velocity.X * Tune.FRICTION, rebound, velocity.Z * Tune.FRICTION),
 		true
@@ -344,7 +365,7 @@ function thrownPieces.Step(pool: TPool, timeScale: number?)
 			position -= sink
 		else
 			local hero = piece.Hero
-			local velocity = piece.Velocity - fall
+			local velocity = piece.Velocity - (if hero and hero.Gravity then fall * hero.Gravity else fall)
 			position += velocity * dt
 			local room = piece.Room
 			if room then
@@ -392,10 +413,9 @@ function thrownPieces.Step(pool: TPool, timeScale: number?)
 					end
 				end
 				if isBounce and landed then landed(position, piece.Bounces) end
+				if isBounce and hero and hero.Struck then hero.Struck(position) end
 			end
 			piece.Velocity = velocity
-			local moved = if hero and piece.Bounces < hero.MovedBounces then hero.Moved else nil
-			if moved then moved(position, (position - piece.Position).Magnitude) end
 		end
 
 		piece.Position = position

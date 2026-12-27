@@ -68,7 +68,7 @@ local Tune = table.freeze({
 	COCK_UP = 1.1,
 	COCK_BACK = 0.55,
 	THROUGH = 0.35,
-	-- A carry's legs ease onto what they hold, and off it, over this long. A head this near where a stab aims is the
+	-- A carry's legs ease onto what they hold, and off it, over this long. A body this near where a stab aims is the
 	-- one in its blade.
 	HOLD_EASE = 0.12,
 	-- ... and off it over this long: let go in the grab's time, a leg snapped home (the user, 2026-12-04).
@@ -76,6 +76,8 @@ local Tune = table.freeze({
 	SKEWER_NEAR = 1.5,
 	-- A held blade this far off its point (studs) is solved afresh.
 	HOLD_RESOLVE = 0.3,
+	-- A point that moved less than this in a frame (studs) is at rest.
+	HOLD_RESTS = 0.05,
 	-- The waist attachment stands this far under an R6 root's middle (the reach map is measured from the root's).
 	WAIST_OVER_ROOT = -1,
 	-- A stab takes a leg the reach map holds clear over the nearest only when its hip is this much further (studs).
@@ -158,6 +160,11 @@ export type TLeg = {
 	Hold: (() -> Vector3?)?,
 	HoldShare: number,
 	HoldPose: TAngles,
+	-- Where the point it holds was (waist space): last frame, and when the leg was last solved afresh for it.
+	HoldWas: Vector3?,
+	HoldSolved: Vector3?,
+	-- Its blade point's attachment, once something has hung from it (Brood.TipPoint).
+	TipPoint: Attachment?,
 }
 
 export type TRig = {
@@ -347,6 +354,9 @@ function Brood.Rig(parts: { equipmentPieces.TPiece }): TRig?
 				Hold = nil,
 				HoldShare = 0,
 				HoldPose = { 0, 0, 0, 0 },
+				HoldWas = nil,
+				HoldSolved = nil,
+				TipPoint = nil,
 			}
 			seedsOf(leg)
 			table.insert(legs, leg)
@@ -463,10 +473,10 @@ function Brood.Stab(rig: TRig, target: Vector3, now: number): TLeg?
 	return leg
 end
 
--- The leg that spears a head at `target` (world) and holds it on its blade where `point` answers: the one whose stab is
--- in it now (its blade is already there), else the free one whose hip is nearest it (the user: "it's using the leg that
--- is far from the zombie instead of the one that is closer"; it was the upper leg on the side the body was, which a body
--- straight ahead made either). Returns the leg, or nil with none.
+-- The leg that spears what is at `target` (world) and holds it on its blade where `point` answers: the one whose stab
+-- is in it now (its blade is already there), else the free one whose hip is nearest it (the user: "it's using the leg
+-- that is far from the zombie instead of the one that is closer"; it was the upper leg on the side the body was, which
+-- a body straight ahead made either). Returns the leg, or nil with none.
 function Brood.Skewer(rig: TRig, target: Vector3, now: number, point: () -> Vector3?): TLeg?
 	local struck, nearest, nearestDistance = nil, nil, math.huge
 	for _, leg in rig.Legs do
@@ -484,7 +494,7 @@ function Brood.Skewer(rig: TRig, target: Vector3, now: number, point: () -> Vect
 	end
 	local leg = struck or nearest
 	if not leg then return nil end
-	-- A blade already in the head holds on from where its stab drove it, never pulled toward rest first.
+	-- A blade already in the body holds on from where its stab drove it, never pulled toward rest first.
 	local strike = leg.Strike
 	if strike and leg == struck then
 		leg.HoldPose = strike.Hit
@@ -503,6 +513,8 @@ end
 -- `leg` takes hold of what `point` answers each frame (a world point; nil lets go).
 function Brood.Hold(leg: TLeg, point: (() -> Vector3?)?)
 	leg.Hold = point
+	leg.HoldWas = nil
+	leg.HoldSolved = nil
 	leg.Strike = nil
 end
 
@@ -529,6 +541,20 @@ function Brood.TipOf(leg: TLeg): Vector3?
 	local waist = waistOf(leg)
 	if not waist then return nil end
 	return waist * leg.Moved * leg.Tip
+end
+
+-- An attachment at `leg`'s blade point, for what hangs from it: the engine moves it with the blade.
+function Brood.TipPoint(leg: TLeg): Attachment
+	local known = leg.TipPoint
+	if known then return known end
+
+	local piece = leg.Shin.Piece
+	local made = Instance.new("Attachment")
+	made.Name = "Tip"
+	made.Position = piece.Attachment.CFrame * leg.Tip
+	made.Parent = piece.Handle
+	leg.TipPoint = made
+	return made
 end
 
 -- The leg of `rig` on `side` (1 right, -1 left) in `row`, or nil.
@@ -670,11 +696,20 @@ local function stepLeg(rig: TRig, leg: TLeg, dt: number, now: number, rising: nu
 		if waist then
 			local aimed = waist:PointToObjectSpace(point)
 			local pose = if wasHeld then refine(leg, leg.HoldPose, aimed, Tune.FOLLOW_STEPS) else solveFor(leg, aimed)
-			-- Followed a long way (a head from where it came off to the fangs), the pose can stick short of the point:
-			-- solved afresh then, as a stab is, and the nearer kept.
-			if wasHeld and (tipAt(leg, pose) - aimed).Magnitude > Tune.HOLD_RESOLVE then
-				local fresh = solveFor(leg, aimed)
-				if (tipAt(leg, fresh) - aimed).Magnitude < (tipAt(leg, pose) - aimed).Magnitude then pose = fresh end
+			-- Followed a long way, the pose can stick short of the point. Solved afresh then, as a stab is, and the
+			-- nearer kept: a fresh solve is 1.4 ms, so only once the point rests, and once for a point out of its
+			-- reach.
+			local was, solved = leg.HoldWas, leg.HoldSolved
+			local isResting = was ~= nil and (was - aimed).Magnitude <= Tune.HOLD_RESTS
+			local isSolved = solved ~= nil and (solved - aimed).Magnitude <= Tune.HOLD_RESOLVE
+			leg.HoldWas = aimed
+			if wasHeld and isResting and not isSolved then
+				local off = (tipAt(leg, pose) - aimed).Magnitude
+				if off > Tune.HOLD_RESOLVE then
+					leg.HoldSolved = aimed
+					local fresh = solveFor(leg, aimed)
+					if (tipAt(leg, fresh) - aimed).Magnitude < off then pose = fresh end
+				end
 			end
 			leg.HoldPose = pose
 		end

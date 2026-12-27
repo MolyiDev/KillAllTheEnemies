@@ -84,6 +84,15 @@ return table.freeze({
 	GemsLarge = 3735378727,
 	GemsHuge = 3735378746,
 	GemsMega = 3735378761,
+	-- BOX SNACKS, in packs, and each pack for somebody else (tools/shop/create_snacks.py).
+	Snacks3 = 3753198071,
+	Snacks8 = 3753198120,
+	Snacks17 = 3753198156,
+	Snacks38 = 3753198194,
+	GiftSnacks3 = 3753198093,
+	GiftSnacks8 = 3753198139,
+	GiftSnacks17 = 3753198173,
+	GiftSnacks38 = 3753198207,
 	GiftGemsSmall = 3735378878,
 	GiftGemsMedium = 3735378902,
 	GiftGemsLarge = 3735378923,
@@ -109,6 +118,7 @@ return table.freeze({
 	GiftExtraBrew = 3735413177,
 	GiftLevelPass = 3739864146,
 	GiftColors = 3741012386,
+	GiftBoxSkip = 3753198240,
 	-- One more slot of the locker or the emote wheel, and the black market's weapons, for somebody else
 	-- (tools/shop/create_gifts.py).
 	GiftOutfitSlot = 3752259374,

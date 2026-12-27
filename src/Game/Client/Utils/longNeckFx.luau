@@ -1032,12 +1032,12 @@ function longNeckFx.Foot(foot: Vector3, strength: number)
 	creatureFx.Shake(foot, 0.85 * strength * strength + 0.1, 34)
 end
 
--- A shot into its skull at `at` while it is stuck: it cracks, and its light sprays out toward whoever did it.
-function longNeckFx.Wound(at: Vector3, from: Vector3?)
+-- A shot into its skull at `at` while it is stuck: it cracks, and chips of it fly at whoever did it.
+function longNeckFx.Chip(at: Vector3, from: Vector3?)
 	local back = if from then (from - at) * FLAT else UP
 	local way = (if back.Magnitude > 1e-3 then back.Unit else UP) + UP * 0.75
-	throw(at, way, { { "Bead", 1 }, { "Bars", 4 }, { "Motes", 4 } })
-	dinoFx.Burst("Bone", 5, at, way)
+	throw(at, way, { { "Bars", 4 } })
+	dinoFx.Burst("Bone", 9, at, way)
 end
 
 -- Its club comes round low: sand swept up off the floor at `club`, on the way it goes (`way`, flat).
@@ -1070,8 +1070,6 @@ local PLATE_HERO: thrownPieces.THero = table.freeze({
 	Bounces = 3,
 	ReboundMax = 13,
 	Rest = 0.5,
-	Moved = nil,
-	MovedBounces = 0,
 })
 
 local function newTrail(heart: BasePart): { ParticleEmitter }

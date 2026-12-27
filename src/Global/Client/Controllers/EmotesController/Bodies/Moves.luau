@@ -477,7 +477,14 @@ Moves.SHOWN_AT = 1.12
 Moves.DAP_APART = EmotesCore.APART + 0.16
 -- They play this far apart: at a dap's distance the hands held out would be in each other's chests.
 Moves.RPS_APART = 5.7
-Moves.SHAPES = { [EmotesCore.ROCK] = "Fist", [EmotesCore.PAPER] = "Open", [EmotesCore.SCISSORS] = "Scissors" }
+-- The fist is held upright, its fingers to the side (the user, 2026-12-26: never with the palm turned down), and is a shape
+-- of its own: from the front, the hands' Fist is four long fingers under a thumb and was read as paper.
+-- Paper and scissors turn as they open, the palm to the other, or they are seen on edge by both players: the wrist's turn, and its
+-- bend back as they are shown and once the arm is up over the winner's head (radians).
+Moves.SIGN_TURN = -1.5
+Moves.SIGN_BEND = -0.95
+Moves.SIGN_BEND_WON = -0.25
+Moves.SHAPES = { [EmotesCore.ROCK] = "Rock", [EmotesCore.PAPER] = "Open", [EmotesCore.SCISSORS] = "Scissors" }
 
 -- A whole game of `goes`, won by this body or lost.
 function Moves.Rps(goes: number, isWinner: boolean, isFirst: boolean): TMove

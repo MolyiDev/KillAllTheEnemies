@@ -10,7 +10,6 @@ local data: TData.TEmote = {
 	Enabled = true,
 	Title = "HUSS",
 	Rarity = "Epic",
-	Description = "Everybody is out partying. You are not.",
 	Icon = EIcons.EmoteHuss,
 	Kind = "Solo",
 	Dance = "Huss",

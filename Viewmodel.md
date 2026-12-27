@@ -703,6 +703,7 @@ In the game: the Pistol and the Rocket Launcher. Ready and shown: the AK-47, the
   lower rungs out, a post inside it.
 - **Look at the real one first**: an AK's rear sight is a small notch on the end of the sloped block between the wood and the body, its front
   one a post on a wedge; an M79's is a leaf on a clamp, leaning back.
+- **A back sight that goes round the tip is a thin rim** (half a pixel), as Rivals' rings: a whole pixel hid the crowd beside the aim.
 - **Low**: "too large vertically" twice. The Pistol's is 40% of its slide's height, the least that clears what is between the eye and
   the tip.
 - **The front tip stands half a pixel (0.125 units) under the top of the back sight**, so the back frames it. Level looked wrong; a whole

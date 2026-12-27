@@ -288,6 +288,9 @@ local PLAQUE_KEY = Baked.Fields("Plaque", {})
 
 local Components = {}
 
+-- The gloss kinds' colours, for a face drawn by hand (the players' health bar).
+Components.GLOSS = GLOSS
+
 -- The corner brackets' look, in design px, for what draws them by hand (the pad's marker).
 Components.BRACKET = table.freeze({
 	RADIUS = Look.BRACKET_RADIUS,
@@ -1833,14 +1836,16 @@ local function tagPlate(spec: TProps, squareSide: string?, isHalf: boolean, prop
 			edge(),
 		}
 	end
-	-- A strong tag's flash is its whitened face laid over it.
-	local flashOver = if type(spec.Flash) == "function"
-			and type(spec.Accent) ~= "function"
+	-- A strong tag's flash is its whitened face laid over the baked one (a key: its accent never changes), beside that
+	-- picture and never inside it: a layer of Scale size in another made the self-sized tag as wide as its page for as
+	-- long as the flash showed (UI.md). ZIndex 1: over the picture, under the word.
+	local flashOver = if type(fields) == "string"
+			and type(spec.Flash) == "function"
 			and not isQuiet
-		then function(): Instance?
-			return Baked.Layer(keyOf(spec.Accent:Lerp(Palette.White, Look.TAG_FLASH)), spec.Flash)
-		end
+		then Baked.Layer(keyOf(spec.Accent:Lerp(Palette.White, Look.TAG_FLASH)), spec.Flash)
 		else nil
+	if flashOver then flashOver.ZIndex = 1 end
+
 	return create("Frame")({
 		Name = "Tag",
 		AutomaticSize = if isFixed then Enum.AutomaticSize.None else Enum.AutomaticSize.X,
@@ -1855,7 +1860,8 @@ local function tagPlate(spec: TProps, squareSide: string?, isHalf: boolean, prop
 		BorderSizePixel = 0,
 		ZIndex = 4,
 		Components.Corner(corner, squareSide),
-		if fields then Baked.Face(fields, live, flashOver) else live(),
+		if fields then Baked.Face(fields, live) else live(),
+		flashOver,
 		create("Frame")({
 			Name = "Content",
 			AutomaticSize = if isFixed then Enum.AutomaticSize.None else Enum.AutomaticSize.X,

@@ -17,7 +17,10 @@
 --   MaxHealth, Armor);
 --   Robux in the run: MYTHIC_CHEST (1: one at every rest), GOLD_PACKS ($99,999 packs at every rest), NUKE (1: every
 --   boss nuked);
---   LEVEL_DAMAGE, LEVEL_PRICE, LEVEL_BASE (GunsCore's RUN_LEVEL_DAMAGE, RUN_LEVEL_CLIMB, RUN_LEVEL_BASE, to try others),
+--   LEVEL_DAMAGE, LEVEL_FIRST, LEVEL_GROWTH, LEVEL_BASE, LEVEL_PRICE (GunsCore's RUN_LEVEL_DAMAGE, _FIRST, _GROWTH, _BASE
+--   and _CLIMB, to try others), LATE_WAVES (ChestsCore's, to try another; 0: relics never climb),
+--   BUYER (even: the ladder done, a relic is bought only while it gives more a Gold than the next weapon level;
+--   chests: every relic that can be paid for first, the levels with what is left),
 --   LEVELS_FROM (0: the first wave levels are sold on, the ladder done), SAVER (0; 1: the next level's Gold kept back
 --   from chests and the stall), KEEP_CHESTS (0: chests' Gold kept back from the levels for the next wave's chests);
 --   CACHE (the crowd fights measured, a JSON file; delete it after changing a gun, an enemy, a class or RoundCore).
@@ -27,6 +30,8 @@
 --     health over the throughput crowd.luau measured for the gun at a grid of waves and damage multipliers (cached),
 --     plus the class's abilities' throughput measured beside it at the multiplier 1 (their blows grow with the Damage
 --     passive and fall off with the casts the Gold pays for).
+--   * A weapon level multiplies all the rest, as in the game (WeaponService's levelScaleOf). Until 2026-12-27 it was
+--     added to the Damage cards here, which made it look worth less than it is.
 --   * Every power is one multiplier on the gun: (1 + Damage) (1 + FireRate) and crits, the cards' and the stat relics'
 --     summed as passives.luau sums them, times each other relic's measured speed-up (relics.luau's Minigun column at 1,
 --     3 and 6 copies, held past 6 for a relic with a Most, carried on in a line for one without). Relics relics.luau
@@ -85,7 +90,11 @@ local SEEDS = tonumber(process.env.SEEDS) or 1
 -- The run's own draws (relics, hands, chests' grades): another seed is another run of the same player.
 local PLAY_SEED = tonumber(process.env.PLAY_SEED) or 7
 local LEVEL_DAMAGE = tonumber(process.env.LEVEL_DAMAGE) or GunsCore.RUN_LEVEL_DAMAGE
+local LEVEL_FIRST = tonumber(process.env.LEVEL_FIRST) or GunsCore.RUN_LEVEL_FIRST
+local LEVEL_GROWTH = tonumber(process.env.LEVEL_GROWTH) or GunsCore.RUN_LEVEL_GROWTH
 local LEVEL_PRICE = tonumber(process.env.LEVEL_PRICE) or GunsCore.RUN_LEVEL_CLIMB
+local LATE_WAVES = tonumber(process.env.LATE_WAVES)
+local IS_EVEN = (process.env.BUYER or "even") == "even"
 local KEEP_CHESTS = tonumber(process.env.KEEP_CHESTS) or 0
 local LEVELS_FROM = tonumber(process.env.LEVELS_FROM) or 0
 local LEVEL_BASE = tonumber(process.env.LEVEL_BASE) or GunsCore.RUN_LEVEL_BASE
@@ -103,6 +112,12 @@ local PLAYERS = tonumber(process.env.PLAYERS) or 1
 local BOSS_PER_PLAYER = tonumber(process.env.BOSS_PER_PLAYER)
 -- COUNT_PER_PLAYER: a squad's wave grows by this share of a solo one for each extra player, in place of RoundCore's.
 local COUNT_PER_PLAYER = tonumber(process.env.COUNT_PER_PLAYER)
+-- What LATE_WAVES makes of a relic's price at `round`, against the game's own climb.
+local function lateScale(round: number): number
+	if not LATE_WAVES then return 1 end
+	local climb = if LATE_WAVES > 0 then 1 + math.max(round - ChestsCore.Tune.LATE_FROM, 0) / LATE_WAVES else 1
+	return climb / ChestsCore.RelicClimb(round)
+end
 -- The squad's bodies in wave `round`.
 local function squadCount(round: number): number
 	if not COUNT_PER_PLAYER then return RoundCore.GetCount(round, PLAYERS) end
@@ -164,6 +179,8 @@ local CACHE = process.env.CACHE or "/tmp/katm_deep_cache.json"
 
 -- Waves fought whole in crowd.luau; past it, the measured throughput.
 local CROWD_UP_TO = 24
+-- The relics rolled to weigh a chest (chestGain).
+local GAIN_ROLLS = 60
 -- The grid the throughput is measured on: waves, and damage multipliers (powers of two from 1).
 local GRID_WAVES = { 25, 40, 60, 80, 100, 130, 160, 200, 250, 300, 400, 500 }
 local GRID_POWERS = 10
@@ -477,6 +494,8 @@ end
 local function play(config: string)
 	local isLevels = string.find(config, "A") ~= nil
 	local random = H.Random.new(PLAY_SEED)
+	-- Its own draws, so weighing a chest leaves the run's luck as it is.
+	local gainRandom = H.Random.new(PLAY_SEED + 1000)
 	local classData = nil
 	for _, class in DataCore.Classes.All do
 		if class.Name == CLASS then classData = class end
@@ -517,7 +536,7 @@ local function play(config: string)
 	end
 	-- A's n-th level.
 	local function levelPrice(n: number): number
-		return LEVEL_BASE + LEVEL_PRICE * n ^ 2
+		return math.min(LEVEL_FIRST * LEVEL_GROWTH ^ (n - 1), LEVEL_BASE + LEVEL_PRICE * n ^ 2)
 	end
 	-- A saver (SAVER=1) keeps the next weapon level's Gold back from the chests and the stall once the ladder is done.
 	local function reserve(): number
@@ -581,9 +600,45 @@ local function play(config: string)
 		sums.Haste += cardSums[EUpgradesIds.Haste] or 0
 		sums.Armor += cardSums[EUpgradesIds.Armor] or 0
 		if isLevels then
-			sums.Damage += LEVEL_DAMAGE * levels
+			local scale = 1 + LEVEL_DAMAGE * levels
+			faster *= scale
+			bossFaster *= scale
 		end
 		return sums, faster, bossFaster
+	end
+	-- How the gun's power stands now, for weighing one buy against another.
+	local function power(): number
+		local sums, faster = powers()
+		return (1 + sums.Damage) * (1 + sums.FireRate) * (1 + GunsCore.Tune.CRIT_CHANCE + sums.CritChance) * faster
+	end
+	-- What one more of `relic` adds to the power, as a share of it.
+	local function relicGain(relic): number
+		local before = power()
+		local had = copies[relic.Id]
+		copies[relic.Id] = (had or 0) + 1
+		local gain = power() / before - 1
+		copies[relic.Id] = had
+		return gain
+	end
+	-- What a chest of `odds` adds on average.
+	local function chestGain(odds): number
+		local total = 0
+		for _ = 1, GAIN_ROLLS do
+			local relic = rollRelic(odds, gainRandom)
+			if relic then
+				total += relicGain(relic)
+			end
+		end
+		return total / GAIN_ROLLS
+	end
+	-- Whether a relic bought at `price` for `gain` is the better buy than the next weapon level.
+	local function isWorth(gain: number, price: number): boolean
+		if not IS_EVEN or not isLevels or ladder[tier + 1] then return true end
+		local before = power()
+		levels += 1
+		local levelGain = power() / before - 1
+		levels -= 1
+		return gain / price >= levelGain / levelPrice(levels + 1)
 	end
 
 	for round = 1, LAST_WAVE do
@@ -725,11 +780,14 @@ local function play(config: string)
 		end
 		if round >= ChestsCore.Tune.FIRST_ROUND then
 			chestBank += fight / CHEST_EVERY
+			local gains = if IS_EVEN and chestBank >= 1
+				then { chestGain(RelicsCore.CHEST_ODDS[1]), chestGain(RelicsCore.CHEST_ODDS[2]) }
+				else { 0, 0 }
 			while chestBank >= 1 do
 				chestBank -= 1
 				local grade = if random:NextNumber() < ChestsCore.Tune.RARE_CHANCE then 2 else 1
-				local price = ChestsCore.Price(round, grade, chestsOpened)
-				if spendable() - reserve() >= price then
+				local price = ChestsCore.Price(round, grade, chestsOpened) * lateScale(round)
+				if spendable() - reserve() >= price and isWorth(gains[grade], price) then
 					gold -= price
 					spentOn.Chests += price
 					chestsOpened += 1
@@ -831,8 +889,8 @@ local function play(config: string)
 					if not relic then continue end
 					seen[relic.Id] = true
 					for _ = 1, StallCore.Tune.STOCK do
-						local price = StallCore.RelicPrice(round, relic)
-						if spendable() - reserve() < price then break end
+						local price = StallCore.RelicPrice(round, relic) * lateScale(round)
+						if spendable() - reserve() < price or not isWorth(relicGain(relic), price) then break end
 						gold -= price
 						spentOn.Stall += price
 						addRelic(relic)
@@ -862,7 +920,7 @@ local function play(config: string)
 			-- KEEP_CHESTS chests' Gold is kept for the ones the next wave brings.
 			local kept = 0
 			for index = 0, KEEP_CHESTS - 1 do
-				kept += ChestsCore.Price(round, 1, chestsOpened + index)
+				kept += ChestsCore.Price(round, 1, chestsOpened + index) * lateScale(round)
 			end
 			while spendable() - kept >= levelPrice(levels + 1) do
 				levels += 1
@@ -918,7 +976,7 @@ end
 
 print(
 	string.format(
-		"A run of %d to wave %d on %s, %s at loadout level %d, %s, pace %.2f%s, seeds %d. A: +%.2f damage a level, the n-th %d + %d n^2 Gold.",
+		"A run of %d to wave %d on %s, %s at loadout level %d, %s, pace %.2f%s, seeds %d. A: +%.2f damage a level, the n-th %d x %g^(n-1) Gold, at most %d + %d n^2.",
 		PLAYERS,
 		LAST_WAVE,
 		MAP,
@@ -929,6 +987,8 @@ print(
 		if IS_SKIP then " skipping" else "",
 		SEEDS,
 		LEVEL_DAMAGE,
+		LEVEL_FIRST,
+		LEVEL_GROWTH,
 		LEVEL_BASE,
 		LEVEL_PRICE
 	)

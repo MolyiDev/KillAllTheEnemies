@@ -138,19 +138,13 @@ function bravoSquad.Warm()
 		-- the dig opened on bare bodies (a player's report, 2026-12-25). So their images are fetched as pictures, which
 		-- can be waited for, then all of it is drawn once. The four wear one kit.
 		local drawn: { Instance } = {}
-		local pictures: { string } = {}
 		for index, template in templates do
 			for _, item in template:GetChildren() do
 				if not item:IsA("Tool") and (index > 1 or not item:IsA("Accessory")) then continue end
 				table.insert(drawn, item)
-				for _, paint in item:GetDescendants() do
-					-- Not ColorMap: a game's script may not read that one.
-					local picture = if paint:IsA("SurfaceAppearance") then paint.ColorMapContent.Uri else nil
-					if picture and not table.find(pictures, picture) then table.insert(pictures, picture) end
-				end
 			end
 		end
-		warmAssets.Set("BravoSquad", drawn, {}, pictures, function()
+		warmAssets.Set("BravoSquad", drawn, {}, warmAssets.PaintsOf(drawn), function()
 			drawnAt = os.clock()
 		end)
 	end)

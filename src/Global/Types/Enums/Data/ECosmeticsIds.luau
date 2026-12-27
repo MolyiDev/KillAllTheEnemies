@@ -45,4 +45,5 @@ return table.freeze({
 	DogTail = 45,
 	RabbitTail = 46,
 	ToadHat = 47,
+	GooberHead = 48,
 })

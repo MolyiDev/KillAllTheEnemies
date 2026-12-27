@@ -37,7 +37,7 @@ replaced the hand that paused the match, and **the Gem Drill** (section 6, item 
 ## 2. What other games do (the study)
 
 - **Big rewards come from risks a player chooses**: Risk of Rain 2's shrines (Mountain adds a boss for more items,
-  Chance takes Gold for a maybe, Blood trades health for Gold), Path of Exile's Breach and Ritual, Hades' Erebus gates
+  Chance takes Gold for a maybe, another trades health for Gold), Path of Exile's Breach and Ritual, Hades' Erebus gates
   (double pay for no damage).
 - **Good paired with bad**: Deep Rock Galactic's Warnings and Anomalies, Vermintide 2's boon and curse, Helldivers 2's
   stacked modifiers.
@@ -189,7 +189,7 @@ One every 2 or 3 waves, never the same twice in a row, each with a banner, a mar
    anything"), a Wooden Chest under one a player, its own panel with the piles left and the time in place of a bar;
    dug only from within 24 studs, a step a quarter, the chest coming up through the dirt and opening with the Gold
    Zombie's jackpot split over the chests and a few Gems, split by digging (Architecture.md, EventsService). Its chests are the Wooden one; when the rarer chests come (section 12) it
-   may hide a rarer one now and then. Its sounds are shipped, all twelve (`Assets/sounds/Review/Hunt`); the mounds and the chest sink shaking their way down, a dug mound plays no gore (`IsBloodless`), and the chest is shown from the second step (`REVEAL_STAGE`).
+   may hide a rarer one now and then. Its sounds are shipped, all twelve (`Assets/sounds/Review/Hunt`); the mounds and the chest sink shaking their way down, a dug mound plays no body's hit (`IsBloodless`), and the chest is shown from the second step (`REVEAL_STAGE`).
 
 18. **Gem Drill** (built 2026-12-11, picked by the user from the new events: "I Like the gem drill, build it with
    prototype models, I will make them later. Make sure its the most satisfying and juicier it can be"): the one event
@@ -407,7 +407,7 @@ boss's wave, with the pod out or due, or right after another of the four.
 
 ## 7. Shrines (a player chooses the risk)
 
-Chance (Gold for maybe a good item), Blood (health for Gold), Challenge (an elite pack now, this wave pays double),
+Chance (Gold for maybe a good item), Sacrifice (health for Gold), Challenge (an elite pack now, this wave pays double),
 Perfect (no damage this wave for a big prize).
 
 ## 8. Kill drops
@@ -553,9 +553,10 @@ a while and cost money, in a big stream of light to find them by; and "make the 
 depending on their contribution just like the chests of the crystal siege"; Architecture.md, ChestsService). A chest
 for sale (the Wooden, a Rare one in seven) comes every 30 to 50 s from wave 3, stands 75 s and sinks unbought; its
 price is 0.75 waves of a player's Gold (1.5, and 12% dearer for every chest they opened, until 2026-12-25), so it competes with
-the abilities' climbing casts for the Gold past the gun ladder. A boss leaves each player a chest round where it fell,
+the abilities' climbing casts for the Gold past the gun ladder. A boss leaves each player a chest, round where it fell until
+2026-12-26 and by the trader's stall as the rest opens since (the user missed one: Architecture.md),
 its grade by their share of its damage against a fair one (solo, the Legendary), only theirs to open, opening itself
-after 45 s. The Epic and Legendary come only from events and bosses. Its rarity is never written on a screen (the
+as the rest ends. The Epic and Legendary come only from events and bosses. Its rarity is never written on a screen (the
 user: the model, light and sounds tell it, and the player learns it). Open: a playtest of the prices, how many stand at
 once, the boss grades in a squad, and a sound round. The Merchant (event 15) overlaps the chest for sale: dropped or
 folded into it when it comes up.

@@ -15,6 +15,8 @@ return table.freeze({
 	LevelPass = 2108227587,
 	-- Every swatch for repainting cosmetics (ColorsCore.PASS).
 	Colors = 2108415804,
+	-- The cosmetic boxes' AUTO SKIP.
+	BoxSkip = 2134132503,
 	-- One-time bundles, sold as passes so they show on the game's store page too.
 	StarterPack = 2093335657,
 	ArsenalBundle = 2092963531,

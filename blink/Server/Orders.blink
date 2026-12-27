@@ -1,6 +1,7 @@
--- One order board as it stands (OrdersCore): its orders' Ids, how far each has got, whether it was paid (paid the
--- moment it reached its goal), each one's progress when the player last looked at the board (none: never looked), in
--- the board's order, and the seconds until it is dealt again.
+-- One order board as it stands (OrdersCore): its orders' Ids, how far each has got, whether it is finished, each one's
+-- progress when the player last looked at the board (none: never looked; a finished one is short of its goal while its
+-- prizes wait), in the board's order, and the seconds until it is dealt again. After the board's own come the orders of
+-- earlier boards whose prizes still wait.
 struct OrderBoard {
 	Ids: u8[],
 	Progress: u32[],
@@ -18,7 +19,7 @@ event State {
 	data: (OrderBoard, OrderBoard)
 }
 
--- To one player, in a match (OrderProgressService): an order just reached its goal and was paid.
+-- To one player, in a match (OrderProgressService): an order just reached its goal; its prizes wait in ORDERS.
 -- (board: 1 Daily, 2 Weekly; the order's Id)
 event Completed {
 	from: Server,

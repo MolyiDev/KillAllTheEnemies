@@ -3,11 +3,11 @@ local ECosmeticsIds = require(ReplicatedStorage.Types.Enums.Data.ECosmeticsIds)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local TData = require(ReplicatedStorage.Types.TData)
 
--- Of the Animal Box (PlanCosmeticBoxes.md): kept from players until the box is in.
+-- Of the Animal Box (PlanCosmeticBoxes.md).
 local data: TData.TCosmetic = {
 	Id = ECosmeticsIds.CatEarsLucky,
 	Name = "Lucky Cat Ears",
-	Enabled = false,
+	Enabled = true,
 	Place = "Head",
 	Rarity = "Rare",
 	Description = "A cat's ears: one orange, one black. They go flat when you are hit.",

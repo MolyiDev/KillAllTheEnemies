@@ -108,7 +108,7 @@ local hooks: { [THook]: { [Player]: { TRelic } } } = {}
 for _, hook in HOOKS do
 	hooks[hook] = {}
 end
--- The game clock each player's boost (a Blood Moon's) ends at.
+-- The game clock each player's boost (a Red Moon's) ends at.
 local boostUntil: { [Player]: number } = {}
 local random = Random.new()
 local one: { TEntity } = table.create(1)

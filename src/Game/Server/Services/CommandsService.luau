@@ -245,9 +245,19 @@ local function registerBoss()
 		permissions = { PERMISSION_DEV },
 		description = "Bring a boss on as its wave does: its stage, its intro, its fight.",
 		arguments = function()
-			return CommandTypes.bossName("name", "The boss.")
+			return CommandTypes.bossName("name", "The boss, or due: the run's own, its bar full now.")
 		end,
 		callback = function(name: string)
+			if name == "due" then
+				local isFilled = RoundService.FillWay()
+				commandContext.Log(
+					if isFilled then "normal" else "error",
+					if isFilled
+						then "The boss's bar is full: he comes once nothing holds him."
+						else "No run is on, or its boss is due or up already."
+				)
+				return
+			end
 			local dataId = getIdByName(EEnemiesIds, BOSS_WORDS[name] or name)
 			if not dataId then
 				commandContext.Log("error", `Unknown enemy: {name}`)

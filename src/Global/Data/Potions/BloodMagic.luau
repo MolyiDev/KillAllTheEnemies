@@ -6,7 +6,7 @@ local TData = require(ReplicatedStorage.Types.TData)
 
 local data: TData.TPotion = {
 	Id = EPotionsIds.BloodMagic,
-	Name = "Blood Magic",
+	Name = "Dark Magic",
 	Enabled = true,
 	Shards = { EShardsIds.Heavy, EShardsIds.Magic },
 	Icon = EIcons.PotionBloodMagic,

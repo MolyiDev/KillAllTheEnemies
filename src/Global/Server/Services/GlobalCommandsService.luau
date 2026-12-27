@@ -25,6 +25,7 @@ local commandSaves = require(script.Parent.Parent.Utils.commandSaves)
 local commandTargets = require(script.Parent.Parent.Utils.commandTargets)
 local prizes = require(script.Parent.Parent.Utils.prizes)
 local runCheats = require(script.Parent.Parent.Utils.runCheats)
+local waitingPrizes = require(script.Parent.Parent.Utils.waitingPrizes)
 local AchievementsCore = require(ReplicatedStorage.GlobalShared.Core.AchievementsCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local LeaderboardsCore = require(ReplicatedStorage.GlobalShared.Core.LeaderboardsCore)
@@ -600,7 +601,7 @@ local function registerCheater()
 	})
 end
 
--- `achievements finish` pays one as if it had just happened (its notice in a match, its moment on the tab in the
+-- `achievements finish` finishes one as if it had just happened (its notice in a match, its moment on the tab in the
 -- lobby), `unsee` plays every finished one again on the tab's next look, `clear` forgets them all. None gives a badge.
 local function registerAchievements()
 	Conch.register("achievements", {
@@ -635,7 +636,20 @@ local function registerAchievements()
 
 			local isDone = DatabaseService.Update(player, function(profile)
 				profile.AchievementsSeen = nil
-				if action == "clear" then profile.Achievements = {} end
+				if action == "clear" then
+					profile.Achievements = {}
+					if profile.Waiting then profile.Waiting.Achievements = nil end
+					return true
+				end
+				-- What waits is what the tab plays: one got already waits again, with nothing in it.
+				local isWaiting = {}
+				for _, waiting in waitingPrizes.On(profile, "Achievements") do
+					isWaiting[waiting.Name] = true
+				end
+				for finished in profile.Achievements do
+					if isWaiting[finished] then continue end
+					waitingPrizes.Keep(profile, "Achievements", { Name = finished, Prizes = {} })
+				end
 				return true
 			end)
 			if isDone then

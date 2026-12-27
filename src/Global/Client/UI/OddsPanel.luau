@@ -62,6 +62,11 @@ local Prize = table.freeze({
 	-- The amount's and the word's middles off the middle of the room over the bar.
 	UPPER = -10,
 	LOWER = 11,
+	-- A row under this height (eight prizes, or a boost named under seven) keeps its words' size and closes them up,
+	-- its bar nearer its foot: this much off UPPER and LOWER, and that foot.
+	SHORT = 60,
+	SHORT_CLOSER = 1,
+	SHORT_FOOT = 4,
 	-- What the card's lit top edge takes of that room.
 	LIP = 4,
 	BAR = 6,
@@ -276,9 +281,21 @@ local function prizeRow(panel: TPanel, outcome: TOutcome, index: number, tenths:
 	local isBoosted = derive(function(): boolean
 		return boost() > 1
 	end)
-	-- The middle of the room over the bar.
+	local isShort = derive(function(): boolean
+		return height() < Prize.SHORT
+	end)
+	local barFoot = derive(function(): number
+		return if isShort() then Prize.SHORT_FOOT else Prize.BAR_FOOT
+	end)
+	-- The middle of the room over the bar, and of its two lines.
 	local middle = derive(function(): number
-		return math.round((height() - Prize.BAR - Prize.BAR_FOOT + Prize.LIP) / 2)
+		return math.round((height() - Prize.BAR - barFoot() + Prize.LIP) / 2)
+	end)
+	local upper = derive(function(): number
+		return middle() + Prize.UPPER + (if isShort() then Prize.SHORT_CLOSER else 0)
+	end)
+	local lower = derive(function(): number
+		return middle() + Prize.LOWER - (if isShort() then Prize.SHORT_CLOSER else 0)
 	end)
 
 	return create("Frame")({
@@ -363,7 +380,7 @@ local function prizeRow(panel: TPanel, outcome: TOutcome, index: number, tenths:
 					Name = "Amount",
 					AnchorPoint = Vector2.new(0, 0.5),
 					Position = function()
-						return UDim2.fromOffset(fit().TEXT_X, middle() + Prize.UPPER)
+						return UDim2.fromOffset(fit().TEXT_X, upper())
 					end,
 					Text = outcome.Text,
 					IsVerbatim = true,
@@ -376,7 +393,7 @@ local function prizeRow(panel: TPanel, outcome: TOutcome, index: number, tenths:
 					Name = "Word",
 					AnchorPoint = Vector2.new(0, 0.5),
 					Position = function()
-						return UDim2.fromOffset(fit().TEXT_X, middle() + Prize.LOWER)
+						return UDim2.fromOffset(fit().TEXT_X, lower())
 					end,
 					AutomaticSize = Enum.AutomaticSize.X,
 					Size = UDim2.fromOffset(0, Prize.WORD_TEXT),
@@ -393,7 +410,7 @@ local function prizeRow(panel: TPanel, outcome: TOutcome, index: number, tenths:
 					Name = "Percent",
 					AnchorPoint = Vector2.new(1, 0.5),
 					Position = function()
-						return UDim2.new(1, -Prize.RIGHT, 0, middle() + (if isBoosted() then Prize.UPPER else 0))
+						return UDim2.new(1, -Prize.RIGHT, 0, if isBoosted() then upper() else middle())
 					end,
 					Size = UDim2.fromOffset(Look.PERCENT_WIDTH, Roomy.PERCENT_TEXT + 4),
 					BackgroundTransparency = 1,
@@ -416,7 +433,7 @@ local function prizeRow(panel: TPanel, outcome: TOutcome, index: number, tenths:
 					Name = "Boost",
 					AnchorPoint = Vector2.new(1, 0.5),
 					Position = function()
-						return UDim2.new(1, -Prize.RIGHT, 0, middle() + Prize.LOWER)
+						return UDim2.new(1, -Prize.RIGHT, 0, lower())
 					end,
 					AutomaticSize = Enum.AutomaticSize.X,
 					Size = UDim2.fromOffset(0, Prize.BOOST_TEXT),
@@ -453,7 +470,9 @@ local function prizeRow(panel: TPanel, outcome: TOutcome, index: number, tenths:
 				}),
 				bar(if isTop then accent:Lerp(Palette.White, Prize.TOP_BAR) else accent, share, false, {
 					AnchorPoint = Vector2.new(0, 1),
-					Position = UDim2.new(0, Prize.BAR_SIDE, 1, -Prize.BAR_FOOT),
+					Position = function()
+						return UDim2.new(0, Prize.BAR_SIDE, 1, -barFoot())
+					end,
 					Size = UDim2.new(1, -2 * Prize.BAR_SIDE, 0, Prize.BAR),
 				}),
 				create("Frame")({

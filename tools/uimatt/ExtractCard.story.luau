@@ -86,7 +86,17 @@ end
 return {
 	vide = vide,
 	controls = {
-		Moment = { "Extracted", "ArmorWon", "ArmorLast", "NoMission", "MissionLeft", "Voted", "Friends", "Tutorial" },
+		Moment = {
+			"Extracted",
+			"ArmorWon",
+			"ArmorLast",
+			"NoMission",
+			"MissionLeft",
+			"Voted",
+			"Friends",
+			"FirstTime",
+			"Tutorial",
+		},
 	},
 	story = function(props)
 		local stage = Instance.new("Frame")
@@ -123,6 +133,7 @@ return {
 					Bonus = 240,
 					Share = 0.3,
 					Mission = if moment == "NoMission" or moment == "MissionLeft" then 0 else 200,
+					Snacks = if moment == "FirstTime" then 1 else 0,
 					IsMissionLeft = moment == "MissionLeft",
 					Wave = 21,
 					Kills = 1384,

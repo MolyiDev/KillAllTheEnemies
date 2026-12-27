@@ -1,16 +1,17 @@
 -- The level rewards' rules, the same on both sides (LevelRewardsService decides, LevelRewardsController shows): every
 -- level from the second pays a reward on the free row, and one more on the premium row for a player with the pass
 -- (PASS). The level never ends, so the rewards are a rule of the level rather than a list: Gems on most levels, a daily
--- spin every 5th, a Mutation Lab brew every 10th, a pile of Gems every 25th, and a few levels' own (Tune.SPECIAL). A
+-- spin every 5th, a Mutation Lab brew every 10th, a BOX SNACK every 15th, a pile of Gems every 25th, and a few levels' own (Tune.SPECIAL). A
 -- level that takes more XP pays as much more (PrizesCore.XpOf). Rewards are claimed in order, so the profile
 -- keeps only the last level claimed on each row (TProfile.LevelRewards). PlanLevels.md has the design.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local BoxesCore = require(ReplicatedStorage.GlobalShared.Core.BoxesCore)
 local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 
 export type TRow = "Free" | "Premium"
--- A level's reward: Gems, Spins, Brews or OutfitSlots, with its Amount.
+-- A level's reward: Gems, Spins, Brews, Snacks or OutfitSlots, with its Amount.
 export type TReward = PrizesCore.TPrize
 
 local LevelRewardsCore = {}
@@ -41,6 +42,9 @@ local Tune = table.freeze({
 	} :: { [number]: PrizesCore.TPrize }),
 	BREW_EVERY = 10,
 	SPIN_EVERY = 5,
+	-- In the spin's or the brew's place, the same however much the level took: how many there are in all is what keeps a
+	-- Legendary rare (PlanCosmeticBoxes.md 5b).
+	SNACK_EVERY = 15,
 	-- The premium row pays this many times the free row's.
 	PREMIUM_SCALE = 2,
 	PREMIUM_JACKPOT_GEMS = 2500,
@@ -68,8 +72,8 @@ LevelRewardsCore.PREMIUM = table.freeze({
 	JackpotEvery = Tune.JACKPOT_EVERY,
 })
 
--- What `level` pays on `row`. `isRandomRestricted`: the player may not be paid random items, so a premium spin or brew
--- is Gems.
+-- What `level` pays on `row`. `isRandomRestricted`: the player may not be paid random items, so a premium spin, brew or
+-- snack is Gems.
 function LevelRewardsCore.RewardAt(level: number, row: TRow, isRandomRestricted: boolean): TReward
 	local isPremium = row == "Premium"
 	local special = Tune.SPECIAL[level]
@@ -79,6 +83,11 @@ function LevelRewardsCore.RewardAt(level: number, row: TRow, isRandomRestricted:
 	local scale = if isPremium then Tune.PREMIUM_SCALE else 1
 	if level % Tune.JACKPOT_EVERY == 0 then
 		return PrizesCore.Gems(tens((if isPremium then Tune.PREMIUM_JACKPOT_GEMS else Tune.JACKPOT_GEMS) * growth))
+	end
+
+	if level % Tune.SNACK_EVERY == 0 then
+		if isPremium and isRandomRestricted then return PrizesCore.Gems(scale * BoxesCore.SNACK_GEMS) end
+		return PrizesCore.Snacks(scale)
 	end
 
 	local isBrew = level % Tune.BREW_EVERY == 0

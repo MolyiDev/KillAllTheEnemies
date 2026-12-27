@@ -11,11 +11,13 @@ local EPSILON = 1e-6
 -- and scale (a picture facing back while the hand holds it right). The nearest real lean is 3.4e-4 (Starter Rifle).
 local TIE_LEAN = 1e-4
 
--- One step of the run's weapon upgrade: the gun, its Gold, and the word on the upgrade card.
+-- One step of the run's weapon upgrade: the gun, its Gold, the word on the upgrade card, and for a run weapon level past
+-- the first, the damage before and after it (the card shows that: a bare total reads as what the buy adds).
 export type TLadderStep = {
 	Gun: number,
 	Price: number,
 	Label: string,
+	Change: string?,
 }
 
 local GunsCore = {}
@@ -125,17 +127,23 @@ end
 GunsCore.STARTER_LADDER = GunsCore.Ladder({})
 
 -- Past the ladder's top the weapon card sells levels of the gun in hand for the rest of the run, each adding
--- RUN_LEVEL_DAMAGE to every blow of it (Balance.md section 9, "Weapon levels"). The first is priced to be bought about
--- wave 100 by a player who buys the chests and the stall as they come, so the first hundred waves are as they were;
--- after it the levels hold a body's seconds about where wave 100 has them while the waves' health climbs on. Saving
--- for one sooner gives up the relics and comes out weaker (tools/lune/deep.luau, SAVER=1).
-GunsCore.RUN_LEVEL_DAMAGE = 0.06
-GunsCore.RUN_LEVEL_BASE = 100000
-GunsCore.RUN_LEVEL_CLIMB = 300
+-- RUN_LEVEL_DAMAGE of the gun's own damage to every blow of it (Balance.md section 9, "The Gold past the ladder"). The
+-- first follows the ladder's last price (RUN_LEVEL_FIRST) and each is RUN_LEVEL_GROWTH times the one before, until
+-- RUN_LEVEL_BASE + RUN_LEVEL_CLIMB n^2 is cheaper (the 6th on): Gold with no end has something to buy at every wave.
+-- The late line is a price a share of damage: lower it, or make the levels multiply each other, and bosses get
+-- shorter the deeper a run goes. Set together with the relics' late prices (ChestsCore.RelicClimb): never one alone.
+GunsCore.RUN_LEVEL_DAMAGE = 0.1
+GunsCore.RUN_LEVEL_FIRST = 10000
+GunsCore.RUN_LEVEL_GROWTH = 1.8
+GunsCore.RUN_LEVEL_BASE = 166500
+GunsCore.RUN_LEVEL_CLIMB = 500
+GunsCore.RUN_LEVEL_STEP = 100
 
 -- What run weapon level `level` (1 the first) costs in run Gold.
 function GunsCore.RunLevelPrice(level: number): number
-	return GunsCore.RUN_LEVEL_BASE + GunsCore.RUN_LEVEL_CLIMB * level * level
+	local early = GunsCore.RUN_LEVEL_FIRST * GunsCore.RUN_LEVEL_GROWTH ^ (level - 1)
+	local late = GunsCore.RUN_LEVEL_BASE + GunsCore.RUN_LEVEL_CLIMB * level * level
+	return math.round(math.min(early, late) / GunsCore.RUN_LEVEL_STEP) * GunsCore.RUN_LEVEL_STEP
 end
 
 -- What `levels` run weapon levels make of every blow of the gun in hand.
@@ -145,8 +153,14 @@ end
 
 -- Run weapon level `level` of the gun `gunId` as the weapon card shows it: its price and the damage it brings the gun to.
 function GunsCore.RunLevelStep(gunId: number, level: number): TLadderStep
-	local percent = math.floor(GunsCore.RUN_LEVEL_DAMAGE * 100 * level + 0.5)
-	return table.freeze({ Gun = gunId, Price = GunsCore.RunLevelPrice(level), Label = `DAMAGE +{percent}%` })
+	local before = math.round(GunsCore.RUN_LEVEL_DAMAGE * 100 * (level - 1))
+	local after = math.round(GunsCore.RUN_LEVEL_DAMAGE * 100 * level)
+	return table.freeze({
+		Gun = gunId,
+		Price = GunsCore.RunLevelPrice(level),
+		Label = `DAMAGE +{after}%`,
+		Change = if level > 1 then `+{before}% → +{after}%` else nil,
+	})
 end
 
 GunsCore.Tune = table.freeze({

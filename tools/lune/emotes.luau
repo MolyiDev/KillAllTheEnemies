@@ -212,21 +212,30 @@ new.Level, new.Missions = 4, { Bravo = { IsBought = true } }
 check(not owns(new, RPS) and not owns(new, DAP), "level 4, or Rescue Bravo only opened, gives one")
 
 where = "the wheel"
-local function names(save: any): string
+local function names(profile: any): string
 	local open = {}
-	for _, id in EmotesCore.LayoutOf(save) do
+	for _, id in EmotesCore.LayoutOf(profile) do
 		if id ~= EmotesCore.CLOSED then table.insert(open, id) end
 	end
 	return table.concat(open, " ")
 end
-check(names(nil) == `{DAP} {SEVEN} {WAVE} {GANGNAM}`, `untouched it holds {names(nil)}`)
-local save: any = {}
-EmotesCore.Place(save, 1, WAVE)
-check(names(save) == `{WAVE} {SEVEN} {DAP} {GANGNAM}`, `WAVE to the top: {names(save)}`)
-EmotesCore.Place(save, 3, 0)
-check(names(save) == `{WAVE} 0 {DAP} {GANGNAM}`, `emptied by hand it fills again: {names(save)}`)
-EmotesCore.Place(save, 3, GANGNAM)
-check(names(save) == `{WAVE} {GANGNAM} {DAP} 0`, `moved into the empty one: {names(save)}`)
+check(names(newProfile()) == `0 0 {WAVE} 0`, `a new player's holds {names(newProfile())}`)
+local mine = newProfile()
+mine.Emotes = { Granted = { Dap = true, ["67"] = true, ["Gangnam Style"] = true } }
+check(names(mine) == `0 0 {WAVE} 0`, `what was got put itself on: {names(mine)}`)
+EmotesCore.Place(mine, 1, WAVE)
+check(names(mine) == `{WAVE} 0 0 0`, `WAVE to the top: {names(mine)}`)
+EmotesCore.Place(mine, 5, DAP)
+EmotesCore.Place(mine, 1, DAP)
+check(names(mine) == `{DAP} 0 {WAVE} 0`, `they change places: {names(mine)}`)
+EmotesCore.Place(mine, 5, 0)
+check(names(mine) == `{DAP} 0 0 0`, `emptied by hand it fills again: {names(mine)}`)
+EmotesCore.Place(mine, 3, GANGNAM)
+check(names(mine) == `{DAP} {GANGNAM} 0 0`, `put in an empty one: {names(mine)}`)
+mine.Emotes.Granted.Dap = nil
+check(names(mine) == `0 {GANGNAM} 0 0`, `one no longer owned stands on it: {names(mine)}`)
+mine.Emotes.Granted.Dap = true
+local save = mine.Emotes
 
 where = "the wheel in a match"
 do
@@ -272,34 +281,17 @@ do
 end
 
 where = "slots bought"
-check(#EmotesCore.LayoutOf(save) == EmotesCore.SLOTS and EmotesCore.SlotsOf(save) == 4, "not four of eight")
+check(#EmotesCore.LayoutOf(mine) == EmotesCore.SLOTS and EmotesCore.SlotsOf(save) == 4, "not four of eight")
 check(EmotesCore.Open(save, 6), "the lower left is not sold")
-check(names(save) == `{WAVE} {GANGNAM} {DAP} 0 0`, `the lower left opened: {names(save)}`)
+check(names(mine) == `{DAP} {GANGNAM} 0 0 0`, `the lower left opened: {names(mine)}`)
 check(EmotesCore.IsOpen(save, 6) and not EmotesCore.IsOpen(save, 2), "another one opened")
-EmotesCore.Place(save, 6, RPS)
-check(names(save) == `{WAVE} {GANGNAM} {DAP} {RPS} 0`, `it is filled: {names(save)}`)
+EmotesCore.Place(mine, 6, SEVEN)
+check(names(mine) == `{DAP} {GANGNAM} 0 {SEVEN} 0`, `it is filled: {names(mine)}`)
 check(EmotesCore.Open(save, 6) and EmotesCore.IsOpen(save, 2), "one open already opens no other")
 check(EmotesCore.Open(save, 90) and EmotesCore.IsOpen(save, 4), "a slot there is not opens no other")
 check(EmotesCore.Open(save) and EmotesCore.IsOpen(save, 8), "none asked for opens none")
 check(not EmotesCore.Open(save, 2) and EmotesCore.SlotsOf(save) == EmotesCore.SLOTS, "a ninth slot")
 check(not EmotesCore.IsOpen(save, 0) and not EmotesCore.IsOpen(save, 9), "there is a slot 0 or 9")
-
-where = "a new one goes on the wheel"
-do
-	local profile = newProfile()
-	profile.Level = 5
-	check(EmotesCore.PlaceNew(profile, RPS), "with three locked there is no room for it")
-	check(names(profile.Emotes) == `{DAP} {SEVEN} {WAVE} {RPS}`, `it stands at {names(profile.Emotes)}`)
-	check(not EmotesCore.PlaceNew(profile, RPS), "it goes on twice")
-	profile.Emotes.Granted = { ["Gangnam Style"] = true }
-	EmotesCore.PlaceNew(profile, GANGNAM)
-	check(names(profile.Emotes) == `{DAP} {GANGNAM} {WAVE} {RPS}`, `the next: {names(profile.Emotes)}`)
-	profile.Missions = { Bravo = { IsDone = true } }
-	profile.Emotes.Granted["67"] = true
-	check(not EmotesCore.PlaceNew(profile, SEVEN), "it took one the player has")
-	EmotesCore.Place(profile.Emotes, 1, 0)
-	check(not EmotesCore.PlaceNew(profile, SEVEN), "it filled a slot emptied by hand")
-end
 
 -- ============================== Playing, holding a hand out, answering ==============================
 
@@ -316,6 +308,16 @@ local function player(id: number, x: number): any
 	EmotesService.OnDataLoaded(made)
 	return made
 end
+where = "a save that names locked emotes"
+local kept = player(90, 900)
+profiles[kept].Emotes = { Layout = { ["1"] = "Dap", ["3"] = "67", ["5"] = "Wave", ["7"] = "Gangnam Style" } }
+EmotesService.OnDataLoaded(kept)
+check(names(profiles[kept]) == `0 0 {WAVE} 0`, `it holds {names(profiles[kept])}`)
+profiles[kept].Missions = { Bravo = { IsDone = true } }
+check(names(profiles[kept]) == `0 0 {WAVE} 0`, `the DAP got later put itself on: {names(profiles[kept])}`)
+PLAYERS[90], profiles[kept] = nil, nil
+where = "playing"
+
 local turn = 1
 local mets, blasts = {}, {}
 EmotesService.SetField({

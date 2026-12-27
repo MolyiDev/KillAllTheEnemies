@@ -10,7 +10,6 @@ local data: TData.TEmote = {
 	Enabled = true,
 	Title = "COPY ME",
 	Rarity = "Epic",
-	Description = "Throw a little Decoy. Whatever it does, everybody near can do too.",
 	Icon = EIcons.EmoteCopyMe,
 	Kind = "Solo",
 	Dance = "CopyMe",

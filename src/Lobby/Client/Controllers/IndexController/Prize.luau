@@ -1,12 +1,11 @@
 --!nonstrict
 -- A discovery's prize on its card. Not found yet, its Gems stand on the name plate, where a found one has its name, so
--- a locked card has no piece more than it had. Found, the card is lit green with its Gems in its top left corner until
--- its page pays it (Claims): the card strikes (a flash, a ring, a pop), the chip turns into a tick and is gone, and the
--- card is as it ever was.
+-- a locked card has no piece more than it had. Found, the card is lit green until its page pays it (Claims): the card
+-- strikes (a flash, a ring, a pop), its Gems fly out of it with a tick in its top left corner, and the card is as it
+-- ever was.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
-local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local ItemCard = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ItemCard)
 local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
@@ -29,14 +28,10 @@ local Timing = table.freeze({
 	POP_DAMPING = 0.5,
 	FLASH = 0.4,
 	RING = 0.55,
-	-- The tick in the chip's place: struck, held, gone.
+	-- The tick: struck, held, gone.
 	TICK_IN = 0.12,
 	TICK_OUT = 0.5,
 	TICK_GONE = 0.72,
-	-- The chip's spring, in and out, and how long its pieces are kept for it once there is nothing to draw.
-	CHIP_PERIOD = 0.2,
-	CHIP_DAMPING = 0.7,
-	CHIP_KEPT = 0.5,
 })
 
 local CHECK_SIZE = 40
@@ -55,8 +50,8 @@ export type TReaction = {
 	Since: () -> number?,
 	-- Whether it says what it pays: not paid yet, or its strike is still to come.
 	IsOwed: () -> boolean,
-	-- Whether its corner has anything to draw: found and not paid yet, or struck and not over.
-	HasChip: () -> boolean,
+	-- Whether it is being paid: found and not paid yet, or struck and not over.
+	IsPaying: () -> boolean,
 }
 
 local Prize = {}
@@ -77,7 +72,7 @@ function Prize.React(state: Types.TIndexState, key: number, id: number, lit: () 
 		IsOwed = derive(function(): boolean
 			return since() ~= nil or Parts.IsOwed(state, key, id)
 		end),
-		HasChip = derive(function(): boolean
+		IsPaying = derive(function(): boolean
 			return since() ~= nil or Parts.IsReady(state, key, id)
 		end),
 		Flash = Parts.Fading(since, Timing.FLASH),
@@ -89,73 +84,43 @@ function Prize.React(state: Types.TIndexState, key: number, id: number, lit: () 
 	}
 end
 
-local function chip(actions: Types.TIndexActions, reaction: TReaction, key: number, id: number): { any }
+local function check(reaction: TReaction): any
 	local corner = ItemCard.TopLeft()
-	local shown = Hand.Spring(function(): number
-		return if reaction.IsWaiting() then 1 else 0
-	end, Timing.CHIP_PERIOD, Timing.CHIP_DAMPING)
 	local tick = derive(function(): number
 		local at = reaction.Since()
 		return if at and at >= 0 then at else math.huge
 	end)
 
-	return {
-		create("Frame")({
-			Name = "Prize",
-			AnchorPoint = Vector2.new(0, 0.5),
-			Position = UDim2.fromOffset(ItemCard.Look.CORNER, corner.Y),
-			AutomaticSize = Enum.AutomaticSize.X,
-			Size = UDim2.fromOffset(0, ItemCard.BADGE),
-			BackgroundTransparency = 1,
-			ZIndex = 6,
-			Visible = function()
-				return shown() > 0.02
+	return Lettered.Picture({
+		Name = "Claimed",
+		Picture = EIcons.Check,
+		Longest = CHECK_SIZE,
+		LetterSize = CHECK_SIZE,
+		Color = Palette.Green,
+		IsLetter = true,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromOffset(corner.X + CHECK_SIZE / 4, corner.Y + CHECK_SIZE / 8),
+		ZIndex = 6,
+		Visible = function()
+			return tick() < Timing.TICK_GONE
+		end,
+		create("UIScale")({
+			Scale = function()
+				local at = tick()
+				if at < Timing.TICK_OUT then
+					return Motion.Lerp(0.4, 1, Motion.Out(math.min(at / Timing.TICK_IN, 1)))
+				end
+				return 1
+					- Motion.Accelerate(math.clamp((at - Timing.TICK_OUT) / (Timing.TICK_GONE - Timing.TICK_OUT), 0, 1))
 			end,
-			create("UIScale")({ Scale = shown }),
-			vide.action(function(frame: Instance)
-				actions.MarkGlyph(Parts.PrizeKey(key, id), frame :: GuiObject)
-				vide.cleanup(function()
-					actions.MarkGlyph(Parts.PrizeKey(key, id), frame :: GuiObject, true)
-				end)
-			end),
-			ItemCard.Chip(`+{Parts.GemsOf(key, id)}`, Palette.Green, true, EIcons.Gem, {
-				Position = UDim2.fromOffset(0, 0),
-			}),
 		}),
-		Lettered.Picture({
-			Name = "Claimed",
-			Picture = EIcons.Check,
-			Longest = CHECK_SIZE,
-			LetterSize = CHECK_SIZE,
-			Color = Palette.Green,
-			IsLetter = true,
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromOffset(corner.X + CHECK_SIZE / 4, corner.Y + CHECK_SIZE / 8),
-			ZIndex = 6,
-			Visible = function()
-				return tick() < Timing.TICK_GONE
-			end,
-			create("UIScale")({
-				Scale = function()
-					local at = tick()
-					if at < Timing.TICK_OUT then
-						return Motion.Lerp(0.4, 1, Motion.Out(math.min(at / Timing.TICK_IN, 1)))
-					end
-					return 1
-						- Motion.Accelerate(
-							math.clamp((at - Timing.TICK_OUT) / (Timing.TICK_GONE - Timing.TICK_OUT), 0, 1)
-						)
-				end,
-			}),
-		}),
-	}
+	})
 end
 
--- The Gems in the card's top left corner while they wait, and the tick they leave: built only for a card that has them,
--- as most cards of most visits do not.
-function Prize.Chip(actions: Types.TIndexActions, reaction: TReaction, key: number, id: number): () -> any
-	return vide.show(reaction.HasChip, function()
-		return chip(actions, reaction, key, id), Timing.CHIP_KEPT
+-- The tick a paid card's Gems leave: built only for a card being paid, as most cards of most visits are not.
+function Prize.Check(reaction: TReaction): () -> any
+	return vide.show(reaction.IsPaying, function()
+		return check(reaction)
 	end)
 end
 

@@ -35,8 +35,9 @@ local numbers, ramp = codeKit.Numbers, codeKit.Ramp
 local HOT = Color3.fromRGB(255, 226, 212)
 local RED = Color3.fromRGB(240, 92, 74)
 local DEEP = Color3.fromRGB(184, 40, 50)
-local DARK = Color3.fromRGB(74, 14, 34)
-local SHELL = Color3.fromRGB(143, 44, 54)
+-- Her sac's own pale shell: nothing that falls off a bitten body is red (VFX.md 142).
+local SHELL = Color3.fromRGB(231, 213, 179)
+local SHELL_DEEP = Color3.fromRGB(150, 116, 88)
 local SILK = Color3.fromRGB(236, 236, 242)
 local SILK_DEEP = Color3.fromRGB(168, 166, 184)
 -- What painted eggs' colour takes the place of.
@@ -136,7 +137,7 @@ local kit = codeKit.New("HatchlingFx", {
 			emitter.Drag = 4
 			emitter.Acceleration = Vector3.new(0, -14, 0)
 			emitter.Size = numbers({ 0, 0.4, 0.25, 0.8, 0.7, 0.6, 1, 0 })
-			emitter.Color = ramp(HOT, RED, DEEP, DARK)
+			emitter.Color = ramp(HOT, RED, SHELL, SHELL_DEEP)
 			emitter.LightEmission = 0.4
 			emitter.Brightness = 1.3
 		end)
@@ -146,7 +147,7 @@ local kit = codeKit.New("HatchlingFx", {
 			emitter.Speed = NumberRange.new(12, 22)
 			emitter.Acceleration = Vector3.new(0, -70, 0)
 			emitter.Size = numbers({ 0, 0.55, 0.8, 0.45, 1, 0 })
-			emitter.Color = ramp(RED, SHELL, DARK)
+			emitter.Color = ramp(SHELL, SHELL, SHELL_DEEP)
 			emitter.LightEmission = 0
 		end)
 		layer("Silk", SPRITES.BLOCK, function(emitter)
@@ -168,12 +169,12 @@ local kit = codeKit.New("HatchlingFx", {
 			emitter.Speed = NumberRange.new(7, 15)
 			emitter.Drag = 5
 			emitter.Size = numbers({ 0, 0.4, 0.3, 0.75, 1, 0 })
-			emitter.Color = ramp(HOT, RED, DEEP)
+			emitter.Color = ramp(HOT, RED, SILK)
 			emitter.LightEmission = 0.4
 			emitter.Brightness = 1.3
 		end)
 	end,
-	-- A bite: a nip of light and two drops.
+	-- A bite: a nip of light and two bits of silk.
 	Bite = function(layer)
 		layer("Core", SPRITES.BLOCK, function(emitter)
 			emitter.Lifetime = NumberRange.new(0.05, 0.07)
@@ -190,7 +191,7 @@ local kit = codeKit.New("HatchlingFx", {
 			emitter.Speed = NumberRange.new(6, 13)
 			emitter.Acceleration = Vector3.new(0, -48, 0)
 			emitter.Size = numbers({ 0, 0.42, 0.7, 0.34, 1, 0 })
-			emitter.Color = ramp(RED, DEEP, DARK)
+			emitter.Color = ramp(SILK, SILK, SILK_DEEP)
 			emitter.LightEmission = 0.2
 		end)
 	end,
@@ -244,7 +245,7 @@ local kit = codeKit.New("HatchlingFx", {
 			emitter.Drag = 4.5
 			emitter.Acceleration = Vector3.new(0, 2, 0)
 			emitter.Size = numbers({ 0, 0.8, 0.2, 1.7, 0.65, 1.4, 1, 0 })
-			emitter.Color = ramp(HOT, RED, DEEP, DARK)
+			emitter.Color = ramp(HOT, RED, SHELL, SHELL_DEEP)
 			emitter.LightEmission = 0.35
 			emitter.Brightness = 1.3
 		end)
@@ -254,7 +255,7 @@ local kit = codeKit.New("HatchlingFx", {
 			emitter.Speed = NumberRange.new(20, 34)
 			emitter.Acceleration = Vector3.new(0, -76, 0)
 			emitter.Size = numbers({ 0, 0.62, 0.8, 0.5, 1, 0 })
-			emitter.Color = ramp(RED, SHELL, DARK)
+			emitter.Color = ramp(SHELL, SHELL, SHELL_DEEP)
 			emitter.LightEmission = 0
 		end)
 		layer("Silk", SPRITES.BLOCK, function(emitter)

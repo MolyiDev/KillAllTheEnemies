@@ -28,7 +28,7 @@ event DifficultyOpened {
 	data: u8
 }
 
--- To one player, in either place: an achievement just finished and was paid. (its Id)
+-- To one player, in either place: an achievement just finished; its prizes wait in ORDERS. (its Id)
 event Completed {
 	from: Server,
 	type: Reliable,

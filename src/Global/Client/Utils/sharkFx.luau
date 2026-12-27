@@ -20,6 +20,7 @@ local brokenFloor = require(script.Parent.brokenFloor)
 local builtAhead = require(script.Parent.builtAhead)
 local burstLayers = require(script.Parent.burstLayers)
 local fxLater = require(script.Parent.fxLater)
+local heldFx = require(script.Parent.heldFx)
 local kitLayers = require(script.Parent.kitLayers)
 local sharkAction = require(script.Parent.sharkAction)
 local swallows = require(script.Parent.swallows)
@@ -94,12 +95,12 @@ local Tune = table.freeze({
 		Core = NumberRange.new(1, 1),
 		Bars = NumberRange.new(3, 4),
 		DarkBars = NumberRange.new(2, 3),
-		Gore = NumberRange.new(7, 10),
+		Chips = NumberRange.new(7, 10),
 		Spray = NumberRange.new(6, 8),
 	},
 	PASS_CHOMP = {
 		Teeth = NumberRange.new(3, 4),
-		Gore = NumberRange.new(4, 6),
+		Chips = NumberRange.new(4, 6),
 	},
 	-- The dive in beats: its first frame's picture, then the column of spray and what the flash throws, then the shell
 	-- and the crown falling back, then what hangs and what stays.
@@ -154,7 +155,7 @@ local Tune = table.freeze({
 		Core = NumberRange.new(1, 1),
 		Teeth = NumberRange.new(6, 8),
 		DarkTeeth = NumberRange.new(3, 4),
-		Gore = NumberRange.new(8, 12),
+		Chips = NumberRange.new(8, 12),
 	},
 	RING = {
 		Under = NumberRange.new(1, 1),
@@ -380,7 +381,7 @@ export type TShark = {
 	Aura: TLayers?,
 }
 
-local kit = kitLayers.New({ Stain = true, Under = true, Wash = true, Shock = true, Echo = true })
+local kit = heldFx.Kit(kitLayers.New({ Stain = true, Under = true, Wash = true, Shock = true, Echo = true }))
 local slabs = brokenFloor.NewPool("SharkSlabs", Tune.SLABS)
 local bricks = thrownPieces.NewPool("SharkBricks", Tune.BRICKS)
 bricks.Landed = thrownPieces.BrickLanded

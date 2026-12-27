@@ -61,8 +61,15 @@ local Tune = table.freeze({
 -- What the cabin's floor and ramp sound like, and the bay's studded plates.
 local POD_FLOOR = Enum.Material.Metal
 local BAY_FLOOR = Enum.Material.Plastic
--- The movements whose mount (a broom, a toad) is a model under the root: in the seat it would be in the pod with it.
-local MOUNTED = table.freeze({ BroomRide = true, ToadRide = true } :: { [string]: boolean })
+-- The movements whose mount (a broom, a toad, the box's animals) is a model under the root: in the seat it would be in the
+-- pod with it.
+local MOUNTED = table.freeze({
+	BroomRide = true,
+	ToadRide = true,
+	GhostFox = true,
+	TurtleSurf = true,
+	SnakeBody = true,
+} :: { [string]: boolean })
 
 export type TStage = "Seat" | "Out" | "Hand" | "Walk" | "Stand"
 

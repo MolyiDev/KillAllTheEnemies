@@ -2,8 +2,8 @@
 -- brings it (a meteor out of the sky; under a rock roof nothing falls, and it bursts up out of the floor it is rooted in:
 -- Utils/rootCrystalShow), the crystal coming up, beating faster toward each raise and throwing its light to every body it
 -- wakes, its blows and the prisms breaking off it as its health goes, its breaking, and the last one's burst rolling out
--- over the map. The one nearest the player is the one asked for, as the tutorial asks for its own (goalGuide): arrows
--- to it and a white beat on it, until they shoot it. Drawn with the meteor shower's pieces and effects (meteorPieces,
+-- over the map. Each that stands is asked for, as the tutorial asks for its own (goalGuide): arrows to it until it is
+-- broken, and a white beat on it until they shoot one. Drawn with the meteor shower's pieces and effects (meteorPieces,
 -- meteorFx), its cluster grown SCALE times: a stand-in until the giant crystal has a model of its own. The HUD reads
 -- Bar.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -25,6 +25,7 @@ local meteorFx = require(script.Parent.Parent.Parent.Parent.Utils.meteorFx)
 local meteorPieces = require(script.Parent.Parent.Parent.Parent.Utils.meteorPieces)
 local rootCrystalShow = require(script.Parent.Parent.Parent.Parent.Utils.rootCrystalShow)
 local siegeFx = require(script.Parent.Parent.Parent.Parent.Utils.siegeFx)
+local blasts = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.blasts)
 local fovPunch = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fovPunch)
 local targetHits = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.targetHits)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
@@ -179,7 +180,7 @@ local function markKey(slot: number): string
 	return `GiantCrystal{slot}`
 end
 
--- The two standing, as what the run asks of this player: the nearest beats white until they shoot it.
+-- The two standing, as what the run asks of this player: arrows to both, both beating white until they shoot one.
 local goal = goalGuide.New({
 	Priority = goalGuide.EPriority.Mission,
 	Until = "Struck",
@@ -518,6 +519,7 @@ end
 ServerNetworkMissions.CrystalFalling.On(function(slot: number, at: Vector3, radius: number, seconds: number)
 	dropFall(slot)
 	showPair(slot)
+	meteorFx.WantShards()
 	local place = placeOf(slot)
 	place.State, place.Health = EPlace.Sky, 1
 	goalGuide.Expect(goal, slot, at)
@@ -548,6 +550,8 @@ ServerNetworkMissions.CrystalLanded.On(
 	function(slot: number, instanceId: number, at: Vector3, maxHealth: number, health: number, isGrown: boolean)
 		dropCrystal(slot)
 		showPair(slot)
+		-- For who came in with it standing: nothing told them it was coming.
+		meteorFx.WantShards()
 		local fall = falls[slot]
 		-- The server lands it on its own clock: one this client has not drawn down yet lands now.
 		local isJustDown = fall ~= nil and fall.LandedAt == nil
@@ -642,6 +646,8 @@ PieceEvents.OnBroken:Connect(
 		local place = placeOf(slot)
 		place.State, place.Health = EPlace.Broken, 0
 
+		-- What it takes is thrown out of it as its edge gets there.
+		blasts.Roll(at + UP * 2, speed, if isLast then Tune.BURST_REACH else Tune.BREAK_REACH)
 		meteorFx.Mined(at, middle)
 		meteorFx.Burst(at, middle, if isLast then 30 else 15)
 		play("CrystalMined", middle)
@@ -684,7 +690,7 @@ targetHits.Damaged:Connect(function(bodyId: number, attackerId: number, damage: 
 	if not camera then return end
 	for slot, crystal in crystals do
 		if crystal.InstanceId ~= bodyId or crystal.IsDone then continue end
-		goalGuide.Struck(goal, slot, attackerId)
+		goalGuide.Struck(goal, attackerId)
 		local drawn = crystal.Drawn
 		meteorPieces.Strike(drawn, damage, chest, camera.CFrame.Position)
 		if clock - crystal.HitFxAt < Tune.HIT_FX_SECONDS then return end

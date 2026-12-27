@@ -21,6 +21,7 @@ local ViewmodelController = require(script.Parent.ViewmodelController)
 local WeaponController = require(script.Parent.WeaponController)
 local Bodies = require(script.Parent.AbilityController.Bodies)
 local harpoonFx = require(script.Parent.Parent.Utils.harpoonFx)
+local heldFx = require(script.Parent.Parent.Utils.heldFx)
 local harpoonSounds = require(script.Parent.Parent.Utils.harpoonSounds)
 local CharacterCore = require(ReplicatedStorage.GlobalShared.Core.CharacterCore)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
@@ -156,7 +157,7 @@ HarpoonController.OnStart = function()
 	-- One harpoon out at a time: the next shot waits until the last is home, as the server does.
 	WeaponController.SpellReady.Harpoon = function(): boolean
 		local character = LocalPlayer.Character
-		return character == nil or os.clock() >= harpoonFx.HomeAt(character)
+		return character == nil or heldFx.Now() >= harpoonFx.HomeAt(character)
 	end
 	harpoonFx.Bodies = {
 		GetCFrame = function(id: number): CFrame?

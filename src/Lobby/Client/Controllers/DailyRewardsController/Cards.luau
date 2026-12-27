@@ -58,7 +58,7 @@ local Layout = table.freeze({
 	-- The day's picture's middle, and each picture's longer side by its place in the week (PICTURES): the climb in
 	-- Gems is a climb in size, each kept inside 76 px of height between the plate and the value.
 	GEM = Vector2.new(124.5, 90),
-	GEM_GLYPHS = { 72, 92, 76, 100, 108, 78 },
+	GEM_GLYPHS = { 72, 92, 76, 100, 92, 78 },
 	-- The still sunburst and the soft light behind it, centred on the picture, inside the face under the plate.
 	RAYS = 300,
 	RAYS_GLOW = 150,
@@ -115,7 +115,8 @@ local PICTURES = table.freeze({
 	EIcons.GemTrio,
 	EIcons.GemPouch,
 	EIcons.GemPile,
-	EIcons.GemHeap,
+	-- Its snack (DailyRewardsCore).
+	EIcons.BoxSnack,
 	EIcons.GemChest,
 	EIcons.GemVault,
 })
@@ -528,6 +529,11 @@ local function claimedDim(card: TCard): number
 	return if card.Status() == "Claimed" then CLAIMED_VALUE * card.Settled() else 0
 end
 
+-- Whether the card's day gives BOX SNACKS rather than Gems. Reads a source.
+local function hasSnacks(card: TCard): boolean
+	return DailyRewardsCore.SnacksOf(card.Day()) > 0
+end
+
 -- CLAIM NOW, a green slab centred on `middleY`, giving way as the claim settles: on a small card to the GEMS word under
 -- the value, on day 7 (`isPrize`) to the rarity tag under it.
 local function claimTag(card: TCard, middleY: number, isPrize: boolean): { Instance }
@@ -569,6 +575,12 @@ local function claimTag(card: TCard, middleY: number, isPrize: boolean): { Insta
 	return {
 		slab,
 		Parts.GemsWord({
+			Text = function(): string
+				return if hasSnacks(card) then "BOX SNACK" else "GEMS"
+			end,
+			Color = function(): Color3
+				return if hasSnacks(card) then Palette.Gold else Parts.GEM_BLUE
+			end,
 			Position = UDim2.fromOffset(card.Size.X / 2, middleY),
 			-- Dimmed with the value once the day is claimed.
 			TextTransparency = function()
@@ -673,11 +685,15 @@ local function gemsPieces(card: TCard): { Instance }
 			AnchorPoint = Vector2.new(0.5, 0),
 			Position = UDim2.fromOffset(card.Size.X / 2, Layout.VALUE_TOP),
 			Size = Layout.VALUE_TEXT,
-			Color = Parts.GEM_BLUE,
+			Color = function(): Color3
+				return if hasSnacks(card) then Palette.Gold else Parts.GEM_BLUE
+			end,
 			IsVerbatim = true,
 			MaxWidth = card.Size.X - 20,
 			ZIndex = 4,
 			Text = function()
+				local snacks = DailyRewardsCore.SnacksOf(card.Day())
+				if snacks > 0 then return `+{snacks}` end
 				local gems = DailyRewardsCore.GemsOf(card.Day())
 				local counted = math.round(gems * Motion.Out(card.Counted()) / 5) * 5
 				return Components.Commas(math.min(counted, gems))
@@ -1047,14 +1063,15 @@ end
 
 -- ============================== The week ==============================
 
--- The week's cards, the effects over each, each card's gem glyph by its place in the week, and day 7's gun's picture.
+-- The week's cards, the effects over each, each card's gem glyph by its place in the week, and day 7's gun's picture (nil
+-- until its card is built).
 function Cards.Build(
 	state: Types.TDailyState,
 	actions: Types.TDailyActions,
 	elapsed: () -> number,
 	shown: () -> number
-): ({ any }, { ImageLabel }, Frame)
-	local gunPiece: Frame
+): ({ any }, { ImageLabel }, () -> Frame?)
+	local gunPiece: Frame? = nil
 	local children = table.create(WEEK)
 	local glyphs = table.create(WEEK)
 	local function build(slot: number): { Instance }
@@ -1100,15 +1117,15 @@ function Cards.Build(
 		return { group, over }
 	end
 	for slot = 1, WEEK do
-		-- Each on a turn of its own; day 7's at once, for its gun's picture.
-		children[slot] = if slot == WEEK
-			then build(slot)
-			else Kept.Part(function(): { Instance }
-				return build(slot)
-			end)
+		-- Each on a turn of its own.
+		children[slot] = Kept.Part(function(): { Instance }
+			return build(slot)
+		end)
 	end
 
-	return children, glyphs, gunPiece
+	return children, glyphs, function(): Frame?
+		return gunPiece
+	end
 end
 
 return Cards

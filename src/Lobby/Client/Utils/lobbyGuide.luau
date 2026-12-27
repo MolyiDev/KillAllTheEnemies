@@ -17,6 +17,8 @@ local lobbyGuide = {}
 lobbyGuide.OnPressed = Signal.new()
 
 local isOn = vide.source(false)
+-- GOOBER points at CHARACTER for the first piece from a boss (GearLeadController): held as the tutorial holds, the HUD whole.
+local isLeading = vide.source(false)
 local allowed: string? = nil
 local opened = vide.source({} :: { [string]: number })
 -- When it last ended: what it never showed comes in then.
@@ -61,9 +63,20 @@ function lobbyGuide.SetFarewell(isUp: boolean)
 	isFarewell = isUp
 end
 
--- Whether a screen that opens by itself waits: the tutorial runs, or its last line is still up. Reads a vide source.
+-- GOOBER starts or stops pointing at CHARACTER for a boss's piece.
+function lobbyGuide.SetLeading(isUp: boolean)
+	if not isUp then allowed = nil end
+	isLeading(isUp)
+end
+
+-- Whether the lobby is held for GOOBER, in the tutorial or pointing: only the press he asks for works. Reads vide sources.
+function lobbyGuide.IsHeld(): boolean
+	return isOn() or isLeading()
+end
+
+-- Whether a screen that opens by itself waits: the lobby is held, or the tutorial's last line is still up. Reads vide sources.
 function lobbyGuide.IsTalking(): boolean
-	return isOn() or isFarewell
+	return lobbyGuide.IsHeld() or isFarewell
 end
 
 -- Only `press` works from now on; nil for none.
@@ -77,7 +90,7 @@ function lobbyGuide.Guard(presses: { [string]: any }, free: { string })
 	for name, press in table.clone(presses) do
 		if type(press) ~= "function" or table.find(free, name) then continue end
 		presses[name] = function(...)
-			if not vide.untrack(isOn) then return press(...) end
+			if not vide.untrack(lobbyGuide.IsHeld) then return press(...) end
 			if allowed ~= name then return end
 			press(...)
 			lobbyGuide.OnPressed:Fire(name)

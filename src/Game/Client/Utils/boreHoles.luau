@@ -52,8 +52,10 @@ local Tune = table.freeze({
 	-- The light down a hot one, over its middle (VFX.md 86).
 	LIGHT = 0.35,
 	LIGHT_DEEP = 2.2,
-	-- A breath of dust out of a hot one every so many seconds.
+	-- A breath of dust out of one every so many seconds, for this long after a drill was last at its rock: it ends with
+	-- what makes it, never on through the cooling.
 	WISP_EVERY = 0.4,
+	WISP_FOR = 0.6,
 	-- The walls round an open one (holeWalls) stand this far past its mouth.
 	WALL_OUT = 0.4,
 	-- A hole's debris reaches into another's this near, middle to middle.
@@ -780,7 +782,7 @@ end
 local function stepHeat(mouth: TMouth, kind: TKind, shed: (at: Vector3, way: Vector3) -> ())
 	local cold = math.clamp((clock - mouth.HotAt - Tune.HOLD) / kind.Cool, 0, 1)
 	local heat = math.round((1 - cold) ^ 1.6 * Tune.HEAT_STEPS) / Tune.HEAT_STEPS
-	if heat > 0.25 and clock >= mouth.WispAt then
+	if clock - mouth.HotAt < Tune.WISP_FOR and clock >= mouth.WispAt then
 		mouth.WispAt = clock + Tune.WISP_EVERY / math.max(fxBudget.Scale(), 0.4)
 		local up = mouth.Frame.UpVector
 		shed(mouth.Frame.Position - up * 1.5, up)

@@ -1183,6 +1183,17 @@ Intro settles into its Idle (`Assets/models/Bosses/TRex/anim/settle.py`):
 `EnemiesController.Drive(id, nil)` keeps the yaw the driver left it at until a packet turns it. A held match and a
 dive stream no packets, so a stale yaw on record swung the T-Rex 50 degrees as the intro handed back.
 
+### A move cut half way through
+
+**A move cut while the body is off balance ends in its own ending, not in a blend** (2026-12-27, the user on both Queens giving up their
+Web Storm: "it cutted too much in a snap, make it smoother"). Reared up at 63 degrees with the abdomen swung under, there is nothing to blend
+to: 0.55 s to the next move's first pose drops 15 studs of body with no fall, no weight and no landing. The clip already had all of it, so the cut
+**goes on from the clip's own last heave** (`STORM_OVER`), blended in over 0.6 s from wherever the sweep was: what she was doing dies out (the
+spray thins over 0.4 s, it does not stop), she falls, takes the weight, and the next move starts out of that crouch. A cut among moves made
+standing on all legs is fine as a blend of 0.55 s. Check one with numbers, joint by joint against its parent: how far each turns, which way, and its
+points' peak speed against the peak of the two moves themselves. A film stage must blend as the game does (`inertialBlend`, each joint against its
+parent): easing whole pieces in the body's space sent her abdomen round through her front, in the film only.
+
 ---
 
 ## 18. A boss of rigid pieces and its Death (the Spider Queen, 2026-11-26)
@@ -1314,8 +1325,8 @@ The beats live in `clips.json` and the game's data (`Data/Enemies/SpiderQueen.lu
 | BroodRise, BroodHang (loop), BroodDrop | 2.4 / 4.0 / 2.8 s | hangs nose-down 20-33 studs up (Root stays); lands on its belly |
 | BroodWeb | 2.5 s | the web wound between the front blades (the ball 0.3 -> 2.4 studs at the middle of the two `Tip1` bones) and thrown from its line, as a net-casting spider does. The floor warning shows at `Throw` (1.6), as it leaves: "the warning on the floor should be there when the spider launches it, not when is starting to tethering it". Ends on the hang's first frame. Uploaded 2026-11-28 (89509361574488), played on `EBossMoves.WebWind` |
 | WebStorm | 7.3 s | coil, reared, the abdomen under, two 2 s spray sweeps, fall, spent |
-| ExecuteKill | 4.9 s | poke, grip, up to the jaws, `Trigger` 2.75 (the last frame the endings share), bite, tear, `Snap` (the head bursts between the fangs) |
-| ExecuteEscape | 6.78 s | the kill to `Trigger` (0 apart every frame), three shots, freed, the player lands, her front feet down |
+| ExecuteKill | 9 s | poke, grip, lifted, her head back as she charges silk in her mouth, `Trigger` 2.75 (the last frame the endings share), shot at 2.86, wound shut on her blades by 3.82, drunk through its thread (4.03 to 4.7), swung round her and over her back, on the floor at 6.52, her blades wiped, each put home (2026-12-27; `Assets/effects/noblood/queen/anim/kill_A.py`) |
+| ExecuteEscape | 8.3 s | the kill to `Trigger` (0 apart every frame), three shots (the first bursts the silk in her mouth), freed, the player lands, her front blades down one after the other |
 | ExecuteWeb | 2.7 s | one web from the tail at a crawling body: abdomen raised behind, the ball swelling on the spinnerets, blades braced in the floor, the tail whipped forward over the head, `Spit` 1.74 at 38 degrees up |
 | ExecuteLine | 1.3 s | the line spat, snapped taut, taken onto the left blade; ends on the reel's first frame at its speed |
 | ExecuteReel (loop) | 1.6 s | hauling the bound body in hand over hand (below), six feet planted |
@@ -1377,8 +1388,11 @@ The beats live in `clips.json` and the game's data (`Data/Enemies/SpiderQueen.lu
 
 - **Holding something**: the held body's track is authored first, the blades' tips are grip points in ITS frame, and
   the legs are solved onto them (with `twist` and `hold`, closing like tongs): exact by construction.
-- **A bite is the mouth going to the head, then the head going with the mouth**: from the lunge's end the body's place
-  is solved from a point between the fangs, so the head cannot miss the jaws.
+- **A bite is the mouth going to the thing, then the thing going with the mouth**: from the lunge's end its place
+  is solved from a point between the fangs, so it cannot miss the jaws.
+- **What is swung on a thread is one act, never the way up played back** (the user, of the first slam: "it seems like a reverse movement
+  instead of something made for that thing"): hips first, the cocoon last, round her side and over her back, and she comes out of it
+  slowly, one blade home after the other ("too fast, not smooth at all").
 - **Two endings off one opening**: the second returns the first's pose up to the trigger, then its own (the trigger
   pose let go, with its own motion on top), blended over 0.15 s; prove every frame to the trigger 0 apart.
 - **A hand-over-hand haul: the blade goes to the line, never the line to the blade** ("it snaps onto it instead of the
@@ -1449,14 +1463,12 @@ R6 clip. The previews bake the body as boxes beside the rig: build the clip and 
 `Spider.blend` (both `run_name="bake"` builds), save, then `SPIDER_CLOSE=1 render.py`.
 
 Checks on top of `measure`: the tips against their grip points while they hold (0), the two endings' skins up to the
-trigger (0), each limb's fastest turn in the torso's frame, the feet's lowest corners and planted slide. Known and
-left: the kill's tips 0.37 off the grip for the 0.16 s the jaws are shut, a front knee at 224 studs/s for a few frames
-at the tear, the fangs on the floor at the grip.
+trigger (0), each limb's fastest turn in the torso's frame, the feet's lowest corners and planted slide.
 
-**The body awake (2026-11-28).** The body crawls, is bound and hauled in, and fights until the bite.
+**The body awake (2026-11-28).** The body crawls, is bound and hauled in, and fights until the silk is on it.
 
 - **Acted where it is awake, simulated where it is not** (`victim.py`'s `acting`): bound to the trigger, limp
-  pendulums from the bite (each starting from the acted pose), awake from the trigger in the escape. An acted limb is
+  pendulums from there (each starting from the acted pose), awake from the trigger in the escape. An acted limb is
   kept off the floor by turning it up the least that clears its far end (`floored`).
 - **The head turns about its own length too** (`spin`); previews draw a dark strip on its front so a box's gaze reads.
 - **The burst** (curled in to thrown wide) is a pose change in 0.1 s, inside what the R6 reference does for a few
@@ -1654,10 +1666,10 @@ through `execute_luau` on the Server.
 - **The executions** (`BossService`'s Execution section, `BossController/Execution`, `TEnemyExecution`): every client
   copies the body (`copyCharacter`) and from the scene's start stands its root on the `Victim` bone with its limbs on
   `Animations.Executions.Spider.Kill` / `.Escape`. The server walks her to 13.4 studs from the body (a pounce when
-  that is not a short clear line), starts the clip and settles the ending 0.3 s before the trigger. Kill: the head
-  bursts at the snap (`spiderFx.Crunch`), the body into its pile where it lands, she heals 10%. Escape: the held gun
+  that is not a short clear line), starts the clip and settles the ending 0.3 s before the trigger. Kill: the body
+  is wound in a cocoon (unseen in it), which bursts into the pile where she slams it, and she heals 10%. Escape: the held gun
   fires three times into her mouth, the scene's body lands and is blended onto the new one over 0.3 s, then swapped.
-  Console: `execute`, then `revive` before the bite.
+  Console: `execute`, then `revive` before she lets the web go.
 - **Two bugs only a playtest showed**: the match's death listener ran before the boss's and ended the run (now
   deferred; a claimed body is not down for good), and an escaping player's new body arrived before the word that the
   ending was the escape (a new body of a player whose body a scene holds is now taken without waiting).
@@ -1739,7 +1751,7 @@ its own mounted as `Anims`, since two sequences of one name cannot be told apart
   (`CameraController.ReturnPose`).
 - **A letter is one idea for both endings**: kill and escape share keys up to the Trigger (the client learns the
   ending 0.3 s before it), so they are picked as pairs.
-- **What blocks a shot** (the body held before her face, her blade across it at the snap, a skull close up): read the
+- **What blocks a shot** (the body held before her face, her blade across it, a skull close up): read the
   recording's bone tracks (`Recording.at`) before keying, then `report`.
 
 ### Slow motion for everybody (in the game)
@@ -1970,12 +1982,12 @@ under critical, eased into make_brood.py's `JOINT_LIMITS` (mirrored in its `LIMI
   and bearing, or only the reach map's clear legs (`BroodReach`), far legs reached across). The joints are solved to put
   the blade where it aims (`solveFor`, damped least squares), cocked by 0.05 s, driven by 0.1 (the server lands the
   blow at 0.11), home by 0.4. **The impale**: every leg reared, trembling, slammed at the server's `WINDUP` (0.42).
-- **The bite** (the user: "make the legs only grab the head ... the whole body can still explode normally"): the leg
-  whose stab is in the head spears it (`Brood.Skewer`) and offers it before the mouth on its own side (`OFFER`); the
-  wearer's head turns toward it within 30 degrees of turn and 15 of tilt (`BodyPoseController.HeadOf`: "don't make it
+- **The bite** (2026-12-27; it was a head speared off, VFX.md 142): the leg whose stab is in the body (`Brood.Skewer`)
+  swings it up as it is wound in silk, along an arc that slows, to `SHOWN` over the shoulder, strains there trembling, and
+  drives it down before the mouth on its own side (`OFFER`), faster and faster; the wearer's head turns toward it within 30 degrees of turn and 15 of tilt (`BodyPoseController.HeadOf`: "don't make it
   do unnatural things"), snaps and chews. Everything eases out from where it is (section 17).
 - **Frames**: an armed torso turns up to a right angle off its root and the head turns again on it, so the reach map is
-  read in the waist's frame and the held head placed in the torso's (off the root the far leg reached across; in the
+  read in the waist's frame and the held bundle placed in the torso's (off the root the far leg reached across; in the
   head's frame the point moved as the head turned).
 
 ## 31. A great axe swung in both hands, its combo in code (the Double Axe, 2026-12-04)
@@ -2597,6 +2609,9 @@ and the Witch hovers. Drawn only: the body walks, jumps and is hit as any other.
   meets the arm's (make_wings.py WEB_AT): a turn about a line in that join cannot open it, a bend about another axis
   opened the skin (the floor seen through it, the user's screenshot). It folds forward only, to 60. **The last finger
   never opens past 58**: further, its skin stops short of the arm's.
+  **Each finger folds in a layer of its own** (`FOLD_LAYER`, 2026-12-26): they lie up to half a stud off that line, one over
+  the other, and all folded about it the leading one's root swung 0.43 of a stud out of the wrist's square on every downstroke
+  (the user's screenshot). A piece turned about an axis it does not lie on is checked where it is rooted, at the turn's end.
 - **Smooth, alive and never the same beat twice** (the user: "a little robotic and is noted really easily when the
   loop is ... the sounds and effects ... happen when the swing goes up"). Robotic was: whole poses on evenly spread
   times (every joint reaching every key on the same frame), the hand barely behind the arm, a fan that shut and popped
@@ -3220,6 +3235,10 @@ python3 pod_clips.py luau                 # src/Global/Shared/Utils/podClips.lua
   the walk's landings (the left on its whole phases, the right on the halves) and, getting out, each foot set down
   out of the seat, where its sole first reaches the floor. Each says whether it lands on the pod (its metal: no
   dust) or the ground past the ramp's foot (that floor's sound and dust). Worked out from the baked clip, never typed.
+- **A clip that starts standing is joined in its stride** (2026-12-27): GetIn stands still at the ramp's foot for 0.2 s, so
+  a body walking up stopped dead before it walked in. It is taken from 0.3 s in, where it goes at 5.3 studs a second, and
+  the walk before it is one curve that ends there at that speed (Architecture.md, `WalkIn`). A turn is capped by its speed
+  (8 radians a second), never by an ease alone: 180 degrees eased exponentially began with 41 in one frame.
 - **A raised arm on R6 reads as an arm come off**: its end stands over the shoulder beside the head. `measure`'s
   solids do not see it; the number that does is the arm's top-face middle against the shoulder's top (0 hanging,
   0.71 level, 1 straight up). PoseKick was 1.11 with 0.3 of slide outward, and is 0.36 folded onto the belly. Still
@@ -4028,7 +4047,7 @@ be"; no hand on the photo's corner; "BRAVO + GOOBER + ME" took the feeling out o
   into view the frame it is shown.
 - **A seat clip's arm has a roll of its own**: let go of it over the whole stroke, or a quarter of a second spins it.
 - **An arm slid into its shoulder past its limit kinks the path**: bend the stroke away from the joint.
-- **A close-up is a place in the world**: the print is a real card (`StationController/Print`), seen from the commander's
+- **A close-up is a place in the world**: the print is a real card (`UI/SquadPrint`), seen from the commander's
   eyes with the planet behind it, where the last one was a picture on flat dark. The planet is not moved there: the pod
   is seen to come round about its climb, so it is still leaving it. Two versions were mocked up: this, and one
   take from the front with the picture turned to the lens (no cut, but nobody shows a photo away from themself, and it

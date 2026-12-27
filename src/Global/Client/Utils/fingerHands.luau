@@ -59,11 +59,13 @@ local Tune = table.freeze({
 })
 
 -- The fingers' channels (3 each: flex at the palm, flex at the middle, splay toward the thumb), the thumb's 4 (its turn
--- at the root as a rotation vector, its middle's flex) and the wrist's 3 (twist, bend, tilt).
+-- at the root as a rotation vector, its middle's flex), the 4 of a shape that slides (the fingers into the palm, and
+-- the thumb's root: pixels, 0 in all but Rock) and the wrist's 3 (twist, bend, tilt).
 local FINGERS = 4
 local THUMB = 13
-local WRIST = 17
-local CHANNELS = 19
+local SLIDE = 17
+local WRIST = 21
+local CHANNELS = 23
 
 -- pieces.json (hands.py prints them): a mesh's size and where its middle is from its joint
 local function piece(x: number, y: number, z: number, cx: number, cy: number, cz: number)
@@ -71,7 +73,6 @@ local function piece(x: number, y: number, z: number, cx: number, cy: number, cz
 end
 local PIECES: { [string]: { Size: Vector3, Middle: Vector3 } } = table.freeze({
 	Cuff = piece(1.125, 0.35, 1.125, 0, 0.04375, 0),
-	Wrist = piece(1, 0.11875, 1, 0, -0.05937, 0),
 	PalmR = piece(0.57712, 0.64837, 1.1343, 0.00356, -0.21019, 0),
 	PalmL = piece(0.57712, 0.64837, 1.1343, -0.00356, -0.21019, 0),
 	BaseShort = piece(0.3192, 0.5985, 0.27075, 0, -0.15675, 0),
@@ -83,6 +84,11 @@ local PIECES: { [string]: { Size: Vector3, Middle: Vector3 } } = table.freeze({
 	ThumbBase = piece(0.32775, 0.64125, 0.3135, 0, -0.17812, 0),
 	ThumbTip = piece(0.2565, 0.39187, 0.25935, 0, -0.12469, 0),
 })
+-- A bare hand's wrist (studs; Assets/models/Hands/holes.py checks both blocks). The end of Roblox's R6 arm is cut 0.065
+-- all round, so the wrist stands inside that cut, from up in the arm to under the palm's top; and the palm, open at its
+-- top, has a stop in it.
+local WRIST_SIZE, WRIST_AT = Vector3.new(0.86, 0.26, 0.86), Vector3.new(0, -0.03, 0)
+local STOP_SIZE, STOP_AT = Vector3.new(0.482, 0.2, 0.852), Vector3.new(0, 0.0215, 0)
 -- Where each finger's joint is on the palm (the right hand, pixels), its two bones and where the second hinges.
 local BONES = table.freeze({
 	{ Name = "Index", At = Vector3.new(-0.4, -3.45, -2.95), Base = "Base", Tip = "Tip", Hinge = 2.8 },
@@ -92,8 +98,9 @@ local BONES = table.freeze({
 	{ Name = "Thumb", At = Vector3.new(-1.2, -1, -3.9), Base = "ThumbBase", Tip = "ThumbTip", Hinge = 2.9 },
 })
 -- Index, middle, ring and pinky: flex at the palm, flex at the middle, splay toward the thumb (radians); the thumb's
--- turn at its root (a rotation vector) and its middle's flex. Assets/models/Hands/poses.py writes these and checks that
--- no finger goes through another or the palm: change them there.
+-- turn at its root (a rotation vector) and its middle's flex; the slides. Assets/models/Hands/poses.py writes these and
+-- checks that no finger goes through another or the palm (but in Rock, where the thumb is pressed into them): change
+-- them there.
 local SHAPES: { [string]: { number } } = table.freeze({
 	Relaxed = {
 		0.349,
@@ -112,9 +119,55 @@ local SHAPES: { [string]: { number } } = table.freeze({
 		1.28,
 		-0.272,
 		0.105,
+		0,
+		0,
+		0,
+		0,
 	},
-	Open = { 0.035, 0.07, 0.122, 0, 0.052, 0.017, 0.035, 0.07, -0.087, 0.087, 0.105, -0.209, 0.734, 1.186, 0.424, 0 },
-	Fist = { 1.536, 1.606, 0, 1.536, 1.606, 0, 1.536, 1.606, 0, 1.536, 1.606, 0, 1.418, 1.31, -0.586, 1.204 },
+	Open = {
+		0.035,
+		0.07,
+		0.122,
+		0,
+		0.052,
+		0.017,
+		0.035,
+		0.07,
+		-0.087,
+		0.087,
+		0.105,
+		-0.209,
+		0.734,
+		1.186,
+		0.424,
+		0,
+		0,
+		0,
+		0,
+		0,
+	},
+	Fist = {
+		1.536,
+		1.606,
+		0,
+		1.536,
+		1.606,
+		0,
+		1.536,
+		1.606,
+		0,
+		1.536,
+		1.606,
+		0,
+		1.418,
+		1.31,
+		-0.586,
+		1.204,
+		0,
+		0,
+		0,
+		0,
+	},
 	Scissors = {
 		0.052,
 		0.052,
@@ -132,12 +185,40 @@ local SHAPES: { [string]: { number } } = table.freeze({
 		1.842,
 		-1.417,
 		-0.07,
+		0,
+		0,
+		0,
+		0,
 	},
-	Point = { 0, 0.035, 0.035, 1.536, 1.606, 0, 1.536, 1.606, 0, 1.536, 1.606, 0, 0.762, 1.766, -1.199, 0 },
+	Rock = {
+		1.536,
+		1.606,
+		0,
+		1.536,
+		1.606,
+		0,
+		1.536,
+		1.606,
+		0,
+		1.536,
+		1.606,
+		0,
+		0.531,
+		1.452,
+		-0.241,
+		1.414,
+		0.6,
+		0.4,
+		-1.5,
+		1.15,
+	},
+	Point = { 0, 0.035, 0.035, 1.536, 1.606, 0, 1.536, 1.606, 0, 1.536, 1.606, 0, 0.762, 1.766, -1.199, 0, 0, 0, 0, 0 },
 })
 
 local templates: { [string]: MeshPart }? = nil
 local isAsked = false
+-- Its meshes have all come, or been given up on.
+local isDone = false
 local waiting: { THand } = {}
 
 -- ids.json: the meshes Roblox made of the uploaded Model. Their paint is in their corners' colours, which multiply the
@@ -145,7 +226,6 @@ local waiting: { THand } = {}
 local FLAT = 0.92
 local MESHES: { [string]: string } = table.freeze({
 	Cuff = "rbxassetid://130395130622147",
-	Wrist = "rbxassetid://77816269155559",
 	PalmR = "rbxassetid://101789955450464",
 	PalmL = "rbxassetid://79579087202283",
 	BaseShort = "rbxassetid://134863651490883",
@@ -158,14 +238,14 @@ local MESHES: { [string]: string } = table.freeze({
 	ThumbTip = "rbxassetid://117029511325194",
 })
 
-local function dress(part: MeshPart, name: string)
+local function dress(part: BasePart, name: string)
 	part.Name = name
 	part.Material = Enum.Material.SmoothPlastic
 	part.Anchored = false
 	part.Massless = true
 	part.CanCollide, part.CanQuery, part.CanTouch = false, false, false
 	-- The palm throws the hand's shadow: a finger's is under a pixel of it.
-	part.CastShadow = string.sub(name, 1, 4) == "Palm"
+	part.CastShadow = name == "PalmR" or name == "PalmL"
 end
 
 local function turnOf(hand: THand): CFrame
@@ -180,14 +260,20 @@ local function write(hand: THand)
 	local joints, value, side = hand.Joints, hand.Value, hand.Side
 	if #joints == 0 then return end
 	joints[1].Transform = turnOf(hand)
+	local pixel = PIXEL * hand.Arm.Size.Y / 2
+	local tuck = CFrame.new(value[SLIDE] * side * pixel, 0, 0)
 	for finger = 1, FINGERS do
 		local c = finger * 3 - 2
-		joints[finger * 2].Transform = CFrame.Angles(value[c + 2], 0, 0) * CFrame.Angles(0, 0, -value[c] * side)
+		joints[finger * 2].Transform = tuck * CFrame.Angles(value[c + 2], 0, 0) * CFrame.Angles(0, 0, -value[c] * side)
 		joints[finger * 2 + 1].Transform = CFrame.Angles(0, 0, -value[c + 1] * side)
 	end
 	local turn = Vector3.new(value[THUMB], value[THUMB + 1] * side, value[THUMB + 2] * side)
 	local angle = turn.Magnitude
-	joints[10].Transform = if angle > 1e-4 then CFrame.fromAxisAngle(turn / angle, angle) else CFrame.identity
+	joints[10].Transform = CFrame.new(
+		value[SLIDE + 1] * side * pixel,
+		value[SLIDE + 2] * pixel,
+		value[SLIDE + 3] * pixel
+	) * (if angle > 1e-4 then CFrame.fromAxisAngle(turn / angle, angle) else CFrame.identity)
 	joints[11].Transform = CFrame.Angles(0, 0, -value[THUMB + 3] * side)
 end
 
@@ -220,16 +306,32 @@ local function build(hand: THand)
 	end
 
 	local wrist = CFrame.new(0, -arm.Size.Y / 2, 0)
-	local sleeve, sleeveAt = new(if glove then "Cuff" else "Wrist", glove or look.Skin)
-	local weld = Instance.new("Weld")
-	weld.Part0, weld.Part1 = arm, sleeve
-	weld.C0, weld.C1 = wrist, sleeveAt
-	weld.Parent = sleeve
+	local function weld(holder: BasePart, part: BasePart, c0: CFrame, c1: CFrame?)
+		local joint = Instance.new("Weld")
+		joint.Part0, joint.Part1 = holder, part
+		joint.C0, joint.C1 = c0, c1 or CFrame.identity
+		joint.Parent = part
+	end
+	local function block(name: string, size: Vector3, holder: BasePart, at: CFrame)
+		local part = Instance.new("Part")
+		part.Size = size * scale
+		part.Color = look.Skin
+		dress(part, name)
+		part.Parent = model
+		weld(holder, part, at)
+	end
+	if glove then
+		local cuff, cuffAt = new("Cuff", glove)
+		weld(arm, cuff, wrist, cuffAt)
+	else
+		block("Wrist", WRIST_SIZE, arm, wrist * CFrame.new(WRIST_AT * scale))
+	end
 
 	local pixel = PIXEL * scale
 	local palm, palmAt = new(if side > 0 then "PalmR" else "PalmL", glove or look.Skin)
 	local joints = hand.Joints
 	joints[1] = join(arm, palm, wrist, palmAt)
+	if not glove then block("PalmStop", STOP_SIZE, palm, palmAt * CFrame.new(STOP_AT * scale)) end
 	for index, bone in BONES do
 		local at = Vector3.new(bone.At.X * side, bone.At.Y, bone.At.Z) * pixel
 		local base, baseAt = new(bone.Base, look.Skin)
@@ -263,6 +365,7 @@ function fingerHands.Warm()
 			made[name] = part
 		end
 		templates = made
+		isDone = true
 		return
 	end
 
@@ -287,8 +390,11 @@ function fingerHands.Warm()
 				warn(`fingerHands: no {name} ({part})`)
 			end
 			if coming > 0 then return end
+			isDone = true
 			for each in PIECES do
-				if not made[each] then return end
+				if made[each] then continue end
+				table.clear(waiting)
+				return
 			end
 			templates = made
 			for _, hand in waiting do
@@ -297,6 +403,17 @@ function fingerHands.Warm()
 			table.clear(waiting)
 		end)
 	end
+end
+
+-- What a hand is made of, for a warm of it (warmAssets.Set) once the meshes are here: nil while they are still coming,
+-- empty when one never came.
+function fingerHands.Pieces(): { Instance }?
+	if not isDone then return nil end
+	local pieces: { Instance } = {}
+	for _, part in templates or {} do
+		table.insert(pieces, part)
+	end
+	return pieces
 end
 
 -- A hand on `model`'s `side` arm, Relaxed. Never yields; sized by the arm (a body grown with ScaleTo before or after).
@@ -326,7 +443,7 @@ function fingerHands.Wear(model: Model, side: "Left" | "Right", look: TLook): TH
 	fingerHands.Warm()
 	if templates then
 		build(hand)
-	else
+	elseif not isDone then
 		table.insert(waiting, hand)
 	end
 	return hand

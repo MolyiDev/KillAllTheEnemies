@@ -1,5 +1,5 @@
 -- GOOBER's photo as it is taken (Hug): the flash's white over the picture, worn paper round it while it is held, and
--- the paper dropping away off the same picture alive again. As the station's old photo is (StationController/Print),
+-- the paper dropping away off the same picture alive again. As the station's old photo is (UI/SquadPrint),
 -- "THE TEAM" in the same hand. Drawn in a screen of its caller's, over its letterbox.
 local StarterPlayer = game:GetService("StarterPlayer")
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)

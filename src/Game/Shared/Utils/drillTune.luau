@@ -14,6 +14,8 @@ drillTune.BORE_FALL_SECONDS = 3.9
 drillTune.LEAVE_HOLD = 1.6
 drillTune.BORE_SETTLE_SECONDS = 5.4
 drillTune.BORE_OPEN_SECONDS = 6.4
+-- Hurried (EventsService's hurry), its whole dig takes this long: about a second a vein, each seen and heard.
+drillTune.RUSH_SECONDS = 4
 -- Its hole's shaft, half across (boreHoles' Gem).
 drillTune.SHAFT = 8
 

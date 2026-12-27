@@ -77,6 +77,8 @@ local Tune = table.freeze({
 	RING_MIN_RADIUS = 60,
 	RING_MAX_RADIUS = 85,
 	SPAWN_TRIES = 6,
+	-- A boss comes at least this long after the last body of a blast over the whole crowd (EnemiesService.IsBlastRolling).
+	BLAST_SETTLE_SECONDS = 0.9,
 	-- A body an opening leaves standing (BeginStanding) has nothing walling the floor STAND_OPEN round it, no other within
 	-- STAND_GAP, no player within STAND_NEAR and STAND_CLEAR to walk to the nearest (12 studs a second): looked for from where
 	-- the scene left it, STAND_STEP further each time on STAND_SIDES sides, STAND_FAR at most. They stand STAND_STILL seconds
@@ -100,6 +102,8 @@ local Tune = table.freeze({
 	-- time: a stream of them, never the whole back of the crowd at once.
 	FLOW_SECONDS = 0.5,
 	MOVES_A_PASS = 2,
+	-- A body that keeps its distance, to no use this many of the crowd's ticks (10 a second), goes under too (isStranded).
+	STRANDED_TICKS = 100,
 	-- How long a run is averaged over before bodies come up ahead of it (steadyRuns).
 	STEADY_SECONDS = 2,
 	-- A body taken under comes up this far from its player: nearer than the spawn ring, so it is back in the fight
@@ -204,6 +208,7 @@ local skipOpensAt = 0
 local wavesHeldUntil = 0
 -- Whoever holds a boss whose way is done (HoldBossArrival), by their word.
 local bossHolders: { [string]: true } = {}
+local EVENTS_HOLD = "Events"
 -- The run's mission's data, for its bosses.
 local mission: TData.TMission? = nil
 -- Whether a rest owed waits (HoldRestArrival).
@@ -617,15 +622,38 @@ end
 -- (IsBossTime): no wave is skipped and no pod comes while it waits. `holder`: whose hold it is (nil: the events'); he comes
 -- once nobody holds him.
 function RoundService.HoldBossArrival(isHeld: boolean, holder: string?)
-	local key = holder or "Events"
+	local key = holder or EVENTS_HOLD
 	if (bossHolders[key] == true) == isHeld then return end
 	bossHolders[key] = if isHeld then true else nil
+	if isHeld then
+		-- One already on his way waits too.
+		for _, open in openRounds do
+			if open.IsBossPending then open.BossAt = math.huge end
+		end
+		return
+	end
 	if next(bossHolders) ~= nil then return end
 	for _, open in openRounds do
 		if open.IsBossPending and open.BossAt == math.huge then
 			open.BossAt = TimeCore.GameClock + RoundCore.BOSS_ARRIVE_SECONDS
 		end
 	end
+end
+
+-- Whether the wave is fought out and stays open for an event alone: nothing of it stands or is still to pour in, and its boss
+-- waits for the event (HoldBossArrival) and for nothing else.
+function RoundService.IsWaitingForEvent(): boolean
+	if RoundService.State ~= ERoundState.Fighting or next(loneBosses) ~= nil or countOwed() > 0 then return false end
+	local isHeld = false
+	for _, open in openRounds do
+		if open.Alive > 0 then return false end
+		if open.IsBossPending and open.BossAt == math.huge then isHeld = true end
+	end
+	if not isHeld then return false end
+	for holder in bossHolders do
+		if holder ~= EVENTS_HOLD then return false end
+	end
+	return true
 end
 
 -- A boss up outside any round holds the run: no bodies pour in and no wave is skipped until it falls.
@@ -924,7 +952,12 @@ end
 -- Monkeys: the skip waits for a wave to finish spawning, so only that one wave is ever owed). The upgrade pod takes off
 -- for it (UpgradesService).
 local function spawnBosses()
+	local isRolling = EnemiesService.IsBlastRolling()
 	for _, open in openRounds do
+		-- A blast over the whole crowd fills his way as it rolls: his entrance waits for the last of them to fall.
+		if isRolling and open.IsBossPending then
+			open.BossAt = math.max(open.BossAt, TimeCore.GameClock + Tune.BLAST_SETTLE_SECONDS)
+		end
 		if not open.IsBossPending or TimeCore.GameClock < open.BossAt then continue end
 		if not EnemiesService.HasRoom() then return end
 		local boss = getBoss(open.BossNumber)
@@ -1163,6 +1196,30 @@ local function isTakeable(enemyEntity: jecs.Entity<any>): boolean
 	return (EnemyWorld:get(enemyEntity, Components.AttackWindup) or 0) <= 0
 end
 
+-- Whether a body that keeps its distance has stood to no use for so long that not even walking at its target freed it
+-- (enemiesUpdate's `idle`): nothing is left but to go under and climb out elsewhere, as the bodies behind a crowd do.
+local function isStranded(enemyEntity: jecs.Entity<any>): boolean
+	if bosses[enemyEntity] or burrowing[enemyEntity] then return false end
+	local record = EnemiesSpatialHash.Records[enemyEntity] :: any
+	if not record or (record.idle or 0) < Tune.STRANDED_TICKS then return false end
+	local enemyData = EnemyWorld:get(enemyEntity, Components.Data)
+	return enemyData ~= nil and enemyData.RiseSeconds ~= nil and enemyData.StandOff ~= nil
+end
+
+-- Under the floor now, to come up again (flowCrowd); one no client holds goes straight up.
+local function takeUnder(enemyEntity: jecs.Entity<any>, now: number)
+	crowdFlow.Forget(flowWatch, enemyEntity)
+	local instanceId = EnemyWorld:get(enemyEntity, Components.InstanceId)
+	local enemyData = EnemyWorld:get(enemyEntity, Components.Data) :: TData.TEnemy
+	if instanceId and AOIService.IsShown(instanceId) then
+		local seconds = enemyData.BurrowSeconds or EnemiesCore.BURROW_SECONDS
+		EnemiesService.Burrow(enemyEntity, seconds)
+		burrowing[enemyEntity] = now + seconds
+	else
+		bringUp(enemyEntity)
+	end
+end
+
 local function countNear()
 	nearCount += 1
 end
@@ -1337,6 +1394,11 @@ local function flowCrowd(dt: number)
 
 	local found = 0
 	for enemyEntity in roundOf do
+		if isStranded(enemyEntity) then
+			(EnemiesSpatialHash.Records[enemyEntity] :: any).idle = 0
+			takeUnder(enemyEntity, now)
+			continue
+		end
 		if not isTakeable(enemyEntity) then continue end
 		local position = EnemyWorld:get(enemyEntity, Components.Position)
 		local health = EnemyWorld:get(enemyEntity, Components.CurrentHealth)
@@ -1369,17 +1431,7 @@ local function flowCrowd(dt: number)
 		local sector = reusableStuckSectors[best]
 		if not crowdFlow.IsOutOfFight(counts, sector, bestDistance, math.huge) then continue end
 		counts[sector] -= 1
-		local enemyEntity = reusableStuck[best]
-		crowdFlow.Forget(flowWatch, enemyEntity)
-		local instanceId = EnemyWorld:get(enemyEntity, Components.InstanceId)
-		local enemyData = EnemyWorld:get(enemyEntity, Components.Data) :: TData.TEnemy
-		if instanceId and AOIService.IsShown(instanceId) then
-			local seconds = enemyData.BurrowSeconds or EnemiesCore.BURROW_SECONDS
-			EnemiesService.Burrow(enemyEntity, seconds)
-			burrowing[enemyEntity] = now + seconds
-		else
-			bringUp(enemyEntity)
-		end
+		takeUnder(reusableStuck[best], now)
 	end
 end
 
@@ -1549,6 +1601,15 @@ local function checkWay()
 	if RoundService.State == ERoundState.Fighting and open and open.Round == RoundService.Round then
 		attachBoss(open)
 	end
+end
+
+-- The console's `boss due`: the way is full now, as if its last kill had just come, and its boss comes by the run's own
+-- rules, whoever holds him included. Whether it was filled: not with one due or up already, nor with no wave to come in.
+function RoundService.FillWay(): boolean
+	if way.IsDone or RoundService.IsScripted or RoundService.State == ERoundState.Idle then return false end
+	way.Kills = wayNeeded()
+	checkWay()
+	return way.IsDone
 end
 
 -- The way to the next boss for the HUD, at most REMAINING_INTERVAL apart: which boss, how full the way is as bodies

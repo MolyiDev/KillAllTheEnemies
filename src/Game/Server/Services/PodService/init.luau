@@ -34,8 +34,13 @@ type TPod = {
 	Frame: CFrame,
 	-- TimeCore.GameClock it is down and open at.
 	LandsAt: number,
-	-- The root held in its seat; nil with nobody in it.
+	-- The root of the body in it or on its way in; nil with nobody.
 	Seated: BasePart?,
+	-- TimeCore.GameClock it asked to get in at, while its client still walks it to the ramp; nil once it is held.
+	WalksFrom: number?,
+	-- TimeCore.GameClock the body that last got in is sat at: one who asks out before it sits down first.
+	SitsAt: number,
+	IsInSeat: boolean,
 	-- TimeCore.GameClock the body getting out stands free at; nil with nobody getting out.
 	FreeAt: number?,
 	IsSentBack: boolean,
@@ -46,6 +51,10 @@ export type TBravo = {
 	Stand: (index: number, at: vector?, yaw: number, freeAt: number) -> (),
 	Clear: () -> (),
 }
+
+-- A body walking in is held within this of where the clip takes it from (flat studs): nearer than its own client asks
+-- of it, so the clip has it there first.
+local HOLD_NEAR = 0.4
 
 local PodService = {}
 
@@ -75,20 +84,26 @@ local function standingRoot(player: Player): BasePart?
 	return World:get(entity, Components.HumanoidRootPart)
 end
 
-local function podsOf(players: { Player }, frames: { CFrame }): { { At: Vector3, Yaw: number } }
-	local list = table.create(#players)
-	for i in players do
-		list[i] = { At = frames[i].Position, Yaw = PodCore.YawOf(frames[i]) }
-	end
-	return list
+-- The body come to the ramp is held there, where every client's copy of it takes over; its root goes to the seat once
+-- that has sat (Step), out of sight.
+local function hold(pod: TPod)
+	local root = pod.Seated
+	pod.WalksFrom = nil
+	pod.SitsAt = TimeCore.GameClock + podClips.CLIPS.GetIn.Seconds - PodCore.GET_IN_FROM
+	if not root or not root.Parent then return end
+	root.AssemblyLinearVelocity = Vector3.zero
+	root.Anchored = true
 end
 
--- The body let go of its seat and stood at its ramp's foot.
+-- The body let go of its seat and stood at its ramp's foot; one still walking there is let be where it is.
 local function stand(pod: TPod)
 	local root = pod.Seated
+	local isWalking = pod.WalksFrom ~= nil
 	pod.Seated = nil
+	pod.WalksFrom = nil
 	pod.FreeAt = nil
-	if not root or not root.Parent then return end
+	pod.IsInSeat = false
+	if isWalking or not root or not root.Parent then return end
 	root.CFrame = PodCore.FootRoot(pod.Frame)
 	root.Anchored = false
 	exits[pod.Owner] = root.CFrame
@@ -136,7 +151,7 @@ function PodService.Arrive(players: { Player }, isAfterOpening: boolean?, shown:
 			root.CFrame = CFrame.lookAt(at, Vector3.new(lookAt.X, at.Y, lookAt.Z))
 			exits[arriving[i]] = root.CFrame
 		end
-		ServerNetworkCutscenes.Arrival.FireList(watching.All(), arriving, podsOf(arriving, shown), lookAt)
+		ServerNetworkCutscenes.Arrival.FireList(watching.All(), arriving, PodService.Told(shown), lookAt)
 		return true
 	end
 
@@ -151,7 +166,7 @@ function PodService.Arrive(players: { Player }, isAfterOpening: boolean?, shown:
 		exits[arriving[i]] = root.CFrame
 	end
 
-	ServerNetworkCutscenes.Arrival.FireList(watching.All(), arriving, podsOf(arriving, frames), nil)
+	ServerNetworkCutscenes.Arrival.FireList(watching.All(), arriving, PodService.Told(frames), nil)
 	CutsceneService.Play(PodCore.ARRIVAL_SECONDS, PodCore.ARRIVAL_AFTER_SKIP_SECONDS)
 	if isAfterOpening then CutsceneService.Skip() end
 	return true
@@ -215,6 +230,9 @@ function PodService.OpenRest()
 			Frame = frame,
 			LandsAt = TimeCore.GameClock + PodCore.REST_FALL_SECONDS,
 			Seated = nil,
+			WalksFrom = nil,
+			SitsAt = 0,
+			IsInSeat = false,
 			FreeAt = nil,
 			IsSentBack = false,
 		}
@@ -226,7 +244,7 @@ function PodService.OpenRest()
 		mapRoom.Hold(`RestPod{i}`, vector.create(at.X, at.Y, at.Z), PodCore.RADIUS, PodCore.PROMPT_REACH)
 	end
 	heldPods = #frames
-	if #standing > 0 then ServerNetworkRest.Pods.FireAll(standing, podsOf(standing, frames)) end
+	if #standing > 0 then ServerNetworkRest.Pods.FireAll(standing, PodService.Told(frames)) end
 end
 
 -- The rest is over: whoever sits in a pod is let out of it, and the pods are forgotten.
@@ -251,27 +269,48 @@ function PodService.CanBoard(player: Player): boolean
 	return away.Magnitude <= PodCore.BOARD_REACH
 end
 
--- Sits `player` in their pod: the root is held in its seat (the clip carries the body there), so nothing pushes it
--- out. False when they may not (CanBoard).
+-- `player` gets into their pod: their own client walks them to its ramp, where they are held (Step) while the clip
+-- carries the body to the seat. False when they may not (CanBoard).
 function PodService.Board(player: Player): boolean
 	if not PodService.CanBoard(player) then return false end
 	local pod = pods[player]
 	local root = standingRoot(player)
 	if not pod or not root then return false end
-	root.AssemblyLinearVelocity = Vector3.zero
-	root.CFrame = PodCore.SeatRoot(pod.Frame)
-	root.Anchored = true
 	pod.Seated = root
+	pod.WalksFrom = TimeCore.GameClock
+	pod.IsInSeat = false
 	pod.FreeAt = nil
 	return true
 end
 
 -- `player` gets out of their pod: the root stays in the seat while the clip walks the body out, then stands free at
--- the ramp's foot (Step).
+-- the ramp's foot (Step). One still on their way to it only stops there.
 function PodService.Unboard(player: Player)
 	local pod = pods[player]
 	if not pod or not pod.Seated or pod.FreeAt then return end
-	pod.FreeAt = TimeCore.GameClock + PodCore.GET_OUT_DELAY + podClips.CLIPS.GetOut.Seconds
+	if pod.WalksFrom then
+		stand(pod)
+		return
+	end
+	local outAt = math.max(TimeCore.GameClock + PodCore.GET_OUT_DELAY, pod.SitsAt)
+	pod.FreeAt = outAt + podClips.CLIPS.GetOut.Seconds
+end
+
+-- Whether anybody is on their way out of a pod: the rest waits for them (RestService).
+function PodService.IsAnybodyGettingOut(): boolean
+	for _, pod in pods do
+		if pod.FreeAt then return true end
+	end
+	return false
+end
+
+-- Every pod of this rest, by its player.
+function PodService.RestPods(): { [Player]: Vector3 }
+	local at = {}
+	for player, pod in pods do
+		at[player] = pod.Frame.Position
+	end
+	return at
 end
 
 -- Whether a pod stands for `player` this rest (none fell for a body that was down).
@@ -328,6 +367,7 @@ function PodService.Extract(players: { Player }, bravo: TBravo?)
 		local pod = pods[player]
 		if pod then
 			frames[i] = pod.Frame
+			if pod.WalksFrom then hold(pod) end
 			liftingPods[#liftingPods + 1] = pod
 			pods[player] = nil
 			continue
@@ -346,12 +386,12 @@ function PodService.Extract(players: { Player }, bravo: TBravo?)
 	local isSeenOff = bravo ~= nil and not isEverybody and not arenaMap.IsRoofed()
 	if bravo and homePods and bravoPods then
 		bravo.Clear()
-		ServerNetworkCutscenes.Extraction.FireAll(players, podsOf(players, homePods), PodService.Told(bravoPods), false)
+		ServerNetworkCutscenes.Extraction.FireAll(players, PodService.Told(homePods), PodService.Told(bravoPods), false)
 		CutsceneService.Play(PodCore.HOME_LEAD_SECONDS + PodCore.HOME_SECONDS)
 	else
 		-- Before the clients hear of it, so no word of where they stood comes after.
 		if bravo and isSeenOff then seeOff(bravo, frames[1]) end
-		ServerNetworkCutscenes.Extraction.FireAll(players, podsOf(players, frames), {}, isSeenOff)
+		ServerNetworkCutscenes.Extraction.FireAll(players, PodService.Told(frames), {}, isSeenOff)
 		CutsceneService.Play(PodCore.EXTRACTION_SECONDS)
 	end
 	-- After Play: a scene it ended settles before this one is marked as playing.
@@ -360,10 +400,20 @@ function PodService.Extract(players: { Player }, bravo: TBravo?)
 	PodService.CloseRest()
 end
 
--- A body getting out stands free once its clip is over. Called each frame while a rest is on (RestService).
+-- A body getting in is held once it is at the ramp, and one getting out stands free once its clip is over. Called each
+-- frame while a rest is on (RestService).
 function PodService.Step()
 	local clock = TimeCore.GameClock
 	for _, pod in pods do
+		local root, from = pod.Seated, pod.WalksFrom
+		if root and from then
+			local since = clock - from
+			local isThere = since >= PodCore.WALK_LEAST and PodCore.IsAtRamp(pod.Frame, root.Position, HOLD_NEAR)
+			if isThere or since >= PodCore.WALK_MOST then hold(pod) end
+		elseif root and not pod.IsInSeat and clock >= pod.SitsAt then
+			pod.IsInSeat = true
+			root.CFrame = PodCore.SeatRoot(pod.Frame)
+		end
 		if pod.FreeAt and clock >= pod.FreeAt then stand(pod) end
 	end
 end
@@ -377,7 +427,7 @@ PodService.OnPlayerConnected = function(player: Player)
 		owners[#owners + 1] = owner
 		frames[#frames + 1] = pod.Frame
 	end
-	if #owners > 0 then ServerNetworkRest.Pods.Fire(player, owners, podsOf(owners, frames)) end
+	if #owners > 0 then ServerNetworkRest.Pods.Fire(player, owners, PodService.Told(frames)) end
 end :: TPlayerEvents.OnPlayerConnected
 
 PodService.OnPlayerDisconnected = function(player: Player)

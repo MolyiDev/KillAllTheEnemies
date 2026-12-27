@@ -801,8 +801,8 @@ The order is "How a new sound is made here"; this is what only a crowd's body ad
 - **One sound that replaces another system's takes a switch there**, not a second sound on top (`reviveFx.Spill`'s
   `isQuiet`). A wait's loops fade as the scene starts (`trexSounds.FadeOut`).
 - **Ship from one folder**: each later round rebuilds every pick so far beside its new versions.
-- **Other libraries**: the user's other games hold designed material the library lacks (Guns N Goblins' grenades and
-  gore, Megabonk's dragon breath and statue burst: `audio/AllSamples` in each). The blast came from there.
+- **Other libraries**: the user's other games hold designed material the library lacks (Guns N Goblins' grenades,
+  Megabonk's dragon breath and statue burst: `audio/AllSamples` in each). The blast came from there.
 
 ### The body awake before an execution (`Review/Crawl/`, all seven cues shipped)
 
@@ -1914,7 +1914,7 @@ holds for a need, and what it lacks:
 - **Creatures**: `Dinosaurs/` (KingBell, Ririsaurus, Smartsound's colossus steps, Fusehive's Creatures, Monsters,
   Beasts, Dragons & Dinosaurs: every creature in every mood, plus falls, thumps, throws, bites, breaths). The only real
   T-Rex is 344 Audio's (`Sonniss/`). `Insects/` (Leohpaz's Insectoid Creatures, zapsplat bugs), `Monsters/` (zapsplat
-  monsters, gore, growls, slime; `Monster Fight`; `Ghost Breath`; Ririsaurus' Abyssal Horror "Deep One", commercial use,
+  monsters, growls, slime, and a gore folder that is never for this game: ContentRating.md; `Monster Fight`; `Ghost Breath`; Ririsaurus' Abyssal Horror "Deep One", commercial use,
   no redistribution). No spider, silk, shark or bite in water.
 - **Weapons**: `JSE - Melee Weapons` (several takes a file), Forge & Fantasy (`IMPACTS/Powerful`, `Axe`, `Bow`,
   `Crossbow`, `Whip`, `Whip Chain`, `Slingshot`), `Epic Stock Media/Game Weapons Gun & Firearm` and `/Fantasy Game`,

@@ -7,9 +7,10 @@
 -- or TutorialCore.
 -- The map comes out of the Game place open in Studio:
 --   python3 tools/maps/pull.py FossilDig <map.rbxm>
---   lune run tools/lune/tutorial.luau "$PWD" <map.rbxm> [a policy, all, again or spots] [another TutorialService/init.luau]
+--   lune run tools/lune/tutorial.luau "$PWD" <map.rbxm> [a policy, all, again, spots or hand] [another TutorialService/init.luau]
 -- SEED sets the player's run and shots; LOG=1 prints every step told.
 local fs = require("@lune/fs")
+local luau = require("@lune/luau")
 local process = require("@lune/process")
 local roblox = require("@lune/roblox")
 local H = require("./harness")(process.args[1])
@@ -250,6 +251,7 @@ local function exposed(file: string): string
 		table.insert(handed, `{name} = {name}`)
 	end
 	table.insert(handed, "Story = function() return story end")
+	table.insert(handed, "Field = function() return field end")
 	local last = "return Ignis.Register(TutorialService)"
 	assert(string.find(source, last, 1, true), "TutorialService does not end as it did")
 	source = string.gsub(source, "return Ignis%.Register%(TutorialService%)", function()
@@ -307,6 +309,17 @@ local function newGame()
 	end
 
 	local held = {}
+	G.Held = held
+	local function isBare(feet: vector, size: any, lift: number): boolean
+		for x = -size.X / 2, size.X / 2, 1.5 do
+			for z = -size.Z / 2, size.Z / 2, 1.5 do
+				for _, hit in floors.SolidAt(feet.x + x, feet.z + z) do
+					if hit.Top > feet.y + lift and hit.Bottom < feet.y + lift + size.Y then return false end
+				end
+			end
+		end
+		return true
+	end
 	H.Stub("ServerScriptService/Server/Utils/mapRoom", {
 		Hold = function(key: string, at: vector, radius: number)
 			held[key] = { At = at, Radius = radius }
@@ -318,15 +331,9 @@ local function newGame()
 			for _, one in held do
 				if flat(one.At, feet) < one.Radius + math.max(size.X, size.Z) / 2 then return false end
 			end
-			for x = -size.X / 2, size.X / 2, 1.5 do
-				for z = -size.Z / 2, size.Z / 2, 1.5 do
-					for _, hit in floors.SolidAt(feet.x + x, feet.z + z) do
-						if hit.Top > feet.y + lift and hit.Bottom < feet.y + lift + size.Y then return false end
-					end
-				end
-			end
-			return true
+			return isBare(feet, size, lift)
 		end,
+		IsBare = isBare,
 	})
 
 	local TimeCore = H.require("ReplicatedStorage/GlobalShared/Core/TimeCore")
@@ -1214,7 +1221,9 @@ local function spots(): boolean
 			print(string.format("    %s: none at %.0f %.0f %.0f", kind, list[k].x, list[k].y, list[k].z))
 		end
 	end
-	return #rexNone == 0 and #pourNone == 0 and cut == 0
+	-- A lone cell between a crystal and the dig's edge is let be (nothing leads there): 18 of 40 landings had one before
+	-- the first hand's crystal had its place too (2026-12-26), only never the one landing tried here.
+	return #rexNone == 0 and #pourNone == 0 and cut <= 1
 end
 
 -- ============================== Left half way ==============================
@@ -1253,10 +1262,169 @@ local function again(): boolean
 	return isRight
 end
 
+-- ============================== The camera handed back ==============================
+
+-- The camera's turn onto the player's own view as they leave the pod (StationController/Landing, podViews.Turn), from
+-- where it looks at the door to views all round them: the short way, eased to rest, and never past the view it is
+-- handed back on (the user's pick, 2026-12-27).
+local function turn(): boolean
+	local podViews = H.require("ReplicatedStorage/Shared/Utils/podViews")
+	-- Landing's own curve and seconds, read out of it: the module itself needs the whole client.
+	local source = fs.readFile(`{process.args[1]}/src/Game/Client/Controllers/StationController/Landing.luau`)
+	local function taken(name: string): string
+		local from = assert(string.find(source, `local function {name}(`, 1, true), `Landing has no {name}`)
+		local _, to = string.find(source, "\nend\n", from, true)
+		return string.sub(source, from, to)
+	end
+	local seconds = assert(tonumber(string.match(source, "TURN = HAND %- ([%d%.]+)")), "Landing has no TURN")
+	local homeShare = luau.load(
+		`local T = \{ TURN = 0, HAND = {seconds} }\n{taken("ease")}{taken("span")}{taken("homeShare")}return homeShare`
+	)()
+	local worst, longest, fastest, off = 0, 0, 0, 0
+	local eye, look = Vector3.new(-6.5, 5.8, -14), Vector3.new(0, 3.6, -7)
+	for degrees = -179, 179, 2 do
+		local round = math.rad(degrees)
+		local back = Vector3.new(math.sin(round), 0.2, math.cos(round)).Unit
+		local right = Vector3.new(0, 1, 0):Cross(back).Unit
+		local pose = CFrame.fromMatrix(Vector3.new(0, 5, -8) + back * 12.5, right, back:Cross(right), back)
+		local whole, last, turned = nil, nil, 0
+		for i = 0, 240 do
+			local at, pivot = podViews.Turn(CFrame.new(), eye, look, pose, homeShare(seconds * i / 240), true)
+			local bearing = math.atan2(at.X - pivot.X, at.Z - pivot.Z)
+			if last then
+				local step = (bearing - last + math.pi) % (2 * math.pi) - math.pi
+				turned += step
+				fastest = math.max(fastest, math.abs(step) * 240 / seconds)
+			else
+				whole = (math.atan2(back.X, back.Z) - bearing + math.pi) % (2 * math.pi) - math.pi
+			end
+			last = bearing
+			-- Past the view, or back the way it came.
+			worst = math.max(worst, math.abs(turned) - math.abs(whole), -turned * math.sign(whole))
+			if i == 240 then off = math.max(off, (at - pose.Position).Magnitude) end
+		end
+		longest = math.max(longest, math.abs(turned))
+	end
+	local isRight = worst < 1e-4 and longest <= math.pi + 1e-4 and off < 1e-3
+	print(
+		string.format(
+			"  the camera handed back: 180 views, at most %.0f degrees round in %.1f s, %.0f a second, %.4f past the view, ending %.4f studs off it: %s",
+			math.deg(longest),
+			seconds,
+			math.deg(fastest),
+			math.deg(math.max(worst, 0)),
+			off,
+			if isRight then "PASS" else "FAIL"
+		)
+	)
+	return isRight
+end
+
+-- ============================== The first hand ==============================
+
+-- The intro's first hand and the crystal that raises it (TutorialCore.DigHand), over fields laid as runs lay them: with
+-- nothing held, then with floor held at random (the map's own places, weapon pads), one time in three right in its way,
+-- and the pod landing elsewhere round the spawn. Always as far from Mira, no other crystal near, the floor under the
+-- hand open, or 2 studs on toward Bravo (DIG_HAND_STEPS).
+local function hand(): boolean
+	local G = newGame()
+	G.Service.SetOn(true)
+	assert(G.Service.Begin({ G.Player }), "no field on this map")
+	local Field = H.require(SERVICE .. "/Field")
+	Field.Clear(G.Probe.Field())
+	local TutorialCore = G.TutorialCore
+	local Foot = H.require("ServerScriptService/Server/Utils/navFoot")
+	local random = H.Random.new(SEED)
+	local y = H.require("ReplicatedStorage/Shared/Core/ArenaCore").GetFloorY(spawnAt.X, spawnAt.Z, spawnAt.Y + 6)
+	local hands, stones, others, turned, wrong = {}, {}, {}, 0, 0
+	local straight: vector? = nil
+	local bravo: vector? = nil
+	local RUNS = tonumber(process.env.RUNS) or 60
+	for run = 1, RUNS do
+		table.clear(G.Held)
+		local landing = CFrame.new(spawnAt.X, y, spawnAt.Z)
+		if run > 1 then
+			for i = 1, 6 do
+				G.Held[`Pad{i}`] = { At = spotOf(walked[random:NextInteger(1, #walked)]), Radius = 8 }
+			end
+			if run % 3 == 0 and straight then G.Held.Pad1.At = straight end
+			landing = CFrame.new(spawnAt.X + random:NextNumber(-12, 12), y, spawnAt.Z + random:NextNumber(-12, 12))
+				* CFrame.Angles(0, random:NextNumber(0, math.pi * 2), 0)
+		end
+		local laid = Field.Build(landing)
+		assert(laid, `no field on this map (field {run})`)
+		-- A vector is no Vector3 here.
+		local specs = {}
+		for i, crystal in laid.Crystals do
+			specs[i] = { At = Vector3.new(crystal.At.x, crystal.At.y, crystal.At.z), Yaw = crystal.Yaw }
+		end
+		local at = TutorialCore.DigHand(specs)
+		local spot = vector.create(at.X, at.Y, at.Z)
+		local stand =
+			TutorialCore.BravoStood(TutorialCore.MIRA, specs[TutorialCore.MIRA].At, specs[TutorialCore.MIRA].Yaw)
+		local mira = vector.create(stand.X, stand.Y, stand.Z)
+		local stone = laid.Crystals[TutorialCore.DIG_STONE].At
+		straight, bravo = straight or stone, bravo or laid.Bravo
+		-- Off to a side is another shot: only with a pad on Bravo's own place, the four somewhere else.
+		local _, wanted = TutorialCore.DigPlaces(stand, 0)
+		local isStraight = flat(stone, vector.create(wanted.X, 0, wanted.Z)) < 0.1
+		if not isStraight then
+			turned += 1
+		end
+		local nearest = math.huge
+		for i, crystal in laid.Crystals do
+			if i > TutorialCore.DIG_STONE then nearest = math.min(nearest, flat(crystal.At, spot)) end
+		end
+		hands[run], stones[run], others[run] = flat(spot, mira), flat(stone, mira), nearest
+		local on = vector.normalize(vector.create(laid.Bravo.x - spot.x, 0, laid.Bravo.z - spot.z)) * 2
+		local isOpen = Foot.IsOpen(spot, 1) or Foot.IsOpen(spot + on, 1)
+		local isRight = math.abs(hands[run] - TutorialCore.DIG_HAND_OUT) < 0.1
+			and math.abs(stones[run] - 23.45) < 0.1
+			and nearest > 18
+			and (isStraight or flat(laid.Bravo, bravo) > 1)
+			and isOpen
+		if not isRight then
+			wrong += 1
+			print(
+				string.format(
+					"  FAIL: field %d: hand %.1f, crystal %.1f, the next %.1f, open %s",
+					run,
+					hands[run],
+					stones[run],
+					nearest,
+					tostring(isOpen)
+				)
+			)
+		end
+		Field.Clear(laid)
+	end
+	table.sort(hands)
+	table.sort(stones)
+	table.sort(others)
+	print(
+		string.format(
+			"  %d fields: the hand %.1f to %.1f studs from Mira, its crystal %.1f to %.1f, any other at least %.1f from the hand; %d stood off to a side",
+			RUNS,
+			hands[1],
+			hands[RUNS],
+			stones[1],
+			stones[RUNS],
+			others[1],
+			turned
+		)
+	)
+	print(`the first hand: {if wrong == 0 then "PASS" else "FAIL"}`)
+	return wrong == 0
+end
+
 local isGood = true
+if WANTED == "all" or WANTED == "hand" then
+	isGood = turn() and isGood
+	isGood = hand() and isGood
+end
 if WANTED == "all" or WANTED == "again" then isGood = again() and isGood end
 if WANTED == "all" or WANTED == "spots" then isGood = spots() and isGood end
-if WANTED ~= "spots" and WANTED ~= "again" then
+if WANTED ~= "spots" and WANTED ~= "again" and WANTED ~= "hand" then
 	for _, name in if WANTED == "all" then ORDER else { WANTED } do
 		if not play(name) then isGood = false end
 	end

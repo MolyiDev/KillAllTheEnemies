@@ -188,7 +188,7 @@ H.Stub(UTILS .. "frameLabel", function(_, fn)
 	return fn
 end)
 local CORE = "ReplicatedStorage/GlobalShared/Core/"
-for _, name in { "BogCore", "GargoyleCore", "LichCore", "EquipmentCore", "GunsCore" } do
+for _, name in { "BogCore", "GargoyleCore", "LichCore", "EquipmentCore", "GunsCore", "LoadoutCore" } do
 	H.Stub(CORE .. name, {})
 end
 H.Stub(CORE .. "DataCore", {
@@ -250,12 +250,21 @@ local function join(isInOrder: boolean)
 	end
 	step(0.5)
 	warm.Set("BravoSquad", {}, {}, { "BravoPaint" })
+	-- The T-Rex's heap once the map is in, and Bravo's hands once their meshes are made.
+	warm.Set("DigHeap", {}, {}, { "HeapPaint" })
+	warm.Set("DigHands", {}, {}, { "Hands" })
 	warm.Class(1)
 end
 
 -- Seconds until the loading screen has what it waits for.
 local function lift(): number
-	while not (warm.IsIn("Place Dig") and warm.IsIn("Set BravoSquad")) and now < 200 do
+	local function isWhole(): boolean
+		for _, name in OPENING do
+			if not (warm.IsIn(name) and warm.IsDrawn(name)) then return false end
+		end
+		return true
+	end
+	while not isWhole() and now < 200 do
 		step(0.1)
 	end
 	gate.IsHeld = false
@@ -272,6 +281,7 @@ join(true)
 local alone = lift()
 print(string.format("The loading screen's wait: all at once %.1f s, in order %.1f s", together, alone))
 check(alone < together / 2, "what it waits for has the line to itself")
+check(inAt.HeapPaint and inAt.Hands and inAt.BravoPaint and inAt.green, "the heap, the hands, Bravo and the meteor are")
 check(not inAt.SkyPieces and not inAt.Relics and not inAt.Satellite, "nothing of what comes after is in yet")
 
 print("The rest, as the intro plays")
@@ -280,7 +290,8 @@ local function isBefore(first: string, second: string)
 	local a, b = inAt[first], inAt[second]
 	check(a and b and a < b, string.format("%s (%.1f s) before %s (%.1f s)", first, a or -1, second, b or -1))
 end
-isBefore("TRex", "SkyPieces")
+isBefore("violet", "Mummy")
+isBefore("MummyCat", "SkyPieces")
 isBefore("SkyPieces", "PlanetSpread")
 isBefore("PlanetSpread", "Decoy")
 isBefore("Decoy", "Relics")

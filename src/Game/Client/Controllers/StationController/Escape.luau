@@ -19,7 +19,6 @@ local Look = require(script.Parent.Look)
 local Overlay = require(script.Parent.Overlay)
 local Photo = require(script.Parent.Photo)
 local Planet = require(script.Parent.Planet)
-local Print = require(script.Parent.Print)
 local Shard = require(script.Parent.Shard)
 local Skull = require(script.Parent.Skull)
 local StallCues = require(script.Parent.Parent.StallController.Cues)
@@ -33,12 +32,14 @@ local fossilHeap = require(script.Parent.Parent.Parent.Utils.fossilHeap)
 local greenShard = require(script.Parent.Parent.Parent.Utils.greenShard)
 local meteorFx = require(script.Parent.Parent.Parent.Utils.meteorFx)
 local squadProps = require(script.Parent.Parent.Parent.Utils.squadProps)
-local trophyHead = require(script.Parent.Parent.Parent.Utils.trophyHead)
+local zombieMask = require(script.Parent.Parent.Parent.Utils.zombieMask)
 local upgradePodFx = require(script.Parent.Parent.Parent.Utils.upgradePodFx)
+local Print = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.SquadPrint)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 -- Through PlayerScripts, the copies that run.
 local domeFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.domeFx)
 local dropPodRig = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.dropPodRig)
+local fingerHands = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fingerHands)
 local trexFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.trexFx)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local BossesCore = require(ReplicatedStorage.Shared.Core.BossesCore)
@@ -443,7 +444,7 @@ local function newRobot(): Photo.TRobot
 	-- Its sounds as at its stall, from the clip playing and how far into it the last frame was.
 	local cues = StallCues.New()
 	local startedAt, last, steppedAt = 0, 0, 0
-	trophyHead.Warm()
+	zombieMask.Warm()
 	squadProps.Warm()
 	return {
 		Model = robot.Model,
@@ -498,7 +499,11 @@ function Escape.New(character: Model?, args: TArgs): TEscape
 	if not args.Dome then domeFx.Ready(TutorialCore.POD_DOME_RADIUS, T.DOME) end
 	Climb.Warm()
 	Print.Warm()
+	-- The fingers of Mira's V in the moment.
+	fingerHands.Warm()
 	bravoSquad.Warm()
+	local robot = newRobot()
+	local kept: { Instance } = { robot.Model }
 	local escape: TEscape = {
 		Args = args,
 		Clock = 0,
@@ -519,13 +524,14 @@ function Escape.New(character: Model?, args: TArgs): TEscape
 		Photo = nil,
 		Work = nil,
 		IsHurried = false,
-		Robot = newRobot(),
+		Robot = robot,
 		Print = nil,
 		PrintFrame = CFrame.identity,
 		Shard = nil,
 		FaceLight = nil,
 		Dead = nil,
-		Ghosts = Ghosts.New({}, Workspace),
+		-- GOOBER's paint with them: it came in on the moment (2026-12-26).
+		Ghosts = Ghosts.New({}, Workspace, kept),
 		EyeFire = nil,
 		-- One that never got to the door is cut from (a flash of the black over it).
 		From = if run and not run.IsCut then run.Frame else nil,
@@ -598,9 +604,9 @@ local function newPhoto(escape: TEscape): Photo.TPhoto
 	end
 	local trophy: Model? = nil
 	local isAsked = false
-	-- Runs on until its first wait: a head already fetched (Warm, at the escape's start) comes back at once.
+	-- Runs on until its first wait: a mask already fetched (Warm, at the escape's start) comes back at once.
 	task.spawn(function()
-		trophy = trophyHead.New()
+		trophy = zombieMask.New()
 		isAsked = true
 	end)
 	while not (isAsked and squadProps.IsReady()) and canWait(escape) do
@@ -1428,6 +1434,7 @@ function Escape.Step(escape: TEscape, dt: number): (CFrame, number)
 			-- GOOBER's timer, closing in on the flash (T.FLASH).
 			SoundsCore.PlayFlatNamed("Station.Photo", "Timer")
 		end
+		if once(escape, "mask", T.LIVE + Photo.MASK_OFF) then SoundsCore.PlayFlatNamed("Station.Photo", "Mask") end
 		Photo.Step(photo, dt)
 	end
 	if once(escape, "out", T.FLASH) then

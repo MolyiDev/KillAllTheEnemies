@@ -80,6 +80,11 @@ local FOLD_GIVE = 12
 -- turned this far less to lie along it).
 local CREASE = 147
 local LAST_REST = 172.5
+-- Each finger folds about that line in a layer of its own (studs out of the wrist's middle, along the wing's normal):
+-- the last one's at the arm's skin, each before it a finger's layer further (make_wings.py WEB and BAND). All about the
+-- line through the middle, the leading finger's root swung 0.43 of a stud out of the wrist's block on every downstroke.
+local FOLD_LAYER = 0.084
+local FOLD_LAYER_STEP = 0.10625
 -- How much wider than the next finger behind it each finger may open (degrees) before its blade leaves that finger:
 -- wide open they are this far apart (make_wings.py FINGERS' rest less spread, each to the next), and FAN_SLACK more
 -- still lies on the next slat. The last one's skin is the arm's: its own limit holds it.
@@ -188,9 +193,9 @@ type TSide = {
 	Side: number,
 	Wing: TJoint,
 	Fingers: { TJoint },
-	-- The wrist and the crease the hand folds on (in its spot's space, at rest).
-	Wrist: Vector3,
+	-- The crease the hand folds on and where each finger's own lies at the wrist (in its spot's space, at rest).
 	Crease: Vector3,
+	Folds: { Vector3 },
 	-- The arm, which carries the amber: its glow is written to whatever appearance it wears when it is (a painting
 	-- replaces it).
 	Handle: BasePart,
@@ -288,12 +293,18 @@ function Wings.Rig(parts: { equipmentPieces.TPiece }): TRig?
 		local crease = if last
 			then (last.Pivot.Rotation * CFrame.fromAxisAngle(Vector3.xAxis, math.rad(LAST_REST - CREASE))).YVector
 			else Vector3.yAxis
+		local folds = table.create(FINGERS)
+		for index, finger in fingers do
+			local layer = (FOLD_LAYER + FOLD_LAYER_STEP * (FINGERS - index)) * finger.Piece.Scale
+			-- The left's X looks into the body.
+			folds[index] = finger.Pivot.Position + finger.Pivot.XVector * ((side :: any) * layer)
+		end
 		table.insert(sides, {
 			Side = side,
 			Wing = jointOf(wing),
 			Fingers = fingers,
-			Wrist = if last then last.Pivot.Position else Vector3.zero,
 			Crease = crease,
+			Folds = folds,
 			Handle = wing.Handle,
 			Trail = if fingers[1] then trailOf(fingers[1].Piece) else nil,
 			Shown = table.create(3 + FINGERS, 0),
@@ -621,15 +632,18 @@ local function stepSide(rig: TRig, side: TSide, dt: number)
 		* CFrame.fromAxisAngle(Vector3.xAxis, math.rad(shown[1]))
 		* wing.Unpivot
 	equipmentPieces.Move(wing.Piece, carried)
-	local wrist = side.Wrist
-	local hand = carried
-		* CFrame.new(wrist)
-		* CFrame.fromAxisAngle(side.Crease, math.rad(shown[3]))
-		* CFrame.new(-wrist)
+	local fold = CFrame.fromAxisAngle(side.Crease, math.rad(shown[3]))
 	for index, finger in fingers do
+		local at = side.Folds[index]
 		equipmentPieces.Move(
 			finger.Piece,
-			hand * finger.Pivot * CFrame.fromAxisAngle(Vector3.xAxis, math.rad(shown[index + 3])) * finger.Unpivot
+			carried
+				* CFrame.new(at)
+				* fold
+				* CFrame.new(-at)
+				* finger.Pivot
+				* CFrame.fromAxisAngle(Vector3.xAxis, math.rad(shown[index + 3]))
+				* finger.Unpivot
 		)
 	end
 end

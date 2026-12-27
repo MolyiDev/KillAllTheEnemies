@@ -25,10 +25,16 @@ local data: TData.TEnemy = {
 	AnimationSet = "TRex",
 	-- Only its growl here: every other sound of its fight is BossController's, on its moves (Client/Utils/trexSounds).
 	Sounds = { Group = "Bosses.TRex", Idle = "Idle" },
-	Colors = {
-		Skin = Color3.fromRGB(232, 212, 172),
-		Top = Color3.fromRGB(40, 127, 71),
-		Legs = Color3.fromRGB(232, 212, 172),
+	Pieces = {
+		Of = "Bone",
+		Bricks = {
+			Color3.fromRGB(233, 213, 170),
+			Color3.fromRGB(198, 174, 132),
+			Color3.fromRGB(233, 213, 170),
+			Color3.fromRGB(64, 214, 86),
+			Color3.fromRGB(233, 213, 170),
+		},
+		Hero = Color3.fromRGB(233, 213, 170),
 	},
 	CollisionSize = Vector3.new(11.25, 15, 11.25),
 	-- Read off its idle pose: trunk and legs first (its AimShape), then chest and neck, head (down to where the bite

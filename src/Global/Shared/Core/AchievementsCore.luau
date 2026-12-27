@@ -1,6 +1,7 @@
 -- The achievements (the ORDERS screen's ACHIEVEMENTS), the same on both sides: each one's words, picture, goal and
--- prizes, how far a profile has got, and which are done. Finished once and for good, paid the moment it happens
--- wherever that is (AchievementsService), each with a Roblox badge (EBadges, BadgesService).
+-- prizes, how far a profile has got, and which are done. Finished once and for good, wherever that happens
+-- (AchievementsService), its prizes waiting for its player's next look at the tab (waitingPrizes), each with a Roblox
+-- badge (EBadges, BadgesService).
 --
 -- The goals are the titles' (TitlesCore.TGoal), worked out from what the profile already keeps, so an achievement added
 -- later is finished at once by whoever already met it. One that is also a title's goal names the title (`Title`): the

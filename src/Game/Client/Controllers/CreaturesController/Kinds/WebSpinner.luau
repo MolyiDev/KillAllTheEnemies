@@ -653,15 +653,15 @@ function WebSpinner.Removed(id: number, at: Vector3?, isKilled: boolean)
 		isFirst = false
 	end
 	if not at or not isSeen then return end
-	-- The red light in its ribs goes out in one burst, and it comes down among them (its Death clip's landing).
+	-- What it wound in its ribs goes out in one burst of silk, and it comes down among them (its Death clip's landing).
 	local heart = spinner.Top - UP * Tune.HEART_DOWN
-	creatureFx.Burst("Core", 1, heart)
-	creatureFx.Burst("Glow", 1, heart)
-	creatureFx.Burst("Bars", 12, heart)
-	creatureFx.Burst("Pixels", 18, heart)
+	creatureFx.Burst("Core", 1, heart, nil, "Silk")
+	creatureFx.Burst("Glow", 1, heart, nil, "Silk")
+	creatureFx.Burst("Bars", 12, heart, nil, "Silk")
+	creatureFx.Burst("Pixels", 18, heart, nil, "Silk")
 	creatureFx.Shake(at, Tune.DEATH_SHAKE)
 	creatureFx.Later(0.09, function()
-		creatureFx.Burst("Embers", 12, heart)
+		creatureFx.Burst("Embers", 12, heart, nil, "Silk")
 	end)
 	creatureFx.Later(Tune.LANDS, function()
 		creatureFx.Burst("Dust", 10, at)

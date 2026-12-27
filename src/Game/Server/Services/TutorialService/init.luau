@@ -2199,7 +2199,8 @@ local function digBeat(player: Player, beat: number)
 	if beats[player] ~= 0 or not laid then return end
 	local bravo = laid.Bravo
 	if beat == EBeats.DigHand then
-		-- Out from its crystal toward them until the floor is open: the nav grid walls a crystal past its drawn foot.
+		-- Toward them until the floor is open: a cell its crystal walls can reach it (2 studs at most, tutorial.luau's
+		-- `hand`).
 		local hand = TutorialCore.DigHand(laid.Crystals :: any)
 		local toward = Vector3.new(bravo.x - hand.X, 0, bravo.z - hand.Z)
 		toward = if toward.Magnitude > 1e-3 then toward.Unit else Vector3.zero
@@ -2207,7 +2208,7 @@ local function digBeat(player: Player, beat: number)
 			local at = hand + toward * step
 			local floor = openAt(at.X, at.Z, bravo.y)
 			if floor then
-				shardDig(player, laid, floor, nil, 0, { Id = EEnemiesIds.Basic })
+				shardDig(player, laid, floor, laid.Crystals[TutorialCore.DIG_STONE], 0, { Id = EEnemiesIds.Basic })
 				break
 			end
 		end

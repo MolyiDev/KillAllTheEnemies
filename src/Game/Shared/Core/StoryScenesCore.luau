@@ -27,6 +27,8 @@ type TScene = {
 	-- It needs its own map (the Spider Queen's: her webs, her den, the roof her shell hangs from): anywhere else its boss
 	-- comes and falls as one with no scene.
 	IsBound: boolean?,
+	-- How long its black stays past its last picture, when not RING_SECONDS.
+	Ring: number?,
 }
 -- On the stage's floor. Id: its type (EEnemiesIds); nil: one of the wave's own.
 export type TStand = { At: Vector3, Id: number? }
@@ -35,6 +37,9 @@ local StoryScenesCore = {}
 
 -- A scene waits this long at most, the match held and every screen black, for whoever has not got it all yet.
 StoryScenesCore.READY_SECONDS = 4
+-- A scene run out stays black this long, the match still held: its last sound rings on into it and is gone by the time the
+-- black lifts (storyScene's ring). A skipped one is out with its fade to black.
+local RING_SECONDS = 1.8
 
 local SCENES: { [number]: TScene } = table.freeze({
 	[EStoryScenes.BrokenOpening] = table.freeze({
@@ -125,7 +130,14 @@ local SCENES: { [number]: TScene } = table.freeze({
 		EndsAt = CFrame.new(-3.5006, 0, -13.9974, 0, -0.142605, 0, 0.98978),
 		IsBound = true,
 	}),
-	[EStoryScenes.QueenEnding] = table.freeze({ Name = "QueenEnding", Kind = "Ending", Seconds = 15, IsBound = true }),
+	[EStoryScenes.QueenEnding] = table.freeze({
+		Name = "QueenEnding",
+		Kind = "Ending",
+		Seconds = 15,
+		IsBound = true,
+		-- What cracked her shell is not seen: it is the black that says something is coming.
+		Ring = 3,
+	}),
 	[EStoryScenes.RedOpening] = table.freeze({
 		Name = "RedOpening",
 		Kind = "Opening",
@@ -209,10 +221,21 @@ function StoryScenesCore.Kind(sceneId: number): TKind?
 	return if scene then scene.Kind else nil
 end
 
--- How long it plays, in real seconds: what the match is held for. 0 for a number that is no scene.
+-- How long it plays, in real seconds, to its last picture. 0 for a number that is no scene.
 function StoryScenesCore.Seconds(sceneId: number): number
 	local scene = SCENES[sceneId]
 	return if scene then scene.Seconds else 0
+end
+
+-- How long its black stays past that, its last sound ringing on.
+function StoryScenesCore.Ring(sceneId: number): number
+	local scene = SCENES[sceneId]
+	return if scene then scene.Ring or RING_SECONDS else 0
+end
+
+-- What the match is held for: the scene and its ring.
+function StoryScenesCore.HeldSeconds(sceneId: number): number
+	return StoryScenesCore.Seconds(sceneId) + StoryScenesCore.Ring(sceneId)
 end
 
 -- Its stage on the map named `mapName` (MapsCore), nil on a map it was not made on.

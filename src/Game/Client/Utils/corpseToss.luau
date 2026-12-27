@@ -23,6 +23,12 @@ local Tune = table.freeze({
 	AIR_MIN = 1,
 	AIR_OUT = 24,
 	AIR_UP = 20,
+	-- A body that goes over stiff (Topple): down in TOPPLE_SECONDS, shoved at TOPPLE_OUT on the way, or flung at SHARE of
+	-- a blast's throw. One wider than SQUAT of its height goes onto its back.
+	TOPPLE_SECONDS = 0.42,
+	TOPPLE_OUT = 4,
+	TOPPLE_SHARE = 0.75,
+	SQUAT = 0.45,
 	-- A flier shot down drops under where it was, on the floor this long after: its Death clip lands then, turns over by
 	-- itself and skids (pteroTune.FALL).
 	FALL_SECONDS = 0.45,
@@ -107,6 +113,54 @@ function corpseToss.Start(
 		Age = 0,
 	},
 		ash
+end
+
+-- The fall of a body that goes over in one piece as it stood, for a crowd dying too many at once to fall limb by limb:
+-- `stood`, its drawn root's frame (Step hands that back moved, not a ground frame); `middle` its middle, `height` and
+-- `half` its height and half width; `from` where its killer stands. And what comes over it in place of the ash.
+function corpseToss.Topple(
+	stood: CFrame,
+	middle: Vector3,
+	height: number,
+	half: number,
+	floorOf: (at: Vector3, fallback: number) -> number,
+	from: Vector3?
+): (TToss, Color3?)
+	local blastAt, closeness, burn, lift = blasts.Near(middle)
+	local origin = blastAt or from or middle
+	local away = Vector3.new(middle.X - origin.X, 0, middle.Z - origin.Z)
+	local way = if away.Magnitude > 0.1 then away.Unit else -stood.LookVector
+	way = if math.abs(way.Y) < 0.9 then Vector3.new(way.X, 0, way.Z).Unit else Vector3.zAxis
+	local isSquat = half > height * Tune.SQUAT
+	-- How far its middle is over the floor once it lies.
+	local lies = if isSquat then height / 2 else half
+	local gravity = TimeCore.GRAVITY * Tune.GRAVITY_SCALE
+	local velocity, seconds = way * Tune.TOPPLE_OUT, Tune.TOPPLE_SECONDS
+	if blastAt then
+		local force = (Tune.LEAST + (1 - Tune.LEAST) * closeness) * Tune.TOPPLE_SHARE * (0.8 + math.random() * 0.4)
+		velocity = (way * Tune.OUT + Vector3.yAxis * (Tune.UP * lift)) * force
+		seconds = 2 * velocity.Y / gravity
+	end
+	local flat = Vector3.new(velocity.X, 0, velocity.Z)
+	local standing = middle.Y - height / 2
+	local drop = middle.Y - (floorOf(middle + flat * seconds, standing) + lies)
+	if blastAt then
+		seconds = (velocity.Y + math.sqrt(math.max(velocity.Y * velocity.Y + 2 * gravity * drop, 0))) / gravity
+	else
+		gravity = 2 * math.max(drop, 0) / (seconds * seconds)
+	end
+
+	return {
+		From = stood,
+		Velocity = velocity,
+		Gravity = gravity,
+		Seconds = seconds,
+		Axis = Vector3.yAxis:Cross(way),
+		Turn = if isSquat then math.pi else math.pi / 2,
+		Middle = middle - stood.Position,
+		Age = 0,
+	},
+		if burn then burn.AshColor else nil
 end
 
 -- The body's ground frame `dt` further on, and whether it has landed.

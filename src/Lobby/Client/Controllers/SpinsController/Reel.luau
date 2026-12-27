@@ -435,7 +435,7 @@ local function card(
 				)
 			end,
 			Text = function()
-				return if prize().Kind == "Xp" then "XP" else "GEMS"
+				return Parts.WordOf(prize())
 			end,
 			Size = Layout.WORD_TEXT,
 			Color = accent,

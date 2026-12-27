@@ -20,6 +20,7 @@ local brokenFloor = require(script.Parent.brokenFloor)
 local builtAhead = require(script.Parent.builtAhead)
 local burstLayers = require(script.Parent.burstLayers)
 local fxLater = require(script.Parent.fxLater)
+local heldFx = require(script.Parent.heldFx)
 local kitLayers = require(script.Parent.kitLayers)
 local thrownPieces = require(script.Parent.thrownPieces)
 local FrogCore = require(ReplicatedStorage.GlobalShared.Core.FrogCore)
@@ -90,7 +91,7 @@ local Tune = table.freeze({
 		Core = NumberRange.new(1, 1),
 		Bars = NumberRange.new(3, 4),
 		DarkBars = NumberRange.new(2, 3),
-		Gore = NumberRange.new(6, 9),
+		Chips = NumberRange.new(6, 9),
 	},
 	-- A landing in beats: its first frame's picture, then the crown and the globs, then what hangs and what stays.
 	SPLAT_STAGES = {
@@ -351,7 +352,7 @@ frogFx.OnLand = nil :: ((frog: TFrog, at: Vector3, radius: number, isOnBody: boo
 frogFx.OnPlop = nil :: ((frog: TFrog, at: Vector3) -> ())?
 frogFx.OnFinish = nil :: ((frog: TFrog) -> ())?
 
-local kit = kitLayers.New({ Stain = true, Under = true, Shock = true, Echo = true })
+local kit = heldFx.Kit(kitLayers.New({ Stain = true, Under = true, Shock = true, Echo = true }))
 local slabs = brokenFloor.NewPool("FrogSlabs", Tune.SLABS)
 local bricks = thrownPieces.NewPool("FrogBricks", Tune.BRICKS)
 bricks.Landed = thrownPieces.BrickLanded

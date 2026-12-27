@@ -28,6 +28,7 @@ local COPIED = table.freeze({
 	"keptPictures",
 	"builtAhead",
 	"brokenFloor",
+	"floorGaps",
 	"nearView",
 	"thrownPieces",
 	"motorParts",

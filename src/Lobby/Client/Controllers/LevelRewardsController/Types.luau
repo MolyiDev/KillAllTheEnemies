@@ -25,6 +25,8 @@ export type TLevelsState = {
 	-- The profile's level and its XP into the next (Profile.Sync, 0 to 100).
 	Level: Source<number>,
 	Xp: Source<number>,
+	-- The XP that waits in ORDERS, in neither of them.
+	WaitingXp: Source<number>,
 	-- From LevelRewards.State: the last level claimed on each row, whether the premium row's pass is owned, and whether
 	-- paid random items are restricted (a premium spin or brew shows as Gems).
 	Free: Source<number>,

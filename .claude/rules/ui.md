@@ -109,8 +109,10 @@ never from Wally.
 - **A ProximityPrompt is drawn in the house look**, never Roblox's: Style Custom in Studio, and the system that answers
   it asks `PromptController.Draw(name, picture?, placement?)`, which shows `UI/WorldPrompt`: a ScreenGui under the
   thing the prompt is for (`WorldPrompt.TPlacement`: its middle and half height), centred on it and kept inside the
-  screen, so first person still shows it. **A held one only tapped says HOLD TO BUY over its thing** by itself
-  (`PromptController`'s `HOLD_WORDS`, by its ActionText: a new action adds its line there).
+  screen, so first person still shows it. **A held one only tapped says HOLD TO BUY on its plate** by itself
+  (`PromptController`'s `HOLD_WORDS`, by its ActionText: a new action adds its line there). **A press refused is refused on
+  its plate** (`WorldPrompt.Refuse(prompt, word)`: red, a shake, why), never with a word floating over the thing: the plate and its tip
+  cover it, and the plate would flash gold as if it had gone through.
 - **Only what is in view as a screen opens comes in** (`Scrollbar.Seen`, UI.md "A screen's life"): a piece out of its
   scroll's window then stands at rest and reads no clock, the test inside its clock derive (vide runs a derive on every
   tick of what it reads, read or not).
@@ -130,7 +132,7 @@ never from Wally.
 - **A write anywhere in a ScreenGui lays out every visible element in it again**, the same value excepted
   (performance/runui-2026-11-09: ~1.15 us an element on a PC, the phone's biggest UI cost). So the HUD's ScreenGuis
   are split by how often they are written (`HudController`'s `hudRoot`: calm `Hud`; `HudLive` for the wave and Down;
-  `HudEvents` for the event panels; `HudItems`, `HudAbilities`, `HudUltimate` and `HudGold`, each animating on its
+  `HudEvents` for the event panels; `HudHealth` for first person's bar; `HudItems`, `HudAbilities`, `HudUltimate` and `HudGold`, each animating on its
   own condition; `HudTop` for flights, banners and screens): a piece that moves every frame never goes in `Hud`, and
   one that animates on a condition of its own gets a root of its own (performance/ingame-2026-12-12). An idle loop gets
   its own clock (`state.Breath`, not `state.Now`), a spring that can go back to 0 is a `Hand.Spring` (a bare vide spring

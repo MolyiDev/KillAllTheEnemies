@@ -29,7 +29,7 @@ local UP = Vector3.yAxis
 local FLAT = Vector3.new(1, 0, 1)
 local floorUnder = trexFx.FloorUnder
 
--- Her silk: blood red, a little (spiderFx.SetSilk). Strength is the one number to change how much.
+-- Her silk: her own red light in it, a little (spiderFx.SetSilk). Strength is the one number to change how much.
 local SILK: spiderFx.TSilk = table.freeze({ Color = Color3.fromRGB(214, 20, 12), Strength = 0.6 })
 
 -- Her clips' beats, in their own seconds (Assets/models/Bosses/Spider/story/fight/clips.json).
@@ -718,6 +718,25 @@ local function onSwingAim(api: Types.TApi, boss: Types.TBoss, from: Vector3, to:
 	end)
 end
 
+-- Up off the floor at `to`, from `upAt` on.
+local function getUp(api: Types.TApi, boss: Types.TBoss, queen: TQueen, to: Vector3, upAt: number)
+	api.Schedule(boss, upAt, function()
+		stopClip(boss, queen, Tune.FADE)
+		EnemiesController.PlayClip(boss.InstanceId, "GetUp", { Fade = Tune.FADE })
+		redQueenSounds.Play("GetsUp", api.BonePosition(boss, "Thorax") or to, boss.InstanceId)
+	end)
+	api.Schedule(boss, upAt + GET_UP.SPRINGS, function()
+		local floor = floorUnder(to)
+		if floor then redQueenFx.Settle(floor) end
+	end)
+	api.Schedule(boss, upAt + GET_UP.LANDS, function()
+		for _, leg in BLADES do
+			footOn(api, boss, leg)
+		end
+		api.Shake(to, Tune.STEP)
+	end)
+end
+
 -- Her thread gives with her Root at `from`: down onto her belly, along the floor to `to` in `seconds`, and dazed there
 -- for `daze` before she gets up.
 local function onSwingFall(
@@ -810,22 +829,18 @@ local function onSwingFall(
 		redQueenFx.Shadow(nil, 0)
 	end)
 
-	local upAt = restAt + daze
-	api.Schedule(boss, upAt, function()
-		stopClip(boss, queen, Tune.FADE)
-		EnemiesController.PlayClip(boss.InstanceId, "GetUp", { Fade = Tune.FADE })
-		redQueenSounds.Play("GetsUp", api.BonePosition(boss, "Thorax") or to, boss.InstanceId)
-	end)
-	api.Schedule(boss, upAt + GET_UP.SPRINGS, function()
-		local floor = floorUnder(to)
-		if floor then redQueenFx.Settle(floor) end
-	end)
-	api.Schedule(boss, upAt + GET_UP.LANDS, function()
-		for _, leg in BLADES do
-			footOn(api, boss, leg)
-		end
-		api.Shake(to, Tune.STEP)
-	end)
+	getUp(api, boss, queen, to, restAt + daze)
+end
+
+-- Shot down to her next line as she lies: up now, whatever was left of her daze.
+local function onWake(api: Types.TApi, boss: Types.TBoss, at: Vector3)
+	local queen = queenOf(boss)
+	table.clear(boss.Timeline)
+	-- (The stars go with it.)
+	spiderFx.LetGo()
+	queen.Pose, queen.SkidFrom = nil, nil
+	redQueenFx.Shadow(nil, 0)
+	getUp(api, boss, queen, at, TimeCore.EnemyClock)
 end
 
 -- ============================== Each frame ==============================
@@ -997,6 +1012,8 @@ function RedQueen.OnMove(
 		onSwing(api, boss, from, to, value, tempo)
 	elseif move == EBossMoves.SwingFall then
 		onSwingFall(api, boss, from, to, value, tempo)
+	elseif move == EBossMoves.Wake then
+		onWake(api, boss, from)
 	elseif move == EBossMoves.HaulTaut then
 		redQueenHaul.Taut(id, math.round(tempo), to, value)
 	elseif move == EBossMoves.Hauled then
@@ -1004,16 +1021,24 @@ function RedQueen.OnMove(
 	end
 end
 
+-- She broke off the move she was in: the webs she had taken up let go of, and whoever she was dragging.
+function RedQueen.BreakOff(boss: Types.TBoss)
+	redQueenHaul.Clear(boss.InstanceId)
+	local queen = queens[boss.InstanceId]
+	if not queen then return end
+	queen.Clip, queen.ClipAt, queen.Pose = nil, nil, nil
+end
+
 -- One of the young holding her shield is gone, `at` its feet: what it held goes out of it.
 function RedQueen.OnYoungGone(at: Vector3)
 	local chest = at + UP * Tune.YOUNG_CHEST
 	creatureFx.Burst("Glow", 1, chest)
-	creatureFx.Burst("Pixels", 10, chest)
+	creatureFx.Burst("Bone", 10, chest)
 end
 
--- What is knocked off her: she has no bone to lose.
-RedQueen.FLESH =
-	table.freeze({ Color3.fromRGB(236, 104, 84), Color3.fromRGB(168, 38, 48), Color3.fromRGB(110, 22, 46) }) :: any
+-- What is knocked off her: her brass, her plum shell and her steel (she has no bone to lose, and no red comes off her).
+RedQueen.SHELL =
+	table.freeze({ Color3.fromRGB(226, 176, 74), Color3.fromRGB(122, 88, 112), Color3.fromRGB(150, 160, 184) }) :: any
 RedQueen.SHIELD_SIZE = Tune.SHIELD_SIZE
 -- How big the bursts of its coming and breaking are, of the kit's own; bare, too (trexFx.SetBare): the rings were a red
 -- board across the view, and their light on the floor a pink warning.

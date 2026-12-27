@@ -19,10 +19,16 @@ local data: TData.TEnemy = {
 	AnimationSet = "SkullCrawler",
 	IsCreature = true,
 	Sounds = { Group = "Enemies.SkullCrawler", Idle = "Idle", Attack = "Attack", Death = "Death" },
-	Colors = {
-		Skin = Color3.fromRGB(66, 44, 128),
-		Top = Color3.fromRGB(255, 82, 48),
-		Legs = Color3.fromRGB(40, 28, 78),
+	Pieces = {
+		Of = "Stone",
+		Hue = Color3.fromRGB(110, 86, 208),
+		Bricks = {
+			Color3.fromRGB(70, 52, 150),
+			Color3.fromRGB(126, 108, 196),
+			Color3.fromRGB(70, 52, 150),
+			Color3.fromRGB(52, 40, 116),
+		},
+		Hero = Color3.fromRGB(92, 72, 182),
 	},
 	CollisionSize = Vector3.new(2.2, 3.4, 2.2),
 	Mass = 0.7,

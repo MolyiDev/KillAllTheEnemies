@@ -1,7 +1,7 @@
 -- The run's mission on the HUD (MissionsController): a plate beside the HEALTH card from the run's start to the
 -- mission's end, its picture, its name and how many are done of its count. It lands with a flash, is punched and throws a
 -- ring for each one done, and turns green once it is all done. While a stage is on the map it opens downward on its two
--- bars, each the players' (HealthBar) in its own colours: a pair of crystals' health; or the drill's fuel and its health,
+-- bars, each a HealthBar in its own colours: a pair of crystals' health; or the drill's fuel and its health,
 -- each beside its picture, over a line that says what to do about it now (the whole of its teaching); or the breaker's key, a cell a
 -- piece, then what is left to hold for as it opens a crystal; or while the T-Rex is
 -- out, the one piece of armor he can be cracked of, over the same kind of line, which says how it went as he goes under

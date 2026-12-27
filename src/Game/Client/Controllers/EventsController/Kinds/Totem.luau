@@ -39,7 +39,7 @@ local FALL_LEAN_AXIS = UP:Cross(FALL_SIDE_WAY).Unit
 local MARK_KEY = "CursedTotem"
 local MARK_FROM = 40
 -- As what the event asks of this player (goalGuide): arrows on the floor to GOAL_STOP studs off it, its beat out
--- GOAL_RING, until they shoot it.
+-- GOAL_RING until they shoot it.
 local GOAL_STOP = 9
 local GOAL_RING = 14
 local goal = goalGuide.New({ Priority = goalGuide.EPriority.Event, Until = "Struck" })
@@ -940,7 +940,7 @@ end)
 local function struck(bodyId: number, attackerId: number, at: Vector3)
 	local current = state
 	if not current or current.InstanceId ~= bodyId or not current.IsDown then return end
-	goalGuide.Struck(goal, MARK_KEY, attackerId)
+	goalGuide.Struck(goal, attackerId)
 	local camera = Workspace.CurrentCamera
 	local away = if camera then at - camera.CFrame.Position else Vector3.xAxis
 	away = Vector3.new(away.X, 0, away.Z)

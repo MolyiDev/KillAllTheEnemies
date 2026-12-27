@@ -3,8 +3,10 @@
 -- (chestBeam), seen from across the map, with its price (or whose it is) over it and an OPEN prompt (PromptController).
 -- A chest for sale strikes down out of the sky and comes up out of the floor, nudges now and then, flickers in its
 -- last seconds and sinks unbought; bought, its Gold flies out of its buyer into it, it rattles and pops, its light
--- falling into it as its relic comes out (RelicsController). A boss's chest throws its player's Gold and Gems as it
--- pops. Every chest's opening, an event's too, stands a ward round it (chestWard: ChestsService.Ward). What it draws
+-- falling into it as its relic comes out (RelicsController). This player's own from a boss is asked for until they open
+-- it: arrows to it (goalGuide) and a mark over it, on the screen's edge out of view. A boss's chest throws its player's
+-- Gold and Gems as it pops. Every chest's opening, an event's too, stands a ward round it (chestWard:
+-- ChestsService.Ward). What it draws
 -- moves on the match's clock, so a stopped match holds it.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -18,17 +20,21 @@ local DamageNumbersController =
 	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.DamageNumbersController)
 local PromptController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.PromptController)
 local CoinsController = require(script.Parent.CoinsController)
+local EdgeMarkController = require(script.Parent.EdgeMarkController)
 local MatchController = require(script.Parent.MatchController)
 local chestBeam = require(script.Parent.Parent.Utils.chestBeam)
 local chestFx = require(script.Parent.Parent.Utils.chestFx)
 local chestWard = require(script.Parent.Parent.Utils.chestWard)
 local clearWords = require(script.Parent.Parent.Utils.clearWords)
+local goalGuide = require(script.Parent.Parent.Utils.goalGuide)
 local huntPieces = require(script.Parent.Parent.Utils.huntPieces)
+local navRoute = require(script.Parent.Parent.Utils.navRoute)
 local sceneProps = require(script.Parent.Parent.Utils.sceneProps)
 local cannotAfford = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.cannotAfford)
 local fovPunch = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fovPunch)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
+local WorldPrompt = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.WorldPrompt)
 local WorldWords = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.WorldWords)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
@@ -95,6 +101,15 @@ local Tune = table.freeze({
 	-- A refused press (not enough Gold) flashes its tag for this long.
 	REFUSE_FLASH = 0.5,
 	GEMS_LIFT = 1.4,
+	-- This player's own from a boss: the arrows to it end GOAL_STOP studs off its middle, its beat runs out to
+	-- GOAL_RING, and in view its mark folds away nearer than MARK_FROM, where its tag says whose it is.
+	GOAL_STOP = 5,
+	GOAL_RING = 9,
+	-- Half a chest's floor, across and deep, in its shape's Size.
+	HALF_WIDE = 2.27,
+	HALF_DEEP = 1.67,
+	MARK_FROM = 30,
+	MARK_OVER = 1.5,
 })
 
 -- A Crystal Siege's prizes' ward: its own light (ChestWarded's look 0).
@@ -137,6 +152,7 @@ type TShown = {
 	Round: number,
 	Owner: Player?,
 	Feet: Vector3,
+	Yaw: number,
 	Piece: huntPieces.TChest,
 	Beam: chestBeam.TBeam,
 	Prompt: ProximityPrompt,
@@ -175,6 +191,15 @@ type TShown = {
 
 local ChestsController = {}
 
+-- This player's own chests from a boss, as what the run asks of them.
+local goal = goalGuide.New({
+	Priority = goalGuide.EPriority.Chest,
+	Until = "Near",
+	InRest = true,
+	Beat = function(name: string, isLoud: boolean)
+		if isLoud then EdgeMarkController.Hit(name) end
+	end,
+})
 local shown: { [number]: TShown } = {}
 local coinFlights: { TCoinFlight } = {}
 local coinParts: { BasePart } = {}
@@ -403,13 +428,13 @@ local function newPrompt(chest: TShown): ProximityPrompt
 	return prompt
 end
 
--- A press of its prompt: opened at once when it is this player's or they can pay, else refused here with a word.
+-- A press of its prompt: opened at once when it is this player's or they can pay, else refused here, on its plate.
 local function onTriggered(chest: TShown)
 	if chest.Opener or chest.IsGone then return end
 	if not chest.Owner and MatchController.Gold < priceOf(chest) then
 		chest.FlashUntil = chestClock + Tune.REFUSE_FLASH
 		chest.Tag.Main.Shake()
-		DamageNumbersController.ShowWord(mouthOf(chest) + UP * 2, Translate.Mark("NOT ENOUGH GOLD"))
+		WorldPrompt.Refuse(chest.Prompt, Translate.Mark("NOT ENOUGH GOLD"))
 		play(EVENTS, "HuntTooFar", mouthOf(chest))
 		cannotAfford("Chest")
 		return
@@ -417,9 +442,55 @@ local function onTriggered(chest: TShown)
 	ClientNetworkChests.OpenChest.Fire(chest.Id)
 end
 
+local function markKey(chest: TShown): string
+	return `BossChest{chest.Id}`
+end
+
+local function isOwn(chest: TShown): boolean
+	return chest.Owner == LocalPlayer
+end
+
+-- Down: the way to it and its mark come.
+local function ask(chest: TShown)
+	if not isOwn(chest) or chest.Opener or chest.IsGone then return end
+	local key = markKey(chest)
+	local top = chest.Feet + UP * (chest.Piece.Drawn.Height + Tune.MARK_OVER)
+	goalGuide.Stand(goal, key, chest.Feet, Tune.GOAL_STOP, Tune.GOAL_RING, mouthOf(chest))
+	EdgeMarkController.Add(key, {
+		Picture = EIcons.TreasureChest,
+		Accent = (chestBeam.COLORS[chest.Grade] or chestBeam.COLORS[1]).Hue,
+		ShowFrom = Tune.MARK_FROM,
+		Height = top.Y - chest.Feet.Y,
+		Where = function(): Vector3
+			return top
+		end,
+	})
+end
+
+-- Opened (`isDone`) or gone: neither is needed.
+local function endAsk(chest: TShown, isDone: boolean)
+	if not isOwn(chest) then return end
+	goalGuide.Drop(goal, markKey(chest), isDone)
+	EdgeMarkController.End(markKey(chest), if isDone then "Done" else "Gone")
+end
+
+-- The squad's other chests from a boss stand side by side with this player's: their arrows go round them.
+local function blockOthers()
+	local boxes: { navRoute.TBox } = {}
+	for _, chest in shown do
+		if not chest.Owner or isOwn(chest) then continue end
+		local size = chest.Piece.Drawn.Shape.Size
+		local frame = CFrame.new(chest.Feet) * CFrame.Angles(0, chest.Yaw, 0)
+		table.insert(boxes, { Frame = frame, HalfX = size * Tune.HALF_WIDE, HalfZ = size * Tune.HALF_DEEP })
+	end
+	navRoute.Block("Chests", if boxes[1] then boxes else nil)
+end
+
 -- Lets `chest` go at once: its model, light, tag and prompt.
 local function release(chest: TShown)
 	shown[chest.Id] = nil
+	endAsk(chest, false)
+	if chest.Owner and not isOwn(chest) then blockOthers() end
 	for _, connection in chest.Connections do
 		connection:Disconnect()
 	end
@@ -553,6 +624,7 @@ local function stepChest(chest: TShown, dt: number, view: chestBeam.TView, root:
 		play(EVENTS, "SiegePrize", chest.Feet + UP * 2, 0.9 + 0.08 * chest.Grade)
 		play(EVENTS, "HuntChestRise", chest.Feet)
 		shakeBy(chest.Feet, Tune.LAND_SHAKE * (1 + 0.25 * (chest.Grade - 1)))
+		ask(chest)
 	end
 
 	local popsAt = chest.PopsAt
@@ -595,6 +667,7 @@ ServerNetworkChests.ChestPlaced.On(
 			Round = round,
 			Owner = owner,
 			Feet = feet,
+			Yaw = yaw,
 			Piece = piece,
 			Beam = beam,
 			Prompt = nil :: any,
@@ -632,11 +705,17 @@ ServerNetworkChests.ChestPlaced.On(
 			end)
 		)
 		shown[id] = chest
+		if owner and not isOwn(chest) then blockOthers() end
 		-- Out of a scene camera's way (clearView): the chest by its bounds, its stream of light by its halo.
 		local _, bounds = piece.Drawn.Model:GetBoundingBox()
 		sceneProps.Add(piece.Drawn.Model, feet, Vector2.new(bounds.X, bounds.Z).Magnitude * 0.5, bounds.Y)
 		sceneProps.Add(beam.Anchor, feet, chestBeam.RadiusOf(beam), beam.Tall)
-		if isNew then return end
+		if isNew then
+			-- The way there is worked out as it comes.
+			if isOwn(chest) then goalGuide.Expect(goal, markKey(chest), feet) end
+			return
+		end
+		ask(chest)
 		huntPieces.Raise(piece, true)
 		chest.NudgeAt = chestClock + random:NextNumber(Tune.NUDGE_MIN, Tune.NUDGE_MAX)
 	end
@@ -653,6 +732,7 @@ ServerNetworkChests.ChestOpened.On(
 		local popsAt = chestClock + opensIn
 		chest.PopsAt = popsAt
 		shut(chest)
+		endAsk(chest, true)
 		huntPieces.Raise(chest.Piece, false)
 		huntPieces.Dig(chest.Piece, chestClock, opensIn)
 		chestBeam.Surge(chest.Beam, chestClock)
@@ -678,6 +758,7 @@ ServerNetworkChests.ChestGone.On(function(id: number)
 	if not chest or chest.IsGone then return end
 	chest.IsGone = true
 	shut(chest)
+	endAsk(chest, false)
 	huntPieces.SinkAway(chest.Piece, chestClock)
 	chestBeam.Retract(chest.Beam, chestClock)
 end)

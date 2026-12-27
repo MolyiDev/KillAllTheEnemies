@@ -12,7 +12,7 @@
 -- of its set worn), Ghost (the Queen's Fangs put in the head slot 0.2 s in, under the Rex Skull's look: its ghost lands
 -- and melts), Tyrant (the Rex Legs picked with the whole Tyrant set worn: the longest trick sentence and the set's text
 -- row), Skull (the Rex Skull alone) and Plate (the Fossil Plate with the skull, two of its set), for `rur-native
--- sequence`. COSMETICS is the locker's (Locker.story.luau).
+-- sequence`; HowTo (HOW TO GEAR UP, the ?'s card). COSMETICS is the locker's (Locker.story.luau).
 -- Owned is what the player has got. The avatar is the classes story's blocky stand-in, with an R6 body's attachments
 -- for the pieces. rur reads the project file as plain JSON, so strip its comments into a copy first. The group-owned
 -- images 403 offline, so they are swapped for the local PNGs they were made from.
@@ -99,6 +99,7 @@ local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local EEquipmentIds = require(ReplicatedStorage.Types.Enums.Data.EEquipmentIds)
 local Classes = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.LobbyController.Classes)
 local EquipmentParts = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.EquipmentController.Parts)
+local HowToGear = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.EquipmentController.HowToGear)
 local EquipmentScreen = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.EquipmentController.Screen)
 
 local source = vide.source
@@ -248,6 +249,7 @@ return {
 			"Tyrant",
 			"Skull",
 			"Plate",
+			"HowTo",
 		},
 		-- What the player has got besides the helmet everybody has.
 		Owned = { "Shoulders", "None", "All" },
@@ -361,6 +363,11 @@ return {
 			RefusedAt = source(if moment == "Locked" then at else -math.huge),
 			IsHelpOpen = source(false),
 			HelpAt = source(-math.huge),
+			GuideStage = source(0),
+			ExitAway = source(0),
+			IsHowToOpen = source(moment == "HowTo"),
+			HowToAt = source(if moment == "HowTo" then UiClock.Now() else -math.huge),
+			HowToShownAt = source(-math.huge),
 			OwnedLooks = source({}),
 			Unseen = source(if moment == "New" then { [EEquipmentIds.BravoVest] = true } else {}),
 			SeenNow = source(if moment == "New" then { [helmet] = true } else {}),
@@ -460,6 +467,7 @@ return {
 		}, {
 			Pieces = EquipmentScreen.Build(state, actions),
 			FadeSeconds = EquipmentParts.Timing.FADE,
+			Over = if moment == "HowTo" then HowToGear.Build(state, function() end) else nil,
 		})
 		local root = create("Frame")({
 			Name = "Root",

@@ -1,5 +1,5 @@
 -- The Cave Scorpion's effects (CreaturesController's SkullCrawler times them): its eyes catching light as it crouches, the
--- two red streaks off them through its leap, the floor it leaves and the one it lands on, what bursts out of it when it is
+-- two streaks off them through its leap, the floor it leaves and the one it lands on, what bursts out of it when it is
 -- shot out of the air, and the grit its points throw as it turns. There can be hundreds: what runs is pooled and capped
 -- (the nearest leaps wear streaks), and everything else is a burst through fxBudget. What it shares is creatureFx's.
 local Workspace = game:GetService("Workspace")
@@ -14,6 +14,7 @@ local C = creatureFx.COLORS
 local SPRITES = creatureFx.SPRITES
 local numbers, ramp = creatureFx.Numbers, creatureFx.Ramp
 local UP = Vector3.yAxis
+local LIGHT = creatureFx.LIGHTS.Shell
 
 local Tune = table.freeze({
 	MAX_EYES = 8,
@@ -80,7 +81,7 @@ local function newEye(): TEye
 	trail.Brightness = 1.8
 	trail.Lifetime = Tune.STREAK_SECONDS
 	trail.MinLength = 0.05
-	trail.Color = ramp(C.RED_HOT, C.RED, C.RED_DEEP, C.RED_DARK)
+	trail.Color = ramp(LIGHT.Hot, LIGHT.Full, LIGHT.Deep, LIGHT.Dark)
 	trail.WidthScale = numbers({ 0, 1, 0.5, 0.6, 1, 0 })
 	trail.Transparency = numbers({ 0, 0, 0.6, 0.15, 1, 1 })
 	trail.Enabled = false
@@ -96,14 +97,14 @@ local function newEye(): TEye
 	glow.LightEmission = 1
 	glow.ZOffset = 0.4
 
-	-- Pixels its streak sheds, left hanging where it flew.
+	-- Bits of shell its streak sheds, left hanging where it flew.
 	local shed = creatureFx.NewEmitter("EyeShed", SPRITES.BLOCK, at)
 	shed.Rate = 26
 	shed.Lifetime = NumberRange.new(0.3, 0.5)
 	shed.Speed = NumberRange.new(1, 4)
 	shed.Drag = 3
 	shed.Size = numbers({ 0, 0.4, 0.6, 0.35, 1, 0 })
-	shed.Color = ramp(C.RED_HOT, C.RED, C.RED_DARK)
+	shed.Color = ramp(LIGHT.Hot, LIGHT.Full, LIGHT.Dark)
 	shed.LightEmission = 0.6
 	return { At = at, Top = top, Bottom = bottom, Trail = trail, Glow = glow, Shed = shed }
 end
@@ -255,7 +256,7 @@ local function takeShot(): TShot
 		heart.Lifetime = NumberRange.new(0.08, 0.11)
 		heart.Speed = NumberRange.new(0)
 		heart.Size = numbers({ 0, 4.2, 1, 0.5 })
-		heart.Color = ramp(C.RED_HOT, C.STEEL)
+		heart.Color = ramp(LIGHT.Hot, LIGHT.Full)
 		heart.LightEmission = 1
 		heart.Brightness = 1.7
 		heart.ZOffset = 1.5
@@ -266,7 +267,7 @@ local function takeShot(): TShot
 		bars.Speed = NumberRange.new(55, 95)
 		bars.Drag = 5
 		bars.Size = numbers({ 0, 0.95, 1, 0.3 })
-		bars.Color = ramp(C.RED_HOT, C.STEEL, C.RED)
+		bars.Color = ramp(LIGHT.Hot, LIGHT.Full, LIGHT.Deep)
 		bars.LightEmission = 1
 		bars.Brightness = 2
 		local shell = creatureFx.NewEmitter("ShotShell", SPRITES.BLOCK, at)
@@ -284,7 +285,7 @@ local function takeShot(): TShot
 		pixels.Speed = NumberRange.new(16, 40)
 		pixels.Drag = 5.5
 		pixels.Size = numbers({ 0, 0.6, 0.25, 1.25, 0.7, 0.9, 1, 0 })
-		pixels.Color = ramp(C.RED_HOT, C.RED, C.RED_DEEP, C.RED_DARK)
+		pixels.Color = ramp(LIGHT.Hot, LIGHT.Full, LIGHT.Deep, LIGHT.Dark)
 		pixels.LightEmission = 0.5
 		pixels.Brightness = 1.5
 		local host = Instance.new("Part")
@@ -296,7 +297,7 @@ local function takeShot(): TShot
 		host.Transparency = 1
 		host.Size = Vector3.one * 0.2
 		local light = Instance.new("PointLight")
-		light.Color = C.RED
+		light.Color = LIGHT.Full
 		light.Range = 22
 		light.Brightness = 0.8
 		light.Enabled = false
@@ -317,7 +318,7 @@ function skullCrawlerFx.ShotDown(at: Vector3, way: Vector3)
 	fxBudget.Emit(shot.Bars, 12, at)
 	fxBudget.Emit(shot.Pixels, 24, at)
 	fxBudget.Emit(shot.Shell, 16, at)
-	creatureFx.Burst("Glow", 2, at)
+	creatureFx.Burst("Glow", 2, at, nil, "Shell")
 	creatureFx.Shake(at, 0.8, 34)
 	if creatureFx.IsNear(at, Tune.LIGHT_NEAR) then
 		(shot.Light.Parent :: Part).Position = at
@@ -325,7 +326,7 @@ function skullCrawlerFx.ShotDown(at: Vector3, way: Vector3)
 		shot.LightLeft = Tune.LIGHT_SECONDS
 	end
 	creatureFx.Later(0.1, function()
-		creatureFx.Burst("Embers", 12, at + way * 1.5)
+		creatureFx.Burst("Embers", 12, at + way * 1.5, nil, "Shell")
 	end)
 end
 

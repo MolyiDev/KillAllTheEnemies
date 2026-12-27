@@ -1,9 +1,10 @@
 --!nonstrict
 -- EMOTES (PlanEmotes.md): the wheel the player holds in a match (UI/EmoteWheel), its slots to fill, over every emote as a
--- card: the owned ones first, a locked one dark under its padlock with what to do for it. A card pressed goes on the wheel:
+-- card: the owned ones first, a locked one dark under its padlock; what to do for it is on the foot's button once it is
+-- pressed. A card pressed goes on the wheel:
 -- into the slot picked, else the first empty one, else it is held and every slot asks for it; pressed again it comes off.
 -- One already in another slot changes places. Its picture flies between the card and its slot and strikes it: the slot
--- lights and throws sparks. The avatar on the stage plays the emote pressed (EmotesController/Bodies), and again on PLAY.
+-- lights and throws sparks. The avatar on the stage plays the emote pressed (EmotesController.Preview), and again on PLAY.
 --
 -- The wheel stands here with all its slots: the four diagonals are sold in their own places (ForSale), each gold under
 -- a padlock with its price till it is bought, when it breaks open into an empty slot. A match's wheel has the open ones
@@ -16,7 +17,6 @@ local UserInputService = game:GetService("UserInputService")
 local vide = require(ReplicatedStorage.Packages.vide)
 -- By the PlayerScripts path: a second copy of a controller would register twice.
 local EmotesController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.EmotesController)
-local Bodies = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.EmotesController.Bodies)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local EmoteWheel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.EmoteWheel)
 local EmoteWheelArt = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.EmoteWheelArt)
@@ -28,10 +28,7 @@ local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion
 local Pad = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Pad)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Scrollbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Scrollbar)
-local Sentence = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Sentence)
-local TextFit = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextFit)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
-local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
@@ -54,8 +51,8 @@ local Layout = Bits.Layout
 local Progress = Motion.Progress
 local EMOTES = DataCore.Emotes.ById
 
--- Px in the panel. The wheel stands as far under the header's rule as OUTFITS' cards, in the middle; under it what the
--- emote under the hand is, a rule, and the cards.
+-- Px in the panel. The wheel stands as far under the header's rule as OUTFITS' cards, in the middle; under it a rule, as far
+-- off it as the header's, and the cards.
 local Look = table.freeze({
 	WHEEL = Vector2.new(350, 270),
 	-- Its faces reach 334 of its 760 px square from its middle: 361 px across.
@@ -63,20 +60,10 @@ local Look = table.freeze({
 	-- The box of a slot for sale's padlock and price, in its slice, and what its sparks fly off as it opens.
 	SALE_BOX = 104,
 	SALE_SPARKS = Vector2.new(70, 70),
-	LINE_Y = 482,
-	LINE_HEIGHT = 60,
-	-- On two lines, between the wheel and the rule.
-	LINE_TWO = 22,
-	LINE_LEAST = 20,
-	RULE_Y = 514,
+	RULE_Y = 476,
 	-- The first card as far under that rule as the slots of the other sections stand under theirs.
-	CARDS_TOP = 538,
+	CARDS_TOP = 500,
 	PICTURE = 96,
-	-- A locked card's goal, over the foot of its picture, on up to two lines.
-	GOAL_Y = 106,
-	GOAL_TEXT = 20,
-	GOAL_LEAST = 16,
-	GOAL_ROOM = 124,
 	-- The brackets round a slot asking for the emote held: a share of its picture's box, so they stay in their slice.
 	MARK_SHARE = 0.9,
 	MARK_LEG = 16,
@@ -108,12 +95,6 @@ local Timing = table.freeze({
 	-- An empty slot's + and a closed one's padlock come in this long after the wheel starts opening.
 	MARKS = 0.3,
 })
-
-local LINE_LOOK = table.clone(Sentence.Props)
--- Roblox's own words, as every description.
-LINE_LOOK.AutoLocalize = nil
-LINE_LOOK.RichText = false
-LINE_LOOK.TextXAlignment = Enum.TextXAlignment.Center
 
 -- One emote's picture on its way: from where to where in the panel, at what sizes, and the slot it strikes (0: its card).
 -- (`IsSwap`: between two slots, its arc to the side, so two changing places go round each other).
@@ -235,12 +216,8 @@ local function card(
 			Components.Picture(emote.Icon, {
 				Name = "Icon",
 				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = function()
-					return UDim2.new(0.5, 0, 0.5, if isOwned() then 0 else -14)
-				end,
-				Size = function()
-					return Components.PictureBox(if isOwned() then Look.PICTURE else Look.PICTURE - 24)
-				end,
+				Position = UDim2.fromScale(0.5, 0.5),
+				Size = Components.PictureBox(Look.PICTURE),
 				ImageColor3 = function(): Color3
 					return if isOwned() then Palette.White else Parts.LOCKED_TINT
 				end,
@@ -272,25 +249,6 @@ local function card(
 					return isOnWheel() and not isAway()
 				end,
 				ZIndex = 6,
-			}),
-			-- What to do for a locked one.
-			Bits.Label({
-				Name = "Goal",
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromOffset(Layout.CARD.X / 2, Look.GOAL_Y),
-				-- Two lines at its full size, or three at its least: a line that does not fit is not drawn.
-				Size = UDim2.fromOffset(Look.GOAL_ROOM, 3 * Look.GOAL_LEAST + 6),
-				TextSize = TextFit.Fit(emote.Goal, Look.GOAL_TEXT, 2 * Look.GOAL_ROOM - 40, Look.GOAL_LEAST),
-				TextWrapped = true,
-				LineHeight = 0.95,
-				TextXAlignment = Enum.TextXAlignment.Center,
-				TextColor3 = Palette.Gold,
-				Text = emote.Goal,
-				Visible = function()
-					return not isOwned()
-				end,
-				ZIndex = 6,
-				create("UIStroke")({ Color = Palette.Ink, Transparency = 0.15, Thickness = 2 }),
 			}),
 			Parts.NewRibbon(function(): boolean
 				return isNew() and dealt() >= 1
@@ -469,6 +427,7 @@ end
 -- Has the stage's avatar play the emote last asked for, once, while the section is on show; let go as it is left.
 local function preview(state: Types.TEquipmentState, isOnShow: () -> boolean)
 	local ending: (() -> ())? = nil
+	local playedOn: Model? = nil
 	local playedAt = -math.huge
 	local function stop()
 		local stopping = ending
@@ -479,14 +438,14 @@ local function preview(state: Types.TEquipmentState, isOnShow: () -> boolean)
 		local copy = if isOnShow() then state.StageCopy() else nil
 		local asked = state.EmotePlay()
 		vide.untrack(function()
-			if not copy then
-				stop()
-				return
-			end
+			-- A stage's copy made again takes nothing of the last one's with it.
+			if not copy or copy ~= playedOn then stop() end
+			if not copy then return end
 			if asked.Emote == 0 or asked.At == playedAt then return end
 			playedAt = asked.At
 			stop()
-			ending = Bodies.Preview(copy, asked.Emote)
+			playedOn = copy
+			ending = EmotesController.Preview(copy, asked.Emote)
 		end)
 	end)
 	vide.cleanup(stop)
@@ -687,13 +646,13 @@ function Emotes.Build(state: Types.TEquipmentState, actions: Types.TEquipmentAct
 			Slots = derive(function(): { EmoteWheel.TSlot }
 				landingKey()
 				local waiting = vide.untrack(landing)
-				local layout, owned = state.EmoteLayout(), EmotesController.Owned()
+				local layout = state.EmoteLayout()
 				local slots = table.create(EmotesCore.SLOTS)
 				for slot = 1, EmotesCore.SLOTS do
 					local id = layout[slot] or 0
 					local emote = if waiting[id] then nil else EMOTES[id]
 					local isForSale = closed[slot] ~= nil and closed[slot].IsForSale()
-					slots[slot] = { Emote = emote, IsOwned = emote ~= nil and owned[id] == true, IsForSale = isForSale }
+					slots[slot] = { Emote = emote, IsForSale = isForSale }
 				end
 				return slots
 			end),
@@ -924,11 +883,7 @@ function Emotes.Build(state: Types.TEquipmentState, actions: Types.TEquipmentAct
 	}, cards)
 	window = scroller
 
-	local line = derive(function(): string
-		local emote = EMOTES[Emotes.Focus(state)]
-		return if emote then emote.Description else ""
-	end)
-	local lineIn = Bits.Dealt(state, 0.08)
+	local ruleIn = Bits.Dealt(state, 0.08)
 
 	return create("Frame")({
 		Name = "Emotes",
@@ -979,32 +934,10 @@ function Emotes.Build(state: Types.TEquipmentState, actions: Types.TEquipmentAct
 		}),
 		marks,
 		closedFaces,
-		create("TextLabel")({
-			Name = "Line",
-			LINE_LOOK,
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromOffset(Layout.PANEL_SIZE.X / 2, Look.LINE_Y),
-			-- Two even lines, never a word alone on the second.
-			Size = function()
-				return UDim2.fromOffset(Sentence.Wrap(Translate.T(line()), Layout.RULE_WIDTH, 1), Look.LINE_HEIGHT)
-			end,
-			TextYAlignment = Enum.TextYAlignment.Center,
-			TextSize = derive(function(): number
-				local words = Translate.T(line())
-				local size = Sentence.Size(words, Layout.RULE_WIDTH, 2, Look.LINE_LEAST, 1)
-				if Sentence.Lines(words, Layout.RULE_WIDTH, 2, 1) == 1 then return size end
-				return math.min(size, Look.LINE_TWO)
-			end),
-			TextTransparency = function(): number
-				return 1 - Motion.Out(lineIn())
-			end,
-			Text = line,
-			ZIndex = 4,
-		}),
 		Heading.Rule({
 			Width = Layout.RULE_WIDTH,
 			Drawn = function()
-				return Motion.Decelerate(lineIn())
+				return Motion.Decelerate(ruleIn())
 			end,
 			Scale = panelTop.Scale,
 		}, {

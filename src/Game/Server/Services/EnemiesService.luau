@@ -134,6 +134,8 @@ EnemiesService.MAX_ALIVE = EnemiesCore.MAX_ALIVE
 
 -- A killing blow worth this many times the body's max health pulverizes it (the kill events' overkill flag).
 local OVERKILL_DAMAGE_RATIO = 4
+-- The most a rolling blast (TFront) takes in one step.
+local FRONT_KILLS_A_STEP = 14
 EnemiesService.OVERKILL_DAMAGE_RATIO = OVERKILL_DAMAGE_RATIO
 
 -- (killerPlayer?, killCount), once per Kill / KillMultiple call that put down a body that pays (no Tags.Cursed, not
@@ -863,6 +865,11 @@ function EnemiesService.KillAll(inflictorEntity: jecs.Entity<any>?, origin: vect
 	})
 end
 
+-- Whether a blast is rolling out over the crowd (KillAll, ReviveBlast, DapBlast).
+function EnemiesService.IsBlastRolling(): boolean
+	return #fronts > 0
+end
+
 -- A body of a squad revived on the results stands: a blast rolls out from `origin` (EnemiesCore.REVIVE_BLAST_SPEED)
 -- and kills every monster of the crowd it reaches, thrown whole, each paid to `inflictorEntity` as a kill of theirs;
 -- once it has run REVIVE_BLAST_SECONDS the rest of the crowd goes with it. A boss, a prop and a treasure body are
@@ -1162,6 +1169,7 @@ local function stepFront(front: TFront): boolean
 	local isRevive = front.IsRevive
 	local count = 0
 	local toughestMaxHealth = 0
+	local isMore = false
 
 	table.clear(reusableToRemove)
 	for enemyEntity, position, maxHealth in FrontQuery do
@@ -1170,6 +1178,11 @@ local function stepFront(front: TFront): boolean
 			if offset.x * offset.x + offset.z * offset.z > reachSq then continue end
 		end
 		if isRevive and isSpared(enemyEntity) then continue end
+		-- The rest on the next step: what is left past its reach, or behind a long one, never goes in one frame.
+		if count >= FRONT_KILLS_A_STEP then
+			isMore = true
+			break
+		end
 		count += 1
 		reusableToRemove[count] = enemyEntity
 		toughestMaxHealth = math.max(toughestMaxHealth, maxHealth)
@@ -1181,7 +1194,7 @@ local function stepFront(front: TFront): boolean
 	end
 	table.clear(reusableToRemove)
 
-	return isOver
+	return isOver and not isMore
 end
 
 -- One boss a lucky dap's front has reached. An ambushing one never dies, by this neither: it is sent off as by any blow.

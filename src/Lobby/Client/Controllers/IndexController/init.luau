@@ -166,6 +166,10 @@ local claims = Claims.New(state, {
 		return ProfileController.Level, ProfileController.Xp
 	end,
 	Stir = stir,
+	UnreadOf = function(key: number): { [number]: boolean }
+		return UNREAD[key]()
+	end,
+	Read = markRead,
 })
 -- Whether any prize waits on another page: CLAIM ALL's calling light runs only then.
 local isAnyWaiting = false
@@ -378,8 +382,8 @@ local function revealRelics()
 	ClientNetworkIndex.PassivesSeen.Fire(ids)
 end
 
--- With the POTIONS page on show, the recipes the lab calls new are revealed as revealPage reveals enemies, keep NEW on
--- their cards until picked, and the lab is told they have been seen (its Found then calls them not new, and the INDEX
+-- With the POTIONS page on show, the recipes the lab calls new are revealed as revealPage reveals enemies, wear NEW on
+-- their cards as they do, and the lab is told they have been seen (its Found then calls them not new, and the INDEX
 -- card's count drops).
 local function revealPotions()
 	if not state.IsOpen() or state.Category() ~= Parts.POTIONS then return end

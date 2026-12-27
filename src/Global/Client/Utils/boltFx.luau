@@ -21,6 +21,7 @@ local blasts = require(script.Parent.blasts)
 local burstLayers = require(script.Parent.burstLayers)
 local crossbowAction = require(script.Parent.crossbowAction)
 local heldRide = require(script.Parent.heldRide)
+local heldFx = require(script.Parent.heldFx)
 local kitLayers = require(script.Parent.kitLayers)
 local CrossbowCore = require(ReplicatedStorage.GlobalShared.Core.CrossbowCore)
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
@@ -290,7 +291,7 @@ type TLoad = {
 type TGlitter = { Body: any, Age: number, NextAt: number }
 
 -- The layers lying flat grow with the blow's radius; the rest are thrown further.
-local kit = kitLayers.New({ Under = true, Ring = true, Echo = true, Wash = true, Scorch = true })
+local kit = heldFx.Kit(kitLayers.New({ Under = true, Ring = true, Echo = true, Wash = true, Scorch = true }))
 local flying: { TBolt } = {}
 local stuck: { TBolt } = {}
 local stacks: { TStack } = {}
@@ -310,7 +311,7 @@ local readied: { [BasePart]: BasePart } = {}
 local parked: { BasePart } = {}
 local folder: Folder? = nil
 local random = Random.new()
-local lastStep = os.clock()
+local lastStep = heldFx.Now()
 
 local function templates(): Instance?
 	local found = kit.Templates
@@ -478,7 +479,10 @@ local function takePart(source: BasePart): BasePart
 		part.Transparency = 0
 		return part
 	end
-	return ready:Clone()
+	-- Added on the copy: the one it is copied from throws nothing.
+	local made = ready:Clone()
+	heldFx.AddAll(made)
+	return made
 end
 
 local function release(bolt: TBolt)
@@ -560,7 +564,7 @@ function boltFx.Release(muzzle: Attachment, isClose: boolean)
 	if not (host and host:IsA("BasePart")) then return end
 	local load = loadOn(host, if isClose then Tune.CLOSE_SCALE else nil)
 	if not load then return end
-	local now, cycle = os.clock(), crossbowAction.Tune
+	local now, cycle = heldFx.Now(), crossbowAction.Tune
 	-- The carrier sits on its host's own frame, so the muzzle's place in the Handle is the Load's.
 	load.Layers.Attachment.CFrame = muzzle.CFrame
 	load.LandAt = now + cycle.SEAT_AT
@@ -614,7 +618,7 @@ function boltFx.Shot(
 		Unit = unit,
 		Length = length,
 		Speed = gun.ProjectileSpeed or 170,
-		Born = os.clock(),
+		Born = heldFx.Now(),
 		IsTrailing = false,
 		StuckAt = 0,
 		Entity = entity,
@@ -794,6 +798,7 @@ local function takeGather(rateScale: number): BasePart?
 		local template = if found then found:FindFirstChild("Gather") else nil
 		if not template or not template:IsA("BasePart") then return nil end
 		part = template:Clone()
+		heldFx.AddAll(part)
 		part.Anchored = true
 		part.Parent = parentFolder()
 	end
@@ -1005,7 +1010,7 @@ end
 
 -- Each frame, after everything shot that frame.
 function boltFx.Step()
-	local now = os.clock()
+	local now = heldFx.Now()
 	local dt = math.min(now - lastStep, 0.1)
 	lastStep = now
 	for index = #flying, 1, -1 do

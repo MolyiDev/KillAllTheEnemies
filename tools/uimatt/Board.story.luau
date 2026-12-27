@@ -3,7 +3,8 @@
 --     --story tools/uimatt/Board.story.luau --viewport 600x420 --scale 1 --background 40,40,60 --time 2 \
 --     --controls '{"Moment": "Waiting"}' --dir <out>
 -- Moment: Waiting (Baseplate on Nightmare, 2 of 4, 11 s), Full (4 of 4, 3 s), Going (teleporting), Join (a third
--- player stepping on 0.2 s in), for `rur-native sequence`.
+-- player stepping on 0.2 s in), for `rur-native sequence`; Invite (an empty pad: the words asking players in), InviteTaken
+-- (somebody steps on it 2 s in and they go). Over the real hall: Assets/ui/party/pad_invite/mock.py.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -74,17 +75,21 @@ end
 return {
 	vide = vide,
 	controls = {
-		Moment = { "Waiting", "Full", "Going", "Join" },
+		Moment = { "Waiting", "Full", "Going", "Join", "Invite", "InviteTaken" },
 	},
 	story = function(props)
 		local moment = props.controls.Moment()
 		local start = os.clock()
+		local isInvite = moment == "Invite" or moment == "InviteTaken"
 		local part = Instance.new("Part")
 		part.Size = Vector3.new(12, 1, 12)
+		if isInvite and workspace.CurrentCamera then workspace.CurrentCamera.CFrame = CFrame.new(0, 10, 40) end
 		local pad = {
 			Index = 1,
 			Part = part,
-			Phase = source(if moment == "Going" then EPhase.Teleporting else EPhase.Open),
+			Phase = source(
+				if isInvite then EPhase.Empty elseif moment == "Going" then EPhase.Teleporting else EPhase.Open
+			),
 			Count = source(if moment == "Full" then 4 else 2),
 			MaxPlayers = source(4),
 			Mission = source(1),
@@ -97,9 +102,12 @@ return {
 		}
 		RunService.Heartbeat:Connect(function()
 			if moment == "Join" and os.clock() >= start + 0.2 and pad.Count() == 2 then pad.Count(3) end
+			if moment == "InviteTaken" and os.clock() >= start + 2 then pad.Phase(EPhase.Choosing) end
+			-- On a clock from the story's start, so a film's floor light can keep its beat.
+			if isInvite then Board.Step(os.clock() - start) end
 		end)
 
-		local gui = Board.Build({ Pads = { pad }, CurrentPad = source(0) } :: any)[1]
+		local gui = Board.Build({ Pads = { pad }, CurrentPad = source(0) } :: any)[if isInvite then 2 else 1]
 		-- The billboard's Root, in a frame the board's own size, so it fits it at 1.
 		local board = gui:FindFirstChild("Root") :: Frame
 		local root = create("Frame")({
@@ -110,7 +118,7 @@ return {
 				Name = "Box",
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				Position = UDim2.fromScale(0.5, 0.5),
-				Size = UDim2.fromOffset(440, 340),
+				Size = if isInvite then UDim2.fromOffset(320, 242) else UDim2.fromOffset(440, 340),
 				BackgroundTransparency = 1,
 			}),
 		})

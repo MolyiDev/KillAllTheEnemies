@@ -956,7 +956,7 @@ check(count("Missions.StoryScene") == 1, "no opening")
 check(last("Missions.StoryScene").Args[1] == EStoryScenes.CrystalOpening, "another scene")
 check(count("Cutscenes.Arrival") == 0, "the pods came under it")
 check(TimeCore.IsCutscene, "the match is not held")
-run(StoryScenesCore.Seconds(EStoryScenes.CrystalOpening) - 0.2)
+run(StoryScenesCore.HeldSeconds(EStoryScenes.CrystalOpening) - 0.2)
 check(count("Cutscenes.Arrival") == 0, "the pods came before its end")
 check(RoundService.State == RoundService.ERoundState.Idle, "the countdown began under it")
 run(0.4)
@@ -1009,7 +1009,7 @@ local function openWith(opening: any, case: any)
 		skip()
 		run(SKIP + 0.1)
 	else
-		run(StoryScenesCore.Seconds(opening.Scene) + 0.1)
+		run(StoryScenesCore.HeldSeconds(opening.Scene) + 0.1)
 	end
 	-- The pods were seen to come down: the squad is at them, and on. At the map's own places the last beat of the arrival
 	-- shows them there first.
@@ -1075,7 +1075,7 @@ for _, opening in OPENINGS do
 	lift(players[1])
 	run(0.1)
 	check(told(players[1], "Missions.StoryScene") == 1, "no opening")
-	run(StoryScenesCore.Seconds(opening.Scene) + TAIL + 1)
+	run(StoryScenesCore.HeldSeconds(opening.Scene) + TAIL + 1)
 	check(not TimeCore.IsCutscene and RoundService.State == ERoundState.Idle, "not waiting after it")
 	check(#standing() == 0, "monsters stand there with nobody to fight them")
 	load(players[2])
@@ -1200,7 +1200,7 @@ newRun("joined under the opening", 1, "TRex")
 startRun()
 run(2)
 join()
-run(StoryScenesCore.Seconds(EStoryScenes.CrystalOpening))
+run(StoryScenesCore.HeldSeconds(EStoryScenes.CrystalOpening))
 check(count("Cutscenes.Arrival") == 1, "somebody joined, and nobody landed")
 check(#last("Cutscenes.Arrival").Args[1] == 2, "who joined has no pod")
 
@@ -1208,7 +1208,7 @@ newRun("restarted under the opening", 1, "TRex")
 startRun()
 run(2)
 restart()
-run(StoryScenesCore.Seconds(EStoryScenes.CrystalOpening) + 0.2)
+run(StoryScenesCore.HeldSeconds(EStoryScenes.CrystalOpening) + 0.2)
 check(count("Missions.StoryScene") == 2, "no opening of its own")
 check(count("Cutscenes.Arrival") == 1, `the pods came {count("Cutscenes.Arrival")} times`)
 
@@ -1225,7 +1225,7 @@ end
 
 for name, data in bossOf do
 	on(mapOf[name])
-	local seconds = StoryScenesCore.Seconds(data.Boss.EndingScene)
+	local seconds = StoryScenesCore.HeldSeconds(data.Boss.EndingScene)
 	newRun(`{name} falls`, 2)
 	startRun()
 	local boss = toBoss(data)
@@ -1400,7 +1400,7 @@ for name, data in bossOf do
 		)
 	end
 	check(TimeCore.IsCutscene, "the match is not held")
-	run(StoryScenesCore.Seconds(data.Boss.EntranceScene) + 0.1)
+	run(StoryScenesCore.HeldSeconds(data.Boss.EntranceScene) + 0.1)
 	check(not TimeCore.IsCutscene and shields == 1, "the fight did not start")
 end
 
@@ -1484,7 +1484,7 @@ end
 
 on("FossilDig")
 local OPENING = EStoryScenes.CrystalOpening
-local LENGTH = StoryScenesCore.Seconds(OPENING)
+local LENGTH = StoryScenesCore.HeldSeconds(OPENING)
 -- What a slow client does, and the seconds after which the scene starts (nil: never).
 local SLOW: { { Name: string, Starts: number?, Do: () -> () } } = {
 	{
@@ -1575,7 +1575,7 @@ local function toHug(name: string, size: number, isOut: boolean)
 	hit(players[1], boss, 1e7)
 	flush()
 	check(TimeCore.IsCutscene and count(HUG) == 0, "the hug came over his ending")
-	run(StoryScenesCore.Seconds(data.Boss.EndingScene) - 0.1)
+	run(StoryScenesCore.HeldSeconds(data.Boss.EndingScene) - 0.1)
 	check(count(HUG) == 0 and restsOpened == 0, "a rest under his ending")
 	run(0.2)
 	RoundService.Stop()
@@ -1698,7 +1698,7 @@ for _, scene in StoryScenesService.Names() do
 	local why = StoryScenesService.Play(string.lower(scene))
 	check(why == nil and count("Missions.StoryScene") == before + 1, `{scene}: {why}`)
 	check(StoryScenesService.Play(scene) ~= nil, `{scene} played twice at once`)
-	run(StoryScenesCore.Seconds(EStoryScenes[scene]) + 0.1)
+	run(StoryScenesCore.HeldSeconds(EStoryScenes[scene]) + 0.1)
 	check(not TimeCore.IsCutscene, `{scene} holds the match`)
 end
 check(StoryScenesService.Play("nothing") ~= nil, "a scene of no name")

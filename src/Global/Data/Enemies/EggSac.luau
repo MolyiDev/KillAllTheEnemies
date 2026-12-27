@@ -16,10 +16,14 @@ local data: TData.TEnemy = {
 	IndexIcon = EIcons.EnemyEggSac,
 	IndexSilhouette = EIcons.EnemyEggSacSilhouette,
 	AnimationSet = "EggSac",
-	Colors = {
-		Skin = Color3.fromRGB(233, 213, 170),
-		Top = Color3.fromRGB(255, 58, 42),
-		Legs = Color3.fromRGB(233, 213, 170),
+	Pieces = {
+		Of = "Silk",
+		Bricks = {
+			Color3.fromRGB(240, 234, 222),
+			Color3.fromRGB(233, 213, 170),
+			Color3.fromRGB(240, 234, 222),
+		},
+		Hero = Color3.fromRGB(233, 213, 170),
 	},
 	Glow = Color3.fromRGB(255, 70, 50),
 	CollisionSize = Vector3.new(4, 5.2, 4),

@@ -10,12 +10,13 @@
 -- level 24), Unlock (the pass bought 1.8 s in: PREMIUM rings, the locks come off one
 -- after another and their CLAIMs grow in), Premium (the pass owned, both rows claimed to 20 of 23), Far (level 412, to
 -- show the road builds only what is in view), Refused (UNLOCK pressed with no pass made yet: it shakes), Close (shutting
--- 1.8 s in), for `rur-native sequence`. The group-owned images 403 offline, so they are swapped for the local PNGs
+-- 1.8 s in), Waiting (LV 4 while 1,255 XP waits in ORDERS), for `rur-native sequence`. The group-owned images 403 offline, so they are swapped for the local PNGs
 -- they were made from.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
+local BakedLooks = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.BakedLooks)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local GemPayout = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GemPayout)
 local LevelRewardsCore = require(ReplicatedStorage.Shared.Core.LevelRewardsCore)
@@ -51,6 +52,9 @@ local SWAPS = {
 	[Icons.IMAGE] = ROOT .. "Icons.png",
 	[Icons.PANEL_TEXTURE] = ROOT .. "PanelTexture.png",
 }
+for page, image in BakedLooks.Pages do
+	SWAPS[image] = `file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/baked/BakedPage{page}.png`
+end
 local MOMENT_AT = 0.2
 local LATE_AT = 1.8
 local WIND_UP = 0.3
@@ -91,6 +95,7 @@ return {
 			"Far",
 			"Refused",
 			"Close",
+			"Waiting",
 		},
 	},
 	story = function(props)
@@ -101,7 +106,12 @@ return {
 		local opensAt = if moment == "Enter" then os.clock() + MOMENT_AT else os.clock() - 5
 		local isFar = moment == "Far" or moment == "FarClaim"
 		-- First: a player at level 4, level 5 and the emote it brings next. Tenth: the same before level 10.
-		local level = if isFar then 412 elseif moment == "First" then 4 elseif moment == "Tenth" then 9 else 23
+		local level = if isFar
+			then 412
+			elseif moment == "First" then 4
+			elseif moment == "Tenth" then 9
+			elseif moment == "Waiting" then 4
+			else 23
 		local free = if moment == "Far"
 			then 405
 			elseif moment == "FarClaim" then 380
@@ -109,6 +119,7 @@ return {
 			elseif moment == "CaughtUp" then 23
 			elseif moment == "First" then 3
 			elseif moment == "Tenth" then 8
+			elseif moment == "Waiting" then 1
 			else 15
 		local premium = if moment == "Premium" then 20 else 1
 		local hasPremium = moment == "Premium"
@@ -134,7 +145,8 @@ return {
 			DealFrom = source(dealFrom),
 			DealTo = source(Parts.LevelAt(placed :: any, top + 520)),
 			Level = source(level),
-			Xp = source(40),
+			Xp = source(if moment == "Waiting" then 73 else 40),
+			WaitingXp = source(if moment == "Waiting" then 1255 else 0),
 			Free = source(free),
 			Premium = source(premium),
 			HasPremium = source(hasPremium),

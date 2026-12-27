@@ -1,7 +1,8 @@
 -- Decides which achievements (AchievementsCore) a player has finished, in the lobby and in a match alike: after every
--- change to their profile their counts are read again, and one whose goal is met is written down and paid in one write
--- (prizes.Grant: there is no claim), the player told (Achievements.Completed) and its badge given (BadgesService).
--- Nothing here counts anything: the goals read what the profile keeps, and what only a run knows is FeatsService's.
+-- change to their profile their counts are read again, and one whose goal is met is written down and its prizes kept
+-- for their next look at the tab in one write (waitingPrizes), the player told (Achievements.Completed) and its badge
+-- given (BadgesService). Nothing here counts anything: the goals read what the profile keeps, and what only a run knows
+-- is FeatsService's.
 --
 -- A console command never finishes one by what it moved: while a player is marked, or in a match anybody has used one
 -- in the run (runCheats), nothing of theirs is judged, and what their counts gain meanwhile is kept aside
@@ -16,11 +17,9 @@ local AnalyticsEventsService = require(ServerScriptService.GlobalServer.Services
 local BadgesService = require(ServerScriptService.GlobalServer.Services.BadgesService)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
 local AchievementsCore = require(ReplicatedStorage.GlobalShared.Core.AchievementsCore)
-local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
-local prizes = require(ServerScriptService.GlobalServer.Utils.prizes)
 local runCheats = require(ServerScriptService.GlobalServer.Utils.runCheats)
-local EEconomySources = require(ReplicatedStorage.Types.Enums.EEconomySources)
+local waitingPrizes = require(ServerScriptService.GlobalServer.Utils.waitingPrizes)
 local EPlaceIds = require(ReplicatedStorage.Types.Enums.EPlaceIds)
 local ESystems = require(ReplicatedStorage.Types.Enums.ESystems)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
@@ -44,8 +43,8 @@ local nextJudgeAt = 0
 local lastCounts: { [Player]: { [string]: number } } = {}
 local wasMarked: { [Player]: true } = {}
 
--- Writes `finished` down at `stamp`, pays them in the same write and tells the player. `isEarned`: played for, not
--- given by a command. Returns whether it did.
+-- Writes `finished` down at `stamp`, keeps their prizes in the same write and tells the player. `isEarned`: played for,
+-- not given by a command. Returns whether it did.
 local function finish(
 	player: Player,
 	finished: { AchievementsCore.TAchievement },
@@ -53,14 +52,15 @@ local function finish(
 	isEarned: boolean
 ): boolean
 	local isWritten = DatabaseService.Update(player, function(profile)
-		local paying = table.create(#finished)
-		for index, entry in finished do
+		for _, entry in finished do
 			profile.Achievements[entry.Name] = stamp
-			paying[index] = entry.Prizes
+			waitingPrizes.Keep(profile, "Achievements", {
+				Name = entry.Name,
+				Prizes = entry.Prizes,
+				IsGiven = not isEarned,
+				Title = entry.GivesTitle,
+			})
 		end
-		prizes.Grant(profile, PrizesCore.Merge(paying))
-		local source = if isEarned then EEconomySources.Achievement else EEconomySources.Console
-		AnalyticsEventsService.SetSource(profile, source)
 
 		return true
 	end)
@@ -159,8 +159,8 @@ function AchievementsService.Give(player: Player, entries: { AchievementsCore.TA
 end
 
 -- The admin panel's taking: `entries` off the save, to be finished again. What they paid is kept, and so is a Roblox
--- badge: Roblox lets no game take one back. One whose goal is met stays, or it would be finished and paid again at
--- once. Returns how many were taken and how many stayed for that.
+-- badge: Roblox lets no game take one back; prizes not got yet go with it. One whose goal is met stays, or it would be
+-- finished and paid again at once. Returns how many were taken and how many stayed for that.
 function AchievementsService.Take(player: Player, entries: { AchievementsCore.TAchievement }): (number, number)
 	local profile = DatabaseService.Get(player)
 	if not profile then return 0, 0 end
@@ -183,6 +183,9 @@ function AchievementsService.Take(player: Player, entries: { AchievementsCore.TA
 			-- Finished again, it plays its moment again.
 			if seen then seen[entry.Name] = nil end
 		end
+		waitingPrizes.Take(draft, "Achievements", function(waiting: TProfile.TWaitingPrize): boolean
+			return draft.Achievements[waiting.Name] == nil
+		end)
 		return true
 	end)
 

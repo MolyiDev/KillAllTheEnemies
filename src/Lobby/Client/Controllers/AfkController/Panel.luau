@@ -34,6 +34,9 @@ local Layout = table.freeze({
 	GAP = 26,
 	LEFT = 28,
 	RIGHT = 560,
+	-- The snacks found, between the title and the session's clock.
+	SNACKS_X = 316,
+	SNACKS_TEXT = 26,
 	TITLE_Y = 34,
 	CHIPS_Y = 82,
 	CHIP_PICTURE = 46,
@@ -343,6 +346,23 @@ function Panel.Build(
 		}),
 		Heading.Info({ Text = session, Glyph = EIcons.Stopwatch }, {
 			Position = UDim2.fromOffset(Layout.RIGHT, Layout.TITLE_Y),
+		}),
+		Lettered.Amount({
+			Name = "Snacks",
+			Lead = EIcons.BoxSnack,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromOffset(Layout.SNACKS_X, Layout.TITLE_Y),
+			Size = Layout.SNACKS_TEXT,
+			Color = Palette.Gold,
+			Text = function()
+				return `+{state.Snacks()}`
+			end,
+			Clock = state.Now,
+			SlamAt = state.SnackAt,
+			Visible = function()
+				return state.Snacks() > 0
+			end,
+			ZIndex = 5,
 		}),
 		create("Frame")({
 			Name = "Chips",

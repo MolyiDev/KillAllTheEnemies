@@ -7,6 +7,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Parts = require(script.Parent.Parts)
+local TextFit = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextFit)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
@@ -83,6 +84,11 @@ function Path.Build(spec: TSpec, props: { [any]: any }): Frame
 	local left = derive(function(): number
 		if spec.WonAt and since() < fullAt then return math.max(1, spec.Of - spec.Before) end
 		return math.max(1, spec.Of - spec.Filled())
+	end)
+
+	local promise = derive(function(): string
+		if left() == 1 then return Translate.T("THE NEXT ONE!") end
+		return Translate.F("IN {count} BOXES OR LESS", { count = left() })
 	end)
 
 	local pieces: { any } = {}
@@ -235,17 +241,13 @@ function Path.Build(spec: TSpec, props: { [any]: any }): Frame
 			Size = UDim2.fromOffset(spec.Width - 145, 30),
 			BackgroundTransparency = 1,
 			FontFace = Sentence.Font,
-			TextSize = Look.TEXT,
+			TextSize = TextFit.Fit(promise, Look.TEXT, spec.Width - 145),
 			TextColor3 = Sentence.Color,
 			TextXAlignment = Enum.TextXAlignment.Right,
 			RichText = true,
 			AutoLocalize = false,
 			Text = function()
-				return Sentence.Rich(
-					if left() == 1
-						then Translate.T("THE NEXT ONE!")
-						else Translate.F("IN {count} BOXES OR LESS", { count = left() })
-				)
+				return Sentence.Rich(promise())
 			end,
 			ZIndex = 5,
 		}),

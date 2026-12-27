@@ -230,7 +230,7 @@ local function grid(
 	-- is seen.
 	local looks = vide.untrack(function()
 		return Sections.LooksFor(slot, owns, function(look): boolean
-			return look.Piece == nil and Parts.IsNew(state, look.Id)
+			return look.Piece == nil and Parts.IsDealtFirst(state, look.Id)
 		end)
 	end)
 	local room = source(1)

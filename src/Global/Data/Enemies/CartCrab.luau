@@ -17,10 +17,15 @@ local data: TData.TEnemy = {
 	AnimationSet = "CartCrab",
 	IsCreature = true,
 	Sounds = { Group = "Enemies.CartCrab", Idle = "Idle", Attack = "Attack", Death = "Death" },
-	Colors = {
-		Skin = Color3.fromRGB(112, 116, 128),
-		Top = Color3.fromRGB(176, 34, 38),
-		Legs = Color3.fromRGB(233, 213, 170),
+	Pieces = {
+		Of = "Metal",
+		Bricks = {
+			Color3.fromRGB(233, 213, 170),
+			Color3.fromRGB(233, 213, 170),
+			Color3.fromRGB(112, 118, 136),
+			Color3.fromRGB(214, 122, 46),
+		},
+		Hero = Color3.fromRGB(214, 122, 46),
 	},
 	-- No wider than 4, the cave's narrowest ways (NestWalker has the why).
 	CollisionSize = Vector3.new(4, 5.6, 4),

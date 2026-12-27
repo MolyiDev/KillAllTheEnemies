@@ -12,7 +12,8 @@ The look is **not anime**: stud-style maps (LEGO-like bricks at real scale), a s
 pixelated** (its texture painted in sharp pixels, sampled `Pixelated` in the game) **in the one house style** (Models.md, "The house style": any new model or
 texture, unless the user asks for another), **its pixels connected round every corner** (Models.md 135), at **one pixel
 size: 8 a stud as the game draws it** for what stands in the world, the packs' 20 for what is held (Models.md 90). The
-designer's UI spec is `UI Matt.rbxl`, inventoried in `UIMatt.md`. `Plan.md` is the status and what is still to do.
+designer's UI spec is `UI Matt.rbxl`, inventoried in `UIMatt.md`. **No blood, gore, wounds or severed parts, in anything drawn, painted or
+named** (`ContentRating.md`: what the game tells Roblox's questionnaire, and the look that keeps it true). `Plan.md` is the status and what is still to do.
 **`Architecture.md` has each system's detail** (weapons, classes, equipment and paint, bosses, the lobby's rooms, the
 AFK world, Studio probes): read its section before changing that system. **`Bravo.md` is who the squad's four are** (the
 user's, written in stone): read it before posing, voicing or staging one of them. **"Scene N" is a scene of the tutorial's

@@ -3,11 +3,11 @@ local EBoxesIds = require(ReplicatedStorage.Types.Enums.Data.EBoxesIds)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local TData = require(ReplicatedStorage.Types.TData)
 
--- The first cosmetic box (PlanCosmeticBoxes.md): kept from players until its screen and its stand are in.
+-- The first cosmetic box (PlanCosmeticBoxes.md).
 local data: TData.TBox = {
 	Id = EBoxesIds.Animal,
 	Name = "Animal Box",
-	Enabled = false,
+	Enabled = true,
 	Price = 1000,
 	Snacks = 1,
 	-- The best first, as its screen shows them.

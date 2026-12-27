@@ -20,7 +20,7 @@ local UP = Vector3.yAxis
 
 local Tune = table.freeze({
 	-- A body taken every few frames: its pixels split between the hue and its deep third, never more of them.
-	GORE = {
+	TAKE = {
 		Core = NumberRange.new(1, 1),
 		Bars = NumberRange.new(3, 5),
 		Sparks = NumberRange.new(5, 8),
@@ -89,8 +89,8 @@ local Tune = table.freeze({
 	SPIKE_TALL = NumberRange.new(3, 5),
 	SPIKE_LEAN = 32,
 	-- A body taken: this many painted shards and cubes of fire thrown on off the horns.
-	GORE_SHARDS = 2,
-	GORE_CUBES = 2,
+	TAKE_SHARDS = 2,
+	TAKE_CUBES = 2,
 	-- The roar: its shockwave is a wave of spikes rolling out round the charger in rings (how far out of its reach, how
 	-- many, how tall, times the body's size), each down again as the next comes up; and tongues of fire out of the mouth.
 	ROAR_RINGS = { { 0.42, 8, 6 }, { 0.68, 12, 5.2 }, { 0.9, 16, 3.6 } },
@@ -308,9 +308,9 @@ function bullRushFx.HeapFrame(
 end
 
 -- A body was taken onto the horns `at` (its chest), along the charge's `way`.
-function bullRushFx.Gore(at: Vector3, way: Vector3)
-	minotaurFx.Burst("Gore", Tune.GORE, at, way)
-	for _ = 1, Tune.GORE_SHARDS do
+function bullRushFx.Take(at: Vector3, way: Vector3)
+	minotaurFx.Burst("Take", Tune.TAKE, at, way)
+	for _ = 1, Tune.TAKE_SHARDS do
 		local side = Vector3.new(-way.Z, 0, way.X) * random:NextNumber(-1, 1)
 		paintedShapes.Fling(
 			minotaurFx.Shapes,
@@ -321,7 +321,7 @@ function bullRushFx.Gore(at: Vector3, way: Vector3)
 			random:NextNumber(0.35, 0.5)
 		)
 	end
-	minotaurFx.Cubes(at, Tune.GORE_CUBES, NumberRange.new(34, 52), NumberRange.new(14, 30), 0.7, way, 50)
+	minotaurFx.Cubes(at, Tune.TAKE_CUBES, NumberRange.new(34, 52), NumberRange.new(14, 30), 0.7, way, 50)
 end
 
 -- The charge `casterId` runs is braking: the hooves dig in.

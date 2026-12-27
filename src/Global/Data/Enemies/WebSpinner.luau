@@ -18,10 +18,14 @@ local data: TData.TEnemy = {
 	AnimationSet = "WebSpinner",
 	IsCreature = true,
 	Sounds = { Group = "Enemies.WebSpinner", Idle = "Idle", Attack = "Attack", Death = "Death" },
-	Colors = {
-		Skin = Color3.fromRGB(58, 36, 48),
-		Top = Color3.fromRGB(240, 234, 222),
-		Legs = Color3.fromRGB(255, 70, 48),
+	Pieces = {
+		Of = "Bone",
+		Bricks = {
+			Color3.fromRGB(233, 213, 170),
+			Color3.fromRGB(198, 174, 132),
+			Color3.fromRGB(233, 213, 170),
+		},
+		Hero = Color3.fromRGB(233, 213, 170),
 	},
 	CollisionSize = Vector3.new(3, 12.5, 3),
 	Mass = 2,

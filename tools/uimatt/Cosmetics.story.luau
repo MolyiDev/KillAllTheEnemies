@@ -379,14 +379,17 @@ return {
 		local dap, seven = EEmotesIds.Dap, EEmotesIds.SixSeven
 		local wave, throws = EEmotesIds.Wave, EEmotesIds.RockPaperScissors
 		local emoteLayout = if moment == "EmoteEquip"
-			then wheelOf(dap, seven, wave, 0)
-			elseif moment == "EmoteHeld" then wheelOf(dap, seven, wave, wave)
-			elseif moment == "EmoteFull" then { dap, seven, wave, 0, 0, 0, 0, 0 }
+			then wheelOf(0, seven, wave, 0)
+			elseif moment == "EmoteHeld" then wheelOf(dap, seven, wave, EEmotesIds.Gangnam)
+			elseif moment == "EmoteFull" then { 0, seven, wave, 0, 0, 0, 0, 0 }
 			elseif moment == "EmoteMore" then wheelOf(EEmotesIds.Huss, EEmotesIds.Aura, EEmotesIds.Floss, wave)
-			else wheelOf(dap, seven, wave, throws)
+			else wheelOf(0, seven, wave, throws)
 		vide.batch(function()
 			local owned = { [seven] = true, [wave] = true, [throws] = true }
 			local new = { [throws] = true }
+			if moment == "EmoteHeld" then
+				owned[dap], owned[EEmotesIds.Gangnam] = true, true
+			end
 			if moment == "EmoteMore" then
 				owned = { [wave] = true, [EEmotesIds.Huss] = true, [EEmotesIds.Aura] = true, [EEmotesIds.Floss] = true }
 				new = { [EEmotesIds.Floss] = true }
@@ -449,6 +452,11 @@ return {
 			RefusedAt = source(-math.huge),
 			IsHelpOpen = source(false),
 			HelpAt = source(-math.huge),
+			GuideStage = source(0),
+			ExitAway = source(0),
+			IsHowToOpen = source(false),
+			HowToAt = source(-math.huge),
+			HowToShownAt = source(-math.huge),
 			OwnedLooks = source(ownedLooks),
 			-- A crown's aura won and not looked at: "!" on AURA; the horns, NEW on HEAD's grid.
 			Unseen = source(if moment == "Head" then { [aura] = true } else {}),

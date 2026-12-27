@@ -93,6 +93,8 @@ local Timing = table.freeze({
 	ROLL = 0.5,
 	ROLL_DELAY = 0.15,
 	ROLL_STAGGER = 0.07,
+	-- The amounts come with their page: from this far left of their place, short of their pictures.
+	AMOUNT_SLIDE = 10,
 	SHEEN_DELAY = 0.28,
 	SHEEN = 0.6,
 	HERO_ROW = 1,
@@ -625,11 +627,16 @@ local function runPay(): Frame
 	})
 end
 
--- What it pays: each number rolls from what it was to what it is, for another mission or a harder one.
+-- What it pays. A harder pick rolls each number on from what it was; another mission's come as the rest of its page
+-- does, the old ones gone first, counting up from nothing. Never bigger than their place: a slam ran them under the
+-- next prize's picture and the armor.
 local function prizes(state: Types.TLobbyState, elapsed: () -> number): Frame
 	local words = { "GEMS", "XP" }
 	local changedAt = derive(function(): number
 		return math.max(state.MissionAt(), state.DifficultyAt())
+	end)
+	local isHeat = derive(function(): boolean
+		return state.DifficultyAt() > state.MissionAt()
 	end)
 	local function worth(slot: number, id: number, difficulty: string): number
 		local mission = MissionsCore.Of(id) or MissionsCore.LIST[1]
@@ -638,18 +645,35 @@ local function prizes(state: Types.TLobbyState, elapsed: () -> number): Frame
 	end
 	local band = {}
 	for slot, picture in Parts.PRIZE_PICTURES do
+		local cameAfter = Timing.OUT + Timing.ROLL_STAGGER * (slot - 1)
+		local since = derive(function(): number
+			return state.Now() - state.MissionAt()
+		end)
 		local value = derive(function(): number
 			local to = worth(slot, state.PickMission(), state.PickDifficulty())
-			local isHeat = state.DifficultyAt() > state.MissionAt()
-			local from = if isHeat
-				then worth(slot, state.PickMission(), state.DifficultyFrom())
-				else worth(slot, state.MissionFrom(), state.PickDifficulty())
-			local t = Progress(state.Now(), changedAt(), Timing.ROLL, Timing.ROLL_DELAY + Timing.ROLL_STAGGER * slot)
 			local opening = ScreenMotion.Count(state.IsChoosing(), elapsed(), 0.2 + 0.05 * slot)
-			return math.floor((from + (to - from) * Motion.Out(t)) * opening + 0.5)
+			if isHeat() then
+				local from = worth(slot, state.PickMission(), state.DifficultyFrom())
+				local t =
+					Progress(state.Now(), changedAt(), Timing.ROLL, Timing.ROLL_DELAY + Timing.ROLL_STAGGER * slot)
+				return math.floor((from + (to - from) * Motion.Out(t)) * opening + 0.5)
+			end
+			if since() < cameAfter then return worth(slot, state.MissionFrom(), state.PickDifficulty()) end
+			return math.floor(to * ScreenMotion.Count(true, since(), cameAfter) * opening + 0.5)
+		end)
+		local faded = derive(function(): number
+			if isHeat() then return 0 end
+			if since() < cameAfter then return Progress(since(), 0, Timing.OUT) end
+			return 1 - Motion.Out(Progress(since(), cameAfter, Timing.FADE))
+		end)
+		local slide = derive(function(): number
+			if isHeat() or since() < cameAfter then return 0 end
+			local t = Progress(since(), cameAfter, Timing.LINE)
+			return -math.round(Timing.AMOUNT_SLIDE * (1 - Motion.Decelerate(t)))
 		end)
 		local lift = derive(function(): number
-			return Motion.Bump(Progress(state.Now(), changedAt(), 0.42, 0.3 + Timing.ROLL_STAGGER * slot))
+			local after = if isHeat() then 0.3 + Timing.ROLL_STAGGER * slot else cameAfter
+			return Motion.Bump(Progress(state.Now(), changedAt(), 0.42, after))
 		end)
 		band[slot] = create("Frame")({
 			Name = words[slot],
@@ -668,14 +692,16 @@ local function prizes(state: Types.TLobbyState, elapsed: () -> number): Frame
 				ZIndex = 5,
 				create("UIScale")({
 					Scale = function()
-						return 1 + (if state.DifficultyAt() > state.MissionAt() then 0.34 else 0.16) * lift()
+						return 1 + 0.16 * lift()
 					end,
 				}),
 			}),
-			-- Lettered in its prize's colour; a change slams it in, cooling from white.
+			-- Lettered in its prize's colour; a harder pick lights it white, cooling as it rolls.
 			Lettered.Words({
 				AnchorPoint = Vector2.new(0, 0.5),
-				Position = UDim2.new(0, 60, 0.5, 0),
+				Position = function()
+					return UDim2.new(0, 60 + slide(), 0.5, 0)
+				end,
 				Text = function()
 					if slot == 1 then return `+{Components.Commas(value())}` end
 					return Translate.F("+{xp} XP", { xp = value() })
@@ -684,9 +710,9 @@ local function prizes(state: Types.TLobbyState, elapsed: () -> number): Frame
 				Size = Layout.PRIZE_TEXT,
 				Color = Parts.PRIZE_COLORS[slot],
 				Clock = state.Now,
-				SlamAt = function(): number
-					return changedAt() + Timing.ROLL_DELAY + Timing.ROLL_STAGGER * slot
-				end,
+				SlamAt = state.DifficultyAt,
+				IsHeld = true,
+				TextTransparency = faded,
 				TextXAlignment = Enum.TextXAlignment.Left,
 				ZIndex = 5,
 			}),

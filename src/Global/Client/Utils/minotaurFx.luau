@@ -29,7 +29,7 @@ local roll = burstLayers.Roll
 local KIT = "MinotaurFx"
 local UP = Vector3.yAxis
 
--- The kit's colours, white-hot to blood (make_minotaur_effects_rbxmx.py's).
+-- The kit's colours, white-hot to deep red (make_minotaur_effects_rbxmx.py's).
 minotaurFx.STEEL = Color3.fromRGB(255, 250, 238)
 minotaurFx.PALE = Color3.fromRGB(255, 222, 170)
 minotaurFx.EMBER = Color3.fromRGB(255, 132, 64)

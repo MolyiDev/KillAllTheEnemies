@@ -1024,7 +1024,7 @@ function boulderRunShow.Squash(feet: Vector3, count: number, kills: number)
 	-- A gulp: its stones swell and its heart flares.
 	swell(current, math.min(Tune.SQUASH_SWELL * (1 + (count - 1) * Tune.SQUASH_SWELL_EACH), Tune.SQUASH_SWELL_MOST))
 	current.Heat = math.min(current.Heat + Tune.SQUASH_FLARE, 1)
-	if count >= Tune.COMBO_WORD then Context.Word(middleOf(current) + UP * current.Radius, `SPLAT x{count}`) end
+	if count >= Tune.COMBO_WORD then Context.Word(middleOf(current) + UP * current.Radius, `SQUASH x{count}`) end
 
 	current.Kills = math.max(current.Kills, kills)
 	bar.Kills = current.Kills

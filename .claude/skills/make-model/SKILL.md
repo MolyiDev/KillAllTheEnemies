@@ -19,6 +19,9 @@ it can be". Ask nothing a Plan file or the models already answer; make the call 
 **Every model and texture is in THE HOUSE STYLE (Models.md, "The house style": open its sheets before anything else), unless the user asks for another style**: then
 that one, for that model alone. A kind's section gives its numbers, joints, hold and budget; its look is the house style's, whatever an older section shows.
 
+**No blood, wounds, raw flesh or severed parts**, in the shape, the paint, the icon or a concept prompt (`ContentRating.md`): the game's age rating depends on it. A torn end is a clean cut or a dark
+hollow with something in it (crystals, silk, bone); a head as a prop is a mask; red stays for cloth, eyes, wax, stone, crystals.
+
 **Its pixels connect round every corner** (Models.md 135, asked for "always"): the grid the faces share is laid first, then painted. A band, ring, liquid or edge line that stops or steps at an edge of the
 mesh sends the model back. So does one that is MISSING: a line that comes out as teeth along a slanted edge is laid straight (135's table says how for each kind), never dropped, thinned away, or moved onto the bevel; the shadow under a piece and the
 little pattern of cells stay too.
@@ -36,6 +39,7 @@ current method and its "Before building the next one" list, where it has one, is
 
 | Kind | Models.md | Textures.md 4 | Start from | Budget, pixel |
 | --- | --- | --- | --- | --- |
+| Gun after a real one | **142** | the pack's own faces (`grid.py`) | **`GunSources/PackRemade/README.md`**, then `Scar` (the style) | 580 to 760 triangles; the photo's proportions, never taller |
 | Gun, launcher, held gadget | 18, 20, 21, 23 (grips by the hold code), 29, 32, 35, 55, 56, 65, 66, 74 | the kit's | `GunSources/BlockyPack` (`guns.py`, `check_winding.py`) and the newest gun's folder | 20 a stud held; plain boxes few, a taper a mesh |
 | Melee weapon, staff | 26, 28, 34, 38, 50, 54 | | the newest of them | reads vertical; a staff stands on the floor |
 | Thrown thing, projectile | 27, 30, 31, 49, 58, 69 | "A thing 14 pixels tall" | the newest of them | budgeted against a zombie's 500 triangles |
@@ -152,14 +156,16 @@ From the user's own corrections:
    The allow lines go in the report: they are decisions the user may overrule. It lists a few things on models the user
    passed, so a line is a thing to look at, not proof of a fault.
    **`python3 tools/models/connected.py <model>.bbmodel -v`**: `ragged` and `jumps` by piece; then follow every band, ring, seam and edge line round its corners by eye (`weld_views.py`, zoom 2 or more, six
-   sides). The number sorts, the eye decides: 3% ragged was sent back. `bands.py` for every ring, groove and level.
+   sides). The number sorts, the eye decides: 3% ragged was sent back. `bands.py` for every ring, groove and level. `bent.py`: 0 flats whose pixels lean left then right.
    **On a repaint of anything they have seen**: `python3 tools/models/marks.py <original> <now> --top 30 --sheet out.png` against the ORIGINAL, every patch looked at: made straight is fine, gone or moved is not. Then the whole model, original beside now, front, back, over, under.
+   **`python3 tools/models/seams.py <model>.bbmodel`**: 0 slivers (a side under half a pixel out of the one it meets reads as a mistake; the SCAR's sight, sent back twice).
 2. **The kind's own checks**: `check_winding.py` (guns; Roblox draws one side of a face), `unseen.py` or the kit's
    survey, the worn kit's fit counts and `Assets/models/Equipment/check_faces.py` (flicker), `tools/pixel_density.py`
    with `--units` and `--scale` (8 a stud as the game draws it, 20 for held things).
 3. **The three lean lists** (Models.md 93, step 10), LAST, once the look is right: faces no camera sees, faces buried on
    one bone, stretches under half a pixel. They take off what shows nothing; no shape or detail that shows is cut to
-   reach a number, it is offered. Triangles, bones and pieces against the kind's budget.
+   reach a number, it is offered. Triangles, bones and pieces against the kind's budget. **After them, the margins**: `python3 tools/models/margins.py` on the
+   model says ok (Textures.md, "Bleeding edges": 2 pixels of its own colour round every island, glow map too), or its `--mend` lays it out so.
 4. **By eye, what the checker cannot see**: a piece sunk too far ("the Strap is inside the Foot"), a piece a little
    out of what it sits in ("strut_c ... go a little out"), a mark turned the wrong way (a skull on a spatula, a whip, a
    guitar and a dice cup was turned 90 degrees each time: its top points along the weapon), the hold (run the hold code
@@ -176,6 +182,7 @@ What the user corrected most, and where each is caught:
 | broken diagonals, holes in the paint, a flipped texture | ~9 | `check.py` diagonal, stretch, see, flipped |
 | "the pixels don't really connect with each other and are cutted out", "still don't connect clearly" | 2 (every model) | the grid before the paint; `connected.py`; bands followed round the corners |
 | "it actually loses some detail", "you lost some detail ... the little shadow", "you made it lose its little pattern", "Is that on purpose?" | 4 (dozens of models, 2026-12-24) | nothing is given up for straight pixels: Models.md 135; `marks.py --sheet` against the original |
+| "bleeding edges", "a green glow in the edges" | 3 (57 models in the game, 2026-12-26) | `margins.py`, step 5.3 |
 | left and right not mirrored | ~8 | `check.py` shape, paint |
 | "save what you learned in the md files" | 7 | step 7, unasked |
 | not like the model it comes from | ~5 | step 2, measured |
@@ -215,4 +222,4 @@ what was not seen (Studio, the game). Name the Blockbench tab.
   building the next one" list), Textures.md and memory, without being asked**. A new rule the checker could find goes
   into `tools/models/check.py` with the model that showed it.
 - Uploading it into the game is the user's next request ("Upload the X onto the game and make its VFX"), not part of
-  this one. Then: `Assets/models/UPLOAD_ROUND5.md` (the chain, the texture packs), and its picture is the model rendered (`Relics/icons.py`), never a prompt.
+  this one. Then: `Assets/models/UPLOAD_ROUND5.md` (the chain, the texture packs), `tools/models/margins.py` on the very files sent, and its picture is the model rendered (`Relics/icons.py`), never a prompt.

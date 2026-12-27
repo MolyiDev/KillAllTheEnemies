@@ -13,6 +13,7 @@ local Heading = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Headi
 local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local Sentence = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Sentence)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local BoxesCore = require(ReplicatedStorage.GlobalShared.Core.BoxesCore)
@@ -408,7 +409,7 @@ function Screen.Build(state: Types.TBoxesState, actions: Types.TBoxesActions, vi
 	end
 
 	-- The skip pass: the wave's own skip arrows on a plate as tall as the dropdown. Under them what it is now: its
-	-- price while it is not owned, then ON (green, ringed) or OFF.
+	-- price while it is not owned, then ON (green, ringed) or OFF. Not there for whoever may not buy it.
 	local function skipPass(): TextButton
 		local hand = Hand.React("Operate")
 		local function content(isLit: boolean): { Instance }
@@ -462,7 +463,9 @@ function Screen.Build(state: Types.TBoxesState, actions: Types.TBoxesActions, vi
 						}),
 						Lettered.Words({
 							LayoutOrder = 2,
-							Text = tostring(Layout.SKIP_ROBUX),
+							Text = function(): string
+								return tostring(state.SkipPrice())
+							end,
 							IsVerbatim = true,
 							Size = Layout.SKIP_TEXT,
 							Color = Palette.Gold,
@@ -471,6 +474,12 @@ function Screen.Build(state: Types.TBoxesState, actions: Types.TBoxesActions, vi
 					}),
 			}
 		end
+		local function plain(): Frame
+			return Components.DarkPlate(
+				{ Brackets = hand.Rise },
+				{ Name = "Plate", Size = UDim2.fromScale(1, 1), content(false) }
+			)
+		end
 		return Components.Button({
 			Name = "AutoSkip",
 			AnchorPoint = CENTRE,
@@ -478,7 +487,9 @@ function Screen.Build(state: Types.TBoxesState, actions: Types.TBoxesActions, vi
 			Size = UDim2.fromOffset(Layout.SKIP_SIZE, Layout.SKIP_SIZE),
 			BackgroundTransparency = 1,
 			ZIndex = 9,
-			Visible = isRowOut,
+			Visible = function(): boolean
+				return isRowOut() and (state.HasSkip() or state.IsSkipSold())
+			end,
 			Activated = function()
 				hand.Commit()
 				actions.TurnSkip()
@@ -489,8 +500,11 @@ function Screen.Build(state: Types.TBoxesState, actions: Types.TBoxesActions, vi
 					return math.max(0.01, rowGrown() * hand.Scale())
 				end,
 			}),
-			vide.switch(state.IsSkipOn)({
-				[true] = function()
+			vide.switch(derive(function(): string
+				if not state.HasSkip() then return "Sold" end
+				return if state.IsSkipOn() then "On" else "Off"
+			end))({
+				On = function()
 					return Components.Slab({
 						Kind = "Go",
 						Brackets = true,
@@ -499,11 +513,12 @@ function Screen.Build(state: Types.TBoxesState, actions: Types.TBoxesActions, vi
 						end,
 					}, { Name = "Plate", Size = UDim2.fromScale(1, 1), content(true) })
 				end,
-				[false] = function()
-					return Components.DarkPlate(
-						{ Brackets = hand.Rise },
-						{ Name = "Plate", Size = UDim2.fromScale(1, 1), content(false) }
-					)
+				Off = function()
+					return plain()
+				end,
+				-- (Reading `hand` keeps it its own closure: one shared by two cases is one component to vide.switch.)
+				Sold = function()
+					return if hand then plain() else nil
 				end,
 			}),
 			-- Its name, under the hand.
@@ -564,6 +579,35 @@ function Screen.Build(state: Types.TBoxesState, actions: Types.TBoxesActions, vi
 			ZIndex = 9,
 			Activated = actions.Feed,
 		}),
+		-- Free snacks alone work for them, so with none left they are told where those are.
+		vide.show(function(): boolean
+			return state.IsRestricted() and state.Snacks() <= 0 and not state.IsComplete()
+		end, function()
+			return create("TextLabel")({
+				Name = "Earned",
+				AnchorPoint = CENTRE,
+				Position = UDim2.fromOffset(Layout.OPEN.X, Layout.EARNED_Y),
+				Size = UDim2.fromOffset(660, 64),
+				BackgroundTransparency = 1,
+				FontFace = Sentence.Font,
+				TextSize = Sentence.SIZE,
+				TextColor3 = Sentence.Color,
+				TextWrapped = true,
+				TextYAlignment = Enum.TextYAlignment.Bottom,
+				TextTransparency = function()
+					return 1 - math.clamp(rowGrown(), 0, 1)
+				end,
+				Text = "Levels, daily rewards, spins and missions give you snacks.",
+				ZIndex = 9,
+				create("UIStroke")({
+					Color = Palette.Ink,
+					Thickness = 2,
+					Transparency = function()
+						return 1 - math.clamp(rowGrown(), 0, 1)
+					end,
+				}),
+			})
+		end),
 		Components.FadeGroup("Counters", into, { Size = UDim2.fromScale(1, 1), ZIndex = 20 }, {
 			Snacks.Gems(state.Gems, function(): number
 				local one = state.Opening()
@@ -576,8 +620,10 @@ function Screen.Build(state: Types.TBoxesState, actions: Types.TBoxesActions, vi
 			Snacks.Plus(false, function()
 				actions.Shop(false)
 			end),
-			Snacks.Plus(true, function()
-				actions.Shop(true)
+			vide.show(state.IsSnackSold, function()
+				return Snacks.Plus(true, function()
+					actions.Shop(true)
+				end)
 			end),
 		}),
 		Kept.Part(skipPass),

@@ -1,5 +1,5 @@
 -- The Crystal Siege's panel (EventsController.Siege.Bar), up for the whole event (EventPanel): the time left draining
--- from a teal bar, the crystal's health in the players' bar (HealthBar) in its colours, GET ON A TURRET! (or a gunner's
+-- from a teal bar, the crystal's health in a HealthBar of its colours, GET ON A TURRET! (or a gunner's
 -- count to the dome's burst) under it, and columns of this player's souls and the prize step they reach. Its per-frame
 -- sync and its landing live here too (Sync, Started), so HudController's main chunk spends no local on it (it is at
 -- Luau's 200-local limit).

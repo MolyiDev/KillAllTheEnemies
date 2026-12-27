@@ -257,6 +257,13 @@ Motes.THEMES = table.freeze({
 	-- Gems (every pack, by its section): a shower of gems, falling and turning, glinting as they go.
 	Gems = recolored(GEM_SHOWER, { Theme.Color.Gem, Palette.White, GEM_PALE, Palette.Violet }),
 	DoubleGems = recolored(GEM_SHOWER, { Theme.Color.Gem, Palette.Pink, Palette.White, GEM_PALE }),
+	-- Box Snacks (every pack): crumbs falling and turning, bone, glaze and ham.
+	Snacks = recolored(GEM_SHOWER, {
+		Color3.fromRGB(250, 238, 210),
+		Color3.fromRGB(255, 176, 84),
+		Color3.fromRGB(206, 92, 58),
+		Palette.White,
+	}),
 	-- The passes, each as its card is painted. VIP: gold dust rising and shimmering.
 	Vip = recolored(DUST, { Palette.Gold, GOLD_PALE, Palette.White }),
 	-- Double XP: rank sparks climbing fast.

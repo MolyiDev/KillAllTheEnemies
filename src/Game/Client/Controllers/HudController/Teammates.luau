@@ -1,27 +1,35 @@
 --!nonstrict
--- Every squadmate's health bar over their head: the player's own bar (HealthBar), smaller, seen through walls so a hurt
--- friend is found. Up while their body stands and is drawn. No name on it (the user's, 2026-12-16), and Roblox's own
+-- Every squadmate's health bar over their head: the player's own bar (PlayerBar), smaller, seen through walls so a hurt
+-- friend is found. Up while their body stands and is drawn; far off or off the screen it is not worked out at all. No name on it (the user's, 2026-12-16), and Roblox's own
 -- over the head is off on their bodies (HudController), where it would sit in the bar.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
+local Workspace = game:GetService("Workspace")
 local vide = require(ReplicatedStorage.Packages.vide)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
+local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local viewEdges = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.viewEdges)
 local BarJuice = require(script.Parent.BarJuice)
-local HealthBar = require(script.Parent.HealthBar)
+local HealthUpgrade = require(script.Parent.HealthUpgrade)
 local Overhead = require(script.Parent.Overhead)
+local PlayerBar = require(script.Parent.PlayerBar)
 local Types = require(script.Parent.Types)
 
 local source = vide.source
 
 -- The bar, in design px, and the most studs off the camera it is drawn.
-local WIDTH = 130
-local HEIGHT = 16
+local WIDTH = 134
+local HEIGHT = 19
 local MAX_DISTANCE = 250
--- The clock runs this long past a blow (its chips' flight) or the bar coming up or going (Overhead.LEAVE_SECONDS).
-local MOTION_SECONDS = 0.8
+-- Studs round the head the bar and what it throws reach (viewEdges looks a little past the screen on top of it).
+local REACH = 5
+-- The clock runs this long past a blow or a heal (PlayerBar) or the bar coming up or going (Overhead.LEAVE_SECONDS).
+local MOTION_SECONDS = math.max(PlayerBar.MOTION_SECONDS, Overhead.LEAVE_SECONDS)
 
 local Teammates = {}
 
+-- For HudController, whose main chunk is at its 200 locals.
+Teammates.IsLow = PlayerBar.IsLow
 Teammates.WIDTH = WIDTH
 Teammates.HEIGHT = HEIGHT
 
@@ -49,9 +57,13 @@ function Teammates.Add(mates: Types.TMates, player: Player, body: Model, head: B
 		Head = head,
 		Chase = BarJuice.NewChase(0),
 		Max = source(0),
+		MaxHealth = source(0),
+		GrowsFrom = 0,
+		LandAt = source(-math.huge),
 		Track = BarJuice.NewTrack(),
 		ShownAt = source(-math.huge),
 		HiddenAt = source(-math.huge),
+		IsInView = source(false),
 	}
 	local list = table.clone(mates.List())
 	table.insert(list, mate)
@@ -66,8 +78,20 @@ local function isDrawn(head: BasePart): boolean
 	return head.LocalTransparencyModifier < 0.5 and head.Transparency < 0.99
 end
 
--- Steps every bar by `dt` toward the health the server last said of its player (`healthOf`: health, max).
-function Teammates.Step(mates: Types.TMates, healthOf: (player: Player) -> (number, number), now: number, dt: number)
+local function isInView(head: BasePart): boolean
+	local at = head.Position
+	return (at - Workspace.CurrentCamera.CFrame.Position).Magnitude < MAX_DISTANCE and not viewEdges.IsOff(at, REACH)
+end
+
+-- Steps every bar by `dt` toward the health the server last said of its player (`healthOf`: health, max). Returns whether
+-- one of them is low, and so breathes (state.Breath).
+function Teammates.Step(
+	mates: Types.TMates,
+	healthOf: (player: Player) -> (number, number),
+	now: number,
+	dt: number
+): boolean
+	local isAnyLow = false
 	for _, mate in mates.List() do
 		local health, max = healthOf(mate.Player)
 		if max <= 0 then continue end
@@ -77,23 +101,50 @@ function Teammates.Step(mates: Types.TMates, healthOf: (player: Player) -> (numb
 		if isUp ~= wasUp then
 			local at = if isUp then mate.ShownAt else mate.HiddenAt
 			at(now)
+			-- Its coming and going too, out of view: they are read off the clock when it is back.
+			mates.Stir(now + MOTION_SECONDS)
 		end
 
-		-- Coming up, or its max changed (a bought level): put there, no blow and no heal.
-		local isSnap = (isUp and not wasUp) or max ~= mate.Max()
-		local bite = BarJuice.Step(mate.Chase, health, max, dt, now, isSnap)
-		mate.Max(max)
-		BarJuice.Write(mate.Track, mate.Chase, bite, health / max, now)
-		if bite > 0 or isUp ~= wasUp then mates.Stir(now + MOTION_SECONDS) end
+		local wasInView, isSeen = mate.IsInView(), isInView(mate.Head)
+		mate.IsInView(isSeen)
+		if not isSeen then continue end
+
+		-- A level they bought: their bar grows into it as your own does (HudController's updateHealth), with the health
+		-- held back by as much.
+		local isComingUp = not wasInView or (isUp and not wasUp)
+		if max ~= mate.MaxHealth() then
+			local isBought = isUp and not isComingUp and max > mate.MaxHealth()
+			mate.GrowsFrom = if isBought then mate.Max() else max
+			mate.LandAt(if isBought then now else -math.huge)
+			mate.MaxHealth(max)
+			if isBought then mates.Stir(now + PlayerBar.LEVEL_SECONDS) end
+		end
+		local grown = Motion.Decelerate(Motion.Progress(now, mate.LandAt(), HealthUpgrade.Timing.GROW))
+		local drawnMax = mate.GrowsFrom + (max - mate.GrowsFrom) * grown
+		local drawn = math.max(health - (max - drawnMax), 0)
+
+		-- Coming up, into view or growing: put there, no blow and no heal.
+		local isSnap = isComingUp or drawnMax ~= mate.Max()
+		local bite, given = BarJuice.Step(mate.Chase, drawn, drawnMax, dt, now, isSnap)
+		mate.Max(drawnMax)
+		BarJuice.Write(mate.Track, mate.Chase, bite, drawn / drawnMax, now, given)
+		if bite > 0 or given > 0 then mates.Stir(now + MOTION_SECONDS) end
+		if isUp and PlayerBar.IsLow(health, max) then isAnyLow = true end
 	end
+
+	return isAnyLow
 end
 
 function Teammates.Bar(state: Types.THudState, mate: Types.TMate, props: { [any]: any }): Frame
-	return HealthBar.Draw(state, {
+	return PlayerBar.Build(state, {
+		Width = WIDTH,
+		Height = HEIGHT,
 		Track = mate.Track,
 		Max = mate.Max,
-		Cell = HealthBar.CELL,
-		MaxCells = HealthBar.MAX_CELLS,
+		MaxHealth = mate.MaxHealth,
+		Landed = PlayerBar.Landed(state.Now, mate.LandAt),
+		IsShown = mate.IsInView,
+		IsMate = true,
 	}, props)
 end
 

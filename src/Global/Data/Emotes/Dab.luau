@@ -10,7 +10,6 @@ local data: TData.TEmote = {
 	Enabled = true,
 	Title = "DAB",
 	Rarity = "Uncommon",
-	Description = "Hit them with it. Best right after a boss falls.",
 	Icon = EIcons.EmoteDab,
 	Kind = "Solo",
 	Dance = "Dab",

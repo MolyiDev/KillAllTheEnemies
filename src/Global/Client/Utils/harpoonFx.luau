@@ -17,6 +17,7 @@ local builtAhead = require(script.Parent.builtAhead)
 local burstLayers = require(script.Parent.burstLayers)
 local fxLater = require(script.Parent.fxLater)
 local harpoonAction = require(script.Parent.harpoonAction)
+local heldFx = require(script.Parent.heldFx)
 local kitLayers = require(script.Parent.kitLayers)
 local thrownPieces = require(script.Parent.thrownPieces)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
@@ -86,7 +87,7 @@ local Tune = table.freeze({
 		Sparks = NumberRange.new(5, 8),
 		Spray = NumberRange.new(5, 8),
 		Shade = NumberRange.new(2, 4),
-		Gore = NumberRange.new(4, 7),
+		Chips = NumberRange.new(4, 7),
 	},
 	SINK_BURST = {
 		Core = NumberRange.new(1, 1),
@@ -234,7 +235,7 @@ harpoonFx.Tune = Tune
 -- floor it walked on, its chest height, and a seed for its wobble.
 type THeld = { Id: number, Slot: number, CaughtAt: number, From: CFrame, Floor: number, Chest: number, Seed: number }
 
--- One harpoon out, on os.clock: its holder and the tool it left, the line it flies (the head it left from, its unit way
+-- One harpoon out, on heldFx.Now: its holder and the tool it left, the line it flies (the head it left from, its unit way
 -- and how far out it stops, as the server said or this client's own guess until then; where it stops and the way it is
 -- drawn flying from the muzzle there, kept from those), its speed, the bodies on its line and how far out each is (the
 -- next yet to be reached), when it was fired, where its tip started (the muzzle's harpoon), the drawn harpoon's scale at
@@ -288,7 +289,7 @@ type THarpoon = {
 	Line: TLine?,
 }
 
-local kit = kitLayers.New({ Stain = true, Under = true, Wash = true, Shock = true, Echo = true })
+local kit = heldFx.Kit(kitLayers.New({ Stain = true, Under = true, Wash = true, Shock = true, Echo = true }))
 local slabs = brokenFloor.NewPool("HarpoonSlabs", Tune.SLABS)
 local bricks = thrownPieces.NewPool("HarpoonBricks", Tune.BRICKS)
 bricks.Landed = thrownPieces.BrickLanded
@@ -312,7 +313,7 @@ local random = Random.new()
 local lobbyParams: RaycastParams? = nil
 
 local function later(delay: number, run: () -> ())
-	fxLater.Add(laters, os.clock() + delay, run)
+	fxLater.Add(laters, heldFx.Now() + delay, run)
 end
 
 local function templates(): Instance?
@@ -735,7 +736,7 @@ local function reach(harpoon: THarpoon, now: number)
 		local dragged = harpoonFx.OnDrag
 		if dragged and #harpoon.Heap == 1 then dragged(harpoon, at.Position) end
 		bodies.Drive(id, function()
-			return heldFrame(harpoon, held, os.clock())
+			return heldFrame(harpoon, held, heldFx.Now())
 		end)
 	end
 end
@@ -769,7 +770,7 @@ local function flash(at: Vector3, strength: number)
 	local peak = math.min(Tune.LIGHT_BRIGHTNESS * strength, 0.8)
 	made.Brightness = peak
 	made.Enabled = true
-	lightFrom, lightPeak = os.clock(), peak
+	lightFrom, lightPeak = heldFx.Now(), peak
 end
 
 -- The floor broken round the stop: a crater of its own chunks, and bricks thrown out of it, more for a bigger pile.
@@ -1025,7 +1026,7 @@ export type THandle = THarpoon
 
 -- A harpoon fired now. Returns its handle, for the server's word (Confirm).
 function harpoonFx.Fire(shot: TShot): THandle
-	local now = os.clock()
+	local now = heldFx.Now()
 	local muzzle = shot.Muzzle()
 	local muzzleAt = if muzzle then muzzle.WorldPosition else shot.Origin
 	local muzzleWay = if muzzle then muzzle.WorldCFrame.LookVector else shot.Way
@@ -1114,7 +1115,7 @@ builtAhead.Add("HarpoonFx", slabs, bricks, function()
 	return partsOf("Rubble", rubble), partsOf("Debris", debris)
 end)
 
--- When `holder`'s harpoons are all home (os.clock): never while one is still flying out, 0 with none out. The next
+-- When `holder`'s harpoons are all home (heldFx.Now): never while one is still flying out, 0 with none out. The next
 -- shot waits for it (HarpoonController), as the server does.
 function harpoonFx.HomeAt(holder: Model): number
 	local latest = 0
@@ -1139,7 +1140,7 @@ end
 
 -- `timeScale` runs the broken floor and the bricks slower (a match's clock); nil is real time.
 function harpoonFx.Step(timeScale: number?)
-	local now = os.clock()
+	local now = heldFx.Now()
 	if #laters > 0 then fxLater.Step(laters, now) end
 	brokenFloor.Step(slabs, timeScale)
 	thrownPieces.Step(bricks, timeScale)

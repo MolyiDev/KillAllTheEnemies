@@ -1835,11 +1835,12 @@ end
 
 -- ============================== EXIT and the dim ==============================
 
-local function exitButton(state: Types.TLobbyState, actions: Types.TLobbyActions): TextButton
+-- `away`: how far it is out of the way of whoever speaks on another page (0 to 1).
+local function exitButton(state: Types.TLobbyState, actions: Types.TLobbyActions, away: (() -> number)?): TextButton
 	return ExitButton.Build(function(): number
 		-- No way out but the tutorial's own while it runs: GOOBER's line stands here.
 		if lobbyGuide.IsOn() then return 1 end
-		return ScreenMotion.Gone(state.IsClassesOpen(), elapsedOf(state))
+		return math.max(ScreenMotion.Gone(state.IsClassesOpen(), elapsedOf(state)), if away then away() else 0)
 	end, actions.CloseClasses, { ZIndex = 5 })
 end
 
@@ -1885,6 +1886,9 @@ end
 export type TOtherPage = {
 	Pieces: { Instance },
 	FadeSeconds: number,
+	-- What it lays over the whole screen, the tabs and EXIT too, and how far it needs EXIT out of its way.
+	Over: any?,
+	ExitAway: (() -> number)?,
 }
 
 -- The screen, built once; it is drawn only while it is up or leaving. `equipment` is the EQUIPMENT tab's page, nil
@@ -2013,7 +2017,8 @@ function Classes.Build(state: Types.TLobbyState, actions: Types.TLobbyActions, e
 				}),
 				pageGroup("Tabs", closeShown, { tabs(state, actions) }),
 			}),
-			exitButton(state, actions),
+			exitButton(state, actions, if equipment then equipment.ExitAway else nil),
+			if equipment then equipment.Over else nil,
 		}),
 	})
 end

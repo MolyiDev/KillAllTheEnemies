@@ -98,25 +98,13 @@ function EmotesService.SetField(made: TField)
 	field = made
 end
 
--- Puts the emotes `ids` that `player` has just got on their wheel, those there is room for.
-local function placeNew(player: Player, ids: { number })
-	if not DatabaseService.Get(player) then return end
-	DatabaseService.Update(player, function(profile)
-		local isPlaced = false
-		for _, id in ids do
-			if EmotesCore.PlaceNew(profile, id) then isPlaced = true end
-		end
-		return isPlaced
-	end)
-end
-
 -- What a player owns and what their wheel holds, and both as one string: a profile's change of anything else leaves it.
 local function heldBy(profile: TProfile.TProfile): ({ number }, { number }, string)
 	local owned = {}
 	for _, emote in DataCore.Emotes.All do
 		if EmotesCore.Owns(profile, emote) then table.insert(owned, emote.Id) end
 	end
-	local layout = EmotesCore.LayoutOf(profile.Emotes)
+	local layout = EmotesCore.LayoutOf(profile)
 
 	return owned, layout, `{table.concat(owned, ",")}|{table.concat(layout, ",")}`
 end
@@ -137,13 +125,6 @@ local function sync(player: Player)
 		if not isSeen and not (toldOf and toldOf[emote.Name]) then table.insert(untold, id) end
 	end
 	ServerNetworkEmotes.Sync.Fire(player, owned, layout, new, untold)
-	-- One just got goes on the wheel by itself, after the write that gave it.
-	for _, id in untold do
-		if not table.find(layout, id) then
-			task.defer(placeNew, player, untold)
-			return
-		end
-	end
 end
 
 -- `mutate` a copy of the player's emotes; false from it writes nothing.
@@ -372,6 +353,7 @@ EmotesService.OnStart = function()
 end
 
 EmotesService.OnDataLoaded = function(player: Player)
+	DatabaseService.Update(player, EmotesCore.DropLocked)
 	sync(player)
 	-- Hands already out as they came in, and dances under way.
 	for other, held in playing do
@@ -441,8 +423,8 @@ ClientNetworkEmotes.Place.On(function(player: Player, slot: number, emoteId: num
 	if not profile then return end
 	local isOpen = EmotesCore.IsOpen(profile.Emotes, slot)
 	if isOpen and (emoteId == 0 or (emote and emote.Enabled and EmotesCore.Owns(profile, emote))) then
-		change(player, function(save)
-			EmotesCore.Place(save, slot, emoteId)
+		DatabaseService.Update(player, function(draft)
+			EmotesCore.Place(draft, slot, emoteId)
 			return true
 		end)
 	end

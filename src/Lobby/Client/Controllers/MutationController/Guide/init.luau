@@ -8,13 +8,8 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
-local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
-local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
-local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
-local Pad = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Pad)
 local Reveal = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Reveal)
-local Spotlight = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Spotlight)
 local speak = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Radio.speak)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
@@ -23,7 +18,11 @@ local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.u
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local PotionsCore = require(ReplicatedStorage.GlobalShared.Core.PotionsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
-local burstPieces = require(script.Parent.Parent.Parent.Utils.burstPieces)
+local Asks = require(script.Parent.Parent.Parent.Utils.gooberLesson.Asks)
+local Goober = require(script.Parent.Parent.Parent.Utils.gooberLesson.Goober)
+local Plate = require(script.Parent.Parent.Parent.Utils.gooberLesson.Plate)
+local Stage = require(script.Parent.Parent.Parent.Utils.gooberLesson.Stage)
+local Timeline = require(script.Parent.Parent.Parent.Utils.gooberLesson.Timeline)
 local Brew = require(script.Parent.Brew)
 local Mutate = require(script.Parent.Mutate)
 local Parts = require(script.Parent.Parts)
@@ -33,8 +32,6 @@ local Screen = require(script.Parent.Screen)
 local Trail = require(script.Parent.Trail)
 local Types = require(script.Parent.Types)
 local Gift = require(script.Gift)
-local Goober = require(script.Goober)
-local Stage = require(script.Stage)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
 local create = vide.create
@@ -80,14 +77,8 @@ local Tune = table.freeze({
 	TO_HELP = 3.6,
 	HUSH = 0.2,
 	OVER = 1.3,
-	-- A button lit and not pressed is louder after this long; one nowhere on the screen, or a brew never answered, this
-	-- long, and the player is let go.
-	LOUDER = 4,
-	LOST = 8,
+	-- A brew never answered this long, and the player is let go.
 	UNANSWERED = 10,
-	LOOK_EVERY = 0.1,
-	-- A burst's pieces are let go after this.
-	BURST_SECONDS = 1.4,
 	-- The climb's knocks: each step's place is Brew's.
 	STEP_SECONDS = 0.3,
 })
@@ -105,7 +96,7 @@ local SEAT: Goober.TPlace = table.freeze({
 	Bubble = Vector2.new(1010, 1002),
 	Room = Vector2.new(930, 92),
 })
-local SKIP_AT = Vector2.new(1560, 1002)
+local SKIP_AT = Vector2.new(1625, 1002)
 local MOUTH = Vector2.new(0, 55)
 local UNLIT = table.freeze({ Color = Palette.White, Alpha = 0 })
 
@@ -120,6 +111,9 @@ export type THost = {
 	-- The server is asked for the gift, and told it is over.
 	Take: () -> (),
 	Done: () -> (),
+	-- Asks whether to skip it for good, `run` if so (LessonSkipController); whether that is up.
+	AskSkip: (run: () -> ()) -> (),
+	IsAsking: () -> boolean,
 	TurnTab: (tab: number) -> (),
 	-- The potion brewed is drawn in its slot (the server has been asked).
 	Slot: (potionId: number) -> (),
@@ -181,7 +175,7 @@ function Guide.New(host: THost, hasGift: boolean): TGuide
 		return UiClock.Now() - start
 	end
 
-	local stage = Stage.New(host.Gui, state.Scale)
+	local stage = Stage.New(host.Gui, "MutationGuide", state.Scale, since)
 	local gifts = if hasGift then Gift.Plan(RECIPE.Shards, Tune.SPIT) else {}
 	local first, second = RECIPE.Shards[1], RECIPE.Shards[2]
 	if Parts.Shard(first).Cost < Parts.Shard(second).Cost then
@@ -200,6 +194,8 @@ function Guide.New(host: THost, hasGift: boolean): TGuide
 		ToHelp = vide.source(math.huge),
 		SkipFrom = vide.source(math.huge),
 		SkipTo = vide.source(math.huge),
+		GotItFrom = vide.source(math.huge),
+		GotItTo = vide.source(math.huge),
 	}
 	-- When each pick lands in its slot.
 	local pickLandsAt = { math.huge, math.huge }
@@ -207,66 +203,14 @@ function Guide.New(host: THost, hasGift: boolean): TGuide
 
 	-- ---------- What is still to come ----------
 
-	local events: { { At: number, Run: () -> () } } = {}
-	local function on(at: number, run: () -> ())
-		local index = #events + 1
-		while index > 1 and events[index - 1].At > at do
-			index -= 1
-		end
-		table.insert(events, index, { At = at, Run = run })
-	end
+	local timeline = Timeline.New(host.IsAsking)
+	local on = timeline.On
 	local function play(cue: string)
 		SoundsCore.PlayUINamed("UI.Welcome", cue)
 	end
 
-	-- ---------- What is drawn for a moment ----------
-
-	local passing: { { Until: number, Drop: () -> () } } = {}
-	-- What `build` makes, on `parent` until `untilAt`: gone the moment it is over, or its clocks would run to the end.
-	local function show(parent: Frame, untilAt: number, build: () -> { Instance })
-		local pieces: { Instance } = {}
-		local release = vide.root(function()
-			pieces = build()
-		end)
-		for _, piece in pieces do
-			piece.Parent = parent
-		end
-		table.insert(passing, {
-			Until = untilAt,
-			Drop = function()
-				release()
-				for _, piece in pieces do
-					piece:Destroy()
-				end
-			end,
-		})
-	end
-
-	type TBurst = { Center: Vector2, Size: number, Color: Color3, Chips: number, Glow: number, ZIndex: number }
-	local function burst(parent: Frame, spec: TBurst)
-		local t = clock()
-		show(parent, t + Tune.BURST_SECONDS, function()
-			return {
-				create("Frame")({
-					Name = "Burst",
-					Size = UDim2.fromScale(1, 1),
-					BackgroundTransparency = 1,
-					ZIndex = spec.ZIndex,
-					burstPieces.Burst({
-						Since = since,
-						At = t,
-						Center = spec.Center,
-						Size = spec.Size,
-						Color = spec.Color,
-						Chips = spec.Chips,
-						HasRing = false,
-						Glow = spec.Glow,
-						ZIndex = 1,
-						Seed = math.floor(spec.Size) + spec.Chips,
-					}),
-				}),
-			}
-		end)
+	local function burst(parent: Frame, spec: Stage.TBurst)
+		stage.Burst(parent, clock(), spec)
 	end
 
 	-- ---------- What he hands over ----------
@@ -326,52 +270,25 @@ function Guide.New(host: THost, hasGift: boolean): TGuide
 
 	-- ---------- The buttons he asks for ----------
 
-	local light = Spotlight.New(Stage.SPOTLIGHT_ORDER)
-	type TWanted = { Press: string, On: any, Name: string, Color: Color3, Word: string?, Room: number? }
-	local wanted: TWanted? = nil
-	local litAt: number? = nil
-	local askedAt, lookAt = 0, 0
-	local isOver = false
 	local goober: Goober.TGoober
-
-	local function ask(target: TWanted)
-		wanted = target
-		litAt = nil
-		askedAt = clock()
-		lookAt = 0
-	end
+	local asks = Asks.New({
+		Clock = clock,
+		Stage = stage,
+		Face = function(): GuiObject
+			return goober.Head
+		end,
+		Select = host.Select,
+	})
+	local isOver = false
 
 	local function askShard(shardId: number, word: string)
-		ask({
+		asks.Ask({
 			Press = "PickEnergy",
 			On = shardId,
 			Name = `Energy{shardId}`,
 			Color = Parts.Shard(shardId).Color:Lerp(Palette.White, 0.15),
-			Word = word,
+			Call = { Word = word, IsAbove = true },
 		})
-	end
-
-	local function look(t: number)
-		local target = wanted
-		if not target then return end
-		if litAt then
-			if t - litAt >= Tune.LOUDER then light.SetUrgent(true) end
-			return
-		end
-		if t < lookAt then return end
-		lookAt = t + Tune.LOOK_EVERY
-		local button = stage.Find(target.Name)
-		if not button then return end
-		litAt = t
-		light.SetUrgent(false)
-		light.SetLineFrom(goober.Head)
-		light.Focus(
-			button,
-			target.Color,
-			if target.Word then { Word = target.Word, IsAbove = true } else nil,
-			target.Room
-		)
-		if Pad.IsActive() then host.Select(button) end
 	end
 
 	-- ---------- Its end ----------
@@ -381,8 +298,9 @@ function Guide.New(host: THost, hasGift: boolean): TGuide
 	-- Into the ?, from wherever he is.
 	local function goHome(at: number)
 		isLeaving = true
-		table.clear(events)
+		timeline.Clear()
 		At.SkipTo(math.min(at, At.SkipTo()))
+		At.GotItTo(at)
 		on(at, function()
 			goober.Hush()
 		end)
@@ -406,12 +324,27 @@ function Guide.New(host: THost, hasGift: boolean): TGuide
 	end
 
 	local function letGo()
-		wanted = nil
-		light.Clear()
+		asks.Clear()
 		goHome(clock())
 	end
 
+	local function skip()
+		if isOver or isLeaving then return end
+		host.AskSkip(function()
+			if isOver or isLeaving then return end
+			host.Done()
+			letGo()
+		end)
+	end
+
 	-- ---------- The drawing ----------
+
+	local function shownOf(from: () -> number, to: () -> number): () -> number
+		return derive(function(): number
+			local t = since()
+			return Progress(t, from(), 0.25) * (1 - Progress(t, to(), 0.2))
+		end)
+	end
 
 	local release = vide.root(function()
 		goober = Goober.New({
@@ -510,56 +443,34 @@ function Guide.New(host: THost, hasGift: boolean): TGuide
 		end).Parent =
 			stage.Under
 
-		local hand = Hand.React("Operate")
-		local skipUp = derive(function(): number
-			local t = since()
-			return Progress(t, At.SkipFrom(), 0.25) * (1 - Progress(t, At.SkipTo(), 0.2))
-		end)
-		Components.Button({
+		Plate.Build({
 			Name = "Skip",
-			AnchorPoint = CENTRE,
-			Position = UDim2.fromOffset(SKIP_AT.X, SKIP_AT.Y),
-			Size = UDim2.fromOffset(130, 60),
-			BackgroundTransparency = 1,
-			ZIndex = 60,
-			Visible = derive(function(): boolean
-				return skipUp() > 0
-			end),
-			Activated = function()
-				if skipUp() < 1 or isOver then return end
-				hand.Commit()
-				host.Done()
-				letGo()
+			Word = Plate.SKIP,
+			At = function(): Vector2
+				return SKIP_AT
 			end,
-			hand.Events,
-			create("UIScale")({
-				Scale = function()
-					return skipUp() * hand.Scale()
-				end,
-			}),
-			Components.DarkPlate({ Brackets = hand.Rise }, {
-				Size = UDim2.fromScale(1, 1),
-				Hand.WashLayer(hand, 3, 3),
-				Lettered.Words({
-					AnchorPoint = CENTRE,
-					Position = UDim2.fromScale(0.5, 0.5),
-					Text = "SKIP",
-					Size = 26,
-					MaxWidth = 110,
-					Color = Palette.Lavender,
-					ZIndex = 4,
-				}),
-			}),
-			-- B does it on a pad.
-			Components.PadGlyph(function(): Enum.KeyCode?
-				return if Pad.IsActive() then Enum.KeyCode.ButtonB else nil
-			end, 36, { AnchorPoint = CENTRE, Position = UDim2.fromScale(1, 0), ZIndex = 8 }),
+			Shown = shownOf(At.SkipFrom, At.SkipTo),
+			Press = skip,
+		}).Parent =
+			stage.Over
+		-- His goodbye: taught by then, there is nothing to skip.
+		Plate.Build({
+			Name = "GotIt",
+			Word = "GOT IT",
+			At = function(): Vector2
+				return SKIP_AT
+			end,
+			Color = Palette.White,
+			Shown = shownOf(At.GotItFrom, At.GotItTo),
+			Press = function()
+				if not isOver and not isLeaving then letGo() end
+			end,
 		}).Parent =
 			stage.Over
 	end)
 
 	local function showGift(gift: Gift.TGift)
-		show(stage.Under, gift.LandAt + Trail.TAIL_SECONDS, function()
+		stage.Show(stage.Under, gift.LandAt + Trail.TAIL_SECONDS, function()
 			return Gift.Build(gift, since, BIG.At + MOUTH, function(): Vector2
 				return raised(Mutate.CardAt(gift.Id))
 			end)
@@ -575,7 +486,7 @@ function Guide.New(host: THost, hasGift: boolean): TGuide
 		local flask = function(): Vector2
 			return raised(Mutate.FlaskAt())
 		end
-		show(stage.Over, endAt, function()
+		stage.Show(stage.Over, endAt, function()
 			return {
 				create("Frame")({
 					Name = "Prize",
@@ -622,7 +533,7 @@ function Guide.New(host: THost, hasGift: boolean): TGuide
 		local function share(t: number): number
 			return math.clamp((t - thrownAt) / Tune.FLIGHT, 0, 1)
 		end
-		show(stage.Under, thrownAt + Tune.FLIGHT + Trail.TAIL_SECONDS, function()
+		stage.Show(stage.Under, thrownAt + Tune.FLIGHT + Trail.TAIL_SECONDS, function()
 			return Trail.Build({
 				Since = since,
 				Picture = RECIPE.Icon,
@@ -734,10 +645,7 @@ function Guide.New(host: THost, hasGift: boolean): TGuide
 
 	local guide = {}
 
-	function guide.Allows(press: string, target: any): boolean
-		local current = wanted
-		return current ~= nil and litAt ~= nil and current.Press == press and current.On == target
-	end
+	guide.Allows = asks.Allows
 
 	-- Pick `order` lands in its slot a flight after its press at `t`.
 	local function landPick(order: number, shardId: number, t: number)
@@ -758,8 +666,7 @@ function Guide.New(host: THost, hasGift: boolean): TGuide
 	function guide.Pressed(press: string, target: any)
 		if not guide.Allows(press, target) then return end
 		local t = clock()
-		wanted = nil
-		light.Press()
+		asks.Take()
 		if press == "PickEnergy" and target == first then
 			landPick(1, first, t)
 			on(t + Tune.ASK_NEXT, function()
@@ -774,12 +681,12 @@ function Guide.New(host: THost, hasGift: boolean): TGuide
 				goober.Say({ Text = SAYS.Brew, Mood = "Wow", Sign = "Star" })
 			end)
 			on(t + Tune.ASK_NEXT + Tune.LIT, function()
-				ask({ Press = "Brew", Name = "Brew", Color = Palette.Green })
+				asks.Ask({ Press = "Brew", Name = "Brew", Color = Palette.Green })
 			end)
 		elseif press == "Brew" then
 			At.BrewAt(t)
 			At.SkipTo(t)
-			light.Clear()
+			asks.Clear()
 			on(t + 0.2, function()
 				goober.Say({ Text = SAYS.Back, Mood = "Surprised", Sign = "Bang", Size = 50 })
 			end)
@@ -787,7 +694,7 @@ function Guide.New(host: THost, hasGift: boolean): TGuide
 		else
 			local thrownAt = t + Tune.THROW
 			local slottedAt = thrownAt + Tune.FLIGHT
-			light.Clear()
+			asks.Clear()
 			goober.Hush()
 			At.Slotted(slottedAt)
 			showThrow(thrownAt)
@@ -824,8 +731,7 @@ function Guide.New(host: THost, hasGift: boolean): TGuide
 				state.IsOut(false)
 				goober.Say({ Text = SAYS.Next, Mood = "Glad", Sign = "Check" })
 				-- What is left is his goodbye.
-				At.SkipTo(math.huge)
-				At.SkipFrom(clock())
+				At.GotItFrom(clock())
 			end)
 			on(slottedAt + Tune.PERFECT + Tune.MORE, function()
 				goober.Say({ Text = SAYS.More, Mood = "Wink" })
@@ -839,9 +745,7 @@ function Guide.New(host: THost, hasGift: boolean): TGuide
 	function guide.Answered(potion: Types.TPotion?, times: Brew.TTimes?)
 		if At.BrewAt() == math.huge or isLeaving or isOver then return end
 		-- The wait for an answer is over.
-		for index = #events, 1, -1 do
-			if events[index].Run == letGo then table.remove(events, index) end
-		end
+		timeline.Drop(letGo)
 		if not potion or not times then
 			letGo()
 			return
@@ -907,7 +811,7 @@ function Guide.New(host: THost, hasGift: boolean): TGuide
 		end)
 		on(upAt + Tune.ASK_EQUIP, function()
 			-- How long the potion lasts is written 11 px over it.
-			ask({ Press = "EquipShown", Name = "Equip", Color = Palette.Green, Room = 9 })
+			asks.Ask({ Press = "EquipShown", Name = "Equip", Color = Palette.Green, Room = 9 })
 		end)
 	end
 
@@ -930,29 +834,22 @@ function Guide.New(host: THost, hasGift: boolean): TGuide
 	end
 
 	function guide.Skip()
-		if isOver or clock() < At.SkipFrom() or clock() >= At.SkipTo() then return end
-		host.Done()
-		letGo()
+		local t = clock()
+		if isOver or isLeaving then return end
+		if t >= At.GotItFrom() then
+			letGo()
+		elseif t >= At.SkipFrom() and t < At.SkipTo() then
+			skip()
+		end
 	end
 
 	function guide.Step(): boolean
 		if isOver then return false end
 		host.Stir(0.5)
 		local t = clock()
-		-- Taken first: what it runs may ask for more, or drop the rest.
-		while events[1] and events[1].At <= t do
-			table.remove(events, 1).Run()
-		end
-		look(t)
-		if wanted and not litAt and t - askedAt >= Tune.LOST then
-			warn(`[MutationController.Guide] {(wanted :: TWanted).Name} is nowhere: let go`)
-			letGo()
-		end
+		if timeline.Step(t) and not asks.Step(t) then letGo() end
 		goober.Step(t)
-		for index = #passing, 1, -1 do
-			if t < passing[index].Until then continue end
-			table.remove(passing, index).Drop()
-		end
+		stage.Step(t)
 		local shift = jolt(t)
 		if state.Jolt() ~= shift then state.Jolt(shift) end
 		local toHelp = At.ToHelp()
@@ -967,13 +864,8 @@ function Guide.New(host: THost, hasGift: boolean): TGuide
 	function guide.Destroy()
 		if isOver then return end
 		isOver = true
-		wanted = nil
 		speak.Hush()
-		light.Destroy()
-		for _, shown in passing do
-			shown.Drop()
-		end
-		table.clear(passing)
+		asks.Destroy()
 		release()
 		stage.Destroy()
 		vide.batch(function()

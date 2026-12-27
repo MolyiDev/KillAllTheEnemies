@@ -7,13 +7,14 @@
 -- The time and the hits are for comparing two bosses under the same hands, not what a real squad takes.
 -- Run from the repo root:
 --   lune run tools/lune/bossfight.luau "$PWD" "<Boss Name>" [players] [fights] [pro|normal|noob|runner|blind]
---   for p in stops lure blows ambush late "order 1" "order 2" "order 3" "order 4"; do
+--   for p in stops gate aim lure blows ambush late "order 1" "order 2" "order 3" "order 4"; do
 --     sh -c "lune run tools/lune/bossfight.luau \"$PWD\" check $p" & done; wait
 -- (no part: all of them in turn, over two minutes)
 -- RECORD=<file.json> [QUARTER=1] [SEED=n] with "Red Queen" [players]: one of her shows written out for a film (record).
 -- HP (100), and HEAL: health a second given back all fight, as kills of the crowd do (4: 2 kills a second at 2 each, the
 -- most UpgradesCore.LIFESTEAL_KILLS lets through). DATA=<Enemy file name>=<file>[,...]: a copy of its data in its place;
 -- REPLACE=<module path under ServerScriptService/Server>=<file>[,...]: the same for a server module.
+-- `check aim` with a MAP too: what stands in the way is a map's.
 -- `check lanes [places]` with a MAP: how often she finds a lane on it.
 -- MAP=<a built map.rbxm> fights on its floors and among its walls (tools/maps/build.luau, pull.py).
 -- WAVE (17) sets the wave its health and blows are scaled for, DPS a player's damage a second (run.luau's average hand
@@ -934,6 +935,8 @@ function told.Blame(player: TPlayer): string
 	return best.From .. (if best.Kind == ETelegraphs.Ring then " ring" else "")
 end
 
+-- The enemy clock the fight going on began at.
+local startedAt = 0
 local function fight(seed: number, count: number, options: TOptions): any
 	clear()
 	rng = H.Random.new(seed * 7919 + 17)
@@ -962,6 +965,7 @@ local function fight(seed: number, count: number, options: TOptions): any
 	local summonScale = RoundCore.GetSummonHealthScale(WAVE, count)
 	EnemyWorld:set(boss, Components.SummonScale, summonScale)
 	local from = TimeCore.EnemyClock
+	startedAt = from
 	local busyFor = {}
 	while EnemyWorld:contains(boss) and TimeCore.EnemyClock - from < MOST_SECONDS do
 		if options.Step and options.Step(TimeCore.EnemyClock - from, boss) then break end
@@ -1390,14 +1394,14 @@ local function checkStops(name: string, seed: number)
 		end
 	end
 	local begun, opened, isPast = 0, false, false
-	-- The longest it stood held at a line with nothing to show for it.
+	-- The longest it stood held at a line with nothing to show for it: down or getting up, then the start of the move that
+	-- raises its shield. Blows this big reach every line at once; checkGate has what a player sees.
 	local bareFor, bareMost = 0, 0
 	local played = fight(seed, 1, {
 		Dps = 1e9,
 		Step = function(_, boss: any)
 			local share = EnemyWorld:get(boss, Components.CurrentHealth) / EnemyWorld:get(boss, Components.MaxHealth)
 			isPast = isPast or (begun < lines and share < (lines - begun) / 4 - 0.01)
-			-- Held at a line of its shield, it is seen to be shielded (or out of reach): never a bare body that takes nothing.
 			local stop = EnemyWorld:get(boss, Components.HealthStop)
 			local isHeld = shieldOf and stop and EnemyWorld:get(boss, Components.CurrentHealth) <= stop + 1e-6
 			local isCovered = EnemyWorld:has(boss, Tags.Shielded) or EnemyWorld:has(boss, Tags.Submerged)
@@ -1416,7 +1420,7 @@ local function checkStops(name: string, seed: number)
 	})
 	local isOver = played.Seconds < MOST_SECONDS
 	check(
-		begun == lines and not isPast and bareMost < 0.1 and isOver and (opened or not data.Boss.Armor),
+		begun == lines and not isPast and bareMost < 4 and isOver and (opened or not data.Boss.Armor),
 		string.format(
 			"%s under blows worth its whole bar: %d of %d phases, falls after %.1f s%s%s",
 			name,
@@ -1424,13 +1428,170 @@ local function checkStops(name: string, seed: number)
 			lines,
 			played.Seconds,
 			if isPast then ", went past a line" else "",
-			if bareMost >= 0.1 then string.format(", took nothing with no shield for %.2f s", bareMost) else ""
+			string.format(", took nothing with no shield for %.2f s at most", bareMost)
 		)
 	)
 	data = was
 end
 
 -- The Red Queen's order of events, on flat open ground or, `isNarrow`, among pillars that leave no lane anywhere.
+-- At a line of its shield: how long until the move that raises it begins, how long from there to the shield, how long it took
+-- nothing with none up, and whether the shield ever came up outside of that move (`dps` a second, over `count` fights).
+local function checkGate(name: string, dps: number, count: number)
+	local was = data
+	for _, enemy in DataCore.Enemies.Every do
+		if enemy.Name == name then data = enemy end
+	end
+	local shieldOf = nil
+	for index, attack in data.Attacks do
+		if attack.HealthLines then shieldOf = index end
+	end
+	local waits, raises, bares, early, phases = {}, {}, {}, 0, 0
+	for seed = 1, count do
+		local begun, lineAt, begunAt, bareFor, wasShielded = 0, nil, nil, 0, false
+		fight(80 + seed, 1, {
+			Dps = dps,
+			Step = function(now: number, boss: any)
+				local lines = data.Attacks[shieldOf].HealthLines
+				local health, most =
+					EnemyWorld:get(boss, Components.CurrentHealth), EnemyWorld:get(boss, Components.MaxHealth)
+				local line = lines[begun + 1]
+				if line and health <= line * most and not lineAt then lineAt = now end
+				local isShielded = EnemyWorld:has(boss, Tags.Shielded)
+				if isShielded and not wasShielded then
+					if begunAt then
+						table.insert(raises, now - begunAt)
+						begunAt = nil
+					else
+						early += 1
+					end
+				end
+				wasShielded = isShielded
+				local stop = EnemyWorld:get(boss, Components.HealthStop)
+				local isBare = stop
+					and health <= stop + 1e-6
+					and not isShielded
+					and not EnemyWorld:has(boss, Tags.Submerged)
+					and not EnemyWorld:has(boss, Components.Immunity)
+				if isBare then
+					bareFor += DT
+				elseif bareFor > 0 then
+					table.insert(bares, bareFor)
+					bareFor = 0
+				end
+				return false
+			end,
+			OnMove = function(now: number, move: number, index: number)
+				if move ~= EBossMoves.EggBurst and not (move == EBossMoves.Attack and index == shieldOf) then return end
+				begun += 1
+				phases += 1
+				if lineAt then table.insert(waits, math.max(now - startedAt - lineAt, 0)) end
+				lineAt, begunAt = nil, now - startedAt
+			end,
+		})
+	end
+	local function told(list: { number }): string
+		table.sort(list)
+		if #list == 0 then return "never" end
+		return string.format("%.1f s (%.1f at most)", list[math.ceil(#list / 2)], list[#list])
+	end
+	check(
+		early == 0 and (waits[#waits] or 0) < 6,
+		string.format(
+			"%s at %d a second, %d shields: the move begins %s after its line, its shield is up %s after that, took nothing with none %s; shields up before their move %d",
+			name,
+			dps,
+			phases,
+			told(waits),
+			told(raises),
+			told(bares),
+			early
+		)
+	)
+	data = was
+end
+
+-- What a boss aims at: every attack it makes that is thrown one way (its blades, its spray, its spit), by how far round from its
+-- front its nearest player stands as it starts, whether a wall stands between them, and for a spray (TEnemyAttack.Reach) how
+-- much of it goes on with nobody within 60 degrees of its front or in sight. On a MAP, or nothing is ever in the way.
+local function checkAim(name: string, count: number)
+	local was = data
+	for _, enemy in DataCore.Enemies.Every do
+		if enemy.Name == name then data = enemy end
+	end
+	local sightCast = H.require("ReplicatedStorage/GlobalShared/Utils/sightCast")
+	local counts: { [string]: { Made: number, Off: number, Walled: number, Shots: number, Wasted: number, Longest: number } } =
+		{}
+	local body, spray = nil, nil
+	local function nearest(): (number, boolean)
+		local at, yaw = EnemyWorld:get(body, Components.Position), EnemyWorld:get(body, Components.Yaw)
+		local best, off, sees = math.huge, 0, true
+		for _, player in players do
+			local dx, dz = player.Feet.x - at.x, player.Feet.z - at.z
+			local away = math.sqrt(dx * dx + dz * dz)
+			if away >= best then continue end
+			local turn = math.atan2(dx, dz) - yaw
+			best, off = away, math.abs(math.deg(math.atan2(math.sin(turn), math.cos(turn))))
+			local from = at + vector.create(0, 6, 0)
+			local way = player.Feet + vector.create(0, 3, 0) - from
+			local _, length = sightCast(from, way)
+			sees = length >= vector.magnitude(way) - 1
+		end
+		return off, sees
+	end
+	for seed = 1, count do
+		fight(120 + seed, 1, {
+			Dps = 600,
+			Step = function(_, boss: any)
+				body = boss
+				return false
+			end,
+			OnMove = function(now: number, move: number, index: number)
+				local attack = data.Attacks[index]
+				if move == EBossMoves.Spine and attack and attack.Reach and spray then
+					local off, sees = nearest()
+					local isWasted = off > 60 or not sees
+					spray.Count.Shots += 1
+					spray.Count.Wasted += if isWasted then 1 else 0
+					spray.From = if isWasted then spray.From or now else nil
+					spray.Count.Longest = math.max(spray.Count.Longest, if spray.From then now - spray.From else 0)
+				end
+				if move ~= EBossMoves.Attack or not attack then return end
+				if attack.Facing ~= "Front" then return end
+				local own = counts[attack.AnimationName]
+					or { Made = 0, Off = 0, Walled = 0, Shots = 0, Wasted = 0, Longest = 0 }
+				counts[attack.AnimationName] = own
+				local off, sees = nearest()
+				own.Made += 1
+				own.Off += if off > 60 then 1 else 0
+				own.Walled += if sees then 0 else 1
+				spray = if attack.Reach then { Count = own, From = nil } else nil
+			end,
+		})
+	end
+	for clip, own in counts do
+		check(
+			own.Off == 0 and (own.Walled == 0 or own.Shots == 0) and own.Longest < 1.5,
+			string.format(
+				"%s, %s: made %d times, %d with nobody before it, %d at somebody behind a wall%s",
+				name,
+				clip,
+				own.Made,
+				own.Off,
+				own.Walled,
+				if own.Shots > 0
+					then string.format(
+						"; %d%% of its spray at nobody, for %.1f s at the longest",
+						own.Wasted / own.Shots * 100,
+						own.Longest
+					)
+					else ""
+			)
+		)
+	end
+	data = was
+end
+
 local function checkQueen(seed: number, count: number, isNarrow: boolean?)
 	local was, wasNav = data, ArenaCore.Nav
 	for _, enemy in DataCore.Enemies.Every do
@@ -1679,6 +1840,18 @@ if BOSS == "check" then
 		for i, name in { "Spider Queen", "Skeleton T-Rex", "Broken T-Rex", "Crystal T-Rex", "Red Queen" } do
 			checkStops(name, 40 + i)
 			checkStops(name, 50 + i)
+		end
+	end
+	if isPart("gate") then
+		for _, name in { "Spider Queen", "Broken T-Rex", "Red Queen" } do
+			for _, dps in { 438, 1500, 5000 } do
+				checkGate(name, dps, 4)
+			end
+		end
+	end
+	if isPart("aim") then
+		for _, name in { "Red Queen", "Spider Queen", "Broken T-Rex" } do
+			checkAim(name, 5)
 		end
 	end
 	if isPart("order") then

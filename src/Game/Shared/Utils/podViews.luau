@@ -162,14 +162,25 @@ function podViews.Front(frame: CFrame, pods: { CFrame }): TFront
 end
 
 -- The turn at `u` (0 to 1): from the front shot as it was left (`eye` looking at `look`) round the outer side of a
--- player in `frame`, over the heads, onto `pose`, their own view. (The eye, what it looks at.)
-function podViews.Turn(frame: CFrame, eye: Vector3, look: Vector3, pose: CFrame, u: number): (Vector3, Vector3)
+-- player in `frame`, over the heads, onto `pose`, their own view. (The eye, what it looks at.) `isShort`: by the nearer
+-- side instead, one player alone: stood in the middle, either side is the outer one, and which it took hung on their
+-- zoom.
+function podViews.Turn(
+	frame: CFrame,
+	eye: Vector3,
+	look: Vector3,
+	pose: CFrame,
+	u: number,
+	isShort: boolean?
+): (Vector3, Vector3)
 	local goal = pose.Position + pose.LookVector * Tune.AHEAD
 	local from, to = eye - look, pose.Position - goal
 	local start = math.atan2(from.X, from.Z)
 	local sweep = (math.atan2(to.X, to.Z) - start) % (2 * math.pi)
 	-- A growing angle goes from the front to the back by the frame's left.
-	if frame:PointToObjectSpace(goal).X > 0.1 then
+	if isShort then
+		sweep = (sweep + math.pi) % (2 * math.pi) - math.pi
+	elseif frame:PointToObjectSpace(goal).X > 0.1 then
 		sweep -= 2 * math.pi
 	end
 	local angle = start + sweep * u

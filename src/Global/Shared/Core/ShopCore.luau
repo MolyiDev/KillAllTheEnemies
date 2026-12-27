@@ -3,6 +3,7 @@
 -- (TProfile.Entitlements), whether it was bought here, on the game's page, or given.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local BlackMarketCore = require(ReplicatedStorage.GlobalShared.Core.BlackMarketCore)
+local BoxesCore = require(ReplicatedStorage.GlobalShared.Core.BoxesCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EmotesCore = require(ReplicatedStorage.GlobalShared.Core.EmotesCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
@@ -22,7 +23,7 @@ local TProfile = require(ReplicatedStorage.Types.TProfile)
 export type TContent = PrizesCore.TPrize
 
 -- Market: a black market weapon, on no card of the shop (ShopCore.GIFTS).
-export type TSection = "Featured" | "Bundles" | "Gems" | "Passes" | "Market"
+export type TSection = "Featured" | "Bundles" | "Gems" | "Snacks" | "Passes" | "Market"
 
 export type TOffer = {
 	Name: string,
@@ -70,7 +71,7 @@ ShopCore.TRIALS = table.freeze({
 } :: { [string]: boolean })
 
 -- The offer sold for a few days a player (TProfile.StarterEndsAt), counted from the first lobby after their first match:
--- before it they cannot tell what is in it. A deadline shown is a real one: past it the shop, its card, its gift and the
+-- before it they cannot tell what is in it, so it is on show with no deadline (the lobby's badge has its price). A deadline shown is a real one: past it the shop, its card, its gift and the
 -- lobby's badge (StarterPackController) are all gone.
 ShopCore.STARTER = "StarterPack"
 ShopCore.STARTER_SECONDS = 5 * 86400
@@ -168,6 +169,27 @@ local function gemPack(name: string, amount: number, robux: number): TOffer
 		GamePassId = 0,
 		GiftProductId = (EProducts :: any)[`Gift{name}`],
 		Contents = { gems(amount) },
+	}
+end
+
+-- The smallest pack of BOX SNACKS, what the others' bonus is measured against.
+local SMALL_PACK_SNACKS = 3
+local SMALL_SNACKS_ROBUX = 99
+
+-- A paid random item: what a snack opens is drawn (BoxesCore).
+local function snackPack(count: number, robux: number): TOffer
+	local name = `Snacks{count}`
+	return {
+		Name = name,
+		Section = "Snacks",
+		Title = `{count} BOX SNACKS`,
+		Description = `{count} Box Snacks. Each one opens any cosmetic box.`,
+		Robux = robux,
+		ProductId = (EProducts :: any)[name],
+		GamePassId = 0,
+		GiftProductId = (EProducts :: any)[`Gift{name}`],
+		Contents = { PrizesCore.Snacks(count) },
+		IsRandomItem = true,
 	}
 end
 
@@ -332,6 +354,10 @@ ShopCore.OFFERS = table.freeze({
 	gemPack("GemsLarge", 15000, 499),
 	gemPack("GemsHuge", 33000, 999),
 	gemPack("GemsMega", 95000, 2499),
+	snackPack(SMALL_PACK_SNACKS, SMALL_SNACKS_ROBUX),
+	snackPack(8, 249),
+	snackPack(17, 499),
+	snackPack(38, 999),
 	pass(
 		"Vip",
 		"VIP",
@@ -379,6 +405,14 @@ ShopCore.OFFERS = table.freeze({
 	-- STYLE PASS, Name "Colors" (ColorsCore.PASS: the save, the pass and its gift keep the old key): every swatch for
 	-- repainting cosmetics and ADJUST for moving them. A slot's own colour and a look's rest are free.
 	pass("Colors", "STYLE PASS", 199, "Paint your looks any color, every part its own, and move, turn and size them."),
+	-- AUTO SKIP on the box's screen: everything out at once. It touches no odds.
+	pass(
+		"BoxSkip",
+		"AUTO SKIP",
+		99,
+		"Cosmetic boxes open at once: up to ten prizes with no wait. A Legendary still gets its whole show.",
+		true
+	),
 	-- On a card of the shop as well as on their own screens: there the last slot open takes its price away, and with it
 	-- the only place to give one from.
 	slot(
@@ -451,6 +485,9 @@ local NEEDS = table.freeze({
 	EmoteSlot = ESystems.Emotes,
 } :: { [string]: string })
 
+-- What only a cosmetic box makes use of: not sold with no box out.
+local BOX_PASS = "BoxSkip"
+
 -- Passes Roblox itself has off sale, by offer Name: its prompt would only fail. Written by the lobby's client as it asks
 -- for the prices (ShopController), so it is empty on the server.
 ShopCore.OffSale = {} :: { [string]: boolean }
@@ -463,6 +500,7 @@ function ShopCore.IsOnSale(offer: TOffer): boolean
 	if not SwitchesCore.IsProductOn(offer.ProductId) then return false end
 	local needed = if offer.Section == "Market" then ESystems.BlackMarket else NEEDS[offer.Name]
 	if needed and not SwitchesCore.IsSystemOn(needed) then return false end
+	if (offer.Section == "Snacks" or offer.Name == BOX_PASS) and not BoxesCore.HasOut() then return false end
 	for _, content in offer.Contents do
 		local name = content.Name
 		if content.Kind == "Class" then
@@ -541,10 +579,10 @@ function ShopCore.FullTitle(offer: TOffer): string
 	return if offer.Subtitle then `{offer.Title} {offer.Subtitle}` else offer.Title
 end
 
--- Whether `offer` gives paid random items (spins, brews) a restricted player is paid in Gems instead.
+-- Whether `offer` gives paid random items (spins, brews, snacks) a restricted player is paid in Gems instead.
 function ShopCore.HasRandomContent(offer: TOffer): boolean
 	for _, content in offer.Contents do
-		if content.Kind == "Spins" or content.Kind == "Brews" then return true end
+		if PrizesCore.IsRandom(content.Kind) then return true end
 	end
 
 	return false
@@ -555,9 +593,13 @@ function ShopCore.HasPass(profile: TProfile.TProfile, name: string): boolean
 	return profile.Entitlements[name] == true
 end
 
--- Whether `offer` can give this profile nothing more: a pass held, a slot of which every one is open, a market weapon owned.
+-- Whether `offer` can give this profile nothing more: a pass held, a slot of which every one is open, a market weapon
+-- owned, or a pack of snacks that would take them past the most they may hold (one paid for all the same is granted).
 function ShopCore.IsOwned(profile: TProfile.TProfile, offer: TOffer): boolean
 	if offer.GamePassId ~= 0 then return ShopCore.HasPass(profile, offer.Name) end
+	if offer.Section == "Snacks" then
+		return BoxesCore.SnacksOf(profile.Snacks, false) + (offer.Contents[1].Amount :: number) > BoxesCore.MAX_SNACKS
+	end
 	if not offer.HasOwnGrant then return false end
 	local content = offer.Contents[1]
 	if content.Kind == "OutfitSlots" then
@@ -569,7 +611,8 @@ function ShopCore.IsOwned(profile: TProfile.TProfile, offer: TOffer): boolean
 end
 
 -- Everything an offer gives, counted in Gems (a gun or a class at its price, a spin or a brew at RANDOM_ITEM_GEMS, an
--- slot at its Robux in the smallest Gem pack). A piece of equipment has no price.
+-- slot at its Robux in the smallest Gem pack). A piece of equipment has no price, and a pack of snacks is told by its
+-- bonus alone (SnacksBonus).
 function ShopCore.GemsWorth(offer: TOffer): number
 	local worth = 0
 	for _, content in offer.Contents do
@@ -608,6 +651,12 @@ end
 function ShopCore.GemsBonus(offer: TOffer): number
 	local amount = offer.Contents[1].Amount :: number
 	return amount / (offer.Robux * BASE_GEMS_PER_ROBUX) - 1
+end
+
+-- The share more snacks than the smallest pack gives for the same Robux.
+function ShopCore.SnacksBonus(offer: TOffer): number
+	local amount = offer.Contents[1].Amount :: number
+	return amount / offer.Robux * (SMALL_SNACKS_ROBUX / SMALL_PACK_SNACKS) - 1
 end
 
 -- What the Gems a run pays are multiplied by.

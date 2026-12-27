@@ -17,6 +17,7 @@ local ShopService = require(ServerScriptService.GlobalServer.Services.ShopServic
 local VisitsService = require(ServerScriptService.GlobalServer.Services.VisitsService)
 local LobbyService = require(script.Parent.LobbyService)
 local AfkCore = require(ReplicatedStorage.Shared.Core.AfkCore)
+local BoxesCore = require(ReplicatedStorage.GlobalShared.Core.BoxesCore)
 local ConfigsCore = require(ReplicatedStorage.GlobalShared.Core.ConfigsCore)
 local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
@@ -49,6 +50,7 @@ type TSession = {
 	NextAt: number,
 	Gems: number,
 	Xp: number,
+	Snacks: number,
 	-- Whether the profile has loaded: nothing is paid before.
 	IsLoaded: boolean,
 	ArrivedAt: number,
@@ -56,6 +58,7 @@ type TSession = {
 
 local isAfkWorld = AfkCore.IsAfkWorld()
 local rates = AfkCore.ReadRates(nil)
+local random = Random.new()
 local sessions: { [Player]: TSession } = {}
 -- os.clock() of each player's last move asked for, and the players being moved now.
 local movedAt: { [Player]: number } = {}
@@ -78,6 +81,7 @@ function AfkService.SendSession(player: Player)
 		math.floor(now - session.StartedAt),
 		session.Gems,
 		session.Xp,
+		session.Snacks,
 		math.max(session.NextAt - now, 0),
 		rates.IntervalSeconds,
 		gems,
@@ -86,26 +90,34 @@ function AfkService.SendSession(player: Player)
 end
 
 -- What the teleport data of a player arriving in the AFK world carried over from their last server, capped: (seconds,
--- Gems, XP), zeros for a fresh visit.
-local function carriedOver(player: Player): (number, number, number)
+-- Gems, XP, snacks), zeros for a fresh visit.
+local function carriedOver(player: Player): (number, number, number, number)
 	local joinData = player:GetJoinData()
 	local data = if type(joinData) == "table" then joinData.TeleportData else nil
 	local carried = if type(data) == "table" then data.Afk else nil
-	if type(carried) ~= "table" then return 0, 0, 0 end
+	if type(carried) ~= "table" then return 0, 0, 0, 0 end
 
 	local cap = AfkCore.MAX_CARRIED
 	local function read(value: any, max: number): number
 		if type(value) ~= "number" or value ~= value then return 0 end
 		return math.clamp(value, 0, max)
 	end
-	return read(carried.Seconds, cap.Seconds), math.floor(read(carried.Gems, cap.Gems)), read(carried.Xp, cap.Xp)
+	return read(carried.Seconds, cap.Seconds),
+		math.floor(read(carried.Gems, cap.Gems)),
+		read(carried.Xp, cap.Xp),
+		math.floor(read(carried.Snacks, cap.Snacks))
 end
 
 local function pay(player: Player, session: TSession)
 	local gems, xp = payoutOf(player)
 	if gems <= 0 and xp <= 0 then return end
+	local hasSnack = BoxesCore.HasOut() and AfkCore.RollsSnack(rates, random)
 	local isPaid = DatabaseService.Update(player, function(profile)
-		prizes.Grant(profile, { PrizesCore.Gems(gems), PrizesCore.Xp(xp) })
+		-- Full, it rolls none.
+		hasSnack = hasSnack and BoxesCore.SnacksOf(profile.Snacks, false) < BoxesCore.MAX_SNACKS
+		local paid = { PrizesCore.Gems(gems), PrizesCore.Xp(xp) }
+		if hasSnack then table.insert(paid, PrizesCore.Snacks(1)) end
+		prizes.Grant(profile, paid)
 		AnalyticsEventsService.SetSource(profile, EEconomySources.Afk)
 		return true
 	end)
@@ -113,7 +125,8 @@ local function pay(player: Player, session: TSession)
 
 	session.Gems += gems
 	session.Xp += xp
-	ServerNetworkAfk.Paid.Fire(player, gems, xp)
+	if hasSnack then session.Snacks = math.min(session.Snacks + 1, AfkCore.MAX_CARRIED.Snacks) end
+	ServerNetworkAfk.Paid.Fire(player, gems, xp, hasSnack)
 end
 
 local function step()
@@ -171,13 +184,14 @@ local function travel(player: Player)
 end
 
 local function begin(player: Player)
-	local seconds, gems, xp = carriedOver(player)
+	local seconds, gems, xp, snacks = carriedOver(player)
 	local now = os.clock()
 	sessions[player] = {
 		StartedAt = now - seconds,
 		NextAt = now + rates.IntervalSeconds,
 		Gems = gems,
 		Xp = xp,
+		Snacks = snacks,
 		IsLoaded = DatabaseService.Get(player) ~= nil,
 		ArrivedAt = now,
 	}
@@ -265,6 +279,7 @@ ClientNetworkAfk.Rejoin.On(function(player: Player)
 			Seconds = math.floor(os.clock() - session.StartedAt),
 			Gems = session.Gems,
 			Xp = session.Xp,
+			Snacks = session.Snacks,
 		},
 	})
 end)

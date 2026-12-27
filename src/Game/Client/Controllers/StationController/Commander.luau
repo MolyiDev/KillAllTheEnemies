@@ -943,12 +943,22 @@ function Commander.Copy(character: Model): Model?
 	return copy
 end
 
+-- `model` touched by nothing, its collisions off: its Humanoid turns its torso's on again each time it comes into the
+-- Workspace (Copy's are off only until then). Standing where the player's own body does, that torso was a wall right
+-- behind them to the camera's own check: it threw the view 12 studs in and out again on its way home (2026-12-26).
+function Commander.Quiet(model: Model)
+	for _, part in model:GetDescendants() do
+		if part:IsA("BasePart") then part.CanCollide = false end
+	end
+end
+
 -- The R6 model `model` (its HumanoidRootPart anchored and its joints put back to R6's own by this), sampling clips from
 -- `clips`.
 function Commander.New(model: Model, clips: Clips.TClips?): TBody
 	local root = model:FindFirstChild("HumanoidRootPart") :: BasePart
 	local torso = model:FindFirstChild("Torso") :: BasePart
 	root.Anchored = true
+	Commander.Quiet(model)
 	local parts, joints, c0s, c1s = {}, {}, {}, {}
 	for i, name in JOINT_NAMES do
 		local holder = if i == 1 then root else torso

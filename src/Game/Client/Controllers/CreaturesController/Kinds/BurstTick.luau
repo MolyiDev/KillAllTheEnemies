@@ -120,7 +120,7 @@ local function dig(id: number, body: TBody)
 	end
 	-- Its plates clap shut, and it is a mine: the first beat at once.
 	after(id, body, Tune.PLATES_AT, function(at)
-		creatureFx.Burst("Core", 1, at + Vector3.new(0, 3, 0))
+		creatureFx.Burst("Core", 1, at + Vector3.new(0, 3, 0), nil, "Fire")
 		creatureFx.Burst("Sparks", 6, at + Vector3.new(0, 2.6, 0))
 		plant(id, body, 0)
 	end)
@@ -158,8 +158,8 @@ local function goOff(id: number, body: TBody, at: Vector3, seconds: number, isSh
 	liftMine(id, body)
 
 	local dome = at + Vector3.new(0, Tune.DOME_UP, 0)
-	creatureFx.Burst("Core", 1, dome)
-	creatureFx.Burst("Glow", 2, dome)
+	creatureFx.Burst("Core", 1, dome, nil, "Fire")
+	creatureFx.Burst("Glow", 2, dome, nil, "Fire")
 	creatureFx.Burst("Sparks", if isShot then 16 else 9, dome)
 	creatureFx.Shake(at, 0.5, 30)
 
@@ -267,7 +267,7 @@ function BurstTick.Hurt(id: number): boolean
 	local now = TimeCore.EnemyClock
 	if now < body.SpitAt then return false end
 	body.SpitAt = now + Tune.SPIT_SECONDS
-	creatureFx.Burst("Embers", 5, body.At + Vector3.new(0, Tune.DOME_UP, 0))
+	creatureFx.Burst("Bone", 5, body.At + Vector3.new(0, Tune.DOME_UP, 0))
 	return false
 end
 

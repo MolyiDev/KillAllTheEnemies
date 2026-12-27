@@ -6,7 +6,9 @@
 -- (four potions tossed off its palms onto the round table between them, free, one a player a stall: DRINK), then the
 -- Mythic Chest bursts up out of its hole behind it (where paid random items are allowed). One BUY prompt
 -- glides to the good under the crosshair, the good's price on its plate and its tip over it: held, it buys, refused
--- here with a word, a shake, a shrug (and the HUD's Gold packs beckoning) when the Gold is short; bought, a vase opens
+-- here on its plate, with a word, a shake and GOOBER's shrug (and the HUD's Gold packs beckoning) when the Gold is
+-- short; one its player holds the most of stands grey, MAX for its price (Goods.SetDimmed), refused the same way;
+-- bought, a vase opens
 -- and what is in it flies to its buyer (a relic's copy as it is), and GOOBER snaps a fresh one in while stock is left, or
 -- tips its cap. The dice: GOOBER
 -- sweeps the counter clear and deals a new one. Stepping into the shredder's ring with relics opens the squad screen,
@@ -390,6 +392,7 @@ local function priceOf(good: Goods.TGood): number?
 end
 
 local function isSoldOut(good: Goods.TGood): boolean
+	if good.IsSpent then return true end
 	if good.Kind == "Dice" then return StallCore.DicePrice(round, rolls) == nil end
 	if good.Kind == "Potion" then return StallCore.HasDrunk(bought) end
 	local slot = slotOf(good.Stand, good.Pad)
@@ -412,6 +415,7 @@ local function tipOf(good: Goods.TGood, left: number, owned: number): nearTip.TI
 			Accent = look.Accent,
 			IsInk = look.IsInk,
 			Line = RelicsCore.Describe(relic, owned + 1, Translate.T),
+			Warning = if Vases.IsFull(good) then Vases.REFUSALS.Full else nil,
 			Foot = if owned > 0
 				then Translate.F("{left} IN STOCK, YOU HAVE {owned}", { left = left, owned = owned })
 				else stock,
@@ -426,7 +430,10 @@ local function tipOf(good: Goods.TGood, left: number, owned: number): nearTip.TI
 			Accent = look.Accent,
 			IsInk = look.IsInk,
 			Line = UpgradesCore.Describe(upgrade, good.Rarity, Translate.T),
-			Foot = stock,
+			Warning = if Vases.IsFull(good) then Vases.REFUSALS.Full else nil,
+			Foot = if Vases.IsFull(good)
+				then Translate.F("LEVEL {level} OF {most}", { level = upgrade.MaxLevel, most = upgrade.MaxLevel })
+				else stock,
 		}
 	elseif good.Kind == "Ability" then
 		local ability = DataCore.Abilities.ById[good.Id] :: TData.TAbility?
@@ -520,7 +527,12 @@ local function stepNearGood()
 	end
 	local slot = slotOf(good.Stand, good.Pad)
 	local left = StallTune.STOCK - (if slot then bought[slot] or 0 else 0)
-	local owned = if good.Kind == "Relic" then RelicsController.Copies(LocalPlayer, good.Id) else 0
+	local owned = 0
+	if good.Kind == "Relic" then
+		owned = RelicsController.Copies(LocalPlayer, good.Id)
+	elseif good.Kind == "Card" then
+		owned = HudController.UpgradeLevel(good.Id)
+	end
 	local shown = nearShown
 	local isSame = good == shown.Of and left == shown.Left and owned == shown.Owned and rolls == shown.Rolls
 	if isSame then return end
@@ -620,9 +632,10 @@ local function dataOf(stand: number, pad: number): (Goods.TKind?, any)
 	return if ability then "Ability" else nil, ability
 end
 
+-- Why, on the BUY plate itself, with GOOBER's shrug.
 local function refuse(good: Goods.TGood, word: string)
-	Goods.Refuse(good)
-	DamageNumbersController.ShowWord(good.Rest.Position + UP * 2, word)
+	local prompt = buyPrompt
+	if prompt then WorldPrompt.Refuse(prompt, word) end
 	Cues.Play("Refused", good.Rest.Position)
 	act({ Clip = "Shrug", IsBusy = false })
 end
@@ -632,15 +645,19 @@ local function onPress(good: Goods.TGood)
 	if good.LeftAt or stale[good] or isSoldOut(good) or Goods.IsOpening(good) then return end
 	local price = priceOf(good)
 	if not price then return end
+	if Vases.IsFull(good) then
+		refuse(good, Vases.REFUSALS.Full)
+		return
+	end
 	if MatchController.Gold < price then
-		refuse(good, Translate.Mark("NOT ENOUGH GOLD"))
+		refuse(good, Vases.REFUSALS.Gold)
 		cannotAfford(if good.Kind == "Dice" then "StallDice" else "Stall")
 		HudController.DenyGold()
 		return
 	end
 	local charges = AbilityController.Charges
 	if good.Kind == "Ability" and not AbilitiesCore.HasRoomFor(charges.Abilities, charges.Counts, good.Id) then
-		refuse(good, Translate.Mark("ABILITIES FULL"))
+		refuse(good, Vases.REFUSALS.Abilities)
 		return
 	end
 	setMood("Thinking")
@@ -954,6 +971,9 @@ local function fitBuyPrompt()
 		for _, name in names do
 			widest = math.max(widest, WorldPrompt.Measure("DRINK", name))
 		end
+		for _, word in Vases.REFUSALS :: { [string]: string } do
+			widest = math.max(widest, WorldPrompt.Measure("BUY", word))
+		end
 		PromptController.Draw(
 			StallCore.PROMPT,
 			nil,
@@ -1008,14 +1028,18 @@ local function stepBuy(root: BasePart?, dt: number)
 		buyGood = nil
 		return
 	end
-	local price = priceOf(best) or 0
-	local canPay = MatchController.Gold >= price
+	local isMost = Vases.IsFull(best)
+	local price = if isMost then Vases.FULL_PRICE else priceOf(best) or 0
+	local canPay = not isMost and MatchController.Gold >= price
 	if price ~= buyShown.Price or canPay ~= buyShown.CanPay then
 		buyShown.Price, buyShown.CanPay = price, canPay
 		WorldPrompt.SetPrice(prompt, {
-			Text = if price == 0 then Translate.T("FREE") else UiComponents.Commas(price),
+			Text = if isMost
+				then Translate.T("MAX")
+				elseif price == 0 then Translate.T("FREE")
+				else UiComponents.Commas(price),
 			Accent = if price == 0 then Palette.Green elseif canPay then Palette.Gold else Tune.SHORT,
-			IsBare = price == 0,
+			IsBare = isMost or price == 0,
 		})
 	end
 
@@ -1329,6 +1353,11 @@ end
 -- `good`'s price on its tag for a player with `gold`, or that it is out. Whether it is out.
 local function writePrice(good: Goods.TGood, gold: number): boolean
 	local isOut = isSoldOut(good)
+	if Vases.IsFull(good) then
+		Goods.SetDimmed(good, clock)
+		Goods.SetTag(good, Translate.Mark("MAX"), Tune.SHORT, true)
+		return isOut
+	end
 	if isOut then
 		Goods.SetTag(
 			good,
@@ -1363,7 +1392,8 @@ local function stepGoods(placed: Pieces.TPieces, camera: Vector3)
 		Pieces.SetTag(placed, good.Stand, good.Pad, isOn and not isOut, clock)
 		-- A potion's comes on as it catches it.
 		local isLit = if good.Kind == "Potion" then Goods.IsCaught(good, clock) else good.HasLanded
-		lightPad(placed, good.Stand, good.Pad, isLit and (not isOut or Goods.IsOpening(good)) and not good.LeftAt)
+		local isOffered = not isOut and not good.DimmedAt
+		lightPad(placed, good.Stand, good.Pad, isLit and (isOffered or Goods.IsOpening(good)) and not good.LeftAt)
 	end
 	stepNearGood()
 	-- One destroyed a frame: swept off a few hundredths apart, a phone's frame held several, 0.1 s of it.
@@ -1412,7 +1442,9 @@ local function stepArrival(placed: Pieces.TPieces, root: BasePart?)
 		hasReached = true
 		podGuide.Pour(trail)
 	end
-	if trail and not hasReached then podGuide.SetShown(trail, root ~= nil and not leftAt) end
+	-- The boss's chest stands by the stall: its arrows first, then the stall's.
+	local isFree = podGuide.Row[1] == nil
+	if trail and not hasReached then podGuide.SetShown(trail, root ~= nil and not leftAt and isFree) end
 	if isStocked and not hasWelcomed and distance <= Tune.WELCOME_NEAR then
 		local show = robotShow
 		if show and Robot.IsIdle(show) then
@@ -1944,8 +1976,12 @@ ServerNetworkStall.Bought.On(function(buyer: Player, stand: number, pad: number,
 		local slot = slotOf(stand, pad)
 		if slot then bought[slot] = count end
 		moodUntil = 0
-		local isLast = count >= StallTune.STOCK
+		-- Their most of it is its last too: nothing more is set down for them.
+		local isLast = count >= StallTune.STOCK or Vases.IsFull(good)
+		good.IsSpent = isLast
 		local info = if good.Kind == "Relic" then nil else tipOf(good, 0, 0)
+		-- The toast tells of what they just got: that it was their last is no warning there.
+		if info then info.Warning = nil end
 		local isOpened = Vases.Open(vases, {
 			Good = good,
 			Info = info,

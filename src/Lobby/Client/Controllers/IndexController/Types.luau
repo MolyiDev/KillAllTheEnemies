@@ -44,7 +44,7 @@ export type TIndexState = {
 	Hidden: Source<{ [number]: boolean }>,
 	-- The UiClock time each reveal plays at, stamped as its page comes up (it may be still to come).
 	RevealAt: Source<{ [number]: number }>,
-	-- Revealed this session and not picked since: their cards carry NEW.
+	-- Revealed this session and not read since: their cards carry NEW.
 	Unread: Source<{ [number]: boolean }>,
 	-- When the thing on the stage was last clicked.
 	PokedAt: Source<number>,
@@ -55,7 +55,7 @@ export type TIndexState = {
 	Potions: Source<{ [number]: TFoundPotion }>,
 	-- The UiClock time each recipe's reveal plays at, as RevealAt. One the lab calls new with none is drawn unknown.
 	PotionsRevealAt: Source<{ [number]: number }>,
-	-- Recipes shown found this session and not picked since: their cards carry NEW.
+	-- Recipes shown found this session and not read since: their cards carry NEW.
 	PotionsUnread: Source<{ [number]: boolean }>,
 	-- The event on the stage and in the info panel while the EVENTS page is on show (an event data Id). A pick of one
 	-- stamps SelectedAt too.

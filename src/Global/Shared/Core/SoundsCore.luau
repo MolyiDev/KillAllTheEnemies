@@ -113,6 +113,10 @@ local MUFFLE_OUT = TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirectio
 -- The world's buses at their dullest under slow motion (SetDulled 1): the top gone, a little quieter, never under
 -- water (an execution's slow beats, a boss's fall; the previews they were picked from, 2026-11-28).
 local DULLED = table.freeze({ HighGain = -20, MidGain = -4, LowGain = -2 })
+-- Every world cue out under a screen that has the picture to itself (SetHushed), slow to leave and quick back.
+local HUSHED = table.freeze({ HighGain = -80, MidGain = -80, LowGain = -80 })
+local HUSH_IN = TweenInfo.new(1.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+local HUSH_OUT = TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 
 export type TSoundPool = {
 	Sounds: { Sound },
@@ -143,6 +147,9 @@ local muffles: { EqualizerSoundEffect }? = nil
 local isMuffled = false
 local dulls: { EqualizerSoundEffect }? = nil
 local dulledShare = 0
+local hushReasons: { [string]: true } = {}
+local hush: EqualizerSoundEffect? = nil
+local isHushed = false
 
 -- Every bus by name, nested ones too.
 local buses: { [string]: SoundGroup } = {}
@@ -751,6 +758,34 @@ function SoundsCore.SetMuffled(reason: string, isOn: boolean)
 	for _, equalizer in getMuffles() do
 		TweenService:Create(equalizer, info, goal):Play()
 	end
+end
+
+-- ============================== Hush ==============================
+-- The world unheard under a screen that covers it whole (EXTRACTED, the results, a teleport's cover): every world cue
+-- eases out while anything asks, by a named reason as the muffle's, whatever plays or starts meanwhile (a body hovering
+-- behind the black, a loop somewhere). The UI, the music and the voices go on. An effect of its own, as the settings
+-- write the bus's Volume. Client only.
+function SoundsCore.SetHushed(reason: string, isOn: boolean)
+	hushReasons[reason] = if isOn then true else nil
+	local shouldHush = next(hushReasons) ~= nil
+	if shouldHush == isHushed then return end
+	isHushed = shouldHush
+
+	local equalizer = hush
+	if not equalizer then
+		local bus = buses[ESoundGroups.Effects]
+		if not bus then return end
+		equalizer = Instance.new("EqualizerSoundEffect")
+		equalizer.Name = "Hush"
+		equalizer.HighGain, equalizer.MidGain, equalizer.LowGain = 0, 0, 0
+		equalizer.Parent = bus
+		hush = equalizer
+	end
+	TweenService:Create(
+		equalizer :: EqualizerSoundEffect,
+		if shouldHush then HUSH_IN else HUSH_OUT,
+		if shouldHush then HUSHED else CLEAR
+	):Play()
 end
 
 -- ============================== Dull ==============================

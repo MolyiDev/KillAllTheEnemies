@@ -283,14 +283,14 @@ local function newThrower()
 	grit.Color = ramp(C.ROCK_PALE, C.ROCK, C.ROCK_DEEP)
 	grit.LightEmission = 0
 
-	-- Silk torn: born white, dying in her red.
+	-- Silk torn off a floor: pale to the end, or red bits fall round whoever stood on the web.
 	local flecks = layer("Flecks", SPRITES.BLOCK, 100)
 	flecks.Lifetime = NumberRange.new(0.5, 1)
 	flecks.Speed = NumberRange.new(7, 22)
 	flecks.Drag = 5
 	flecks.Acceleration = Vector3.new(0, -9, 0)
 	flecks.Size = numbers({ 0, 0.3, 0.15, 0.56, 0.75, 0.4, 1, 0 })
-	flecks.Color = ramp(WHITE, C.RED_HOT, C.RED, C.RED_DEEP)
+	flecks.Color = ramp(WHITE, C.SILK, C.SILK_DEEP)
 	flecks.LightEmission = 0.35
 
 	-- Splinters of it along the pull, gone before they slow.

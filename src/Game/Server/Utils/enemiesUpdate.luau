@@ -151,6 +151,32 @@ local BACK_PACE = 0.6
 -- come round (TEnemy.Flank); one going round while it stands off looks this many studs ahead for floor.
 local FLANK_CROWD = 0.2
 local FLANK_LOOK = 3
+-- Backing off with no floor behind it, a body keeping its distance goes this far (radians) off straight away instead,
+-- the side it is going already first: along the wall and out of the corner, where it only pressed itself in.
+local BACK_TURNS = { math.rad(45), math.rad(90) }
+local BACK_LOOK = 3
+-- A body that wants to walk, has nobody in its way and has gone no farther than HELD_WITHIN studs is held by walls it
+-- is too wide for: from HELD_FROM ticks of it on, the walls keep it off by less and less, down to HELD_WIDTH of its own
+-- over HELD_OVER more, and it squeezes through (any way the grid has open can be walked). Each HELD_WITHIN it goes
+-- takes HELD_BACK ticks off.
+local HELD_WITHIN = 1
+local HELD_FROM = 5
+local HELD_OVER = 10
+local HELD_BACK = 3
+local HELD_WIDTH = 0.25
+-- A body that keeps its distance (TEnemy.StandOff) and stands where that does nothing (no sight of its target, or
+-- nearer than it backs to) has stayed within IDLE_WITHIN studs with no attack for IDLE_FROM ticks: it lets its distance
+-- go and walks at its target for CLOSING ticks, to bite if it can. Whatever held it (a corner it backs behind, sees
+-- round and backs behind again, a back to the wall), that is a way out it can be seen to take.
+local IDLE_WITHIN = 2.5
+local IDLE_FROM = 25
+local CLOSING = 40
+-- Round a corner: a body that had something solid before its target goes straight on at them for UNSEEN_TICKS once it
+-- sees them (it neither stops to keep its distance nor bends round the crowd: it stopped half out, was pressed back in
+-- and stood there going to and fro on one spot), and for CORNER_TICKS it backs off from nobody (it backed in behind the
+-- same corner).
+local UNSEEN_TICKS = 12
+local CORNER_TICKS = 50
 -- A body walking to its own spot (TTick.Goals) stops this near it.
 local GOAL_REACHED = 1.5
 -- Enemy seconds stepped so far, for the zigzags (TEnemy.Weave).
@@ -170,6 +196,13 @@ local DIR_DX = ArenaCore.DX
 local DIR_DZ = ArenaCore.DZ
 local COST_TO_STUDS = ArenaCore.CELL_SIZE / ArenaCore.COST_ORTHOGONAL
 local INV_SQRT2 = 1 / sqrt(2)
+-- A way of length 1 whose x or z is under this goes along the other axis: half way to the diagonal.
+local EIGHTH = math.sin(math.pi / 8)
+-- Which of the 8 ways (from 0, as NodeLinks keeps them) goes (x, z) cells on, by x * 3 + z + 5.
+local DIR_OF = table.create(9, 0)
+for d = 1, 8 do
+	DIR_OF[DIR_DX[d] * 3 + DIR_DZ[d] + 5] = d - 1
+end
 
 export type TTick = {
 	Dt: number,
@@ -244,6 +277,10 @@ export type TTick = {
 	-- Whether a creature may start its own move (an attack of Kind "Own") on this target now, asked once its range allows
 	-- it. Optional: a harness's tick leaves it out (it always may).
 	MayStart: ((enemy: any, attackIndex: number, attack: TData.TEnemyAttack, targetId: number) -> boolean)?,
+	-- Whether something solid stands between a creature that keeps its distance and its target, from its feet to
+	-- theirs: it would hold there and never get to use its move. Optional: a harness's tick leaves it out (it always
+	-- sees).
+	IsBlind: ((enemy: any, from: vector, to: vector) -> boolean)?,
 	-- Deferred effects. A target id > 0 is a character, < 0 is -barricadeId.
 	OnAttackStarted: (
 		enemy: any,
@@ -564,8 +601,45 @@ local function fieldDirection(dist: buffer, node: number): (number, number, numb
 	end
 
 	local len = sqrt(sumX * sumX + sumZ * sumZ)
-	if len < 1e-6 then return 0, 0, here end
-	return sumX / len, sumZ / len, here
+	-- Two ways round a wall as long as each other pull it both ways at once, and what is left of the sum points into
+	-- the wall between them, where a body stood for good: it takes the steepest way instead. Told by the cell it points
+	-- at.
+	local aheadX = if sumX > len * EIGHTH then 1 elseif sumX < -len * EIGHTH then -1 else 0
+	local aheadZ = if sumZ > len * EIGHTH then 1 elseif sumZ < -len * EIGHTH then -1 else 0
+	local ahead = if len < 1e-6 then NO_NODE else readi32(navLinks, node * 32 + DIR_OF[aheadX * 3 + aheadZ + 5] * 4)
+	if ahead ~= NO_NODE and readu8(navBlocked, ahead) == 0 and readu32(dist, ahead * 4) < here then
+		return sumX / len, sumZ / len, here
+	end
+
+	local steepest, best = 0, 0
+	for d = 1, 8 do
+		local neighbor = readi32(navLinks, node * 32 + (d - 1) * 4)
+		if neighbor == NO_NODE or readu8(navBlocked, neighbor) ~= 0 then continue end
+		local there = readu32(dist, neighbor * 4)
+		if there >= here then continue end
+		local drop = (here - there) * (if d > 4 then INV_SQRT2 else 1)
+		if drop > best then
+			steepest, best = d, drop
+		end
+	end
+	if steepest == 0 then return 0, 0, here end
+	local size = if steepest > 4 then INV_SQRT2 else 1
+	return DIR_DX[steepest] * size, DIR_DZ[steepest] * size, here
+end
+
+-- The way a body at (x, z) on its floor `y` backs off from who stands the way (toX, toZ, of length 1): straight away,
+-- or round the first of BACK_TURNS with floor that way, `side` first. 0, 0 with none.
+local function wayBack(x: number, z: number, y: number, toX: number, toZ: number, side: number): (number, number)
+	if canWalk(x, z, x - toX * BACK_LOOK, z - toZ * BACK_LOOK, y) then return -toX, -toZ end
+	for _, turn in BACK_TURNS do
+		for way = 1, -1, -2 do
+			local c, s = cos(turn), math.sin(turn) * side * way
+			local backX, backZ = -toX * c - toZ * s, -toZ * c + toX * s
+			if canWalk(x, z, x + backX * BACK_LOOK, z + backZ * BACK_LOOK, y) then return backX, backZ end
+		end
+	end
+
+	return 0, 0
 end
 
 local function sweepSwing(
@@ -1136,6 +1210,10 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 			if dist and here ~= NAV_INF then
 				routeDist = dist
 				routeHere = here
+				-- Next to them with a wall between is not next to them: it goes round, by the field.
+				if isPointBlank and not isCutting and targetId > 0 then
+					isPointBlank = canWalk(pos.x, pos.z, targetX, targetZ, readf32(navHeights, node * 4))
+				end
 				-- Winding up a punch against a dome keeps facing straight into the dome at the player.
 				if not isPointBlank and not (attackWindup > 0 and targetDome ~= nil) then
 					local fx, fz = fieldDirection(dist, node)
@@ -1202,19 +1280,43 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 		local wayCost = if data.IsCreature then targetCost else bestScore
 		local pace = 1
 		local facesTarget = false
+		local closing = if standOff and record then record.closing or 0 else 0
+		if closing > 0 and record then record.closing = closing - 1 end
+		local flank = data.Flank
+		-- What keeps its distance or comes round the crowd needs the way clear to the eye as well.
+		local sightReach = if flank then flank.From elseif standOff and data.IsCreature then standOff.Hold else 0
+		local isBlind, corner = false, 0
+		if record and sightReach > 0 then
+			if targetId > 0 and trueLen <= sightReach and tick.IsBlind then
+				isBlind = tick.IsBlind(entity, pos, vectorCreate(targetX, targetY, targetZ))
+				corner = if isBlind then CORNER_TICKS else max((record.corner or 0) - 1, 0)
+			end
+			record.corner = corner
+		end
+		local isJustSeen = corner > CORNER_TICKS - UNSEEN_TICKS
 		if
 			standOff
+			and closing == 0
 			and not goal
 			and targetId > 0
 			and toLen > 1e-6
 			and toLen <= standOff.Hold
 			and abs(targetY - levelY) <= SAME_LEVEL
 			and wayCost <= standOff.Hold * STAND_OFF_CLEAR
+			-- A creature comes on until it sees them, and out of the corner it saw them from; too near, it stands
+			-- instead.
+			and not (data.IsCreature and (isBlind or isJustSeen and toLen >= standOff.Back))
 		then
 			facesTarget = true
-			if toLen < standOff.Back then
-				walkDirX, walkDirZ = -toX / toLen, -toZ / toLen
-				pace = BACK_PACE
+			if toLen < standOff.Back and corner == 0 then
+				local side = if toX * velocity.z - toZ * velocity.x >= 0 then 1 else -1
+				if grid and node ~= NO_NODE then
+					local standY = readf32(navHeights, node * 4)
+					walkDirX, walkDirZ = wayBack(pos.x, pos.z, standY, toX / toLen, toZ / toLen, side)
+				else
+					walkDirX, walkDirZ = -toX / toLen, -toZ / toLen
+				end
+				pace = if walkDirX == 0 and walkDirZ == 0 then 0 else BACK_PACE
 			else
 				pace = 0
 			end
@@ -1222,9 +1324,10 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 
 		-- Coming round the crowd (TEnemy.Flank): while it is near the line from its target to the middle of their crowd, its
 		-- way is bent round them, away from that line, and standing off it goes on round. Off the last tick's crowd.
-		local flank = data.Flank
 		if
 			flank
+			and closing == 0
+			and not isJustSeen
 			and targetId > 0
 			and not goal
 			and not isWindingUp
@@ -1247,7 +1350,10 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 					local bendX = walkDirX * (1 - flank.Bend) + roundX * flank.Bend
 					local bendZ = walkDirZ * (1 - flank.Bend) + roundZ * flank.Bend
 					local bend = sqrt(bendX * bendX + bendZ * bendZ)
-					if bend > 1e-6 then
+					-- Never into a wall: its way is the field's there, or it stood pressed to it while the crowd stood
+					-- where it did.
+					local lookX, lookZ = bendX / max(bend, 1e-6) * FLANK_LOOK, bendZ / max(bend, 1e-6) * FLANK_LOOK
+					if bend > 1e-6 and (not grid or canWalk(pos.x, pos.z, pos.x + lookX, pos.z + lookZ, levelY)) then
 						walkDirX, walkDirZ = bendX / bend, bendZ / bend
 					end
 				elseif
@@ -1464,6 +1570,10 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 		-- at a player on the rim, and they climb and fall in a loop.
 		if grid and node ~= NO_NODE and not isInside then
 			local wallRadius = radius * WALL_RADIUS_SCALE
+			local held = if record then record.held or 0 else 0
+			if held > HELD_FROM then
+				wallRadius *= 1 - (1 - HELD_WIDTH) * min((held - HELD_FROM) / HELD_OVER, 1)
+			end
 			local cell = readu32(grid.NodeCell, node * 4)
 			local cellX = cell % navWidth
 			local cellZ = cell // navWidth
@@ -1490,7 +1600,13 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 				-- corner and the side of a stair caught a wide body walking down beside the stair's open side and held
 				-- it there, and the crowd behind it (the Baseplate's tower stairs, tools/lune/stairs.luau).
 				local sides = DIAGONAL_SIDES[d]
-				if isLink and sides ~= 0 and bit32.band(openMask, sides) == sides then continue end
+				if sides ~= 0 then
+					local isOutside = bit32.band(openMask, sides) == sides
+					if isLink and isOutside then continue end
+					-- Past a wall beside it, the next cell of that same wall: its corner is no corner, and taken for
+					-- one it held a wide body from going on along a way one cell wide, both walls' at once, for good.
+					if not isOutside then continue end
+				end
 				local wx = navOriginX + (cellX + DIR_DX[d]) * navCell
 				local wz = navOriginZ + (cellZ + DIR_DZ[d]) * navCell
 				local wnx, wnz, pen = resolveCircleSquare(pos.x, pos.z, wallRadius, wx, wz, navHalfCell)
@@ -1579,6 +1695,45 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 		end
 
 		local newPos = vectorCreate(newX, newY, newZ)
+		if record and grid and not bossKit then
+			local held, heldX, heldZ = record.held or 0, record.heldX, record.heldZ
+			local isHeldUp = walkSpeed > 0 and not cbIsQueued and not cbIsFront and not hasForce
+			local isThere = heldX
+				and heldZ
+				and (newX - heldX) * (newX - heldX) + (newZ - heldZ) * (newZ - heldZ) < HELD_WITHIN * HELD_WITHIN
+			if isHeldUp and isThere then
+				record.held = min(held + 1, HELD_FROM + HELD_OVER)
+			else
+				record.heldX, record.heldZ = newX, newZ
+				if held > 0 then record.held = max(held - HELD_BACK, 0) end
+			end
+		end
+		if standOff and record then
+			local idleX, idleZ = record.idleX, record.idleZ
+			local isThere = idleX
+				and idleZ
+				and (newX - idleX) * (newX - idleX) + (newZ - idleZ) * (newZ - idleZ) < IDLE_WITHIN * IDLE_WITHIN
+			if not isThere or attackWindup > 0 then
+				record.idle, record.idleX, record.idleZ = 0, newX, newZ
+			elseif
+				targetId > 0
+				and not goal
+				and not isStunned
+				and not cbIsQueued
+				and not cbIsFront
+				and not hasForce
+			then
+				-- (A tick it could have attacked from takes nothing off: at a corner it sees them every other one.)
+				local isUseless = isBlind
+					or toLen < standOff.Back
+					or sightReach == 0
+						and tick.IsBlind ~= nil
+						and tick.IsBlind(entity, pos, vectorCreate(targetX, targetY, targetZ))
+				local idle = (record.idle or 0) + if isUseless then 1 else 0
+				record.idle = idle
+				if isUseless and idle >= IDLE_FROM and closing == 0 then record.closing = CLOSING end
+			end
+		end
 		if newY < fallOutY then
 			fellCount += 1
 			fellEntity[fellCount] = entity

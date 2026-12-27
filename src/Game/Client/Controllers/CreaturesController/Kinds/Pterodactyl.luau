@@ -56,7 +56,7 @@ local Tune = table.freeze({
 	-- And hanging from its beak: behind the point and over it.
 	HANGS_BACK = 2.2,
 	HANGS_UP = 4,
-	WOUND_EVERY = 0.07,
+	CHIP_EVERY = 0.07,
 	-- A dead one is watched this long for its landings, on the floor once its feet's frame is under this height.
 	CORPSE_SECONDS = 2.2,
 	CORPSE_LOW = 0.4,
@@ -93,7 +93,7 @@ type TDive = {
 	IsLoose: boolean,
 	HasRisen: boolean,
 	CrumbsAt: number,
-	WoundAt: number,
+	ChipAt: number,
 }
 type TArrival = { StartAt: number, At: Vector3, Beat: number }
 type TCorpse = {
@@ -440,7 +440,7 @@ local Pterodactyl: Types.TCreatureKind = {
 			IsLoose = false,
 			HasRisen = false,
 			CrumbsAt = 0,
-			WoundAt = 0,
+			ChipAt = 0,
 		}
 	end,
 	Cancelled = function(id: number)
@@ -452,9 +452,9 @@ local Pterodactyl: Types.TCreatureKind = {
 	end,
 	Hurt = function(id: number, at: Vector3, from: Vector3?): boolean
 		local dive = dives[id]
-		if not dive or not isStuck(dive) or clock < dive.WoundAt then return false end
-		dive.WoundAt = clock + Tune.WOUND_EVERY
-		pteroFx.Wound(middleOf(id, at), from)
+		if not dive or not isStuck(dive) or clock < dive.ChipAt then return false end
+		dive.ChipAt = clock + Tune.CHIP_EVERY
+		pteroFx.Chip(middleOf(id, at), from)
 		-- The usual burst and jolt besides.
 		return false
 	end,

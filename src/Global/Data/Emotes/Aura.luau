@@ -10,7 +10,6 @@ local data: TData.TEmote = {
 	Enabled = true,
 	Title = "AURA",
 	Rarity = "Epic",
-	Description = "Off the floor, arms crossed. +1000 for just being there.",
 	Icon = EIcons.EmoteAura,
 	Kind = "Solo",
 	Dance = "Aura",

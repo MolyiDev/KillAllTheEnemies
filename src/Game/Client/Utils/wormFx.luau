@@ -1,6 +1,6 @@
 -- What the Rock Worm throws, breaks and leaves (its kind in CreaturesController times it): the ridge of rock it pushes up
 -- as it hunts, the floor boiling over it, the burst, its hole, its jaws in the floor and out of it. The floor's own rock
--- everywhere; the only light is the Queen's red, out of its hole and its throat. Stepped by its kind.
+-- everywhere, and what glints is that rock struck; the only red is its throat's own light. Stepped by its kind.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 -- Up through PlayerScripts (this module runs there), the copies that run (see HudController).
@@ -17,6 +17,7 @@ local C = creatureFx.COLORS
 local SPRITES = creatureFx.SPRITES
 local numbers, ramp = creatureFx.Numbers, creatureFx.Ramp
 local UP = Vector3.yAxis
+local LIGHT = creatureFx.LIGHTS.Rock
 
 local Tune = table.freeze({
 	-- Each layer is taken from these many copies in turn: two worms throwing it in one frame both draw.
@@ -94,7 +95,7 @@ local function build()
 			it.Color = ramp(C.ROCK_PALE, C.ROCK, C.ROCK_DEEP)
 			it.LightEmission = 0
 		end)
-		-- Its light out of the cracks.
+		-- Stone ground bright in the cracks: glints that rise and go out. Red, its trail is a line of drops.
 		layer("Seep", SPRITES.BLOCK, anchor, function(it)
 			it.EmissionDirection = Enum.NormalId.Top
 			it.SpreadAngle = Vector2.new(20, 20)
@@ -103,8 +104,7 @@ local function build()
 			it.Drag = 2
 			it.Acceleration = Vector3.new(0, 5, 0)
 			it.Size = numbers({ 0, 0.75, 0.3, 0.65, 1, 0 })
-			it.Color = ramp(C.RED, C.RED_DEEP, C.RED_DARK)
-			-- Near solid: lit, red over the cave's blue rock is pink.
+			it.Color = ramp(LIGHT.Hot, LIGHT.Full, LIGHT.Deep)
 			it.LightEmission = 0.12
 			it.Brightness = 1.8
 		end)
@@ -142,8 +142,8 @@ local function build()
 			it.LightEmission = 1
 			it.ZOffset = 0.8
 		end)
-		-- Spit and light flung off its jaws, along their way.
-		layer("Spit", SPRITES.BLOCK, anchor, function(it)
+		-- Chips of its bone jaws and of the rock they bite, flung along their way.
+		layer("Chips", SPRITES.BLOCK, anchor, function(it)
 			it.EmissionDirection = Enum.NormalId.Top
 			it.SpreadAngle = Vector2.new(34, 34)
 			it.Lifetime = NumberRange.new(0.3, 0.5)
@@ -151,9 +151,8 @@ local function build()
 			it.Drag = 3
 			it.Acceleration = Vector3.new(0, -26, 0)
 			it.Size = numbers({ 0, 0.7, 0.4, 0.8, 1, 0 })
-			it.Color = ramp(C.RED_HOT, C.RED, C.RED_DEEP, C.RED_DARK)
-			it.LightEmission = 0.12
-			it.Brightness = 1.8
+			it.Color = ramp(C.SILK, C.BONE, C.BONE_DEEP)
+			it.LightEmission = 0
 		end)
 	end
 end
@@ -271,10 +270,10 @@ end
 -- It breaks the floor at `at`.
 function wormFx.Burst(at: Vector3)
 	throw(at + UP * 0.4, nil, { { "Column", 26 }, { "Plume", 9 }, { "Seep", 14 } })
-	creatureFx.Burst("Core", 1, at + UP * 1.5)
-	creatureFx.Burst("Glow", 2, at + UP * 1.5)
-	creatureFx.Burst("Bars", 9, at + UP * 0.8)
-	creatureFx.Burst("Pixels", 12, at + UP * 0.8)
+	creatureFx.Burst("Core", 1, at + UP * 1.5, nil, "Rock")
+	creatureFx.Burst("Glow", 2, at + UP * 1.5, nil, "Rock")
+	creatureFx.Burst("Bars", 9, at + UP * 0.8, nil, "Rock")
+	creatureFx.Burst("Pixels", 12, at + UP * 0.8, nil, "Rock")
 	creatureFx.Ring("RingRock", 3, at + UP * 0.4, 0.9)
 	-- A tight collar round the hole, gone early: its next warning lies on this floor and has to be seen (a wide one hid
 	-- the lunge's cone from whoever stood in it).
@@ -284,7 +283,7 @@ function wormFx.Burst(at: Vector3)
 	-- What went up comes down.
 	creatureFx.Later(0.75, function()
 		creatureFx.Burst("Dust", 5, at + UP * 0.3)
-		creatureFx.Burst("Embers", 7, at + UP * 1.5)
+		creatureFx.Burst("Embers", 7, at + UP * 1.5, nil, "Rock")
 	end)
 end
 
@@ -340,10 +339,10 @@ end
 function wormFx.Bite(bite: Vector3, foot: Vector3)
 	local way = (bite - foot) * Vector3.new(1, 0, 1)
 	way = if way.Magnitude > 1e-3 then way.Unit else Vector3.zAxis
-	throw(bite + UP * 0.4, UP + way * 0.2, { { "Column", 14 }, { "Plume", 5 }, { "Spit", 10 } })
-	creatureFx.Burst("Core", 1, bite + UP)
-	creatureFx.Burst("Glow", 1, bite + UP)
-	creatureFx.Burst("Bars", 10, bite + UP * 0.6)
+	throw(bite + UP * 0.4, UP + way * 0.2, { { "Column", 14 }, { "Plume", 5 }, { "Chips", 10 } })
+	creatureFx.Burst("Core", 1, bite + UP, nil, "Rock")
+	creatureFx.Burst("Glow", 1, bite + UP, nil, "Rock")
+	creatureFx.Burst("Bars", 10, bite + UP * 0.6, nil, "Rock")
 	creatureFx.Ring("RingRock", 2, bite + UP * 0.4, 0.6)
 	creatureFx.Crater(bite, 3.6, 1.1, 0.55)
 	throwRocks(bite, 7, 16, 30, way)
@@ -366,7 +365,7 @@ end
 function wormFx.Tear(bite: Vector3, foot: Vector3)
 	local back = (foot - bite) * Vector3.new(1, 0, 1)
 	back = if back.Magnitude > 1e-3 then back.Unit else Vector3.zAxis
-	throw(bite + UP * 0.6, UP + back * 0.7, { { "Column", 14 }, { "Plume", 4 }, { "Spit", 8 } })
+	throw(bite + UP * 0.6, UP + back * 0.7, { { "Column", 14 }, { "Plume", 4 }, { "Chips", 8 } })
 	throwRocks(bite, 7, 13, 36, back)
 	creatureFx.Shake(bite, 0.9, 40)
 end
@@ -375,19 +374,20 @@ end
 function wormFx.Snap(head: CFrame, foot: Vector3)
 	local way = head.ZVector
 	local tip = head.Position + way * 3.4
-	throw(tip, way, { { "Spit", 14 } })
-	creatureFx.Burst("Core", 1, tip)
-	creatureFx.Burst("Glow", 1, tip)
-	creatureFx.Burst("Bars", 8, tip, way)
+	throw(tip, way, { { "Chips", 14 } })
+	creatureFx.Burst("Core", 1, tip, nil, "Rock")
+	creatureFx.Burst("Glow", 1, tip, nil, "Rock")
+	creatureFx.Burst("Bars", 8, tip, way, "Rock")
 	creatureFx.Burst("Sparks", 10, tip, way + UP * 0.4)
 	throw(Vector3.new(tip.X, foot.Y + 0.3, tip.Z), nil, { { "Seam", 5 }, { "Grit", 5 } })
 	creatureFx.Shake(tip, 1.1, 42)
 end
 
--- A shot into it while it is stuck, at `at`: its flesh is bare between its rings, and it shows.
-function wormFx.Wound(at: Vector3, from: Vector3?)
+-- A shot into it while it is stuck, at `at`: its shell chips between its rings.
+function wormFx.Chip(at: Vector3, from: Vector3?)
 	local back = if from then from - at else UP
-	throw(at, back + UP * back.Magnitude * 0.5, { { "Spit", 7 } })
+	throw(at, back + UP * back.Magnitude * 0.5, { { "Chips", 5 } })
+	creatureFx.Burst("Sparks", 3, at, back)
 	creatureFx.Burst("Bone", 3, at, back + UP * back.Magnitude * 0.6)
 end
 
@@ -400,10 +400,10 @@ end
 
 -- The shot that kills it, at its `head` (its head's frame): its light goes out through its jaws.
 function wormFx.Die(head: CFrame)
-	throw(head.Position + head.ZVector * 1.5, head.ZVector + UP * 0.6, { { "Spit", 18 } })
-	creatureFx.Burst("Glow", 2, head.Position + head.ZVector)
-	creatureFx.Burst("Bars", 6, head.Position, head.ZVector + UP)
-	creatureFx.Burst("Embers", 8, head.Position)
+	throw(head.Position + head.ZVector * 1.5, head.ZVector + UP * 0.6, { { "Chips", 18 } })
+	creatureFx.Burst("Glow", 2, head.Position + head.ZVector, nil, "Rock")
+	creatureFx.Burst("Bars", 6, head.Position, head.ZVector + UP, "Rock")
+	creatureFx.Burst("Bone", 8, head.Position)
 end
 
 -- Its dead length comes down on the floor with its head at `at`, lying back toward `foot`; `strength` 1 its hardest.

@@ -87,6 +87,7 @@ local state: Types.TLevelsState = {
 	DealTo = source(LevelRewardsCore.FIRST_LEVEL + 6),
 	Level = source(ProfileController.Level),
 	Xp = source(ProfileController.Xp),
+	WaitingXp = source(0),
 	Free = source(LevelRewardsCore.FIRST_LEVEL - 1),
 	Premium = source(LevelRewardsCore.FIRST_LEVEL - 1),
 	HasPremium = source(false),
@@ -143,6 +144,11 @@ end
 function LevelRewardsController.ReadyCount(): number
 	if not hasState() then return 0 end
 	return Parts.ReadyCount(state)
+end
+
+-- The XP that waits in ORDERS: the screen says where it is, as neither the level nor its rewards have it.
+function LevelRewardsController.SetWaitingXp(xp: number)
+	state.WaitingXp(xp)
 end
 
 -- The Gems a claim paid that are still flying to the HUD's pill: the pill shows that many fewer. Reads a vide source.

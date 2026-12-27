@@ -11,14 +11,20 @@ paths:
 
 # Models, rigs, equipment pieces, clips
 
+- **NO BLOOD, WOUNDS, RAW FLESH OR SEVERED PARTS on any model, texture, icon or concept prompt** (`ContentRating.md`, Textures.md's top): a torn end is a clean cut or a dark hollow with something in it, a head as a prop is a mask.
 - **THE HOUSE STYLE: every new model and texture is in it unless the user asks for another** (Models.md, "The house style"; settled 2026-12-22 with the 64 of round 5): open its
   sheets first. A kind's section gives its numbers, joints and hold, never an older look; an R6 horde enemy alone is painted calmer.
 - **EVERY NEW MODEL'S PIXELS CONNECT ROUND ITS CORNERS** (Models.md 135; the user, 2026-12-23: "always"): shape, then ONE pixel grid shared by the faces that meet, then the paint on it, so a band, ring,
   liquid or edge line runs on over every edge at one height. Never a picture or a grid of its own a face, and never finished paint moved onto a grid. kit5 does it (`Relics/laid.py`); another kit uses
-  `laid.make_class` or `Equipment/connect.py`'s way. Before showing: `tools/models/connected.py` (`ragged`, `jumps`), `bands.py` (a ring that stops at a corner), then each band and edge line followed by eye, close, from six sides.
+  `laid.make_class` or `Equipment/connect.py`'s way. Before showing: `tools/models/connected.py` (`ragged`, `jumps`), `bands.py` (a ring that stops at a corner), `bent.py` (a column that leans left then right on a side that narrows: 0), then each band and edge line followed by eye, close, from six sides.
 - **NO LINE, SHADOW OR PATTERN IS GIVEN UP FOR IT** (Models.md 135; five mends sent back on 2026-12-24): a line that comes out as teeth along a slanted edge means the FACE is laid wrong. Lay the face (135's table says how for each kind), on its own flat; never leave the
   line out, "let the facets' tones mark the edge", switch `p.shade()` off, spread a shadow to whole rows, cut a cell pattern to a stripe, or move a border onto the bevel. **Any repaint is compared with the ORIGINAL, mark by mark**: `tools/models/marks.py <original> <now> --sheet out.png`,
   each patch looked at. A count of teeth or of detail alone passed every one of those five. Brief for makers: `Assets/models/REPAINT_BRIEF.md`.
+- **A MODEL ROJO SERVES IS CHANGED IN ITS FILE, never only in the place** (every `$path` outside `src` in the three project files: `Guns/`, `Abilities/*_models.rbxm`,
+  `equipment_models.rbxm`...). A part changed in Studio alone looks right until that place is opened again: Rojo then puts the file's ids back (2026-12-27: 158 gun and ability parts, minutes before a save).
+  The file, then what its builder reads (its `ids.json`, its `upload.rbxm`), then the places. Mesh, map and texture pack ids: `Assets/models/margins/served.py`; `rojo build` and a search for the old ids says if any is left.
+- **NO BLEEDING EDGES: every island of every texture, glow maps too, has 2 pixels of margin in its own colour, and no pixel is left clear** (Textures.md, "Bleeding edges", read before a texture is laid out; the user, 2026-12-27). Before any upload:
+  `python3 tools/models/margins.py <model.fbx> <colour.png> [glow.png]` (or a `.bbmodel`) says ok, or `--mend <folder>` makes it so, last, after every other step. A gun that can be painted: `--most 256`, and its paint map and `Seams` written again.
 - **Models** (each kind's section is the method: read it first). Enemy rigs: `tools/rig/`, Models.md 7-8; **a
   horde enemy is R6's parts at R6's size, square-edged with the round head as eight flats of four pixels and soft normals (the lean pass, Models.md 120), sculpted where its design has a
   thing (a brow and jaws on the head, cloth proud of the flesh, a hole with what is in it), the paint restrained, no
@@ -36,7 +42,7 @@ paths:
   `Assets/models/GunSources/StarterMinigun/bbrender.py` draws a `.bbmodel` offline, the Blockbench MCP edits the user's
   open tab (`blockbench_load.js`), Models.md 18; **Blockbench turns a mesh about Z first and a cube about X first**
   (compare each mesh's bounds in the tab after the first load, Models.md 59). Guns: `GunSources/BlockyPack/`
-  (Models.md 20-21; **few plain boxes**, a taper a mesh, never steps of boxes; grips placed by running the hold code on
+  (Models.md 20-21; **a gun made after a real one: its shape AND proportions from a photo of it, never made taller, flat sides, one small bevel, no part a sliver out of another (`tools/models/seams.py`: 0), the pack's few colours, the SCAR its example: Models.md 142 and `GunSources/PackRemade/README.md` first**; an invented one: few plain boxes, a taper a mesh, never steps of boxes; grips placed by running the hold code on
   a stand-in first, Models.md 23; **`check_winding.py` passes before an upload**: Roblox draws one side of a face, the
   previews both); hand-painted guns on `GunSources/painted/gunkit.py` (Models.md 19). Equipment
   (`Assets/models/Equipment/`, 0.125 studs a pixel; Models.md 22, 36, 37, 41, 62, 73): **the head is round**

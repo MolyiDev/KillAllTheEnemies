@@ -17,10 +17,16 @@ local data: TData.TEnemy = {
 	IndexSilhouette = EIcons.EnemyCursedPriestSilhouette,
 	AnimationSet = "MummyPriest",
 	Sounds = { Group = "Enemies.CursedPriest", Idle = "Idle", Attack = "Attack", Death = "Death" },
-	Colors = {
-		Skin = Color3.fromRGB(220, 198, 156),
-		Top = Color3.fromRGB(53, 68, 158),
-		Legs = Color3.fromRGB(42, 53, 122),
+	Pieces = {
+		Of = "Linen",
+		Hue = Color3.fromRGB(84, 104, 214),
+		Bricks = {
+			Color3.fromRGB(44, 54, 150),
+			Color3.fromRGB(44, 54, 150),
+			Color3.fromRGB(238, 178, 54),
+			Color3.fromRGB(44, 54, 150),
+		},
+		Hero = Color3.fromRGB(44, 54, 150),
 	},
 	CollisionSize = Vector3.new(2, 6, 1.4),
 	Mass = 1,

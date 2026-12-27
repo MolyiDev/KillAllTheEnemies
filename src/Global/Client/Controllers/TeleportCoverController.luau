@@ -12,6 +12,7 @@ local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local LoadingGate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.LoadingGate)
 local LoadingScreen = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.LoadingScreen)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
+local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local EPlaceIds = require(ReplicatedStorage.Types.Enums.EPlaceIds)
 
 local Player = Players.LocalPlayer
@@ -111,6 +112,7 @@ function TeleportCoverController.Cover(words: string)
 	local current = LoadingScreen.new(made, { Mode = "Cover", Text = words })
 	gui = made
 	screen = current
+	SoundsCore.SetHushed("Teleport", true)
 	carry(current, function(): boolean
 		return screen == current
 	end)
@@ -133,6 +135,7 @@ function TeleportCoverController.Uncover()
 	if not current or not made then return end
 	screen = nil
 	gui = nil
+	SoundsCore.SetHushed("Teleport", false)
 	if resting then rest(resting) end
 	StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Chat, true)
 	current.Leave(nil, function()

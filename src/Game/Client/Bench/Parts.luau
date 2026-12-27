@@ -4,6 +4,7 @@ local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
+local enemyImpacts = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.enemyImpacts)
 local warmAssets = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.warmAssets)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 
@@ -62,8 +63,21 @@ local function hide(roots: { Instance }): () -> ()
 	end
 end
 
+-- What a blow throws off a monster: its voxels, its light and its stud bricks.
+Parts.BURSTS = table.freeze({
+	Name = "blows' bursts",
+	Off = function()
+		local function none() end
+		return swap(
+			enemyImpacts :: any,
+			{ EmitHit = none, EmitCrit = none, EmitKill = none, EmitOverkill = none, EmitVanish = none }
+		)
+	end,
+}) :: TPart
+
 -- What `turns/` turns off and on again in a fight that goes on: what is not a picture, or is written every frame.
 Parts.TURNS = table.freeze({
+	Parts.BURSTS,
 	{
 		-- Without it a phone's sounds are fetched at full pace through the fight.
 		Name = "sounds held back",

@@ -182,6 +182,8 @@ local CUBE = table.freeze({
 local CRIMSON = Color3.fromRGB(255, 40, 72)
 local RED_HOT = Color3.fromRGB(255, 236, 236)
 local PINK = Color3.fromRGB(255, 120, 140)
+-- One in five of the pieces it tears loose: the void's violet (red bits flying off a floor read as blood).
+local VOID = Color3.fromRGB(112, 44, 160)
 local UP = Vector3.yAxis
 
 type TCube = {
@@ -1576,7 +1578,7 @@ local function stepTears(shot: TShot, dt: number, isTearing: boolean, speedUp: n
 		state.NextTear = clock + CUBE.TEAR_SECONDS
 		local mover = take("Debris", debris[random:NextInteger(1, #debris)].Name)
 		if mover then
-			mover.Part.Color = if random:NextNumber() < 0.8 then shot.FloorColor else CRIMSON
+			mover.Part.Color = if random:NextNumber() < 0.8 then shot.FloorColor else VOID
 			local angle = random:NextNumber(0, math.pi * 2)
 			local reach = between(CUBE.TEAR_REACH) * shot.PullRadius / Tune.PULL_RADIUS
 			tears[#tears + 1] =

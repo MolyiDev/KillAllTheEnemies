@@ -19,6 +19,7 @@ local Stage = require(script.Parent.bravoHome.Stage)
 local bravoShut = require(script.Parent.bravoShut)
 local bravoSquad = require(script.Parent.bravoSquad)
 local Signal = require(ReplicatedStorage.Packages.Signal)
+local blasts = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.blasts)
 local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
 local fxLater = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fxLater)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
@@ -300,6 +301,7 @@ local function act(who: number, from: number)
 		Extra = {
 			GiantAt = if giant then giant - Vector3.new(0, floor, 0) else nil,
 			OnDap = function(at: Vector3)
+				blasts.Roll(at, bravoOut.BLAST_SPEED, bravoOut.BLAST_REACH)
 				bravoAllies.OnDap:Fire(at)
 			end,
 		},

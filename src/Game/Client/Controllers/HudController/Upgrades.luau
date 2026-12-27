@@ -83,6 +83,9 @@ local LEAVE_RISE = 12
 -- The name's room across the band, and how far apart its two rows stand when it takes two (the band has the height).
 local NAME_ROOM = CARD - NAME.X * 2
 local NAME_ROW_PITCH = 20
+-- A change in the name's place (TCardSpec.Change): what changes, small, over the change at the name's own size.
+local CHANGE_TOP = -12
+local CHANGE_FOOT = 8
 -- The card as a buy lands: a tilt that swings out and back and dies, and a refused click's shake this far to each
 -- side (Motion.Shake).
 local WOBBLE_DEG = 5
@@ -181,6 +184,8 @@ type TCardSpec = {
 	PadKey: Enum.KeyCode,
 	Activated: () -> (),
 	Label: (isLeaving: boolean) -> string,
+	-- What the buy changes, before and after, shown under the label; the function gives nil for an offer with none.
+	Change: ((isLeaving: boolean) -> string?)?,
 	Cost: (isLeaving: boolean) -> number?,
 	Picture: (motion: TCardMotion) -> GuiObject,
 }
@@ -302,17 +307,27 @@ local function upgradeCard(spec: TCardSpec): TextButton
 	local rows = derive(function(): { string }
 		return nameRows(Translate.T(label()))
 	end)
-	local function nameRow(index: number, count: number, offset: number, size: number): Frame
+	local change = derive(function(): string?
+		return if spec.Change then spec.Change(leaving() < 1) else nil
+	end)
+	-- Row `index` of a name on `count` rows, nil while the name stands otherwise.
+	local function rowOf(index: number, count: number): () -> string?
+		return function()
+			local shown = rows()
+			return if #shown == count and not change() then shown[index] else nil
+		end
+	end
+	-- A row of the band, drawn while `words` gives any.
+	local function bandRow(name: string, offset: number, size: number, words: () -> string?): Frame
 		return Lettered.Words({
-			Name = if count == 1 then "Name" else `Name{index}`,
+			Name = name,
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = function()
 				return UDim2.new(0.5, 0, 0, NAME.Y + NAME_TEXT / 2 + offset + math.round(textRise()))
 			end,
 			IsVerbatim = true,
 			Text = function()
-				local shown = rows()
-				return if #shown == count then shown[index] else ""
+				return words() or ""
 			end,
 			Size = size,
 			Color = accent,
@@ -320,7 +335,7 @@ local function upgradeCard(spec: TCardSpec): TextButton
 			TextTransparency = textTransparency,
 			ZIndex = 3,
 			Visible = function()
-				return #rows() == count
+				return words() ~= nil
 			end,
 		})
 	end
@@ -384,9 +399,17 @@ local function upgradeCard(spec: TCardSpec): TextButton
 				Text = price,
 			}),
 			-- Lettered in the card's accent on its band, shrunk to fit its width; a long translation takes two rows.
-			nameRow(1, 1, 0, NAME_TEXT),
-			nameRow(1, 2, -NAME_ROW_PITCH / 2, TextFit.LEAST),
-			nameRow(2, 2, NAME_ROW_PITCH / 2, TextFit.LEAST),
+			bandRow("Name", 0, NAME_TEXT, rowOf(1, 1)),
+			bandRow("Name1", -NAME_ROW_PITCH / 2, TextFit.LEAST, rowOf(1, 2)),
+			bandRow("Name2", NAME_ROW_PITCH / 2, TextFit.LEAST, rowOf(2, 2)),
+			if spec.Change
+				then {
+					bandRow("Changed", CHANGE_TOP, TextFit.LEAST, function()
+						return if change() then Translate.T(label()) else nil
+					end),
+					bandRow("Change", CHANGE_FOOT, NAME_TEXT, change),
+				}
+				else {},
 			Components.KeyBadge(spec.Key, KEY_SIZE, {
 				Position = UDim2.fromOffset(KEY.X, KEY.Y),
 				ZIndex = 3,
@@ -495,7 +518,12 @@ local function weaponCard(state: Types.THudState, actions: Types.TActions, top: 
 		end,
 		Label = function(isLeaving: boolean)
 			local step = if isLeaving then weapon.Held() else shownStep(state)
-			return if step then step.Label else ""
+			if not step then return "" end
+			return if step.Change then Translate.Mark("DAMAGE") else step.Label
+		end,
+		Change = function(isLeaving: boolean)
+			local step = if isLeaving then weapon.Held() else shownStep(state)
+			return if step then step.Change else nil
 		end,
 		Cost = function(isLeaving: boolean)
 			local step = if isLeaving then weapon.Held() else weapon.Offer()

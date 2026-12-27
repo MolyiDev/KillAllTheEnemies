@@ -1,6 +1,6 @@
 -- The house fire (VFX.md 88, round 2: the Fireball's and the Electric Guitar's, Assets/effects/fireball): opaque square
 -- pixels born white-hot and cooling through yellow and orange to a deep red while still solid, half light, an unlit
--- deep-red twin on the same flight, and warm soot over it. Never a coloured puff or a soft glow: those read as smoke
+-- burnt brown twin on the same flight, and warm soot over it. Never a coloured puff or a soft glow: those read as smoke
 -- that changed colour. Each function dresses an emitter its kit made (counted in its kit's own set), so every kit
 -- burns with one fire.
 local voxels = require(script.Parent.voxels)
@@ -21,6 +21,9 @@ houseFire.Flame = table.freeze({
 	Red = Color3.fromRGB(216, 72, 22),
 	Deep = Color3.fromRGB(156, 38, 24),
 	Ember = Color3.fromRGB(92, 24, 22),
+	-- What has no light of its own, never dark red: unlit, that falls like a drop of blood (VFX.md 142).
+	Burnt = Color3.fromRGB(142, 68, 28),
+	BurntDark = Color3.fromRGB(74, 50, 40),
 	Soot = Color3.fromRGB(84, 70, 64),
 	SootPale = Color3.fromRGB(138, 128, 122),
 })
@@ -58,7 +61,7 @@ local BODY_RAMP = ColorSequence.new({
 	ColorSequenceKeypoint.new(0.8, Flame.Deep),
 	ColorSequenceKeypoint.new(1, Flame.Ember),
 })
-local SHADE_RAMP = ColorSequence.new(Flame.Deep, Flame.Ember)
+local SHADE_RAMP = ColorSequence.new(Flame.Burnt, Flame.BurntDark)
 
 -- One fire: its pixels `Size` big at their fullest, living `Life`, thrown at `Speed` in a cone `Spread` degrees about
 -- the emitter's `Direction` (Top), rising at `Rise` (8) in `Drag` (2). `Colors` and `Shades` repaint it (a curse's

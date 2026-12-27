@@ -83,6 +83,11 @@ local Tune = table.freeze({
 	-- How far (studs) each hand is pressed past the body's middle into the other, and into the waist.
 	CLASP = 0.2,
 	PRESS = 0.05,
+	-- The lasso's shoulder stays in its socket the whole turn (the arm never more than 0.04 studs off the torso) but as the
+	-- arm goes over in front of the head: there it is slid out of the head's way, most of it at this much of the turn.
+	LASSO_CLEAR = Vector3.new(0.4, 0.22, -0.3),
+	LASSO_CLEAR_AT = math.rad(250),
+	LASSO_BOB = 0.03,
 	-- The side kick: how far out the straight leg sweeps from its hip, and the head over toward it.
 	KICK_TURN = math.rad(52),
 	KICK_HEAD = math.rad(12),
@@ -402,11 +407,12 @@ local MOVES: { [string]: TMove } = {
 		end
 		-- The lasso: a wide cone from the shoulder, in by the head, up, out and forward, a turn a beat.
 		local round = turn - 0.36 * 2 * math.pi
+		local clear = (0.5 + 0.5 * math.cos(round - Tune.LASSO_CLEAR_AT)) ^ 4
 		point(
 			right,
 			lasso,
 			1,
-			Vector3.new(0.35, 0.35 + 0.12 * math.cos(round), -0.35),
+			Vector3.new(0, Tune.LASSO_BOB * (1 + math.cos(round)), -0.03) + Tune.LASSO_CLEAR * clear,
 			math.rad(10 - 50 * math.sin(round)),
 			math.rad(48 + 34 * math.cos(round))
 		)

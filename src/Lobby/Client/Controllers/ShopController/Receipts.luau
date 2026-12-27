@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
+local BoxesCore = require(ReplicatedStorage.GlobalShared.Core.BoxesCore)
 local ColorsCore = require(ReplicatedStorage.GlobalShared.Core.ColorsCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local DonationsCore = require(ReplicatedStorage.GlobalShared.Core.DonationsCore)
@@ -112,6 +113,9 @@ local PERKS: { [string]: { Types.TReceiptRow } } = table.freeze({
 	},
 	LevelPass = {
 		{ Count = 1, Text = "REWARD ON EVERY LEVEL", Accent = Palette.Pink, Picture = EIcons.Rank },
+	},
+	BoxSkip = {
+		{ Text = "BOXES OPEN AT ONCE", Accent = Palette.Pink, Picture = EIcons.Skip },
 	},
 	OutfitSlot = {
 		{ Count = 1, Text = "MORE OUTFIT TO SAVE", Accent = Palette.Green, Picture = EIcons.Hanger },
@@ -270,6 +274,18 @@ local function contentRows(offer: ShopCore.TOffer, context: TContext): { Types.T
 					Picture = EIcons.Cauldron,
 				})
 			end
+		elseif content.Kind == "Snacks" then
+			local count = content.Amount :: number
+			if context.IsRestricted then
+				table.insert(rows, gemsRow(count * BoxesCore.SNACK_GEMS, paysGems))
+			else
+				table.insert(rows, {
+					Count = count,
+					Text = "BOX SNACKS",
+					Accent = Palette.Gold,
+					Picture = EIcons.BoxSnack,
+				})
+			end
 		elseif content.Kind == "OutfitSlots" then
 			local count = content.Amount :: number
 			table.insert(rows, {
@@ -291,9 +307,9 @@ local function contentRows(offer: ShopCore.TOffer, context: TContext): { Types.T
 		})
 	end
 
-	-- A Gem pack's bonus over the smallest one, as its card words it.
-	if offer.Section == "Gems" then
-		local bonus = ShopCore.GemsBonus(offer)
+	-- A Gem pack's bonus over the smallest one, or a pack of snacks', as its card words it.
+	if offer.Section == "Gems" or offer.Section == "Snacks" then
+		local bonus = if offer.Section == "Gems" then ShopCore.GemsBonus(offer) else ShopCore.SnacksBonus(offer)
 		if bonus > 0.05 then
 			table.insert(rows, {
 				Count = math.floor(bonus * 100),
@@ -358,6 +374,7 @@ function Receipts.Build(offer: ShopCore.TOffer, context: TContext): Types.TRecei
 		Tab = tab,
 		Name = if offer.Section == "Gems"
 			then Translate.T("GEM PACK")
+			elseif offer.Section == "Snacks" then Translate.T("SNACK PACK")
 			elseif offer.Subtitle then Translate.F("{title} {subtitle}", {
 				title = Translate.T(offer.Title),
 				subtitle = Translate.T(offer.Subtitle),
@@ -657,6 +674,8 @@ function Receipts.Crown(cosmeticId: number): Types.TReceipt?
 
 	local accent = LeaderboardsCore.ACCENTS[stat]
 	local words = CROWN_WORDS[stat]
+	-- On the crown's line and the aura's: with one tag alone, EQUIP read as putting on only the crown.
+	local tag = { Text = "COSMETIC", Color = accent, IsInk = stat == "Wave" }
 	local hours = math.round(LeaderboardsCore.CROWN_HOLD_SECONDS / 3600)
 	local wears = { look.Id }
 	local aura = EquipmentCore.AuraOf(look)
@@ -674,13 +693,8 @@ function Receipts.Crown(cosmeticId: number): Types.TReceipt?
 		ArtAccent = accent,
 		Tier = "Mythic",
 		Rows = {
-			{
-				Text = words.Board,
-				Accent = accent,
-				Picture = words.Picture,
-				Tag = { Text = "COSMETIC", Color = accent, IsInk = stat == "Wave" },
-			},
-			{ Text = words.Aura, Accent = accent, Picture = AURA_PICTURES[stat] or EIcons.Crown },
+			{ Text = words.Board, Accent = accent, Picture = words.Picture, Tag = tag },
+			{ Text = words.Aura, Accent = accent, Picture = AURA_PICTURES[stat] or EIcons.Crown, Tag = tag },
 			{ Text = `KEPT {hours} HOURS AFTER YOU LOSE #1`, Accent = Palette.Gold, Picture = EIcons.Stopwatch },
 		},
 	}

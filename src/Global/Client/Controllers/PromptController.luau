@@ -1,12 +1,11 @@
 -- The ProximityPrompts drawn in the house look (UI/WorldPrompt), in either place. A system asks for its prompt by name
 -- (`PromptController.Draw`) and sets that prompt's Style to Custom in Studio, so Roblox draws nothing of its own; a
 -- Custom prompt nobody asks for stays undrawn (a prompt left in a place by an older build). One that is held and was only
--- tapped says so over its thing, as a damage number (HOLD TO BUY): a tap did nothing and never said why.
+-- tapped says so on its plate, refused (HOLD TO BUY): a tap did nothing and never said why.
 local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
-local DamageNumbersController = require(script.Parent.DamageNumbersController)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local WorldPrompt = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.WorldPrompt)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
@@ -52,10 +51,9 @@ local function letGo(prompt: ProximityPrompt)
 	-- Walking off or a scene ends a hold too, and hides the prompt by the next frame.
 	task.wait()
 	if hides[prompt] == nil or not prompt.Enabled then return end
+	WorldPrompt.Refuse(prompt, HOLD_WORDS[prompt.ActionText] or HOLD_WORD)
 	local middle = WorldPrompt.MiddleOf(prompt, placements[prompt.Name])
-	if not middle then return end
-	DamageNumbersController.ShowWord(middle, HOLD_WORDS[prompt.ActionText] or HOLD_WORD)
-	SoundsCore.PlayWorldNamed("Events", "HuntTooFar", middle)
+	if middle then SoundsCore.PlayWorldNamed("Events", "HuntTooFar", middle) end
 end
 
 -- Draws every prompt named `name` in the house look while Roblox shows it, with `picture` (an EIcons name) on its plate

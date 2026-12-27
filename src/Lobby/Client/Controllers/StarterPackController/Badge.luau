@@ -166,8 +166,15 @@ local function play(cue: string)
 	SoundsCore.PlayUINamed(STARTER.Sounds, cue)
 end
 
--- Adds the way in's sounds to `score`, for a badge of `look` that bursts in at `at` with its saving slapped on or not.
-function Badge.AddArrival(score: uiSounds.TScore, at: number, look: Types.TBadgeLook, hasSticker: boolean)
+-- Adds the way in's sounds to `score`, for a badge of `look` that bursts in at `at`: with its saving slapped on or not,
+-- and its price or its time under it.
+function Badge.AddArrival(
+	score: uiSounds.TScore,
+	at: number,
+	look: Types.TBadgeLook,
+	hasSticker: boolean,
+	hasPrice: boolean
+)
 	local function add(after: number, group: string, cue: string)
 		score.Add(at + after, function()
 			SoundsCore.PlayUINamed(group, cue)
@@ -176,11 +183,11 @@ function Badge.AddArrival(score: uiSounds.TScore, at: number, look: Types.TBadge
 
 	add(0, STARTER.Sounds, "Burst")
 	add(Timing.TITLE_AT + Timing.TITLE_HIT, STARTER.Sounds, "Name")
-	if look == STARTER then
-		add(look.Things.Wheel.Leaves, look.Sounds, "WheelIn")
-		add(Timing.TIME_AT, look.Sounds, "Time")
-	else
+	if look == STARTER then add(look.Things.Wheel.Leaves, look.Sounds, "WheelIn") end
+	if hasPrice then
 		add(Timing.TIME_AT, "UI.Bundles", "Price")
+	else
+		add(Timing.TIME_AT, STARTER.Sounds, "Time")
 	end
 
 	-- A bundle's landings have their thing's flight in them.

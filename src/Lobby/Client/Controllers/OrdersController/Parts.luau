@@ -109,19 +109,19 @@ function Parts.SeenOf(view: Types.TBoardView, slot: number): number
 	return if seen then seen[slot] or 0 else 0
 end
 
--- Whether the order in `slot` was paid and not shown since: its stamp and payout are still to play.
-function Parts.IsUnseenPaid(view: Types.TBoardView, slot: number): boolean
+-- Whether the order in `slot` is finished and its prizes wait for a look: its stamp and payout are still to play.
+function Parts.IsWaiting(view: Types.TBoardView, slot: number): boolean
 	local order = OrdersCore.ById[view.Ids[slot]]
 	if not order or not view.Claimed[slot] then return false end
 	return Parts.SeenOf(view, slot) < order.Goal
 end
 
--- How many orders on a board were paid and not shown yet: the ORDERS card wears the count.
+-- How many orders on a board wait to be got, those of earlier boards too: the ORDERS card wears the count.
 function Parts.UnseenCount(view: Types.TBoardView?): number
 	if not view then return 0 end
-	local count = 0
+	local count = #view.Earlier
 	for slot in view.Ids do
-		if Parts.IsUnseenPaid(view, slot) then
+		if Parts.IsWaiting(view, slot) then
 			count += 1
 		end
 	end
@@ -132,7 +132,7 @@ end
 -- Whether a board has anything to replay: never looked at, or a bar moved since.
 function Parts.HasNews(view: Types.TBoardView?): boolean
 	if not view then return false end
-	if view.Seen == nil then return true end
+	if view.Seen == nil or view.Earlier[1] then return true end
 	for slot in view.Ids do
 		if (view.Progress[slot] or 0) > Parts.SeenOf(view, slot) then return true end
 	end
@@ -156,7 +156,7 @@ function Parts.Replay(view: Types.TBoardView, at: number): Types.TReplay
 		from[slot] = math.min(Parts.SeenOf(view, slot), progress)
 		if progress > from[slot] then endsAt = math.max(endsAt, fillAt + Beat.FILL) end
 		local order = OrdersCore.ById[id]
-		if not order or not Parts.IsUnseenPaid(view, slot) then continue end
+		if not order or not Parts.IsWaiting(view, slot) then continue end
 		local stampedAt = fillAt + Beat.FILL + Beat.STAMP_AFTER + Beat.STAMP_CASCADE * nth
 		nth += 1
 		stampAt[slot] = stampedAt
@@ -177,6 +177,12 @@ end
 -- When prize `nth` of an order stamped at `stampAt` flashes and flies.
 function Parts.PrizeAt(stampAt: number, nth: number): number
 	return stampAt + Parts.Beat.PRIZES_AFTER + Parts.Beat.PRIZE_STEP * (nth - 1)
+end
+
+-- When what earlier boards left waiting flies, out of the words that say so: as the bars start filling, before any
+-- stamp.
+function Parts.EarlierAt(replay: Types.TReplay): number
+	return replay.FillAt
 end
 
 function Parts.Label(props: { [any]: any }): TextLabel

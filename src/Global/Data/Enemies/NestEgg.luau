@@ -15,10 +15,13 @@ local data: TData.TEnemy = {
 	IsCreature = true,
 	Sounds = { Group = "Enemies.NestWalker", Hit = "EggHit", Death = "EggPop", IsBloodless = true },
 	-- The yolk's red light, its shell.
-	Colors = {
-		Skin = Color3.fromRGB(255, 70, 48),
-		Top = Color3.fromRGB(178, 22, 34),
-		Legs = Color3.fromRGB(233, 213, 170),
+	Pieces = {
+		Of = "Bone",
+		Bricks = {
+			Color3.fromRGB(233, 213, 170),
+			Color3.fromRGB(198, 174, 132),
+		},
+		Hero = Color3.fromRGB(233, 213, 170),
 	},
 	-- Its aim (EnemiesCore.AimShape, from this with no rig): the egg, drawn 2.4 wide and 3 tall, and a little round it.
 	CollisionSize = Vector3.new(3.2, 3.2, 3.2),

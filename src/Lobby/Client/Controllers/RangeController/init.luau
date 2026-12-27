@@ -869,9 +869,9 @@ ServerNetworkRange.Hit.On(function(index: number, attackerId: number, damage: nu
 	chillLevels[index] = nil
 	setTint(body, nil)
 	if isOverkill then
-		EnemyImpacts.EmitOverkill(body.Look, chest, aim, from)
+		EnemyImpacts.EmitOverkill(body.Look, chest, aim, from, made.Template.Name)
 	else
-		EnemyImpacts.EmitKill(body.Look, chest, aim, from)
+		EnemyImpacts.EmitKill(body.Look, chest, aim, from, made.Template.Name)
 	end
 	EnemyImpacts.PlayHit(body.Look, chest, heard)
 	EnemyImpacts.PlayDeath(body.Look, chest, heard, isOverkill)
@@ -967,25 +967,30 @@ RangeController.OnSelfCharacterRemoving = function()
 	selfHumanoid = nil
 end :: TCharacterEvents.OnCharacterRemoving
 
--- The head of the corpse whose torso is nearest `at` (a body's feet as the server had them), within TAKE_REACH, taken
--- off it to be eaten (the Queen's Fangs: EquipmentTricksController) as a match's is; nil when none is near.
-local function takeHead(at: Vector3)
+-- The corpse whose torso is nearest `at` (a body's feet as the server had them), within TAKE_REACH, to be spun in silk
+-- and eaten (the Queen's Fangs: EquipmentTricksController) as a match's is; nil when none is near.
+local function takeBody(at: Vector3)
 	local reach = Tune.TAKE_REACH
 	local best, found = reach * reach, nil
 	for _, corpse in corpses do
-		if corpse.IsBeheaded then continue end
 		local offset = Rigs.CenterOf(corpse) - at
 		local distance = offset.X * offset.X + offset.Z * offset.Z
 		if distance > best or math.abs(offset.Y) > reach then continue end
 		best, found = distance, corpse
 	end
-	if not found then return nil end
+	local corpse = found
+	if not corpse then return nil end
 
-	return Rigs.Behead(found.Kit, found)
+	return Rigs.BodyOf(corpse.Kit, corpse, function()
+		local index = table.find(corpses, corpse)
+		if not index then return end
+		Rigs.Park(corpse.Kit, corpse.Rig)
+		table.remove(corpses, index)
+	end)
 end
 
 RangeController.OnStart = function()
-	EquipmentTricksController.SetHeadTaker(takeHead)
+	EquipmentTricksController.SetBodyTaker(takeBody)
 	EquipmentTricksController.SetBodyFinder(bodyCFrame)
 	-- The class's abilities are cast in the range for free, each back a moment after it is done (the server's word).
 	AbilityController.SetField({

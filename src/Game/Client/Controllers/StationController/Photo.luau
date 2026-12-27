@@ -13,11 +13,12 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
 local Commander = require(script.Parent.Commander)
 local Curve = require(script.Parent.Curve)
+local PhotoMask = require(script.Parent.PhotoMask)
 local PhotoProps = require(script.Parent.PhotoProps)
-local Print = require(script.Parent.Print)
 local Room = require(script.Parent.Room)
 local Space = require(script.Parent.Space)
 local GooberFace = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GooberFace)
+local Print = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.SquadPrint)
 local FootstepsController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.FootstepsController)
 local fingerHands = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fingerHands)
 local dropPodRig = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.dropPodRig)
@@ -45,8 +46,8 @@ export type TRobot = {
 }
 
 -- Who is in it: the commander's body (the player's avatar, copied), Bravo's four (1 Reyes to 4 Doc: R6 bodies in their
--- kit, Reyes's SCAR in his right hand, the others' guns left out), GOOBER, the zombie's head Kane holds up by its hair
--- (trophyHead's; nil leaves his fist empty), Mira's phone and Doc's mug (squadProps', nil the same), their faces
+-- kit, Reyes's SCAR in his right hand, the others' guns left out), GOOBER, the zombie mask Kane has on and then holds up by
+-- its hair (zombieMask's; nil leaves his fist empty), Mira's phone and Doc's mug (squadProps', nil the same), their faces
 -- (bravoFace's: a mood, held still, drawn), the sounds, and the set: a copy of the station nobody else holds
 -- (ReplicatedStorage.Models.Station, Room's) and the sky's pieces out of its windows (Models.SkyPieces, Space's); with
 -- no station the set is bare.
@@ -85,7 +86,7 @@ local Tune = table.freeze({
 	BOB = 0.11,
 	THRUST_SPEED = 0.05,
 	THRUST_CLIMB = 0.12,
-	-- The zombie's head from Kane's fist (trophyHead's Grip, its middle HANG under it): a pendulum swung by the fist's
+	-- The mask from Kane's fist (zombieMask's Grip, its middle HANG under it): a pendulum swung by the fist's
 	-- moves (turns a second, damping, how much of the fist's push it takes, how far out it may swing in shares of
 	-- HANG: sideways less, toward him is his arm), turning on its hair.
 	HANG = 1.0,
@@ -95,7 +96,7 @@ local Tune = table.freeze({
 	FIST = Vector3.new(0, -1, -0.1),
 	FIST_HALF = Vector3.new(0.62, 0.6, 0.62),
 	CROWN = 0.45,
-	-- Held over the shoulder: the head's inner side (its half width with the swing's room, at points down it from the
+	-- Held over the shoulder: the mask's inner side (its half width with the swing's room, at points down it from the
 	-- Grip) kept this far from the forearm's middle (its sleeve's half width and a margin).
 	REST_WIDTH = 0.8,
 	REST_POINTS = { 0.5, 1.1, 1.8 },
@@ -106,6 +107,11 @@ local Tune = table.freeze({
 	SWING_MOST = Vector2.new(0.07, 0.3),
 	TWIST = 0.9,
 	TWIST_DAMP = 0.2,
+	-- The mask let down into his fist (`dropped`): how fast its swing dies away, that swing (radians a second), and how
+	-- long until it only hangs (seconds).
+	DROP_RATE = 7,
+	DROP_TURN = 10.5,
+	TAKEN = 1,
 	-- The glove of the one hand with fingers, their tips out of it.
 	GLOVE = Color3.fromRGB(28, 33, 56),
 	-- How a look moves from one thing to the next (seconds), and how far a head turns to one (radians, under
@@ -121,6 +127,8 @@ local Tune = table.freeze({
 })
 
 Photo.LENGTH = 7
+-- When Kane's hand has the mask to pull it off (seconds of the moment): its sound's start.
+Photo.MASK_OFF = PhotoMask.GRAB
 -- How big the picture is as it comes alive, still inside its paper (a share of its size while it plays: the print's in
 -- the commander's eyes then, Escape's EYES), and how long the paper takes to let go of it.
 Photo.INTO = 0.9
@@ -145,8 +153,13 @@ local JUMP = table.freeze({ From = Photo.LENGTH - 0.3, Top = Photo.LENGTH, High 
 -- lunge after it. When, how long, how high, and how far each leg is thrown at its top (radians: ahead, out).
 local START = table.freeze({ At = THROWN - 0.12, For = 0.42, High = 0.55, Ahead = 0.4, Out = 0.24 })
 -- Reyes's step in to the commander as his arm goes round them: when, how long, how far (the set's frame), how high a foot
--- comes, and the share of it each foot takes (the near one first, the other brought after it).
-local STEP_IN = table.freeze({ At = 5.04, For = 0.52, By = Vector3.new(0.6, 0, -0.4), Lift = 0.2, Foot = 0.58 })
+-- comes, and the share of it each foot takes (the near one, the left, first, the other brought after it). And Kane's back
+-- from over Mira's shoulder to his own place as he roars.
+type TStep = { At: number, For: number, By: Vector3, Lift: number, Foot: number }
+local STEPS: { [string]: TStep } = table.freeze({
+	Reyes = { At = 5.04, For = 0.52, By = Vector3.new(0.6, 0, -0.4), Lift = 0.2, Foot = 0.58 },
+	Kane = { At = 2.88, For = 0.56, By = Vector3.new(1.9, 0, 1.1), Lift = 0.22, Foot = 0.6 },
+})
 
 local CHANNEL = Commander.CHANNELS
 local pose = Commander.MakePose
@@ -338,61 +351,82 @@ local POSES = table.freeze({
 		ArmR = { 2.92, 0, 0.27 },
 		ArmL = { 3.0, 0, -1.25 },
 	}),
-	-- Kane, the heavy: creeping in with the head held out before him and a hand up over his mouth at the lens (his left
-	-- is put there: HOLDS), leaning over to slide the head in beside Mira's phone, a chuckle that rattles it, thrown
-	-- back by a laugh with the whole chest, bent by it, swatted; then the head wound down and held up beside him.
-	Creep = stood("Kane", {
-		Torso = { 0, -0.05, 0, -0.1, 0, 0 },
+	-- Kane, the heavy, in his zombie mask: stooped and high-shouldered behind Mira, his hands out like claws, one side and
+	-- then the other; reared up over her, his head cocked beside hers; down at her with a jolt, and off her as she jumps;
+	-- a laugh with the whole chest, bent by it, swatted; then the mask pulled off, let down into his right fist and held up
+	-- beside him.
+	StalkR = stood("Kane", {
+		Torso = { 0.1, -0.16, 0, -0.3, -0.12, -0.1 },
+		Head = { 0.24, 0, 0.06 },
 		ArmR = { 1.75, 0, 0.5 },
-		ArmL = { 1.7, 0, 0.4 },
+		ArmL = { 1.05, 0, -0.62 },
 	}),
-	-- As he comes up beside her: the head brought in before him.
-	CreepNear = stood("Kane", {
-		Torso = { 0, -0.05, 0, -0.1, 0, 0 },
-		ArmR = { 1.8, 0, -0.05 },
-		ArmL = { 1.1, 0, 0.05 },
+	StalkL = stood("Kane", {
+		Torso = { -0.1, -0.2, 0, -0.32, 0.12, 0.1 },
+		Head = { 0.26, 0, -0.06 },
+		ArmR = { 1.05, 0, 0.62 },
+		ArmL = { 1.75, 0, -0.5 },
 	}),
-	Slide = stood("Kane", {
-		Torso = { -0.2, -0.08, -0.06, -0.1, -0.1, -0.03 },
-		Head = { 0.04, 0, -0.08 },
-		ArmR = { 2.0, 0, 0.05 },
-		ArmL = { -0.25, 0, -0.3 },
+	Loom = stood("Kane", {
+		Torso = { 0.1, 0.06, -0.12, -0.12, -0.05, -0.1 },
+		Head = { 0.02, 0, -0.04 },
+		ArmR = { 2.95, 0, 0.8 },
+		ArmL = { 2.95, 0, -0.85 },
 	}),
-	SlideIn = stood("Kane", {
-		Torso = { -0.2, -0.1, -0.1, -0.12, -0.16, -0.03 },
-		Head = { 0.02, 0, -0.12 },
-		ArmR = { 2.2, 0, 0.2 },
-		ArmL = { -0.3, 0, -0.36 },
+	LoomTilt = stood("Kane", {
+		Torso = { 0.16, 0.0, -0.22, -0.2, -0.05, -0.14 },
+		Head = { 0.12, 0, -0.26 },
+		ArmR = { 3.05, 0, 0.92 },
+		ArmL = { 3.05, 0, -0.98 },
 	}),
-	SlideShake = stood("Kane", {
-		Torso = { -0.2, -0.07, -0.08, -0.08, -0.12, -0.03 },
-		Head = { 0.06, 0, -0.1 },
-		ArmR = { 2.34, 0, 0.2 },
-		ArmL = { -0.26, 0, -0.32 },
+	Boo = stood("Kane", {
+		Torso = { 0, 0.2, -0.12, -0.14, -0.05, -0.02 },
+		Head = { 0.2, 0, 0.05 },
+		ArmR = { 3.15, 0, 0.6 },
+		ArmL = { 3.15, 0, -0.62 },
+	}),
+	-- Up and off her as her arms fly, both hands still high: what he has done, and the laugh starting.
+	BooOff = stood("Kane", {
+		Torso = { -0.3, 0.14, 0.02, 0.1, 0.05, 0.1 },
+		Head = { 0.16, 0, 0.06 },
+		ArmR = { 2.95, 0, 0.75 },
+		ArmL = { 2.95, 0, -0.85 },
+	}),
+	MaskHand = stood("Kane", {
+		Torso = { -0.08, -0.02, 0.04, 0.06, -0.28, 0.02 },
+		Head = { 0.16, 0, -0.05 },
+		ArmR = { 1.05, 0, 0.12 },
+		ArmL = { 2.15, 0, -0.45 },
+	}),
+	MaskOff = stood("Kane", {
+		Torso = { 0, 0.02, 0.1, 0.16, -0.16, 0 },
+		Head = { 0.12, 0, 0 },
+		ArmR = { 2.3, 0, 0.02 },
+		ArmL = { 1.6, 0, -0.1 },
 	}),
 	Roar = stood("Kane", {
 		Torso = { -0.12, 0.02, 0.1, 0.22, 0.14, 0.05 },
 		Head = { 0.24, 0, 0.04 },
 		ArmR = { 1.3, 0, 0 },
-		ArmL = { 0.7, 0, 0.36 },
+		ArmL = { 0.7, 0, -0.05 },
 	}),
 	Double = stood("Kane", {
 		Torso = { -0.1, -0.12, -0.06, -0.14, 0.1, 0.02 },
 		Head = { 0.0, 0, 0 },
 		ArmR = { 1.4, 0, 0 },
-		ArmL = { 0.7, 0, 0.15 },
+		ArmL = { 0.75, 0, -0.05 },
 	}),
 	Swatted = stood("Kane", {
 		Torso = { -0.35, 0, 0.06, 0.08, 0.3, 0.12 },
-		Head = { 0.0, -0.05, 0 },
-		ArmR = { 1.4, 0, 0 },
+		Head = { 0.22, -0.05, 0 },
+		ArmR = { 1.15, 0, 0 },
 		ArmL = { 0.45, 0, -0.5 },
 	}),
 	Wind = stood("Kane", {
 		Torso = { -0.14, -0.08, 0.02, -0.06, -0.12, -0.03 },
 		Head = { -0.06, 0, 0 },
 		ArmR = { 1.5, 0, -0.25 },
-		ArmL = { 0.1, 0, -0.12 },
+		ArmL = { 0.8, 0, -0.55 },
 	}),
 	Hoist = stood("Kane", {
 		Torso = { 0.02, 0.05, 0.03, 0.06, 0, -0.02 },
@@ -661,6 +695,8 @@ local function timed(seconds: number, ...: any): { any }
 	return { seconds, ... }
 end
 
+-- Kane's place, half a body behind Mira's shoulder: beside it, their arms went through each other this close.
+local KANE_SPOT = Vector3.new(7.9, 0, -0.25)
 -- The staging (the set's frame: its +Z toward the lens, everyone facing it, its floor the drop bay's): the lens
 -- (where it stands and looks) and its picture's height in degrees; the room (its pivot in the set's frame: turned so
 -- the lens looks down the bay at the last pod and the window over it, the squad between the two pairs of racks) and
@@ -694,10 +730,14 @@ local STAGE = table.freeze({
 		Mira = Vector3.new(3.5, 0, 1),
 		Reyes = Vector3.new(-6.1, 0, 0),
 		Doc = Vector3.new(0.55, 0, -2.15),
-		-- Half a body behind her shoulder: beside it, their arms went through each other this close.
-		Kane = Vector3.new(7.9, 0, -0.25),
+		Kane = KANE_SPOT,
 	}),
-	Kane = { From = Vector3.new(11.6, 0, -5.4), Points = { Vector3.new(9.8, 0, -1.8) } },
+	-- He comes up from behind her, the way she cannot see and the lens can, to just over her shoulder: a step (STEPS) short
+	-- of his place.
+	Kane = {
+		From = Vector3.new(10.2, 0, -7.4),
+		Points = { Vector3.new(8.3, 0, -4.4), KANE_SPOT - STEPS.Kane.By },
+	},
 	Doc = { From = Vector3.new(-13, 0, -4.4), Points = { Vector3.new(-3.4, 0, -4.6), Vector3.new(0, 0, -3.6) } },
 	Robot = {
 		Path = {
@@ -888,66 +928,75 @@ local ACTS: { [string]: TAct } = {
 		Index = 2,
 		From = STAGE.Kane.From,
 		Keys = {
-			timed(0, POSES.Creep),
-			timed(1.1, POSES.Creep),
-			timed(1.5, POSES.CreepNear),
-			timed(2.05, POSES.Slide),
-			timed(2.38, POSES.SlideIn),
-			timed(2.52, POSES.SlideShake),
-			timed(2.64, POSES.SlideIn),
-			timed(THROWN - 0.08, POSES.SlideShake),
-			timed(THROWN + 0.2, POSES.Roar),
-			timed(3.5, POSES.Double),
+			timed(0, POSES.StalkL),
+			timed(0.45, POSES.StalkR),
+			timed(0.95, POSES.StalkL),
+			timed(1.45, POSES.StalkR),
+			timed(1.95, POSES.Loom),
+			timed(2.4, POSES.LoomTilt),
+			timed(THROWN - 0.3, POSES.LoomTilt),
+			timed(THROWN - 0.14, POSES.Boo),
+			timed(THROWN - 0.04, POSES.Boo),
+			timed(THROWN + 0.14, POSES.BooOff),
+			timed(THROWN + 0.42, POSES.Roar),
+			timed(3.55, POSES.Double),
 			timed(BEATS.SWAT - 0.1, POSES.Roar),
 			timed(BEATS.SWAT + 0.16, POSES.Swatted),
-			timed(4.75, POSES.Double),
-			timed(5.25, POSES.Wind),
+			timed(PhotoMask.GRAB - 0.16, POSES.MaskHand),
+			timed(PhotoMask.CLEAR + 0.06, POSES.MaskOff),
+			timed(5.46, POSES.Wind),
 			timed(5.72, POSES.Hoist),
 			timed(6.1, POSES.HoistHeld),
 			timed(6.6, POSES.Proud),
 			timed(Photo.LENGTH, POSES.Proud),
 		},
-		Lag = { 0, 0.09, 0.03, 0.07, 0, 0 },
+		Lag = { 0, 0.09, 0.03, 0.05, 0, 0 },
 		Moods = {
 			timed(0, "Smirk"),
 			timed(2.2, "Grin"),
 			timed(THROWN, "Laugh"),
-			timed(BEATS.SWAT + 0.05, "Surprised"),
 			timed(4.5, "Laugh"),
 			timed(5.3, "Grin"),
 			timed(6.2, "Laugh"),
 		},
 		Looks = {
 			timed(0, "Lens"),
-			timed(1.5, "Mira"),
-			timed(3.3, "Phone"),
+			timed(1.2, "Mira"),
+			timed(THROWN + 0.25, "Phone"),
 			timed(BEATS.SWAT - 0.1, "Mira"),
-			timed(4.95, "Goober"),
+			timed(4.26, "Lens"),
 			timed(5.45, "Trophy"),
 			timed(5.85, "Lens"),
 		},
-		Walks = { { At = 0, Points = { STAGE.Kane.Points[1], SPOTS.Kane }, Speed = 4.6 } },
+		Walks = { { At = 0, Points = STAGE.Kane.Points, Speed = 4.6 } },
 		Keep = { timed(0, 1, 1), timed(8, 1, 1) },
 		Hands = {
 			{
 				Arm = ARM_L,
-				On = "Mouth",
-				Keys = { timed(0, 0.2), timed(0.4, 1), timed(1.2, 1), timed(1.6, 0), timed(8, 0) },
+				On = "Cheek",
+				Keys = {
+					timed(0, 0),
+					timed(PhotoMask.GRAB - 0.26, 0),
+					timed(PhotoMask.GRAB, 1),
+					timed(PhotoMask.TAKE + 0.06, 1),
+					timed(PhotoMask.TAKE + 0.36, 0),
+					timed(8, 0),
+				},
 			},
 			{
 				Arm = ARM_R,
-				On = "Beside",
+				On = "Tuft",
 				Keys = {
 					timed(0, 0),
-					timed(1.75, 0),
-					timed(2.35, 1),
-					timed(THROWN, 1),
-					timed(THROWN + 0.25, 0),
+					timed(PhotoMask.TAKE - 0.2, 0),
+					timed(PhotoMask.TAKE, 1),
+					timed(PhotoMask.TAKE + 0.05, 1),
+					timed(PhotoMask.TAKE + 0.4, 0),
 					timed(8, 0),
 				},
 			},
 		},
-		Laughs = { timed(THROWN + 0.05, 1.2, 0.07), timed(4.45, 0.8, 0.045), timed(6.2, 0.8, 0.03) },
+		Laughs = { timed(THROWN + 0.15, 1.1, 0.08), timed(4.4, 1.5, 0.05), timed(6.2, 0.8, 0.03) },
 		Breath = { 0.24, 1.1, 2.2 },
 		Style = "Board",
 	},
@@ -1094,7 +1143,7 @@ local FLAT = Vector3.new(1, 0, 1)
 -- Commander's six channel groups: their first and last channels.
 local GROUPS = table.freeze({ { 1, 6 }, { 7, 9 }, { 10, 12 }, { 13, 15 }, { 16, 18 }, { 19, 21 } })
 
--- The zombie's head on Kane's fist: its Grip (moved; the rest rides it), its swing (the head's middle off the line
+-- The zombie mask on Kane's fist: its Grip (moved; the rest rides it), its swing (the mask's middle off the line
 -- under the fist, studs, in the world) and its turn on its hair, and the fist's last place and speed.
 type TTrophy = {
 	Grip: BasePart,
@@ -1106,6 +1155,8 @@ type TTrophy = {
 	Rest: number,
 	FistWas: Vector3?,
 	FistSpeed: Vector3,
+	-- Its hair and its elastic.
+	Mask: PhotoMask.TMask,
 }
 
 export type TPhoto = {
@@ -1187,8 +1238,9 @@ local function newPaper(): (ScreenGui, Frame, { GuiObject })
 	return gui, root, pieces
 end
 
--- What a hand is put on (THand's On), in the world: nil when it is not there to be put on (a body missing).
-local HOLDS: { [string]: (photo: TPhoto, body: Commander.TBody) -> Vector3? } = {
+-- What a hand is put on (THand's On), in the world, `torso` the body's as it is posed now: nil when it is not there to be
+-- put on (a body missing).
+local HOLDS: { [string]: (photo: TPhoto, body: Commander.TBody, torso: CFrame) -> Vector3? } = {
 	-- The commander's fist and Reyes's on the bump, each its arm's half width and a little off it on their own side.
 	BumpOf = function(photo)
 		if not photo.Bodies.Reyes then return nil end
@@ -1209,19 +1261,17 @@ local HOLDS: { [string]: (photo: TPhoto, body: Commander.TBody) -> Vector3? } = 
 		if not commander then return nil end
 		return Commander.PartNow(commander, 1) * Vector3.new(1.2, 1.55, 1.35)
 	end,
-	-- A whole hand before his own mouth.
-	Mouth = function(_, body)
-		return Commander.PartNow(body, 2) * Vector3.new(-0.2, -0.95, -1.85)
-	end,
 	-- His fist by his chin, so the cup in it is at his mouth.
 	Sip = function(_, body)
 		return Commander.PartNow(body, 2) * Vector3.new(0.95, -0.6, -1.65)
 	end,
-	-- The head's hair held out before her, so it hangs beside her phone.
-	Beside = function(photo)
-		local mira = photo.Bodies.Mira
-		if not mira then return nil end
-		return mira.Frame * Vector3.new(-3.1, 1.05, -0.75)
+	-- His left hand on the mask's left cheek, and with it as he pulls it off.
+	Cheek = function(photo, body, torso)
+		return PhotoMask.Frame(torso, Commander.PartNow(body, 2), photo.M) * PhotoMask.CHEEK
+	end,
+	-- His right fist round its hair as it comes to it.
+	Tuft = function(photo, body, torso)
+		return PhotoMask.Frame(torso, Commander.PartNow(body, 2), photo.M).Position + UP * 0.42
 	end,
 	-- Her palm on the near side of his shoulder, its top edge (the arm is held out before him: its front is up), going
 	-- with it as he is knocked.
@@ -1234,14 +1284,13 @@ local HOLDS: { [string]: (photo: TPhoto, body: Commander.TBody) -> Vector3? } = 
 
 -- `body`'s hands put on what its act says at the moment's now, over its pose (`parts`: Commander.Over's).
 local function putHands(photo: TPhoto, name: string, body: Commander.TBody, parts: { CFrame })
-	local torso = nil
+	local torso = body.Frame * parts[1]
 	for _, hand in ACTS[name].Hands or {} do
 		local share = math.clamp(Curve.At(hand.Keys, photo.M), 0, 1)
 		if share <= 0 then continue end
-		local point = HOLDS[hand.On](photo, body)
+		local point = HOLDS[hand.On](photo, body, torso)
 		if not point then continue end
-		torso = torso or body.Frame * parts[1]
-		local arm = Commander.ArmTo((torso :: CFrame):PointToObjectSpace(point), hand.Arm == ARM_L)
+		local arm = Commander.ArmTo(torso:PointToObjectSpace(point), hand.Arm == ARM_L)
 		parts[hand.Arm] = parts[hand.Arm]:Lerp(arm, share)
 	end
 end
@@ -1254,17 +1303,17 @@ for name, legs in LEGS :: { [string]: any } do
 		CFrame.new(-0.5, -1, 0) * CFrame.Angles(legs.L[1], legs.L[2], legs.L[3]) * Vector3.new(0, -2, 0),
 	}
 end
--- Reyes's step in at `m`: how far his body has gone, and each foot (right, left) with its lift, in his own frame (it
--- faces the lens: the set's x is his left, its z ahead of him).
-local function stepIn(m: number): (Vector3, { Vector3 })
-	local share = math.clamp((m - STEP_IN.At) / STEP_IN.For, 0, 1)
-	local by = STEP_IN.By * Vector3.new(-1, 0, -1)
-	local feet = table.create(2)
-	for i, from in { 1 - STEP_IN.Foot, 0 } do
-		local foot = math.clamp((share - from) / STEP_IN.Foot, 0, 1)
-		feet[i] = by * ease(foot) + UP * (STEP_IN.Lift * math.sin(math.pi * foot) ^ 2)
+-- A step of STEPS at `m`: how far the body has gone, and each foot (right, left) with its lift, in its own frame (it faces
+-- the lens: the set's x is its left, its z ahead of it). The feet are one table, good until the next call.
+local stepFeet: { Vector3 } = table.create(2)
+local function stepAt(step: TStep, m: number): (Vector3, { Vector3 })
+	local share = math.clamp((m - step.At) / step.For, 0, 1)
+	local by = step.By * Vector3.new(-1, 0, -1)
+	for i, from in { 1 - step.Foot, 0 } do
+		local foot = math.clamp((share - from) / step.Foot, 0, 1)
+		stepFeet[i] = by * ease(foot) + UP * (step.Lift * math.sin(math.pi * foot) ^ 2)
 	end
-	return by * ease(share), feet
+	return by * ease(share), stepFeet
 end
 -- A standing body's soles kept where they stand while its hips go over them (a leg moved over whole, never aimed).
 -- `feet`: how far a step has taken each of them from that spot, its hips gone `went`; a leg swings from its hip to it.
@@ -1327,7 +1376,7 @@ local function shapeHand(hand: fingerHands.THand, entry: { any }, isAtOnce: bool
 	fingerHands.Turn(hand, turn[1], turn[2], turn[3], isAtOnce)
 end
 
--- The zombie's head ready to hang from a fist: its Grip anchored and moved, everything else riding it on its welds.
+-- The mask ready to hang from a fist: its Grip anchored and moved, everything else riding it on its welds.
 local function newTrophy(model: Model, folder: Folder): TTrophy?
 	local grip = model.PrimaryPart
 	if not grip then return nil end
@@ -1342,6 +1391,7 @@ local function newTrophy(model: Model, folder: Folder): TTrophy?
 		Rest = 0,
 		FistWas = nil,
 		FistSpeed = Vector3.zero,
+		Mask = PhotoMask.New(grip, folder),
 	}
 end
 
@@ -1370,7 +1420,7 @@ local function pointOf(photo: TPhoto, thing: string, body: Commander.TBody): Vec
 	if thing == "Goober" then return photo.Set * (photo.RobotFrame * photo.ScreenOn).Position end
 	if thing == "Trophy" then
 		local trophy = photo.Trophy
-		if trophy then return trophy.Grip.Position - photo.Set.UpVector * Tune.HANG end
+		if trophy then return trophy.Grip.CFrame * Vector3.new(0, -Tune.HANG, 0) end
 		local kane = photo.Bodies.Kane
 		if kane then return Commander.PartNow(kane, 3) * Vector3.new(0, -1, 0) end
 	end
@@ -1438,7 +1488,38 @@ local function keepOf(acting: TAct, t: number): (number, number)
 	return was[2] + (now[2] - was[2]) * share, was[3] + (now[3] - was[3]) * share
 end
 
--- The zombie's head from Kane's right fist: its Grip under his fist, the head hung along the way it swings (a pendulum
+-- How far the mask has come from the hand that pulled it off to its hang from the fist, `since` it closed on the hair:
+-- let down by its own weight, a little past plumb and back.
+local function dropped(since: number): number
+	if since <= 0 then return 0 end
+	local rate, turn = Tune.DROP_RATE, Tune.DROP_TURN
+	return 1 - math.exp(-rate * since) * (math.cos(turn * since) + rate / turn * math.sin(turn * since))
+end
+
+-- How far (radians) a mask hung from a fist held over its shoulder is swung out, so that its inner side clears the forearm:
+-- tested in the arm's upright plane, the arm along (`ux`, `uy`) there and its fist `drop` over the Grip.
+local function restOn(ux: number, uy: number, drop: number): number
+	local rest = 0
+	for step = 0, 120 do
+		rest = step * 0.01
+		local hx, hy, ix, iy = math.sin(rest), -math.cos(rest), -math.cos(rest), -math.sin(rest)
+		local isClear = true
+		for _, depth in Tune.REST_POINTS do
+			local rx = hx * depth + ix * Tune.REST_WIDTH
+			local ry = hy * depth + iy * Tune.REST_WIDTH - drop
+			local onArm = rx * ux + ry * uy
+			if onArm < 0.3 and onArm > -2.2 and math.abs(rx * uy - ry * ux) < Tune.REST_ARM then
+				isClear = false
+				break
+			end
+		end
+		if isClear then break end
+	end
+
+	return rest
+end
+
+-- The mask from Kane's right fist: its Grip under his fist, the mask hung along the way it swings (a pendulum
 -- pushed by the fist's moves), its face toward the lens and turning a little on its hair.
 local function stepTrophy(photo: TPhoto, trophy: TTrophy, dt: number)
 	local kane = photo.Bodies.Kane
@@ -1455,7 +1536,7 @@ local function stepTrophy(photo: TPhoto, trophy: TTrophy, dt: number)
 	local push = if was then (speed - trophy.FistSpeed) / dt else Vector3.zero
 	trophy.FistWas, trophy.FistSpeed = fist, speed
 	push -= up * up:Dot(push)
-	-- The head's middle lags the fist as a pendulum's bob does: the fist's push is felt the other way.
+	-- The mask's middle lags the fist as a pendulum's bob does: the fist's push is felt the other way.
 	local omega = 2 * math.pi * Tune.SWING
 	local swing, swingSpeed = trophy.Swing, trophy.SwingSpeed
 	local accel = -swing * omega * omega - swingSpeed * 2 * Tune.SWING_DAMP * omega - push * Tune.SWING_PUSH
@@ -1472,40 +1553,35 @@ local function stepTrophy(photo: TPhoto, trophy: TTrophy, dt: number)
 	trophy.Twist += trophy.TwistSpeed * dt
 
 	local hang = (swing - up * math.sqrt(math.max(Tune.HANG * Tune.HANG - swing:Dot(swing), 0.01))).Unit
-	-- A fist held over its shoulder: the head rests out against the forearm, swung out round the Grip until its inner
-	-- side clears the arm (tested in the arm's upright plane), never through it.
+	-- A fist held over its shoulder: the mask rests out against the forearm, never through it.
 	local reach = -arm.UpVector
 	local out = reach - up * up:Dot(reach)
 	local rest = 0
-	if up:Dot(reach) > 0 and out.Magnitude > 1e-3 then
+	if out.Magnitude > 1e-3 then
 		local o = out.Unit
-		local ux, uy = reach:Dot(o), reach:Dot(up)
-		local drop = up:Dot(arm * Tune.FIST - fist)
-		for step = 0, 120 do
-			rest = step * 0.01
-			local hx, hy, ix, iy = math.sin(rest), -math.cos(rest), -math.cos(rest), -math.sin(rest)
-			local isClear = true
-			for _, depth in Tune.REST_POINTS do
-				local rx = hx * depth + ix * Tune.REST_WIDTH
-				local ry = hy * depth + iy * Tune.REST_WIDTH - drop
-				local onArm = rx * ux + ry * uy
-				if onArm < 0.3 and onArm > -2.2 and math.abs(rx * uy - ry * ux) < Tune.REST_ARM then
-					isClear = false
-					break
-				end
-			end
-			if isClear then break end
+		-- Not looked for while he wears it: his arms are up over her then, and every step of it would be tried.
+		if photo.M > PhotoMask.GRAB and up:Dot(reach) > 0 then
+			rest = restOn(reach:Dot(o), reach:Dot(up), up:Dot(arm * Tune.FIST - fist))
 		end
 		hang = CFrame.fromAxisAngle(((-up):Cross(o)).Unit, trophy.Rest) * hang
 	end
-	-- Eased to, so a fist that lifts on swings the head out smoothly.
+	-- Eased to, so a fist that lifts on swings the mask out smoothly.
 	trophy.Rest += (rest - trophy.Rest) * math.min(1, dt * 30)
 	local axis = (-up):Cross(hang)
 	local tilt = if axis.Magnitude > 1e-5
 		then CFrame.fromAxisAngle(axis.Unit, math.acos(math.clamp(-hang:Dot(up), -1, 1)))
 		else CFrame.identity
 	-- Its face the way the lens looks back (the set's +Z), turning on its hair about that.
-	trophy.Grip.CFrame = CFrame.new(fist) * tilt * set.Rotation * CFrame.Angles(0, math.pi + trophy.Twist, 0)
+	local hung = CFrame.new(fist) * tilt * set.Rotation * CFrame.Angles(0, math.pi + trophy.Twist, 0)
+	-- Until the fist has it, it is where his head or the hand that pulls it off has it.
+	local m = photo.M
+	local head = Commander.PartNow(kane, 2)
+	local since = m - PhotoMask.TAKE
+	local grip = if since >= Tune.TAKEN
+		then hung
+		else PhotoMask.Frame(Commander.PartNow(kane, 1), head, m):Lerp(hung, dropped(since))
+	trophy.Grip.CFrame = grip
+	PhotoMask.Step(trophy.Mask, grip, head, m, dt)
 end
 
 -- GOOBER's frame at `m` (the set's frame): its screen along its way, bobbing on its thrust, and the body hung from it,
@@ -1560,6 +1636,7 @@ local function begin(photo: TPhoto)
 		trophy.Swing, trophy.SwingSpeed = Vector3.zero, Vector3.zero
 		trophy.Twist, trophy.TwistSpeed, trophy.Rest = 0.2, 0, 0
 		trophy.FistWas, trophy.FistSpeed = nil, Vector3.zero
+		PhotoMask.Begin(trophy.Mask)
 	end
 	PhotoProps.Begin(photo.Props)
 	local cast = photo.Cast
@@ -1592,12 +1669,14 @@ local CUES: { TCue } = {}
 local function cue(at: number, run: (photo: TPhoto) -> ())
 	table.insert(CUES, { At = at, Run = run })
 end
--- Reyes's step in is his own (stepIn), not a stride of Commander's: his left foot down first, then his right.
-for foot, share in { Left = STEP_IN.Foot, Right = 1 } do
-	cue(STEP_IN.At + STEP_IN.For * share, function(photo)
-		local body = photo.Bodies.Reyes
-		if body then stepOn(body.Model, foot) end
-	end)
+-- A step of STEPS is no stride of Commander's, so its feet are heard from here.
+for name, step in STEPS do
+	for foot, share in { Left = step.Foot, Right = 1 } do
+		cue(step.At + step.For * share, function(photo)
+			local body = photo.Bodies[name]
+			if body then stepOn(body.Model, foot) end
+		end)
+	end
 end
 for name, acting in ACTS do
 	for _, walk in acting.Walks or {} do
@@ -1919,15 +1998,16 @@ function Photo.New(set: CFrame, cast: TCast, pause: (() -> ())?): TPhoto
 		end)
 	end
 	for index, model in cast.Troopers do
+		local name = NAMES[index]
+		local step = STEPS[name]
 		local body = newBody(model, folder, home)
-		bodies[NAMES[index]] = body
+		bodies[name] = body
 		-- An arm is never slid off its shoulder to clear a helmet or another arm: the pose is what gives way.
 		Commander.Over(body, function(parts: { CFrame })
-			local name = NAMES[index]
 			local went, feet = nil, nil
-			if name == "Reyes" then
+			if step then
 				-- Here, not in his place: Commander strides a body whose place moves.
-				local by, stepping = stepIn(photo.M)
+				local by, stepping = stepAt(step, photo.M)
 				went, feet = by, stepping
 				parts[1] = CFrame.new(by) * parts[1]
 			end

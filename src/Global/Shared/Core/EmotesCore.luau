@@ -19,14 +19,9 @@ EmotesCore.SLOT_ROBUX = 49
 EmotesCore.CLOSED = 255
 -- Which empty slots a wheel held in a match goes without first: the bought ones, so what is left stands as everybody's.
 local SHED_ORDER = table.freeze({ 8, 6, 4, 2, 7, 5, 3, 1 })
--- What a slot never set holds, by slot. A locked one stands there with its goal, till a new emote with no place of its own
--- takes it (EmotesCore.PlaceNew).
-EmotesCore.DEFAULT = table.freeze({
-	[1] = EEmotesIds.Dap,
-	[3] = EEmotesIds.SixSeven,
-	[5] = EEmotesIds.Wave,
-	[7] = EEmotesIds.Gangnam,
-})
+-- What a slot never set holds, by slot: everybody's alone. One got later is NEW in the locker and put on by hand, as every
+-- look is.
+EmotesCore.DEFAULT = table.freeze({ [5] = EEmotesIds.Wave })
 
 -- How long a hand stays out for somebody to answer, and how far apart the two may stand then (studs).
 EmotesCore.OFFER_SECONDS = 8
@@ -71,6 +66,13 @@ function EmotesCore.Owns(profile: TProfile.TProfile, emote: TData.TEmote): boole
 	if from.Kind == "Level" then return profile.Level >= (from.Level or 1) end
 	-- Paid with it, so among those granted.
 	if from.Kind == "Achievement" then return false end
+	-- An achievement for the mission shows it among its prizes: theirs with the rest, not while they wait in ORDERS.
+	local waiting = profile.Waiting
+	for _, entry in if waiting then waiting.Achievements or {} else {} do
+		for _, prize in entry.Prizes do
+			if prize.Kind == "Emote" and prize.Name == emote.Name then return false end
+		end
+	end
 	return MissionsCore.Has(profile, from.Mission :: string, "IsDone")
 end
 
@@ -130,8 +132,9 @@ function EmotesCore.Named(name: string): TData.TEmote?
 	return byName[name]
 end
 
--- The emote's Id in each of the SLOTS: 0 for an empty one, CLOSED for one not bought.
-function EmotesCore.LayoutOf(save: TProfile.TEmotesSave?): { number }
+-- The emote's Id in each of the SLOTS: 0 for an empty one, CLOSED for one not bought. Never one the player has not got.
+function EmotesCore.LayoutOf(profile: TProfile.TProfile): { number }
+	local save = profile.Emotes
 	local layout = table.create(EmotesCore.SLOTS, EmotesCore.CLOSED)
 	local set = if save then save.Layout else nil
 	local isPlaced: { [number]: boolean } = {}
@@ -140,7 +143,7 @@ function EmotesCore.LayoutOf(save: TProfile.TEmotesSave?): { number }
 		layout[slot] = 0
 		local name = if set then set[tostring(slot)] else nil
 		local emote = if name then byName[name] else nil
-		if emote and emote.Enabled then
+		if emote and emote.Enabled and EmotesCore.Owns(profile, emote) then
 			layout[slot] = emote.Id
 			isPlaced[emote.Id] = true
 		end
@@ -152,6 +155,23 @@ function EmotesCore.LayoutOf(save: TProfile.TEmotesSave?): { number }
 	end
 
 	return layout
+end
+
+-- Empties each slot of `profile`'s wheel set to an emote the player has not got, in place: a save from when locked ones
+-- stood on it (2026-12-26) still names them, and one of those would come up in its slot by itself once it is got. False
+-- with none.
+function EmotesCore.DropLocked(profile: TProfile.TProfile): boolean
+	local set = if profile.Emotes then profile.Emotes.Layout else nil
+	if not set then return false end
+	local isChanged = false
+	for slot, name in set do
+		local emote = byName[name]
+		if not emote or EmotesCore.Owns(profile, emote) then continue end
+		set[slot] = ""
+		isChanged = true
+	end
+
+	return isChanged
 end
 
 -- How many slots of `layout` are open, filled or not.
@@ -186,10 +206,10 @@ function EmotesCore.WheelOf(layout: { number }): { number }
 	return shown
 end
 
--- Puts emote `id` (0: nothing) in the open `slot` of `save`, in place. One already in another slot changes places with
--- what was here.
-function EmotesCore.Place(save: TProfile.TEmotesSave, slot: number, id: number)
-	local layout = EmotesCore.LayoutOf(save)
+-- Puts emote `id` (0: nothing) in the open `slot` of `profile`'s wheel, in place. One already in another slot changes
+-- places with what was here.
+function EmotesCore.Place(profile: TProfile.TProfile, slot: number, id: number)
+	local layout = EmotesCore.LayoutOf(profile)
 	local was = table.find(layout, id)
 	if id ~= 0 and was then layout[was] = layout[slot] end
 	layout[slot] = id
@@ -199,24 +219,9 @@ function EmotesCore.Place(save: TProfile.TEmotesSave, slot: number, id: number)
 		local emote = DataCore.Emotes.ById[held]
 		set[tostring(index)] = if emote then emote.Name else ""
 	end
+	local save = profile.Emotes or {}
 	save.Layout = set
-end
-
--- Puts emote `id`, just got, on the wheel of `profile` if it is not there: in the last slot that holds one still locked.
--- Never over one the player has, nor in a slot they emptied. False when it stays off.
-function EmotesCore.PlaceNew(profile: TProfile.TProfile, id: number): boolean
-	local layout = EmotesCore.LayoutOf(profile.Emotes)
-	if table.find(layout, id) then return false end
-	for slot = #layout, 1, -1 do
-		local emote = DataCore.Emotes.ById[layout[slot]]
-		if not emote or EmotesCore.Owns(profile, emote) then continue end
-		local save = profile.Emotes or {}
-		EmotesCore.Place(save, slot, id)
-		profile.Emotes = save
-		return true
-	end
-
-	return false
+	profile.Emotes = save
 end
 
 -- From the answer to the hands meeting, for two bodies `distance` studs apart.

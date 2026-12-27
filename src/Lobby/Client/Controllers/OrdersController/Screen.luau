@@ -10,6 +10,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local ExitButton = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ExitButton)
+local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local TabBar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TabBar)
@@ -105,14 +106,17 @@ local function page(state: Types.TOrdersState, actions: Types.TOrdersActions, bo
 			(slot - 1) * (CardLayout.SIZE.X + CardLayout.GAP) + CardLayout.SIZE.X / 2,
 			CardLayout.SIZE.Y / 2
 		)
-		cards[slot] = Card.Build(state, actions, board, slot, middle, {
-			Grow = function(): number
-				-- They leave with everything else as the screen shuts (Screen.Build's Content).
-				if not state.IsOpen() then return 1 end
-				return Progress(state.Now(), ScreenMotion.Deal(base(), 1, slot), ScreenMotion.Timing.DEAL)
-			end,
-			Away = away,
-		})
+		-- One a turn, in the wave's order: the five in one frame held a phone for 300 to 580 ms at the open and each tab.
+		cards[slot] = Kept.Part(function(): { Instance }
+			return Card.Build(state, actions, board, slot, middle, {
+				Grow = function(): number
+					-- They leave with everything else as the screen shuts (Screen.Build's Content).
+					if not state.IsOpen() then return 1 end
+					return Progress(state.Now(), ScreenMotion.Deal(base(), 1, slot), ScreenMotion.Timing.DEAL)
+				end,
+				Away = away,
+			})
+		end)
 	end
 
 	return create("Frame")({
@@ -214,10 +218,13 @@ function Screen.Build(
 							{ done = achievements.DoneCount(), total = AchievementsCore.COUNT }
 						)
 					end
+					local earlier = state.EarlierGot()[index] or 0
+					if earlier == 1 then return Translate.T("1 EARLIER ORDER PAID") end
+					if earlier > 1 then return Translate.F("{count} EARLIER ORDERS PAID", { count = earlier }) end
 					return Translate.F("NEW ORDERS IN {time}", { time = formatCountdown(secondsLeftOf(state, index)) })
 				end,
 				HasRule = true,
-				-- What a tab has finished that the player has not been shown, and paid, yet.
+				-- A tab with something to get.
 				IsWaiting = function(index: number): boolean
 					if index == Parts.ACHIEVEMENTS then return achievements.UnseenCount() > 0 end
 					return Parts.UnseenCount(state.Boards()[index]) > 0

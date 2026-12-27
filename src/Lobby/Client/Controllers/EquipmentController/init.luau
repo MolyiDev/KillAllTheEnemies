@@ -6,12 +6,14 @@
 -- (Equipment.Dress), so UNDO and REDO are only looks sent again; a paint other than a look's own colours or an ADJUST
 -- off its rest without the STYLE pass is tried on (shown, never sent) and the foot sells the pass. What may be worn is EquipmentService's to
 -- decide: a look it refused goes back to what it saved. The classes screen (LobbyController) holds the page and says
--- when it is on show and on which tab (ShowFor); the page builds itself into that screen (BuildPage).
+-- when it is on show and on which tab (ShowFor); the page builds itself into that screen (BuildPage). Whoever has just won
+-- their first piece from a boss is taught what each of the two pages is for as they open the screen (Guide), led there from
+-- the lobby (GearLeadController).
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
-local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local vide = require(ReplicatedStorage.Packages.vide)
 local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
@@ -23,10 +25,21 @@ local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
+local HowTo = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.HowTo)
+local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local Switched = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Switched)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
+local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
+local TypedLine = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TypedLine)
+local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 local EmotesController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.EmotesController)
+local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GamepadController)
+local warmAssets = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.warmAssets)
+local LessonSkipController = require(script.Parent.LessonSkipController)
 local ShopController = require(script.Parent.ShopController)
+local Guide = require(script.Guide)
+local HowToGear = require(script.HowToGear)
 local Parts = require(script.Parts)
 local Screen = require(script.Screen)
 local Bits = require(script.Locker.Bits)
@@ -38,12 +51,14 @@ local classAvatar = require(script.Parent.Parent.Utils.classAvatar)
 local dressingRoom = require(script.Parent.Parent.Utils.dressingRoom)
 local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 local Types = require(script.Types)
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local EProducts = require(ReplicatedStorage.Types.Enums.EProducts)
 
 local ServerNetworkEquipment = NetworkMeta.Server.Equipment
 local ClientNetworkEquipment = NetworkMeta.Client.Equipment
 local LocalPlayer = Players.LocalPlayer
 local source = vide.source
+local EGuide = EquipmentCore.EGuide
 
 type TDress = EquipmentCore.TDress
 type TLook = EquipmentCore.TLook
@@ -109,6 +124,11 @@ local state: Types.TEquipmentState = {
 	RefusedAt = source(-math.huge),
 	IsHelpOpen = source(false),
 	HelpAt = source(-math.huge),
+	GuideStage = source(EGuide.None),
+	ExitAway = source(0),
+	IsHowToOpen = source(false),
+	HowToAt = source(-math.huge),
+	HowToShownAt = source(-math.huge),
 	OwnedLooks = source({} :: { [number]: boolean }),
 	Unseen = source({} :: { [number]: boolean }),
 	SeenNow = source({} :: { [number]: boolean }),
@@ -184,6 +204,12 @@ local heard: { [string]: string } = {}
 -- nothing.
 local emotesAsked: { number }? = nil
 local emotesAsk = 0
+-- GOOBER teaching the first piece from a boss, nil while he does not, and what steps him; the classes screen's scale.
+local guide: Guide.TGuide? = nil
+local guideStep: RBXScriptConnection? = nil
+-- The lesson was given up on (Guide's LetGo): not begun again this visit.
+local hasLetGo = false
+local pageScale: () -> number = source(1)
 
 -- A kind of slot sold one at a time (Locker/ForSale): its product, its section, the most there are, how many are open.
 type TSale = {
@@ -845,6 +871,198 @@ function EquipmentController.SetMode(mode: Types.TMode)
 	end)
 end
 
+local function setHowTo(isOpen: boolean)
+	if state.IsHowToOpen() == isOpen then return end
+	vide.batch(function()
+		state.IsHowToOpen(isOpen)
+		state.HowToAt(UiClock.Now())
+	end)
+	stir(UiClock.Now() + (if isOpen then HowTo.OPEN_SECONDS else HowTo.CLOSE_SECONDS + 0.1))
+	if isOpen then uiSounds.Play("Open") end
+end
+
+local function dropGuide()
+	local current = guide
+	guide = nil
+	if guideStep then
+		guideStep:Disconnect()
+		guideStep = nil
+	end
+	if not current then return end
+	LessonSkipController.Close()
+	current.Destroy()
+end
+
+-- The boss's piece the lesson is on at `stage`: owned, on or not as it asks (past its look, either), the one picked first.
+local function lessonPiece(stage: number): any?
+	local owned, equipped = state.Owned(), state.Equipped()
+	local function fits(item: any): boolean
+		if not item or not item.Drop or not owned[item.Id] or Parts.IsOff(item) then return false end
+		if stage == EGuide.Prize then return true end
+		return (equipped[item.Slot] == item.Id) == (stage == EGuide.Look)
+	end
+	local picked = PIECES[state.Selected()]
+	if fits(picked) then return picked end
+	for _, item in EquipmentCore.All do
+		if fits(item) then return item end
+	end
+
+	return nil
+end
+
+-- The locker on the slot that draws look `lookId`, else the first of its place with none, its card picked under ITEMS.
+local function showLook(lookId: number)
+	local slots = state.Dress().Slots
+	local slot = EquipmentCore.SlotWith(slots, lookId)
+	if not slot then
+		local places = EquipmentCore.SlotsOf[LOOKS[lookId].Place]
+		slot = places[1]
+		for _, place in places do
+			if (slots[place] or 0) ~= 0 then continue end
+			slot = place
+			break
+		end
+	end
+	pickSection(Sections.OfSlot(slot).Key)
+	pickSlot(slot)
+	state.Tab("Items")
+end
+
+-- The card that takes look `lookId` off: its own while the grid's window shows it whole, else NONE, the grid's first.
+local function cardOf(gui: ScreenGui, lookId: number): (string, number)
+	local name = `Look{lookId}`
+	for _, card in gui:GetDescendants() do
+		if card.Name ~= name or not card:IsA("GuiButton") or card.AbsoluteSize.Y <= 0 then continue end
+		local window = card:FindFirstAncestor("LockerCards")
+		if not window or not window:IsA("GuiObject") then continue end
+		local top, windowTop = card.AbsolutePosition.Y, window.AbsolutePosition.Y
+		if top < windowTop or top + card.AbsoluteSize.Y > windowTop + window.AbsoluteSize.Y then continue end
+		return name, lookId
+	end
+
+	return "Look0", 0
+end
+
+-- What skipping the lesson means, asked on the classes screen (with his gift given, or not yet) and in the lobby.
+local SKIP_WORDS = table.freeze({
+	Gift = Translate.Mark(
+		"You will never see it again,\nand you miss GOOBER's gift.\nA short version stays in the ? on this screen."
+	),
+	Given = Translate.Mark("You will never see it again.\nA short version stays in the ? on this screen."),
+	Lobby = Translate.Mark(
+		"You will never see it again,\nand you miss GOOBER's gift.\nA short version stays in the ? in CHARACTER."
+	),
+})
+
+local function tellGuide(told: number)
+	if told ~= EquipmentCore.EGuideTold.Taught then state.GuideStage(EGuide.None) end
+	ClientNetworkEquipment.Guide.Fire(told)
+end
+
+-- GOOBER comes to teach `item` over the classes screen just opened on tab `page`. `isBench`: the server is told nothing.
+local function startGuide(item: any, stage: number, page: string, isBench: boolean?)
+	local gui = LocalPlayer.PlayerGui:FindFirstChild("Classes")
+	if not gui then return end
+	local function showPiece()
+		setFilter(item.Slot)
+		selectItem(item.Id)
+	end
+	showPiece()
+	local current = Guide.New({
+		State = state,
+		Gui = gui,
+		Scale = pageScale,
+		Select = GamepadController.SetFocus,
+		Stir = function(seconds: number)
+			stir(UiClock.Now() + seconds)
+		end,
+		Tell = function(told: number)
+			if not isBench then tellGuide(told) end
+		end,
+		LetGo = function()
+			hasLetGo = true
+		end,
+		AskSkip = function(isGiven: boolean, run: () -> ())
+			LessonSkipController.Ask(EIcons.LookGooberHead, if isGiven then SKIP_WORDS.Given else SKIP_WORDS.Gift, run)
+		end,
+		IsAsking = LessonSkipController.IsOpen,
+		PushKey = GamepadController.PushButton,
+		ShowPiece = showPiece,
+		ShowLook = showLook,
+		CardOf = function(lookId: number): (string, number)
+			return cardOf(gui, lookId)
+		end,
+	}, item, stage, page)
+	guide = current
+	guideStep = RunService.PreRender:Connect(frameLabel("EquipmentController.Guide", function()
+		if not current.Step() then dropGuide() end
+	end))
+end
+
+-- Starts the lesson for whoever is owed it, as the classes screen comes up or turns to tab `page`.
+local function teach(page: string)
+	if guide or not EquipmentController.IsLessonOwed() then return end
+	local stage = state.GuideStage()
+	startGuide(lessonPiece(stage), stage, page)
+end
+
+-- Whether the lesson waits for the player to open the classes screen (GearLeadController). Reads vide sources.
+function EquipmentController.IsLessonOwed(): boolean
+	local stage = state.GuideStage()
+	return stage ~= EGuide.None and not hasLetGo and lessonPiece(stage) ~= nil
+end
+
+-- No lesson begins any more this visit: what it lights is nowhere, or the benchmark runs its cases.
+function EquipmentController.LetGoLesson()
+	hasLetGo = true
+end
+
+-- Whether the lesson starts at putting the piece on. With it on already, his gift is what is left to come for.
+function EquipmentController.IsPieceOff(): boolean
+	return state.GuideStage() == EGuide.Owed
+end
+
+-- Whether GOOBER is teaching: nothing on the classes screen answers but what he asks for.
+function EquipmentController.IsTeaching(): boolean
+	return guide ~= nil
+end
+
+-- Asks from the lobby whether to skip the lesson for good, `run` once it is.
+function EquipmentController.AskSkipLesson(run: () -> ())
+	LessonSkipController.Ask(EIcons.LookGooberHead, SKIP_WORDS.Lobby, function()
+		tellGuide(EquipmentCore.EGuideTold.Skipped)
+		run()
+	end)
+end
+
+-- For the benchmark: GOOBER coming in and lighting EQUIP, over the page on EQUIPMENT. Nothing is asked of the server.
+function EquipmentController.BenchGuide()
+	if not state.IsShown() or guide then return end
+	startGuide(EquipmentCore.ByName["Spider Legs"], EGuide.Owed, "Equipment", true)
+end
+
+EquipmentController.BenchHowTo = setHowTo
+
+-- Whether the classes screen may turn to tab `page` now: not under HOW TO GEAR UP, nor while GOOBER asks for something else.
+function EquipmentController.CanTurn(page: string): boolean
+	if state.IsHowToOpen() then return false end
+	return guide == nil or guide.Allows("Page", page)
+end
+
+-- The way back pressed (EXIT, the pad's B): shuts HOW TO GEAR UP, or presses SKIP TUTORIAL. Whether it was taken.
+function EquipmentController.Back(): boolean
+	if state.IsHowToOpen() then
+		setHowTo(false)
+		return true
+	end
+	if not guide then return false end
+	guide.Leave()
+	return true
+end
+
+-- How far EXIT is out of GOOBER's way, 0 to 1. Reads a vide source.
+EquipmentController.ExitAway = state.ExitAway
+
 -- The page for the classes screen's tab `page` ("Classes", or one of the page's own: TMode), shown on that tab while
 -- `isUp` (the screen up), or left. `isByScreen` is the screen opening or shutting rather than a tab. On COSMETICS the
 -- avatar eases over to stand between the rail and the panel.
@@ -863,6 +1081,15 @@ function EquipmentController.ShowFor(page: string, isUp: boolean, isByScreen: bo
 	local isOurs = page == "Equipment" or page == "Cosmetics"
 	if isOurs then EquipmentController.SetMode(page :: Types.TMode) end
 	EquipmentController.SetShown(isUp and isOurs, isByScreen)
+	if not isUp then
+		-- Left half way, he starts again from where they were the next time they come.
+		dropGuide()
+		setHowTo(false)
+	elseif guide then
+		guide.Pressed("Page", page)
+	else
+		teach(page)
+	end
 	dressingRoom.SetCenter(if isUp and page == "Cosmetics" then Tune.LOCKER_CENTER else Tune.CENTER)
 end
 
@@ -888,7 +1115,7 @@ local function unequip(itemId: number, slot: string)
 end
 
 Parts.IsOfferOver = function(name: string): boolean
-	return ShopCore.IsOver(name, ShopController.StarterEndsAt(), Workspace:GetServerTimeNow())
+	return name == ShopCore.STARTER and ShopController.IsStarterOver()
 end
 
 -- The slab of a piece not owned: the bundle that gives it shows its card (ShopController's offer card); else the
@@ -955,6 +1182,7 @@ local actions: Types.TEquipmentActions = {
 	ToggleHelp = function()
 		setHelpOpen(not state.IsHelpOpen())
 	end,
+	SetHowTo = setHowTo,
 
 	Section = pickSection,
 	Tab = function(tab: Types.TTab)
@@ -1200,6 +1428,7 @@ local function answer(owned: { [number]: boolean }?, equipped: { [string]: numbe
 
 	local isDone = (pending == "Equip" and equipped[slot] == pendingItem and wasEquipped ~= pendingItem)
 		or (pending == "Unequip" and wasEquipped == pendingItem and equipped[slot] ~= pendingItem)
+	if guide then guide.Answered(isDone) end
 	if not isDone then
 		refuse()
 		return
@@ -1242,9 +1471,44 @@ local function ownedLooksOf(ownedLooks: { [number]: boolean }): { TLook }
 	return owned
 end
 
--- Builds the page into the classes screen (its root is his 1920 x 1080, scaled), drawn only while on show or leaving.
-function EquipmentController.BuildPage(): { Instance }
-	return Screen.Build(state, actions)
+-- The actions the page's pieces and keys call: while GOOBER teaches only the press he asks for goes through, and he is told
+-- of it; under HOW TO GEAR UP none does.
+local pressed: Types.TEquipmentActions = table.clone(actions)
+for name, act in actions :: { [string]: (any, any, any) -> () } do
+	if name == "Stir" or name == "SetHowTo" then continue end
+	(pressed :: any)[name] = function(first: any, second: any, third: any)
+		if state.IsHowToOpen() then return end
+		local current = guide
+		if not current then
+			act(first, second, third)
+			return
+		end
+		if not current.Allows(name, first) then return end
+		act(first, second, third)
+		current.Pressed(name, first)
+	end
+end
+
+-- Builds the page into the classes screen (its root is his 1920 x 1080, at `scale`), drawn only while on show or leaving.
+function EquipmentController.BuildPage(scale: () -> number): { Instance }
+	pageScale = scale
+	return Screen.Build(state, pressed)
+end
+
+-- HOW TO GEAR UP, over the whole classes screen.
+function EquipmentController.BuildOver(): any
+	return Kept.Show(
+		vide.derive(function(): boolean
+			return state.IsHowToOpen() or state.Now() - state.HowToAt() < HowTo.CLOSE_SECONDS
+		end),
+		function(): { any }
+			return {
+				HowToGear.Build(state, function()
+					setHowTo(false)
+				end),
+			}
+		end
+	)
 end
 
 -- The picked thing's slab (EQUIP / UNEQUIP; the locker's foot), pressed from anywhere on the page (the pad's A).
@@ -1252,9 +1516,9 @@ function EquipmentController.Press()
 	if not state.IsShown() then return end
 	SoundsCore.PlayClick()
 	if state.Mode() == "Cosmetics" then
-		actions.PressFoot()
+		pressed.PressFoot()
 	else
-		actions.Press()
+		pressed.Press()
 	end
 end
 
@@ -1270,7 +1534,7 @@ end
 function EquipmentController.ToggleHelp()
 	if not state.IsShown() or state.Mode() ~= "Equipment" then return end
 	SoundsCore.PlayClick()
-	actions.ToggleHelp()
+	pressed.ToggleHelp()
 end
 
 -- The slot tab `offset` along from the picked one, round the row, on EQUIPMENT (the pad's L2 / R2). The tab now picked.
@@ -1280,7 +1544,7 @@ function EquipmentController.TurnFilter(offset: number): Types.TFilter?
 	local at = table.find(filters, state.Filter()) or 1
 	local filter = filters[(at - 1 + offset) % #filters + 1]
 	SoundsCore.PlayClick()
-	actions.Filter(filter)
+	pressed.Filter(filter)
 	return filter
 end
 
@@ -1294,7 +1558,7 @@ function EquipmentController.TurnTab(offset: number): Types.TTab?
 	-- The analyzer reads the frozen Tabs as plain strings.
 	local tab: Types.TTab = tabs[(at - 1 + offset) % #tabs + 1] :: any
 	SoundsCore.PlayClick()
-	actions.Tab(tab)
+	pressed.Tab(tab)
 	return tab
 end
 
@@ -1345,6 +1609,16 @@ function EquipmentController.RefocusKey(): string
 	return state.Mode()
 end
 
+-- The picked piece's card on EQUIPMENT's shown slot tab, where the pad's selection lands as the page comes up; nil until it
+-- is dealt in. In that tab alone: the same piece's card on ALL is still drawn as a tab turns, then hidden.
+function EquipmentController.PickedCard(): GuiObject?
+	local item = PIECES[state.Selected()]
+	local gui = LocalPlayer.PlayerGui:FindFirstChild("Classes")
+	local cards = if gui then gui:FindFirstChild("Cards", true) else nil
+	if not item or not cards then return nil end
+	return GamepadController.Find(cards:FindFirstChild(state.Filter(), true), { item.Name })
+end
+
 -- The picked thing's card name, where the pad's selection lands as the page comes up: the piece's on EQUIPMENT, the
 -- picked look's on COSMETICS.
 function EquipmentController.SelectedName(): string?
@@ -1364,34 +1638,64 @@ local function isNew(key: string, bytes: { number }): boolean
 	return true
 end
 
-ServerNetworkEquipment.Sync.On(function(ownedIds: { number }, equippedIds: { number }, sureIn: { number })
-	if isNew("SureIn", sureIn) then
-		local byBoss = {}
-		for index, enemyId in EquipmentCore.DROPPERS do
-			byBoss[enemyId] = sureIn[index] or 0
-		end
-		state.SureIn(byBoss)
-	end
-	local owned: { [number]: boolean }? = nil
-	if isNew("Owned", ownedIds) then
-		owned = {}
-		for _, itemId in ownedIds do
-			(owned :: any)[itemId] = true
-		end
-	end
-	local equipped: { [string]: number }? = nil
-	if isNew("Equipped", equippedIds) then
-		equipped = {}
-		for index, slot in EquipmentCore.SLOTS do
-			local itemId = equippedIds[index]
-			if itemId and itemId ~= 0 then (equipped :: any)[slot] = itemId end
-		end
-	end
+-- What GOOBER's lesson sounds and is drawn with, fetched only for whoever it waits for.
+local hasWarmed = false
+local function warmGuide()
+	if hasWarmed then return end
+	hasWarmed = true
+	TypedLine.Warm(Theme.Font.Display)
+	local sounds = ReplicatedStorage.Sounds
+	local lines = sounds.Voices.Goober
+	warmAssets.Set("EquipmentGuide", {}, {}, {}, nil, {
+		sounds.UI.Welcome,
+		lines.ThatWeapon,
+		lines.OnMeAgain,
+		lines.HereThey,
+		lines.TryIt,
+		lines.SkipForYou,
+		lines.Ready,
+		lines.OnMe,
+		lines.BiggerPop,
+		lines.Resist,
+		lines.DoorsOpen,
+		lines.SavedGift,
+		lines.NextPrize,
+	})
+	Guide.Warm()
+end
 
-	vide.batch(function()
-		answer(owned, equipped)
-	end)
-end)
+ServerNetworkEquipment.Sync.On(
+	function(ownedIds: { number }, equippedIds: { number }, sureIn: { number }, stage: number)
+		if stage ~= EGuide.None then warmGuide() end
+		state.GuideStage(stage)
+		if isNew("SureIn", sureIn) then
+			local byBoss = {}
+			for index, enemyId in EquipmentCore.DROPPERS do
+				byBoss[enemyId] = sureIn[index] or 0
+			end
+			state.SureIn(byBoss)
+		end
+		local owned: { [number]: boolean }? = nil
+		if isNew("Owned", ownedIds) then
+			owned = {}
+			for _, itemId in ownedIds do
+				(owned :: any)[itemId] = true
+			end
+		end
+		local equipped: { [string]: number }? = nil
+		if isNew("Equipped", equippedIds) then
+			equipped = {}
+			for index, slot in EquipmentCore.SLOTS do
+				local itemId = equippedIds[index]
+				if itemId and itemId ~= 0 then (equipped :: any)[slot] = itemId end
+			end
+		end
+
+		vide.batch(function()
+			answer(owned, equipped)
+		end)
+	end
+)
 
 -- Heard before the Sync and Looks that hold them (EquipmentService), so the grids built again deal the new ones first.
 ServerNetworkEquipment.Unseen.On(function(lookIds: { number })
@@ -1533,6 +1837,13 @@ vide.root(function()
 			state.SeenNow(marked)
 			ClientNetworkEquipment.Seen.Fire(seen)
 		end)
+	end)
+	-- On a pad the selection goes to GOT IT with HOW TO GEAR UP, and back with it.
+	vide.effect(function()
+		if not state.IsHowToOpen() then return end
+		vide.cleanup(vide.untrack(function()
+			return GamepadController.PushFocus(GamepadController.FirstIn("Classes", { "GotIt" }))
+		end))
 	end)
 	vide.effect(function()
 		if state.IsScreenUp() then return end

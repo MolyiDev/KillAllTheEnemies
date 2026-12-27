@@ -18,10 +18,15 @@ local data: TData.TEnemy = {
 	AnimationSet = "BentMiner",
 	IsCreature = true,
 	Sounds = { Group = "Enemies.BentMiner", Idle = "Idle", Attack = "Attack", Death = "Death" },
-	Colors = {
-		Skin = Color3.fromRGB(233, 213, 170),
-		Top = Color3.fromRGB(176, 34, 38),
-		Legs = Color3.fromRGB(84, 62, 60),
+	Pieces = {
+		Of = "Cloth",
+		Bricks = {
+			Color3.fromRGB(240, 134, 38),
+			Color3.fromRGB(204, 200, 192),
+			Color3.fromRGB(240, 134, 38),
+			Color3.fromRGB(233, 213, 170),
+		},
+		Hero = Color3.fromRGB(240, 134, 38),
 	},
 	CollisionSize = Vector3.new(3, 4, 3),
 	Mass = 1,

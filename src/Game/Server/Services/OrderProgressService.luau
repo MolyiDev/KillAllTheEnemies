@@ -1,8 +1,8 @@
 -- Counts what a run does toward each player's orders (OrdersCore) and writes it into their boards. A kill comes
 -- dozens of times a second and a profile write clones the whole profile, so the counts gather in memory and are
 -- written every FLUSH_SECONDS, and once more as the player leaves. A count that finishes a order is written at once,
--- its Prizes paid in the same write (prizes.Grant: there is no claim), and the player told (Orders.Completed), so the
--- notice lands on the kill that did it.
+-- its prizes kept in the same write for their next look at ORDERS (waitingPrizes), and the player told
+-- (Orders.Completed), so the notice lands on the kill that did it.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -15,12 +15,10 @@ local EnemiesService = require(script.Parent.EnemiesService)
 local RoundService = require(script.Parent.RoundService)
 local unsavedRun = require(script.Parent.Parent.Utils.unsavedRun)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
-local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
 local OrdersCore = require(ReplicatedStorage.GlobalShared.Core.OrdersCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
-local prizes = require(ServerScriptService.GlobalServer.Utils.prizes)
 local savedThings = require(ServerScriptService.GlobalServer.Utils.savedThings)
-local EEconomySources = require(ReplicatedStorage.Types.Enums.EEconomySources)
+local waitingPrizes = require(ServerScriptService.GlobalServer.Utils.waitingPrizes)
 local ESystems = require(ReplicatedStorage.Types.Enums.ESystems)
 local TData = require(ReplicatedStorage.Types.TData)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
@@ -123,21 +121,7 @@ local function announce(player: Player, finished: { { number } })
 	end
 end
 
--- Pays every order on `board` (of `kind`) that is done and not paid yet, inside the caller's write: its Prizes are
--- gathered into `paying` (one Grant a write) and it is listed in `finished` as a (board index, order Id) pair.
-local function takeReady(
-	board: TProfile.TOrderBoard,
-	kind: OrdersCore.TBoardKind,
-	paying: { { PrizesCore.TPrize } },
-	finished: { { number } }
-)
-	for _, order in OrdersCore.TakeReady(board) do
-		table.insert(paying, order.Prizes)
-		table.insert(finished, { OrdersCore.BoardIndex[kind], order.Id })
-	end
-end
-
--- Finishes `player`'s unpaid orders on `boards` (the one in `slot`, or every one) and pays them, their notices shown as if
+-- Finishes `player`'s unfinished orders on `boards` (the one in `slot`, or every one), their notices shown as if
 -- played. Returns them.
 function OrderProgressService.Complete(
 	player: Player,
@@ -154,10 +138,7 @@ function OrderProgressService.Complete(
 				table.insert(finished, { OrdersCore.BoardIndex[kind], order.Id })
 			end
 		end
-		if #done == 0 then return false end
-		AnalyticsEventsService.SetSource(profile, EEconomySources.Console)
-
-		return true
+		return #done > 0
 	end)
 	if not isWritten then return {} end
 
@@ -167,7 +148,8 @@ function OrderProgressService.Complete(
 end
 
 -- Writes what `player` has gathered into their boards, dealing a board for the new period first when one has turned,
--- and pays what it finishes in the same write. Kept when the profile is not open, so it goes in with the next flush.
+-- and keeps the prizes of what it finishes in the same write. Kept when the profile is not open, so it goes in with the
+-- next flush.
 local function flush(player: Player)
 	local counts = pending[player]
 	if not counts or not SwitchesCore.IsSystemOn(ESystems.Orders) then return end
@@ -176,7 +158,6 @@ local function flush(player: Player)
 	local finished = {}
 	local isWritten = DatabaseService.Update(player, function(profile)
 		local hasMoved = false
-		local paying = {}
 		for _, kind in OrdersCore.BOARDS do
 			local board = OrdersCore.Current(profile.Orders, kind, player.UserId, now)
 			local isMoved = false
@@ -188,11 +169,9 @@ local function flush(player: Player)
 			if not isMoved then continue end
 			profile.Orders[kind] = board
 			hasMoved = true
-			takeReady(board, kind, paying, finished)
-		end
-		if #paying > 0 then
-			prizes.Grant(profile, PrizesCore.Merge(paying))
-			AnalyticsEventsService.SetSource(profile, EEconomySources.Order)
+			for _, order in waitingPrizes.KeepReady(profile, kind, board) do
+				table.insert(finished, { OrdersCore.BoardIndex[kind], order.Id })
+			end
 		end
 
 		return hasMoved

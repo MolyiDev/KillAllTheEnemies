@@ -1,6 +1,7 @@
 -- What the station shows, drawn unseen under the scene before it: a texture streams in at full size only once it is drawn,
--- and the tutorial cuts straight from its dig to the room (its studs, the sky in its windows, the map on its screen). A
--- few at a time before the lens, too faint to be seen, as the planet is (Planet.WarmUnder).
+-- and the tutorial cuts straight from its dig to the room (its studs, the sky in its windows, the map on its screen), and
+-- from the photo in the commander's hand to its moment (GOOBER in it). A few at a time before the lens, too faint to be
+-- seen, as the planet is (Planet.WarmUnder).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -21,6 +22,8 @@ export type TGhosts = {
 	Folder: Folder,
 	Parts: { BasePart },
 	Pictures: ScreenGui,
+	-- A piece of each model kept, before the lens from start to end.
+	Kept: { BasePart },
 	-- The first of the lot drawn now (past the last once all have been), and os.clock the next takes over.
 	First: number,
 	NextAt: number,
@@ -54,9 +57,19 @@ local function studsOf(room: Instance): BasePart?
 	return plate
 end
 
+-- The largest part of `model`, whose one paint covers all of it.
+local function largestOf(model: Instance): BasePart?
+	local largest: BasePart? = nil
+	for _, part in model:GetDescendants() do
+		if not part:IsA("BasePart") or part.Transparency >= 1 then continue end
+		if not largest or part.Size.Magnitude > largest.Size.Magnitude then largest = part end
+	end
+	return largest
+end
+
 -- The room's studs and the sky's pieces, in `parent`, and the images `pictures`, drawn from the start; nil where the place
--- has no station.
-function Ghosts.New(pictures: { string }, parent: Instance): TGhosts?
+-- has no station. `kept`: models painted from one picture each, held drawn to the end.
+function Ghosts.New(pictures: { string }, parent: Instance, kept: { Instance }?): TGhosts?
 	local models = ReplicatedStorage:FindFirstChild("Models")
 	local room = if models then models:FindFirstChild("Station") else nil
 	local pieces = if models then models:FindFirstChild("SkyPieces") else nil
@@ -74,6 +87,19 @@ function Ghosts.New(pictures: { string }, parent: Instance): TGhosts?
 	local folder = Instance.new("Folder")
 	folder.Name = "StationGhosts"
 	folder.Parent = parent
+	local held: { BasePart } = {}
+	for _, model in kept or {} do
+		local part = largestOf(model)
+		if not part then continue end
+		local ghost = part:Clone()
+		-- Its paint alone: a joint among its children still holds the model's own part.
+		for _, item in ghost:GetChildren() do
+			if not item:IsA("SurfaceAppearance") then item:Destroy() end
+		end
+		faint(ghost)
+		ghost.Parent = folder
+		table.insert(held, ghost)
+	end
 
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "StationGhosts"
@@ -91,12 +117,16 @@ function Ghosts.New(pictures: { string }, parent: Instance): TGhosts?
 	end
 	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 
-	return { Folder = folder, Parts = parts, Pictures = gui, First = 1 - Tune.LOT, NextAt = 0 }
+	return { Folder = folder, Parts = parts, Kept = held, Pictures = gui, First = 1 - Tune.LOT, NextAt = 0 }
 end
 
 -- Once a frame of the scene over them, seen from `view`.
 function Ghosts.Step(ghosts: TGhosts, view: CFrame)
 	local parts = ghosts.Parts
+	local frame = view * CFrame.new(0, 0, -Tune.AHEAD)
+	for _, part in ghosts.Kept do
+		part.CFrame = frame
+	end
 	if ghosts.First > #parts then return end
 	local now = os.clock()
 	if now >= ghosts.NextAt then
@@ -108,7 +138,6 @@ function Ghosts.Step(ghosts: TGhosts, view: CFrame)
 		end
 	end
 
-	local frame = view * CFrame.new(0, 0, -Tune.AHEAD)
 	for index = ghosts.First, math.min(ghosts.First + Tune.LOT - 1, #parts) do
 		parts[index].CFrame = frame
 	end

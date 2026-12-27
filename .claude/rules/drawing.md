@@ -17,6 +17,9 @@ is the device's (PC / phone) and the slider moves it. New distances and counts a
 animated, numbers, effects) read `Scale()` and follow `OnChanged`; never a settings row for them. The tier also
 switches the place's Lighting (Medium: SunRays, DepthOfField off; Low: Bloom, shadows off).
 
+- **No blood, no gore, so the game answers "None" in the content questionnaire** (VFX.md 142): no red drops, cubes or patches off a body or left on a floor; no wounds, severed
+  parts or raw flesh, in paint, icons or words. A monster breaks into bricks in colours seen on it (`TEnemy.Pieces`); fire cools gold, orange, dark. Warnings, eyes, cloth and
+  light may be red.
 - **Every loose pixel is a studded voxel** (VFX.md 105): an emitter built in code with the `block` sprite calls
   `voxels.Dress(emitter)` (`GlobalClient/Utils/voxels`) beside its Texture, and a kit's generator does it through
   `pistol/voxel.py`, the same rule (change both). What lies on the floor, a streak and a flash's heart stay flat.
@@ -38,6 +41,8 @@ switches the place's Lighting (Medium: SunRays, DepthOfField off; Low: Bloom, sh
   its own: every client downloaded all 2,397 at the join, performance/load-2026-12-13): `SoundsCore` fills it in from
   `GlobalShared.Utils.soundIds` as it is warmed, looked up or played, so a cue is reached only through `SoundsCore`, and
   `warmAssets` fetches only what comes next (the held and next ladder gun, the events in play, the next boss).
+  The lobby's screens are the exception (`warmAssets.Shown`: every gun's and look's model behind the player's back, on Low
+  let go of once down), so **a new kind of thing a lobby screen puts on show joins it**.
   **A sound is never stopped nor destroyed while it loads**: the engine's sound step stands behind it until it is in (400
   ms a frame at a phone's join, 2026-12-26); one given its id fetches itself, and one let go of comes back with its id given again.
 - **Jointed parts (Motor6D) that stand in the world by the hundred go in a Model**, never straight in a Folder or Workspace: loose, the engine
@@ -56,10 +61,14 @@ switches the place's Lighting (Medium: SunRays, DepthOfField off; Low: Bloom, sh
 - **Fetching a sound costs a phone's fight** (15 ms a frame at full pace, `turns/` 2026-12-25; a phone keeps 30 to 200 of
   1,650): `warmAssets` holds its queue back while monsters are about on Low (`HEAR`). A set about to be heard is asked for
   by name (`warmAssets.Next`), never by a `Refresh` on a timer.
+- **A screen that ends or covers a run hushes the world** (`SoundsCore.SetHushed(reason, isOn)`: UI, music and voices go on), and **a scene's
+  sounds ring on into its black** (`StoryScenesCore.Ring`; the match is held for it), never stopped by the scene itself.
 - **A stream of world cues plays on kept voices** (`SoundsCore`: a Crowd clip's one-shots, `crowdVoice`; pools for
   what fires many times a frame), never a Sound cloned and played each time: on a phone each fresh clone loads its
   audio again, and the engine's sound step went 5-6 ms -> 0.4 ms (performance/phone). Below High the Crowd bus is held
   to a few voices at once (`SetCrowdVoices`).
+- **What rides on the monsters stops with the match** (`GlobalClient.Utils.heldFx`): a kit made for them is `heldFx.Kit(...)`, an
+  emitter, trail or beam of its own carriers `heldFx.Add`ed, and its beats are timed on `heldFx.Now()`, never `os.clock`.
 - **Every particle burst goes through `fxBudget.Emit(emitter, count, at?)`**, never `emitter:Emit`: scaled by tier,
   thinned with distance from the camera's focus (none behind it), spent from one estimate of live burst particles.
   Ground warnings (`telegraphFx`) stay out: a warning is the hitbox. VFX.md section 5.

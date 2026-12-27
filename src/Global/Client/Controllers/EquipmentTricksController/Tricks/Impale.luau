@@ -1,6 +1,6 @@
 -- The Spider Legs drawn. A stab: the leg the reach map holds clear for the body cocks its blade up and back and drives
 -- it into the body's chest (EquipmentWearController's Brood), and on the beat the server lands it
--- (TricksCore.TRICKS.Impale.STRIKE) steel's sparks fly out of the wound. The impale: every leg rears (the blades
+-- (TricksCore.TRICKS.Impale.STRIKE) sparks fly off its steel. The impale: every leg rears (the blades
 -- glinting at its top, the egg on the chest flaring, a rumble), trembles, and slams on the beat the blow lands
 -- (WINDUP): her landing sized to the reach, a cut out of every blade, the floor stabbed up all over it, a wave, what it
 -- kills thrown out of it. The hunger shows on every wearer: the egg's red

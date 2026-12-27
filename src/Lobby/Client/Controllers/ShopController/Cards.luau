@@ -2067,7 +2067,7 @@ end
 
 -- ============================== GEMS ==============================
 
--- A Gem pack, two to a row: its own picture big in its look on the left, the amount and GEMS over its bonus, the price
+-- A Gem pack or a pack of BOX SNACKS, two to a row: its own picture big in its look on the left, the amount and GEMS over its bonus, the price
 -- and gift under them.
 function Cards.GemPack(
 	state: Types.TShopState,
@@ -2081,7 +2081,8 @@ function Cards.GemPack(
 	local light = hand.Light
 	local cheer = Parts.Cheer(state, offer.Name)
 	local since = sinceSeen(state, spec)
-	local bonus = ShopCore.GemsBonus(offer)
+	local isSnacks = offer.Section == "Snacks"
+	local bonus = if isSnacks then ShopCore.SnacksBonus(offer) else ShopCore.GemsBonus(offer)
 	local center = Vector2.new(170, size.Y / 2)
 
 	local shown = letteredPicture(look.Picture, center, 180, light, cheer, PACK_AMOUNT, look.Accent)
@@ -2100,7 +2101,7 @@ function Cards.GemPack(
 			Position = UDim2.fromOffset(330, 22),
 			Size = PACK_AMOUNT,
 			Color = look.Accent,
-			Text = `+{Components.Commas(gemsOf(offer))}`,
+			Text = `+{if isSnacks then offer.Contents[1].Amount else Components.Commas(gemsOf(offer))}`,
 			TextXAlignment = Enum.TextXAlignment.Left,
 			ZIndex = 4,
 		}),
@@ -2110,13 +2111,13 @@ function Cards.GemPack(
 			Position = UDim2.fromOffset(332, 88 + 13),
 			Size = 26,
 			Color = look.Accent,
-			Text = "GEMS",
+			Text = if isSnacks then "BOX SNACKS" else "GEMS",
 			TextXAlignment = Enum.TextXAlignment.Left,
 			ZIndex = 4,
 		}),
 		if bonus > 0.05
 			then Parts.Tag(`+{math.floor(bonus * 100)}% MORE`, Palette.Gold, true, false, {
-				Position = UDim2.fromOffset(426, 86),
+				Position = UDim2.fromOffset(if isSnacks then 528 else 426, 86),
 			}, 30)
 			else nil,
 		buy(state, actions, offer, size, false, since),

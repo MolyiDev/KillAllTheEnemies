@@ -37,6 +37,8 @@ bravoOut.WATCH = 1.2
 -- Kane and Doc's palms meet, and the blast of it leaves them.
 bravoOut.DAP = 2.86
 bravoOut.BLAST = 2.96
+-- How far the blast of their palms goes, and how fast (studs a second).
+bravoOut.BLAST_REACH, bravoOut.BLAST_SPEED = 26, 95
 -- The big one Doc stands up to by Kane's crystal: the ray's answer, still up within GIANT_REACH of it, or one that
 -- climbs out of the sand COMES after his own crystal's burst, COMES_OUT from Kane's.
 bravoOut.GIANT_REACH = 60

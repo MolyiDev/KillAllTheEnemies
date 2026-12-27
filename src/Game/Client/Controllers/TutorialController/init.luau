@@ -1419,8 +1419,10 @@ ServerNetworkCutscenes.TutorialField.On(function(crystals, scene: number)
 	AbilityController.Gate = gate
 	WeaponController.OnWall = onWall
 	storyRun.IsOn(true)
-	-- The T-Rex is up from the dig's rise on (it hides the heap): it stays gone for the whole story, wherever he is.
+	-- The T-Rex lies in his heap until the dig's rise, and is up from there on: it stays gone for the rest of the story,
+	-- wherever he is.
 	fossilHeap.Hold(true)
+	if scene >= SCENES.SCAN then fossilHeap.Gone() end
 	-- Now, before the intro's station (sent next) lays its own light over it, so the landing comes down at dusk.
 	isDuskWanted = true
 	stepDusk()

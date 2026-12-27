@@ -75,7 +75,7 @@ the first adds.
 | 29 | Epic | Giant's Club | 3% of hits deal 10x damage | +1.5% | Club |
 | 30 | Legendary | Ghost Candle | A blow that would down you leaves you at half health instead (once a run) | once more | Candle |
 | 31 | Legendary | Boom Barrel | Every 10th kill explodes. Every 10th explosion you cause is bigger and deals 5x damage | 2 sooner, every 4th at most | Keg |
-| 32 | Legendary | Blood Moon | After your Ultimate, every other relic counts one more copy for 20 seconds | +10 s | Idol |
+| 32 | Legendary | Red Moon (Blood Moon until 2026-12-27; its ids keep it) | After your Ultimate, every other relic counts one more copy for 20 seconds | +10 s | Idol |
 | 33 | Legendary | Poison Flower | 15% of hits poison monsters, and your poison grows up to 150% stronger after 6 seconds | +50% | Proc, stat PoisonRamp |
 
 - **"Your hits"** are what a weapon or an ability deals (`WeaponService/Hit`, the abilities' field): never a burn's
@@ -98,7 +98,7 @@ the first adds.
   weights, a description's text.
 - **`Game/Server/Utils/relicsHeld`**: the leaf holding each player's copies and their stat sum (the cards'
   `upgradeStats` twin): `passives.Get` and `passives.Shape` add it, `CharacterService`'s armour reads it.
-- **`RelicsService`** (Game server): grants (`Grant`, `GrantRolled`), the Ammo slot, the run's reset, Blood Moon's
+- **`RelicsService`** (Game server): grants (`Grant`, `GrantRolled`), the Ammo slot, the run's reset, Red Moon's
   extra copy, the stat sum written into `relicsHeld`, max health raised as a Frog Heart comes, and the hooks handed to
   the kinds. **`RelicsService/Kinds/*`**: one module a `Kind`, answering `Types.luau`'s contract: `Hit`, `Killed`,
   `Guard`, `Hurt`, `Cast`, `Ultimate`, `WaveCleared`, `Step`, `Changed`, `Clear`. The service keeps a list of holders
@@ -116,7 +116,7 @@ the first adds.
   `wornEquipment.SetRelics` (so walk speed, fire rate, crits, haste and the rest are worked out as the server does),
   and draws the squad screen's cards, the toasts and each proc's tell.
 - **Network** (`blink/Server/Relics.blink`, hot network): `Held` (who, which, copies, how it came: a sync is silent,
-  nothing sounds on load), `Lost` (Ammo replaced), `Reset`, `Boost` (Blood Moon's time), `Proc` (a relic's tell
+  nothing sounds on load), `Lost` (Ammo replaced), `Reset`, `Boost` (Red Moon's time), `Proc` (a relic's tell
   where the client cannot work it out, throttled). Nothing from the client: nobody asks for a relic.
 
 ## 4. Juice (the user: "the most satisfying and juicier it can be")
@@ -129,7 +129,7 @@ the first adds.
   the line of what it does. Its rarity's reward sounds (`uiSounds.Reward`), a Rare one with a bigger burst and a
   shake. A teammate's find is a small line on their toast.
 - **Working**: **a slot flashes and bumps each time its relic does something**, so a player sees which relic is
-  carrying them (Megabonk's lesson). Timed ones (Turtle Shell, Ghost Candle spent, Blood Moon) sweep their recharge
+  carrying them (Megabonk's lesson). Timed ones (Turtle Shell, Ghost Candle spent, Red Moon) sweep their recharge
   over the slot; growing ones (Kill Counter, Dragon Gold, Angry Tusk) show their bonus now (+7%).
 - **In the world**, each in the house look (glowing pixels, the shared glow layers, VFX.md):
   - Fire Bug, Toad Poison, Ice Feather, Toxic Crystal, Bug Jar: the debuffs' own tints and leaps (laid through
@@ -142,7 +142,7 @@ the first adds.
   - Spiky Collar: a ring of spikes bursts out of the body.
   - Ghost Candle: a blue flash, ghost fire rising, the monsters round thrown back, the screen's colour drained a beat.
   - Coin Bag: coins burst out over the player at the wave's clear, "+N INTEREST".
-  - Blood Moon: every one of the holder's cards on the squad screen glows red, its count showing its extra copy in red until it ends.
+  - Red Moon: every one of the holder's cards on the squad screen glows red, its count showing its extra copy in red until it ends.
 
 ## 5. The treasure hunt's chest
 
@@ -205,7 +205,7 @@ showed): 5,510 triangles in all; round 2 is kept in
 - **24 Silver Bullets**: the cross has a long foot (3 x 5), never a plus sign (a health pickup: Textures.md 4).
 - **26 Dragon Gold**: three coins lying, one leant on them, the Gem, the scale: 234 triangles (a coin is 44).
 - **29 Giant's Club**: four studs, one a side, so it reads from behind too.
-- **32 Blood Moon**: its eyes are alight (red, two pixels square) under a brow, and it has teeth.
+- **32 Red Moon**: its eyes are alight (red, two pixels square) under a brow, and it has teeth.
 
 **One kit, made in bulk.** Every relic is a small prop in the house style: pixel-painted (sharp pixels, sampled
 `Pixelated`), chunky, every part joined to the next (never held off on a bracket), no part through another, no bare
@@ -317,7 +317,7 @@ Each relic (silhouette, parts, colours, glow, pose):
 31. **Boom Barrel**: a small barrel, two iron bands, a skull painted on its front, a fuse out of the top. Parts:
     barrel, 2 bands, fuse, spark. Wood `#8A5A30`, bands `#4A4A52`, skull `#F0F0E0`, spark `#FFD040`. Glow: the spark.
     Upright, skull to the camera.
-32. **Blood Moon**: a little block idol (a block head with two dark sockets, a body, stubby arms) holding up a
+32. **Red Moon**: a little block idol (a block head with two dark sockets, a body, stubby arms) holding up a
     red moon disc over its head. Parts: head, body, 2 arms, disc. Stone `#5A4A5A`, sockets `#1A1018`, moon `#E03A3A`.
     Glow: the moon and the sockets (red). Upright, facing the camera.
 33. **Poison Flower**: a wilted flower, a bent stem, four drooping petals, a glowing green centre, a leaf. Parts:

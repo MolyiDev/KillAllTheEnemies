@@ -97,6 +97,14 @@ EquipmentCore.SURE = table.freeze({
 	[EEnemiesIds.SpiderQueen] = 15,
 	[EEnemiesIds.TRex] = 25,
 } :: { [number]: number })
+-- Where a player is with GOOBER's lesson on their first piece from a boss (EquipmentController/Guide): the piece still to be
+-- put on, on with its look still to be told apart from its power, or taught with his prize still to be put on. The wire's
+-- (Equipment.Sync).
+EquipmentCore.EGuide = table.freeze({ None = 0, Owed = 1, Look = 2, Prize = 3 })
+-- What the client tells of it (Equipment.Guide): taught, which gives the prize; its prize shown, which ends it; or skipped.
+EquipmentCore.EGuideTold = table.freeze({ Taught = 1, Over = 2, Skipped = 3 })
+-- The cosmetic it gives, by Name (Data/Cosmetics/GooberHead): nothing else does.
+EquipmentCore.LESSON_PRIZE = "GOOBER's Head"
 -- A save with nothing in it: what a profile holds before its first change.
 EquipmentCore.EMPTY = table.freeze({
 	Owned = table.freeze({}),
@@ -345,6 +353,21 @@ function EquipmentCore.IsEquipped(save: TSave, item: TEquipment): boolean
 	return EquipmentCore.EquippedOf(save, item.Slot) == item
 end
 
+-- Where the owner of `save` is with the lesson (EGuide): everybody who holds a boss's piece is taught once. One who put it on
+-- by themselves (a receipt's EQUIP) starts at its look.
+function EquipmentCore.GuideOf(save: TSave): number
+	if save.Guide == "Done" then return EquipmentCore.EGuide.None end
+	if save.Guide == "Given" then return EquipmentCore.EGuide.Prize end
+	local ownsOne = false
+	for _, item in EquipmentCore.All do
+		if not item.Drop or not EquipmentCore.IsOwned(save, item) then continue end
+		if EquipmentCore.IsEquipped(save, item) then return EquipmentCore.EGuide.Look end
+		ownsOne = true
+	end
+
+	return if ownsOne then EquipmentCore.EGuide.Owed else EquipmentCore.EGuide.None
+end
+
 -- The look place a piece's look is worn in: its slot's, the Accessory's an Extra.
 function EquipmentCore.PlaceOfPiece(slot: TData.TEquipmentSlot): TData.TLookPlace
 	return PLACE_OF_PIECE[slot]
@@ -432,6 +455,32 @@ end
 function EquipmentCore.Covers(look: TLook): boolean
 	local owner = look.Cosmetic or look.Piece
 	return not (owner and owner.OverAccessories)
+end
+
+-- How far up `look` draws its wearer's own head, into its screen (TCosmetic.HeadLift); nil for any that is no head.
+function EquipmentCore.LiftOf(look: TLook): number?
+	return if look.Cosmetic then look.Cosmetic.HeadLift else nil
+end
+
+-- Those of `looks` that are seen: a head closed all round (TCosmetic.HeadLift) hides every other look of the head, which
+-- would come out through it. They stay worn. `looks` itself when nothing is hidden.
+function EquipmentCore.SeenOf(looks: { TLook }): { TLook }
+	local closed: TLook? = nil
+	for _, look in looks do
+		if EquipmentCore.LiftOf(look) then closed = look end
+	end
+	if not closed then return looks end
+
+	local seen = {}
+	for _, look in looks do
+		if look == closed or look.Place ~= "Head" then table.insert(seen, look) end
+	end
+	return seen
+end
+
+-- The Animal Box look `look` is (TCosmetic.Animal: Utils/animalBox draws it, not a model of its own), nil for any other.
+function EquipmentCore.AnimalOf(look: TLook): string?
+	return if look.Cosmetic then look.Cosmetic.Animal else nil
 end
 
 -- The colour slots `look` can be repainted (TCosmetic.Colors or the piece's TEquipment.Colors, the COLORS pass): none
@@ -1010,6 +1059,9 @@ local CROWN_FOR = table.freeze({
 function EquipmentCore.CosmeticFrom(cosmetic: TData.TCosmetic, bundle: string?): string
 	local board = cosmetic.Leaderboard
 	if board then return `Worn by {CROWN_FOR[board]}, and for a day after losing the spot.` end
+	if cosmetic.Name == EquipmentCore.LESSON_PRIZE then
+		return "GOOBER's gift to whoever learns how equipment works, with their first piece from a boss."
+	end
 	if cosmetic.IsDonor then return "Every player who donates to the game gets them, from 10 Robux." end
 	if cosmetic.ForDoing then return "Given with an achievement and never sold." end
 	if bundle then return `Comes with the {bundle}.` end

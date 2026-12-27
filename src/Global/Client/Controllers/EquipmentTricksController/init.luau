@@ -105,9 +105,9 @@ local function frame(dt: number)
 	spiderFx.StepUnlessDriven(dt, now)
 end
 
--- How a place with corpses takes a head off one to be eaten (EnemiesController, RangeController): see Local.TakeHead.
-function EquipmentTricksController.SetHeadTaker(take: (at: Vector3) -> Local.THead?)
-	Local.TakeHead = take
+-- How a place with corpses gives one up to be spun in silk (EnemiesController, RangeController): see Local.TakeBody.
+function EquipmentTricksController.SetBodyTaker(take: (at: Vector3) -> Local.TBody?)
+	Local.TakeBody = take
 end
 
 -- Where a place draws the body of an id on the wire (its feet, facing its way), nil for one it does not: what a

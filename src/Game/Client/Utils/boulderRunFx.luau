@@ -43,9 +43,10 @@ local Smoke = table.freeze({
 	Soot = Color3.fromRGB(40, 36, 36),
 	Grey = Color3.fromRGB(96, 92, 92),
 })
-local Gore = table.freeze({
-	Pale = Color3.fromRGB(196, 230, 150),
-	Hue = Color3.fromRGB(112, 168, 92),
+-- What it flattens goes to dry crumbs, whatever it was.
+local Crumbs = table.freeze({
+	Pale = Color3.fromRGB(246, 232, 204),
+	Hue = Color3.fromRGB(176, 154, 120),
 })
 -- Its eyes' gold (boulderRunPieces' lit eyes): what circles over it stunned.
 local DIZZY_GOLD = Color3.fromRGB(255, 214, 96)
@@ -308,7 +309,7 @@ local function buildBursts(anchor: Attachment, bursts: { [string]: ParticleEmitt
 	bursts.DirtRing.Transparency = numbers({ 0, 0.45, 0.6, 0.75, 1, 1 })
 	bursts.DirtRing.LightInfluence = 1
 
-	-- A flattening: a squat puff, its body's colour splatted flat, and a small hot pop (no ring: a small hit).
+	-- A flattening: a squat puff, dry crumbs thrown out flat, and a small hot pop (no ring: a small hit).
 	local puff = dustEmitter("Puff", anchor)
 	puff.SpreadAngle = Vector2.new(90, 90)
 	puff.Lifetime = NumberRange.new(0.35, 0.6)
@@ -325,7 +326,7 @@ local function buildBursts(anchor: Attachment, bursts: { [string]: ParticleEmitt
 	splat.Drag = 2
 	splat.Acceleration = Vector3.new(0, -60, 0)
 	splat.Size = numbers({ 0, 0.55, 1, 0.25 })
-	splat.Color = colors(Gore.Pale, Gore.Hue)
+	splat.Color = colors(Crumbs.Pale, Crumbs.Hue)
 	splat.LightInfluence = 1
 	bursts.Splat = splat
 

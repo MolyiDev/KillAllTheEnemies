@@ -1163,6 +1163,7 @@ return table.freeze({
 		{ At = 0.9, Group = "Bosses.TRexStory", Name = "TailSlides" },
 		{ At = 4.56, Group = "Bosses.TRexStory", Name = "Stirs" },
 		{ At = 5.58, Group = "Bosses.TRexStory", Name = "Bolts" },
+		{ At = 9.35, Group = "Bosses.SceneRings", Name = "BrokenOpening" },
 	},
 	Field = {
 		{ At = Vector3.new(154.116, 0, 81.611), Look = 2, Turn = 1.213, Size = 0.994 },

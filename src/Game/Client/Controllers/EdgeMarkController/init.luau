@@ -37,6 +37,9 @@ local Tune = table.freeze({
 	FOLLOW = 0.07,
 	CATCH_UP = 40,
 	TURN = 0.05,
+	-- Two marks that would lie over each other stand this far apart (px at 1080, side by side or one over the other): along
+	-- the box's sides the later one steps up or down, anywhere else to a side.
+	APART = Vector2.new(98, 116),
 	-- On screen and nearer than its ShowFrom (SHOW_FROM unless it says) to the camera's focus it folds away over FOLD
 	-- seconds (the thing is right there), and comes back, arriving again, past HYSTERESIS more.
 	SHOW_FROM = 18,
@@ -59,6 +62,8 @@ type TEntry = {
 	View: Types.TView,
 	LastWorld: Vector3?,
 	At: Vector2?,
+	-- How far it stands aside from there for another mark.
+	Aside: Vector2,
 	Angle: number?,
 	Fold: number,
 	IsClose: boolean,
@@ -106,6 +111,8 @@ local frame: TFrame = {
 	Now = 0,
 }
 local gone: { any } = {}
+-- Where the marks placed so far this frame stand, refilled each frame.
+local stood: { Vector2 } = {}
 
 local function remove(key: any)
 	if not entries[key] then return end
@@ -153,6 +160,36 @@ local function isBaseInView(world: Vector3, height: number?): boolean
 	return base.Z > 0 and base.X >= 0 and base.X <= viewport.X and base.Y >= 0 and base.Y <= viewport.Y
 end
 
+-- `at` stepped off the mark standing at `other` by `apart`, the way it already leans (`lean`), or the other way where that is
+-- out of the box (`middle`, `half`): one axis of it.
+local function stepOff(at: number, other: number, apart: number, lean: number, middle: number, half: number): number
+	local way = if lean ~= 0 then math.sign(lean) elseif at < other then -1 else 1
+	local stepped = other + way * apart
+	return if math.abs(stepped - middle) <= half then stepped else other - way * apart
+end
+
+-- How far a mark at `at`, standing `lean` aside so far, must stand aside of those in `stood`.
+local function asideOf(at: Vector2, lean: Vector2): Vector2
+	local apart = Tune.APART * frame.Scale
+	local middle, half = frame.BoxMiddle, frame.BoxHalf
+	local isAtSide = math.abs(at.X - middle.X) >= half.X - 1
+	local spot = at
+	for _ = 1, #stood do
+		local isClear = true
+		for _, other in stood do
+			local gap = spot - other
+			if math.abs(gap.X) >= apart.X - 0.5 or math.abs(gap.Y) >= apart.Y - 0.5 then continue end
+			isClear = false
+			spot = if isAtSide
+				then Vector2.new(spot.X, stepOff(spot.Y, other.Y, apart.Y, lean.Y, middle.Y, half.Y))
+				else Vector2.new(stepOff(spot.X, other.X, apart.X, lean.X, middle.X, half.X), spot.Y)
+			break
+		end
+		if isClear then break end
+	end
+	return spot - at
+end
+
 -- Where `entry`'s mark stands this frame, which way it points, and whether it shows.
 local function place(entry: TEntry)
 	local world = entry.Spec.Where()
@@ -191,16 +228,6 @@ local function place(entry: TEntry)
 	local at: Vector2 = if last and isEased then last:Lerp(wanted, follow(frame.Dt, Tune.FOLLOW)) else wanted
 	entry.At = at
 
-	local toward = spot - at
-	local angle = entry.Angle
-	-- Held under its top, it still points down at the thing.
-	if isHeld and not isPinned then toward = Vector2.yAxis end
-	if toward.Magnitude >= 1 then
-		local target = math.atan2(toward.Y, toward.X)
-		angle = if angle then turnToward(angle, target, follow(frame.Dt, Tune.TURN)) else target
-	end
-	entry.Angle = angle
-
 	local distance = (world - frame.Focus).Magnitude
 	local spec = entry.Spec
 	local showFrom = spec.ShowFrom or Tune.SHOW_FROM
@@ -219,7 +246,25 @@ local function place(entry: TEntry)
 	else
 		fold = math.clamp(fold + (if isShown then 1 else -1) * frame.Dt / Tune.FOLD, 0, 1)
 	end
+	local wasOut = entry.Fold > 0
 	entry.Fold = fold
+	if fold > 0 then
+		local aside = asideOf(at, entry.Aside)
+		entry.Aside = if wasOut then entry.Aside:Lerp(aside, follow(frame.Dt, Tune.FOLLOW)) else aside
+		if entry.Aside.Magnitude < 0.5 then entry.Aside = Vector2.zero end
+		table.insert(stood, at + aside)
+		at += entry.Aside
+	end
+
+	local toward = spot - at
+	local angle = entry.Angle
+	-- Held under its top, it still points down at the thing.
+	if isHeld and not isPinned then toward = Vector2.yAxis end
+	if toward.Magnitude >= 1 then
+		local target = math.atan2(toward.Y, toward.X)
+		angle = if angle then turnToward(angle, target, follow(frame.Dt, Tune.TURN)) else target
+	end
+	entry.Angle = angle
 
 	view.Position(at)
 	if angle then view.Angle(angle) end
@@ -233,6 +278,7 @@ local function stepMarks()
 	local hasStepped = UiClock.HasStepped()
 	local isMoving = false
 	hudScale(frame.Scale)
+	table.clear(stood)
 	for key, entry in entries do
 		local view = entry.View
 		local endedAt = view.EndedAt()
@@ -327,6 +373,7 @@ function EdgeMarkController.Add(key: any, spec: Types.TSpec)
 		View = view,
 		LastWorld = nil,
 		At = nil,
+		Aside = Vector2.zero,
 		Angle = nil,
 		Fold = 0,
 		IsClose = false,

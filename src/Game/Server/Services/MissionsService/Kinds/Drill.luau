@@ -24,6 +24,7 @@ local EnemyMovementService = require(script.Parent.Parent.Parent.EnemyMovementSe
 local FeatsService = require(script.Parent.Parent.Parent.FeatsService)
 local NavService = require(script.Parent.Parent.Parent.NavService)
 local RoundService = require(script.Parent.Parent.Parent.RoundService)
+local Bursts = require(script.Parent.Parent.Bursts)
 local Raises = require(script.Parent.Parent.Raises)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
@@ -177,9 +178,6 @@ type TDrill = {
 	SendAccumulator: number,
 }
 
--- A body a burst will reach: the game clock it goes at, and whose kill it is.
-type TDoomed = { At: number, By: jecs.Entity<any>? }
-
 local Drill = {}
 
 -- The mission's data Name, and the run's event kept out while the run has it (Types.TMissionKind).
@@ -205,7 +203,7 @@ local sites = roofSites.NewScan(SITE)
 local bored: { vector } = {}
 -- The hole it went down last: the nodes walled over it, until when.
 local hole: { Nodes: { number }, FillsAt: number }? = nil
-local doomed: { [jecs.Entity<any>]: TDoomed } = {}
+local doomed: Bursts.TDoomed = {}
 local random = Random.new()
 -- This frame's kills in its ring: those a player made first, then nobody's (Missions.DrillFuel).
 local fuelFroms: { vector } = {}
@@ -213,9 +211,6 @@ local fuelBy: { Player } = {}
 local fuelNobody: { vector } = {}
 local reusableBodies: { jecs.Entity<any> } = {}
 local reusableOne: { jecs.Entity<any> } = table.create(1)
-local reusableKilled: { [any]: { jecs.Entity<any> } } = {}
--- doomed's key for a kill that is nobody's.
-local NOBODY = {}
 
 function Drill.Done(): number
 	return sitesDone
@@ -472,13 +467,14 @@ local function finish(drill: TDrill, now: number, outcome: number)
 	end
 	local longest = 0
 	if reach > 0 then
+		local burst: Bursts.TBurst = { At = drill.At, Since = now, Speed = Tune.BURST_SPEED, By = drill.LastBy }
 		for entity, data in EnemyWorld:query(Components.Data) do
 			if not isTaken(data) then continue end
 			local position = EnemyWorld:get(entity, Components.Position)
 			local distance = if position then vector.magnitude(position - drill.At) else math.huge
 			if distance > reach then continue end
 			longest = math.max(longest, distance / Tune.BURST_SPEED)
-			doomed[entity] = { At = now + distance / Tune.BURST_SPEED, By = drill.LastBy }
+			doomed[entity] = burst
 		end
 	end
 	local settles = if isBored then megaDrillTune.BORE_SETTLE_SECONDS else megaDrillTune.SETTLE_SECONDS
@@ -577,35 +573,6 @@ local function flushFuel(drill: TDrill)
 	drill.IsDirty = true
 end
 
--- The bodies a burst has reached, blown apart together: one volley for each player whose burst it is.
-local function stepDoomed(now: number)
-	if next(doomed) == nil then return end
-	table.clear(reusableKilled)
-	for entity, fate in doomed do
-		if now < fate.At then continue end
-		doomed[entity] = nil
-		if not EnemyWorld:contains(entity) then continue end
-		local by: any = fate.By
-		if not by or not World:contains(by) then by = NOBODY end
-		local list = reusableKilled[by]
-		if not list then
-			list = {}
-			reusableKilled[by] = list
-		end
-		table.insert(list, entity)
-	end
-
-	for by, list in reusableKilled do
-		local toughest = 1
-		for _, entity in list do
-			toughest = math.max(toughest, EnemyWorld:get(entity, Components.MaxHealth) or 1)
-		end
-		local damage = toughest * EnemiesService.OVERKILL_DAMAGE_RATIO
-		EnemiesService.KillMultiple(if by == NOBODY then nil else by, list, damage)
-	end
-	table.clear(reusableKilled)
-end
-
 -- ============================== A stage (MissionsService/Types)
 
 -- Lets the drill fall at site `index`. Returns whether it did: not with one standing, or with no room found.
@@ -681,7 +648,8 @@ function Drill.SendState(player: Player)
 end
 
 function Drill.Step(now: number, dt: number)
-	stepDoomed(now)
+	Bursts.Hold(doomed, now, settlesAt)
+	Bursts.Step(doomed, now)
 	if not sites.IsDone and roofSites.HasRoof() then roofSites.Scan(sites, Tune.SCAN_NODES) end
 	if hole and now >= hole.FillsAt then closeHole() end
 	local drill = active
@@ -737,6 +705,7 @@ function Drill.Reset()
 	closeHole()
 	table.clear(bored)
 	table.clear(doomed)
+	Bursts.LetGo()
 	table.clear(fuelFroms)
 	table.clear(fuelNobody)
 	table.clear(fuelBy)

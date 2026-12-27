@@ -71,6 +71,7 @@ H.Stub(`{GLOBAL_SERVER}Services/DatabaseService`, {
 		return mutate(current) ~= false
 	end,
 })
+H.Stub(`{GLOBAL_SERVER}Services/VisitsService`, { Note = function() end })
 H.Stub(`{GLOBAL_SERVER}Services/PurchasesService`, {
 	Register = function(productId, handler)
 		handlers[productId] = handler

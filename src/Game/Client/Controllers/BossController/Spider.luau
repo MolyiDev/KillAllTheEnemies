@@ -75,6 +75,8 @@ local Tune = table.freeze({
 	SOUL_SECONDS = 3.5,
 	-- A storm's landing on its front feet, as a size of the pounce's, and how much of a swing its falling blades leave.
 	STORM_LAND_SIZE = 0.6,
+	-- A storm given up: from wherever its sweep had it into the last heave.
+	STORM_OVER_BLEND = 0.6,
 	STORM_SHAKE = { 0.5, 0.3 },
 	-- The spray is aimed at the circle that lands this long from now (its silk's flight), and one landing in every
 	-- STORM_SOUND_EVERY is heard.
@@ -110,7 +112,8 @@ local STORM = table.freeze({
 	SPRAY = 1.5,
 	SPRAY_END = 5.5,
 	HEAVE = 1,
-	FALL = 5.55,
+	OVER = BossesCore.STORM_OVER,
+	FALL = BossesCore.STORM_FALL,
 	LAND = 6.05,
 	HOME = table.freeze({
 		["4_L"] = 6.75,
@@ -151,6 +154,10 @@ local hangUntil: { [number]: number } = {}
 -- A spray's circles still to land, by its boss's instance id, in the order they do; and how many there have been.
 type TSprayLanding = { At: number, Spot: Vector3 }
 local sprays: { [number]: { TSprayLanding } } = {}
+-- Each storm under way, by its boss's instance id: when its spray stops, and which of its beats still count (one given up,
+-- OnSprayOver, goes by its new ones).
+type TStormUp = { SprayEnd: number, Beats: number }
+local storms: { [number]: TStormUp } = {}
 local sprayCount = 0
 -- When (EnemyClock) each boss last laid its sacs, by its instance id: the four are heard once.
 local laidAt: { [number]: number } = {}
@@ -299,25 +306,75 @@ local function footDown(api: Types.TApi, boss: Types.TBoss, leg: string)
 	spiderSounds.Play("Step", floor, boss.InstanceId)
 end
 
+-- The end of a storm, `at` being when a second of its clip is: the spray spent, the front blades fall, it lands on them and
+-- steps each foot home.
+local function comeDown(
+	api: Types.TApi,
+	boss: Types.TBoss,
+	from: Vector3,
+	tempo: number,
+	at: (seconds: number, run: () -> ()) -> ()
+)
+	local id = boss.InstanceId
+	at(STORM.SPRAY_END, function()
+		sprays[id] = nil
+		local tip = spinnerets(api, boss)
+		if tip then spiderFx.Snap(tip) end
+		spiderSounds.Play("Spent", headOf(api, boss) or from, id)
+	end)
+	-- The whoosh builds into the landing (spiderSounds.Lead).
+	at(math.max(STORM.LAND - spiderSounds.Lead("Whoosh") / tempo, STORM.FALL), function()
+		spiderSounds.Play("Whoosh", headOf(api, boss) or from, id)
+	end)
+	at(STORM.FALL, function()
+		for _, leg in STORM.RAISED do
+			spiderFx.Swing(function()
+				return api.BonePosition(boss, `Tarsus{leg}`), api.BonePosition(boss, `Tip{leg}`)
+			end, (STORM.LAND - STORM.FALL) * tempo, Tune.LEAP_STREAK)
+		end
+	end)
+	at(STORM.LAND, function()
+		local feet = {}
+		for _, leg in STORM.RAISED do
+			local tip = api.BonePosition(boss, `Tip{leg}`)
+			if tip then feet[#feet + 1] = tip end
+		end
+		local left, right = feet[1], feet[2]
+		local floor, normal, color = floorUnder(if left and right then left:Lerp(right, 0.5) else from)
+		if not floor then return end
+		spiderFx.Slam(floor, normal, color, Tune.STORM_LAND_SIZE, feet)
+		spiderSounds.Play("Land", floor, id)
+		api.Shake(floor, Tune.LAND, Tune.STORM_LAND_SIZE)
+	end)
+	for leg, seconds in STORM.HOME do
+		at(seconds, function()
+			footDown(api, boss, leg)
+		end)
+	end
+end
+
 -- Its Web Storm (clip seconds `tempo` times as long): braced and reared, silk gathering as the abdomen swings under,
 -- then the spray for as long as the clip sweeps it, thrown at each circle the server lays as it comes (OnSpray), its
 -- core flushing on every heave; spent, its front blades fall and it lands on them.
 local function storm(api: Types.TApi, boss: Types.TBoss, from: Vector3, tempo: number)
 	local now = TimeCore.EnemyClock
 	local id = boss.InstanceId
+	local landings: { TSprayLanding } = {}
+	local up: TStormUp = { SprayEnd = now + STORM.SPRAY_END * tempo, Beats = 1 }
+	storms[id] = up
 	local function at(seconds: number, run: () -> ())
-		api.Schedule(boss, now + seconds * tempo, run)
+		api.Schedule(boss, now + seconds * tempo, function()
+			if storms[id] == up and up.Beats == 1 then run() end
+		end)
 	end
 	-- Its spinnerets and the way the spray leaves them: at the circle its silk reaches next, or where the abdomen's
 	-- tip points while there is none; nil once the spray is over.
-	local sprayEnd = now + STORM.SPRAY_END * tempo
-	local landings: { TSprayLanding } = {}
 	sprays[id] = landings
 	local function aim(): (Vector3?, Vector3?)
 		local tail = api.BoneFrame(boss, "Tail")
 		local tip = spinnerets(api, boss)
 		local clock = TimeCore.EnemyClock
-		if not tail or not tip or clock >= sprayEnd or sprays[id] ~= landings then return nil, nil end
+		if not tail or not tip or clock >= up.SprayEnd or sprays[id] ~= landings then return nil, nil end
 		while landings[1] and landings[1].At < clock + Tune.STORM_FLIGHT do
 			table.remove(landings, 1)
 		end
@@ -361,42 +418,29 @@ local function storm(api: Types.TApi, boss: Types.TBoss, from: Vector3, tempo: n
 			spiderSounds.Play("Spray", core, id)
 		end)
 	end
-	at(STORM.SPRAY_END, function()
-		if sprays[id] == landings then sprays[id] = nil end
-		local tip = spinnerets(api, boss)
-		if tip then spiderFx.Snap(tip) end
-		spiderSounds.Play("Spent", headOf(api, boss) or from, id)
-	end)
+	comeDown(api, boss, from, tempo, at)
+end
 
-	-- The whoosh builds into the landing (spiderSounds.Lead).
-	api.Schedule(boss, now + STORM.LAND * tempo - spiderSounds.Lead("Whoosh"), function()
-		spiderSounds.Play("Whoosh", headOf(api, boss) or from, id)
-	end)
-	at(STORM.FALL, function()
-		for _, leg in STORM.RAISED do
-			spiderFx.Swing(function()
-				return api.BonePosition(boss, `Tarsus{leg}`), api.BonePosition(boss, `Tip{leg}`)
-			end, (STORM.LAND - STORM.FALL) * tempo, Tune.LEAP_STREAK)
-		end
-	end)
-	at(STORM.LAND, function()
-		local feet = {}
-		for _, leg in STORM.RAISED do
-			local tip = api.BonePosition(boss, `Tip{leg}`)
-			if tip then feet[#feet + 1] = tip end
-		end
-		local left, right = feet[1], feet[2]
-		local floor, normal, color = floorUnder(if left and right then left:Lerp(right, 0.5) else from)
-		if not floor then return end
-		spiderFx.Slam(floor, normal, color, Tune.STORM_LAND_SIZE, feet)
-		spiderSounds.Play("Land", floor, id)
-		api.Shake(floor, Tune.LAND, Tune.STORM_LAND_SIZE)
-	end)
-	for leg, seconds in STORM.HOME do
-		at(seconds, function()
-			footDown(api, boss, leg)
+-- The storm given up: its clip goes on from its last heave, blended out of wherever its sweep had it, the spray thinning out
+-- under it (what is in the air lands), and it falls back onto its front feet as after a whole one.
+function Spider.OnSprayOver(api: Types.TApi, boss: Types.TBoss, from: Vector3, tempo: number)
+	local id = boss.InstanceId
+	local now = TimeCore.EnemyClock
+	local up: TStormUp = storms[id] or { SprayEnd = 0, Beats = 1 }
+	storms[id] = up
+	up.Beats += 1
+	local beats = up.Beats
+	local dry = (STORM.SPRAY_END - STORM.OVER) * tempo
+	up.SprayEnd = now + dry
+	spiderFx.StormRunsDry(dry)
+	local track =
+		EnemiesController.PlayClip(id, "WebStorm", { Fade = 0.12, Blend = Tune.STORM_OVER_BLEND, Speed = 1 / tempo })
+	if track then track.TimePosition = STORM.OVER end
+	comeDown(api, boss, from, tempo, function(seconds: number, run: () -> ())
+		api.Schedule(boss, now + (seconds - STORM.OVER) * tempo, function()
+			if storms[id] == up and up.Beats == beats then run() end
 		end)
-	end
+	end)
 end
 
 -- ============================== The brood ==============================
@@ -500,6 +544,12 @@ function Spider.OnAttack(
 	elseif attack.Kind == "Brood" then
 		rise(api, boss, from)
 	end
+end
+
+-- It broke off the move it was in: no spray of it is still to be aimed.
+function Spider.BreakOff(boss: Types.TBoss)
+	sprays[boss.InstanceId] = nil
+	storms[boss.InstanceId] = nil
 end
 
 -- Where each of its eight blades is, for the cuts a landing throws out of them.

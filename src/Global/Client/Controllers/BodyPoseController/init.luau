@@ -63,7 +63,7 @@ local stampeders: { [Model]: true } = {}
 -- The stage copies just put on it, each running on the spot (Tune.SHOW_WAY) until then (os.clock).
 local shows: { [Model]: number } = {}
 -- The bodies held in a pose a clip of their own plays whole (Hold), kept apart from the rigs as the gliders are.
-local heldBodies: { [Model]: true } = {}
+local heldBodies: { [Model]: "Whole" | "Easing" } = {}
 -- Bodies taking over from a copy while still hidden (TakeOver), posed as if shown: false until the arms' pass
 -- (animate) has posed one, true after.
 local takingOver: { [Model]: boolean } = {}
@@ -168,12 +168,13 @@ BodyPoseController.HeldChanged = Signal.new() :: Signal.Signal<Model, boolean>
 
 -- `model` is held in a pose a clip of its own plays whole (sat in a lobby drop pod, the server's clip), or let go with
 -- false. Its movement look (a glide, the Stampede, a mount's seat) leaves the body at once, or it would be written over
--- the clip's pose, and comes back eased once it is let go.
-function BodyPoseController.Hold(model: Model, isHeld: boolean)
+-- the clip's pose, and comes back eased once it is let go. `isEased`: a body on its way to that clip (walking to a
+-- pod): the look eases off it instead, and its gun is let down, until its copy takes over.
+function BodyPoseController.Hold(model: Model, isHeld: boolean, isEased: boolean?)
 	if (heldBodies[model] ~= nil) == isHeld then return end
-	heldBodies[model] = if isHeld then true else nil
+	heldBodies[model] = if not isHeld then nil elseif isEased then "Easing" else "Whole"
 	local rig = rigs[model]
-	if rig and isHeld then
+	if rig and isHeld and not isEased then
 		if rig.Glide then rig.Glide.Share = 0 end
 		if rig.Stampede then rig.Stampede.Share = 0 end
 		rig.Seat = 0
@@ -264,6 +265,7 @@ function BodyPoseController.TakeOver(model: Model)
 	rig.Handle = findHandle(model:FindFirstChildOfClass("Tool"))
 	equip(rig, rig.Handle)
 	rig.Raise = 1
+	if heldBodies[model] then heldBodies[model] = "Whole" end
 	-- Where Aim.Step settles aiming straight ahead: the hold's blade stance turned in.
 	rig.Pitch, rig.Yaw = 0, 0
 	rig.Twist = -(if rig.Hold then rig.Hold.Blade else 0)
@@ -605,7 +607,8 @@ local function render(dt: number)
 		-- A stopped match (or frame) holds every pose as it stood (a pod scene's hold does not: RunThroughHold): the
 		-- C0s keep their last write, and the aim, the lean and every spring wait.
 		if isStopped then continue end
-		rig.Raise = math.min(1, rig.Raise + dt / Tune.RAISE_TIME)
+		local raising = if heldBodies[model] == "Easing" then -dt else dt
+		rig.Raise = math.clamp(rig.Raise + raising / Tune.RAISE_TIME, 0, 1)
 		Aim.Step(rig, model == localCharacter, target, look, alpha, twistAlpha, dt)
 		Motion.Step(rig, dt)
 		Motion.Stance(rig, dt)

@@ -121,7 +121,7 @@ the STYLE PASS.
 | SPACE HELMET | Hat | Rare | A round glass helmet |
 | DISCO HAT | Hat | Rare | A mirror ball that spins |
 | ROCKET BACKPACK | Back | Rare | One big toy rocket |
-| KANE'S TROPHY | Back | Rare | The zombie's head from the photo, on a pole |
+| KANE'S TROPHY | Back | Rare | The zombie mask Kane wears in the photo, on a pole |
 | DOC'S UMBRELLA | Back | Rare | An open umbrella, for when the sky falls |
 | POCKET DRILL | Buddy | Rare | A small drill that digs wherever you stop |
 | BALLOON BRUTE | Buddy | Rare | A brute-shaped balloon on a string |
@@ -475,13 +475,19 @@ What it was to be: a box is one data file (`Data/Boxes`: pieces, odds, price, it
   past 45 studs, `boxShow` writes only what changed (`set`, `put`, one `BulkMoveTo`; so nobody else writes its lamp: `LampShare`), and an opening's pieces are built one a frame (`Soon`). What an opening shows stands still until its moment (`Parts.Within`): each chip, card and ember was worked out every frame from the press on. The phone since (before the baked faces): the box's code 2.0 -> 0.6 ms a frame, ten opened 311 -> 129 ms at its longest, the Mythic 264 -> 171, the screen 136 -> 70. `boxShow` is a function a phase (`readNow`, `wantPose`, the `kick`s, `layBody`); a change to it is checked with `Assets/effects/cosmeticbox/tracks.sh`.
 - Every prompt of the lobby is on F, the game's key (`tools/lobby/prompt_keys.luau`, run in the Lobby and the AFK place).
 - **Baked 2026-12-26**: its 16 faces, on the two pages there were (190 looks); `Boxes.story.luau`'s Moments (Rest, Menu, All, Best, Broken, Mythic) show them all to `bake.py harvest` and `compare`.
-- Left: the snacks' + opens GEMS until SNACKS exists (step 5), where to earn snacks said beside NO SNACKS LEFT (step 5, when they can be earned), long languages.
 
 What it was to be: `BoxFeed` and `boxShow` become a controller (one `GamepadController.Screen`, words through `Translate`, `uiSounds`). Upload the box and its effects; bake its faces (above); long languages (`textfit.py`), the phone's shape, the controller.
 
 **4. The lobby.** The stand between SHOP and SHOOTING RANGE in the Lobby and the AFK place (the lobby audit after), a little monster for each opener, what others see, the chat's lines. Twenty opening at once on the A13.
 
-**5. What is sold, then out.** The AUTO SKIP pass (99), the four packs of snacks and their gifts, made once the box works in the test universe. The snacks go into the level rewards, the daily rewards and the rest in the same step, so none is ever given before there is a box to feed. A playtest of a whole new player's path, the test universe, then live with the switch ready.
+**4 and 5: WRITTEN 2026-12-26 (the user: "do everything together"), `Enabled = true` on the box and its 21 pieces; not live yet.**
+- What others see: `BoxesController/Crowd`, off the film's numbers (`Assets/effects/cosmeticbox/lobby.luau`). The chat: `BoxesService`'s `tell`.
+- Snacks are given by the daily rewards (day 5 of every week), the levels (every 15th), the spins (2%), each mission's first prize taken home and the AFK world (`Afk.SnackEvery` in the live configs, 6,000). **WELCOME BACK keeps its 500 Gems**: its screen is built round Gems flying to the next weapon.
+- Sold: SNACKS in the shop (`ShopCore`'s `snackPack`) and AUTO SKIP (`BoxSkip`). **Made on Roblox and OFF sale** (`tools/shop/create_snacks.py`): run it with `--sell` right after the live publish, or nothing of it can be bought.
+- Seen running in Studio 2026-12-26 (`BenchCrowd`, nothing given): no error, longest frame 11 ms. The chat waits for each show's real length (`BoxesService`'s TOLD, checked by `boxes.luau`).
+- Left: the user's yes to go live; the analytics events of section 10; twenty opening at once on the A13.
+
+What they were to be: **5. What is sold, then out.** The AUTO SKIP pass (99), the four packs of snacks and their gifts, made once the box works in the test universe. The snacks go into the level rewards, the daily rewards and the rest in the same step, so none is ever given before there is a box to feed. A playtest of a whole new player's path, the test universe, then live with the switch ready.
 
 ## 12. For the user to answer
 
@@ -491,3 +497,4 @@ What it was to be: `BoxFeed` and `boxShow` become a controller (one `GamepadCont
 3. ~~BOX SNACK, the four packs' prices, AUTO SKIP at 99~~: yes (2026-12-25). One snack for every box: yes. The 13 pieces into the game, switched off (step 1): yes.
 4. A Mythic drawn by luck empties nothing (suggested).
 5. Later: may Bravo's things go in the Toy Box (KANE'S TROPHY, DOC'S UMBRELLA)?
+- **On a stand-in body** (the user, 2026-12-27: worn, but nothing on the dressing room's body): a look of the box has no `ModelName`, so what dresses a copy of the player asks `EquipmentCore.AnimalOf` and hangs it with `animalBox.Stage` (moved, unheard, gone with the copy), a ride through `classAvatar.Move` (`animalBox.StageRide`), an outfit's still card with `animalBox.Hang`, the bats through `EquipmentWearController.StageAura`. Their models, kits and sounds are fetched as the box's answer comes and as anybody wears one (`warmAssets.Animals`): WEAR IT put on ears with no texture yet.

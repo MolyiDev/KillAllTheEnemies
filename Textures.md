@@ -23,6 +23,43 @@ section 4's "An R6 horde enemy"** (the normal zombie: its palette, its painters,
 A palette guessed by eye was rejected ("nowhere near the other models"); the one painted from these numbers passed. A
 new family (props, bosses) gets the same measurements first: never carry these numbers to it on trust.
 
+**No blood, no wounds, no raw flesh, on any model or icon** (the user, 2026-12-27; VFX.md 142): the game answers "None" in the content questionnaire. A torn end is a clean cut or
+a dark hollow with something in it (crystals, silk, bone), never red. Red cloth, stone, wax, eyes and crystals are fine.
+
+## Bleeding edges: every texture has margins (the user, 2026-12-27: "so it doesn't happen again")
+
+**What it looks like**: thin dashed lines or lone dots of a colour that is not the face's, along the edges of a model, that flicker as the camera moves: green on the
+T-Rex's bones, white and black specks along a gun's corners. It is seen best from the distance a thing is played at and on faces seen at a slant, and hardly up close, so
+no render of the model alone in Blockbench shows it.
+
+**Why it comes**: each face (or group of joined faces, an island) reads its own patch of the texture, and packers lay the patches edge to edge to save room. The graphics
+card colours the last screen pixels of a face from a point a little PAST the patch's end, and from far away it reads smaller copies of the texture, where neighbours are
+mixed. What lies there is the next patch: another part of the model, in another colour. `Pixelated` does not stop it, and a glow map does it worst, because a lit pixel beside
+a dark one shines.
+
+**The rule, for every new or changed texture, colour and glow alike:**
+1. **2 pixels of margin round every island**, in the island's own colours: each margin pixel is a copy of the island's nearest pixel. So two islands lie at least 4 apart. A
+   border of one pixel drawn inside a patch's own box, a clear gutter, or a gutter two faces share are not margins.
+2. **No pixel is left clear, black or white**: what no face uses is filled with the nearest margin's colour. A transparent pixel still has a colour, and it is read too. `tools/models/clear_fill.py` does it for a picture with clear parts (the Earth's infection and clouds: black under them drew a dashed dark line round every purple pixel).
+3. **Only the layout changes**: islands move by whole pixels, the painting is not touched, and the pixels go on connecting round the corners (Models.md 135).
+4. **Every map of a model is laid out alike**: colour, glow, dark, gold, skins. A new map for an old model is drawn on the layout it has now in the game, read back from there, never on
+   an older source.
+5. **A picture stretched round a ball, or one that repeats, joins at its ends** and needs no margin there. **A picture with clear parts** (a decal, a mark on a surface) needs rule 2.
+
+**Measured before EVERY upload** (a new model, a repaint, a skin), from the repo's root:
+
+    python3 tools/models/margins.py <model.fbx> <colour.png> [glow.png]     or   <model.bbmodel>
+
+It prints how much of the edges lies beside another colour and fails over 2%. A packed map without margins is at 8 to 25%; it is seen in the game from about 5%. To mend one,
+`--mend <folder>` writes the same FBX and all its maps with margins, with no pixel of the look changed. **A model built again from its kit loses them: this runs last**, on the files that are
+uploaded. Keep the FBX and the maps it wrote: they go up together, one without the other shows the wrong pixels. How it works and what is mended already: Models.md 136.
+
+**A gun that can be painted** has two things more (its `paintMaps/Gun<Name>` lies on the same layout, pixel for pixel):
+- **The longest side of its texture stays at 256 or less** (`--most 256`). The game draws a painted gun at `1024 // longest side` image pixels a pixel, 4 at most (`lookPaint`): a
+  texture 260 long is drawn at 3, and looks softer up close than the gun unpainted.
+- **`Seams` are written again for each new layout** (`GunSources/Gold/paint_maps.py`, from the texture and meshes in the game): a painted gun is sampled smoothly, and a pixel that two faces of
+  different colours touch is drawn half in each. Margins leave few of them, not none. A list from an older layout names the wrong pixels.
+
 ## 1. Resolution (BeACastleLord's zombies; ours: Models.md 90)
 
 - **One texel per unit, as the player sees it.** A 10-unit head has a face about 10 texels across.
@@ -62,17 +99,14 @@ Ramps light to dark. Saturation about 0.25 on skin (HLS), and every material sta
 | Rust trousers | `#906630 #8a542a #7e4224 #723018` | Runner shins |
 | Normal's shirt | `#729090 #60847e #545a48` with collar `#48361e` | Normal torso |
 | Brute's plaid | `#b48a48 #a87e42 #965a06 #663c06 #2a1800` | Brute shorts |
-| Blood, flecks | `#a85e36 #905030 #904828 #7a3a22` | Brute, 23% of its texels lean red |
-| Blood, streaks | `#983a24` head, `#7e2e1c` tail | Brute chest stripe |
 | Bruise | `#6e5e70 #685868 #604060` | Brute shoulders |
 | Eyes | `#c8c070` in a socket of `#303018` | Runner, Normal |
 
 - **Cap the flecks per face, around 6** (inside `flecks()`, so every painter gets it). A per-area rate is right on a
   limb and wrong on a big face: at 1 per 32 texels a 34-wide mound turned to confetti. A 68 x 38 chest carries a
   handful of flecks and ONE streak.
-- **Blood is rust, not red.** Single-texel flecks, sparse (one per 30-35 texels on skin), now and then a 1-texel streak
-  down a face that wanders a column sideways. On forearms it thickens toward the wrist, lower half only, at most ~20%
-  of texels on the last rows.
+- **Rust and dirt are single-texel flecks**, sparse (one per 30-35 texels), now and then a 1-texel streak down a face that
+  wanders a column sideways. That game's were blood; ours has none.
 - **Bruises are blended**: about 45% skin plus 55% bruise, a 1-texel core with a few neighbours, one per face at most.
 - **A new material gets its own ramp at the same saturation and value spread.** The Spitter's bile `#dde68e -> #525e22`
   (yellower than the skin, separating by hue); a neon `#3ce584` glow was the loudest thing wrong. Wet things get a pale
@@ -114,7 +148,7 @@ What the ramps taught:
   distance (one step darker at the same hue was invisible at 115).
 - **A ramp has one base that reads as its colour** (mustard only at base 2, `#988442`; at 3 it turned olive). Two parts
   sharing a ramp (hat and jacket) separate by SHAPE, not a one-tone shift.
-- **Bare skin on mid-value cloth only where there is a reason** (a hem, a zip gap, round a wound): one rip a face turned
+- **Bare skin on mid-value cloth only where there is a reason** (a hem, a zip gap, round a tear): one rip a face turned
   a mustard jacket into green camo at distance 110.
 - **Pods and sacs need a darker rim** (`BROOD[3]` on their sides and bottom), or they melt into a sac of the same tone;
   a sac that uniform can drop its inset panel.
@@ -138,12 +172,10 @@ What the ramps taught:
 - **A painter that varies per box needs the cube's name**: set a module-level `cur` before painting each cube.
 - **Seen from behind (north face), +X is on the image's LEFT**: a left-side panel's inner edge is its last column.
 - **Bone**: the bone ramp in the usual mottle (no border accents), broken 1-texel ridge lines a tone or two darker down
-  the long faces, blood at the joint ends.
-- **Bone over a wound goes on near-black, never on blood** (same hue family: ribs vanished into a red cavity). Over
-  `MOUTH` 2-4 with a rust rim and skin round it.
+  the long faces, darker at the joint ends.
+- **Bone in a hollow goes on near-black** (`MOUTH` 2-4), never on red.
 - **A one-block bone hand with long dark finger gaps reads as a brush head**: split only the tips with a shallow
-  rust-brown gap and lighten the knuckles. A Brute-style hand: blood thickening toward the bottom, the tip row a tone
-  darker, no nail colour, more blood on the fingers than the fist.
+  rust-brown gap and lighten the knuckles. A Brute-style hand: the tip row a tone darker, no nail colour.
 - **Pustules: sparse, never a symmetric ring.** One per ~70 texels reads "infected"; one per 22 read as measles. A
   1-texel ring reads as a square frame, and with its corners dropped as a PLUS SIGN (a first-aid cross: a health
   pickup). Rims irregular, heavier on one or two sides, outer texels blended ~50% into skin. Pus heads
@@ -426,6 +458,9 @@ alike, its colours the pod of Parts' (`upgradePodPieces.Palette`).
   each arrow** so a rib never touches it.
 - **An inset frame on a face that leans in a trapezoid is laid on strips along its sides** (Models.md 135, `borders.py`): on the
   one grid its sides stepped, a staircase down both edges of the roof. This roof has level lines only: a seam under the collar, a rivet in each lower corner.
+- **A column that leans left and then right on one flat side** (the user, 2026-12-27, the SCAR's Cheek Rest and Sight Base) is a side wider at its foot than at its top laid as a
+  rectangle: its two triangles pull the pixels two ways and they break along the line between them. A side that narrows keeps square pixels (kit5: `WELD = dict(flat=(narrows,))`,
+  `GunSources/Scar/src/Scar.py`); a twisted corner, whose rows cannot run level, is one tone. `python3 tools/models/bent.py <model>` finds every one, 0 before a model is shown.
 - **An inside is dark plates and one thing alight** (`paint_inside`, round 2): navy two tones under the walls
   outside, a seam every 24 rows, and the power's cyan as a conduit two pixels wide in a dark channel, held by a steel
   bracket every 24 rows. A ring or a rim round something is laid along each of its sides (Models.md 135); on a square grid it needs two
@@ -1716,7 +1751,7 @@ is a function a `kind` of piece (`PAINTERS`); it writes a tone for each pixel of
   hole and what is in it, bone, crystals, hair, a cuff, a collar, a tie, a sewn patch, a shoe. Paint: the eyes (two
   rows in the slot between the brow and the upper jaw), the nose's two holes, the teeth (a pixel a tooth), the
   mouth's dark, the gaps between fingers, a hem's last row, a belt and its buckle, stitches, a pocket, a zip's
-  teeth, a crease, a scar, what a crystal tore, the raw end of torn flesh, what is alight in the skin. Round 2 was
+  teeth, a crease, a scar, what a crystal tore, a torn end gone dark, what is alight in the skin. Round 2 was
   a face of paint on a bare box and round 3 a face of paint on a cylinder: both were sent back.
 - **The palette is one skin, one neon, two cloths, bone** (the bosses' "one colour and a neon"): each ramp eight
   tones light to dark, the hue turning as it darkens so a dark tone is never the light one with grey in it.
@@ -1731,7 +1766,7 @@ is a function a `kind` of piece (`PAINTERS`); it writes a tone for each pixel of
   | `ivory` | `#ffffff #fffdf4 #f8f1de #ecdfc2 #d9c6a2 #bfa482 #9a7462 #69484d` | teeth |
   | `soot` | `#8d8296 #70657a #574d61 #42394b #322a3a #241e2b #18131d #0e0b12` | hair, a shoe, a boot |
   | `pit` (5) | `#4c7a1c #345818 #223c15 #152712 #0c170d` | inside a hole, round a crystal's foot |
-  | `dark` (5) | `#2c2434 #201a28 #16121d #0e0b14 #07050b` | the mouth, raw flesh |
+  | `dark` (5) | `#2c2434 #201a28 #16121d #0e0b14 #07050b` | the mouth, a torn end |
 
   A new enemy on this body changes `skin`, `fire` and the cloths and keeps the rest. Two more colourways are in
   `LOOKS` (`ZOMBIE_LOOK`): `Plague` (the fire a hot pink, rags slate) and `Cadaver` (grey-blue skin, brown rags).
@@ -1746,7 +1781,7 @@ is a function a `kind` of piece (`PAINTERS`); it writes a tone for each pixel of
   pixel round it `pit` 2, and only on the face it stands on. A skull cracks and does not tear (`hole=False`: a rim
   three tones down in its own ramp). The floor of a hollow crystals stand in (`lit_floor`) is `pit` 3, `pit` 1
   within 1.8 pixels of a foot and `pit` 0 within 0.7.
-- **Torn flesh** (`ragged`): its last pixel `dark` 0, the next two tones down, a third at random one down. Where
+- **A torn end** (`ragged`; dark, never red): its last pixel `dark` 0, the next two tones down, a third at random one down. Where
   crystals grow out of the end it is lit by them instead (`pit` 1, then a tone down): raw dark over crystals read
   as a black bracelet.
 - **What glows is the map's twin** (the emissive mask, Models.md 18): `GLOW` by tone for `fire` (1, 1, 1, 0.95, 0.8,
@@ -1944,7 +1979,7 @@ by side). The screen is 1.0 x 0.625 studs on a model painted at 8 a stud.
 - **Lines that slant** are drawn along the piece's own run (`loft` sets each block's `chain`, or a frame turned to the line): level rows make a slanted
   crease, ray or barb a staircase of dots.
 - **An iris** is one hand-made 20 x 20 stamp: rings, radial fibres brightest low, one shine in the upper corner; the lid's stepped shadow over its top fifth.
-- **Moss, fur, flesh at a tear** are what make a trophy: each its own short ramp, hanging over an edge.
+- **Moss, fur, a clean cut end (leather, wood, rock; never flesh)** are what make a trophy: each its own short ramp, hanging over an edge.
 - **A liquid** (the potions, `Potions/round5/brewkit.py`): each its own colour in three clean steps darker going down, the surface its lightest row, a bubble or two on a wide
   flat; the upper one's dark lip hangs into the lower one's lit line in ONE slow wave round the vessel; the glass is lit down one of its real corners, dark down the other, with one long shine on
   the flat that meets the light. The liquid is the only thing alight.
@@ -2006,7 +2041,8 @@ nulls any face missing from `faces`, which drops it from the export.
 3. Every face: mid tone, lighter inset panel, blotches, dark border accents, lit from above (section 2).
 4. Muted ramps; a new material at the same saturation, its luminance checked against the skin's to choose its base;
    clothing in a colour no other enemy wears (section 3).
-5. Blood as rust flecks and streaks, sparse, at most about 6 flecks a face; bruises blended.
+5. Rust and dirt as flecks, sparse, at most about 6 a face; bruises blended; no blood.
 6. Anything bursting through a face paints its ring on that face; eyes sit below a brow box (section 4).
 7. Render it close beside an original at the same camera before showing it, and iterate at least once: none of six
    enemies passed on its first render.
+8. Margins round every island, measured ("Bleeding edges", above section 1).

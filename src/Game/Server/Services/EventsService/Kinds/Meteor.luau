@@ -689,6 +689,20 @@ local function finish(shower: TShower, outcome: number)
 	end
 end
 
+-- Nothing left to fight: once every crystal has come and gone, no more is let go, and it is over as the last one falling
+-- lands. A crystal standing, or still to come, is there to be mined.
+function Meteor.Hurry()
+	local shower = active
+	if not shower or next(shower.Crystals) ~= nil then return end
+	for _, falling in shower.Falling do
+		if falling.HasCrystal then return end
+	end
+	for slot in shower.CrystalSlots do
+		if slot > shower.Fired then return end
+	end
+	shower.Count = shower.Fired
+end
+
 -- Ends it now, its crystals fizzling out (the console's `event clear`).
 function Meteor.Sink()
 	local shower = active

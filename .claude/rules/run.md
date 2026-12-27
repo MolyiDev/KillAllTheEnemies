@@ -13,7 +13,10 @@ Who owns what (Architecture.md, The run, has each one's detail):
 
 - **PodService** + **PodCore** (the drop pods: everybody comes down in a pod of their own as a run starts, and at
   the rest after a boss a pod falls for each player, before the stall where the map keeps places (`arenaMap.PlaceOf`), else by them; **sitting in it is extracting, leaving it is the run going on**,
-  never a button: `RestService` asks, `PodController` draws; PlanTutorial.md 4b). Every body in a pod is a copy
+  never a button: `RestService` asks, `PodController` draws; PlanTutorial.md 4b). **Somebody in a pod runs the rest's clock even through the host's PAUSE**, which holds it again once every
+  pod is empty (`tools/lune/restclock.luau`). **Nobody is ever put in a seat**: EXTRACT's body walks to the ramp by its own client
+  (`PodController/WalkIn`; GET OUT is up from its first step and only stops it there), the server holds it once it is there, and its copy goes on from its place, pose and stride
+  (`tools/ree/podwalk.sh`). Every body in a pod is a copy
   playing a `podClips` clip with its root held in the seat (`PodController/Riders`); the pod is `dropPodRig`
   (global, the lobby's too) moved by `dropPodShow`.
 - **MatchService** (arrival, setup, the wipe, revives; **the opening plays for whoever is in, with everybody's body in it, and the first wave waits for all**: Architecture.md), **RoundService** + **RoundCore** (waves, the boss, rewards paid
@@ -37,7 +40,9 @@ Who owns what (Architecture.md, The run, has each one's detail):
   boss's bar in its place (the hunt and the shower each on a panel of its own kept up the whole event,
   `HudController/HuntPanel`, `MeteorPanel` and `DrillPanel`, all built by `EventPanel`), so **an event never runs with a boss** (none starts in
   a boss's wave, and a boss whose way fills while one runs waits for it to end, its prize or failure's show included: `Settles`, `RoundService.HoldBossArrival`) **nor with the upgrade pod** (one thing at a time: none starts with one out or due, a pod waits for one, and
-  neither comes for 12 s after the other ends). The Crusher and the Crystal Siege never come on a map with a rock roof (`NeedsSky`). The Crusher (`EventsService/Kinds/Crusher`) is shot through a prop body whose only aim piece is high on it
+  neither comes for 12 s after the other ends). **Nobody waits out an event**: with every monster dead, none to come and the boss held by it
+  alone (`RoundService.IsWaitingForEvent`), a kind that only takes time finishes at once and pays in full (its `Hurry`: the drill races to the bottom); one that
+  asks something of the player has none (`EventsService/Types`; `tools/lune/eventwait.luau`). The Crusher and the Crystal Siege never come on a map with a rock roof (`NeedsSky`). The Crusher (`EventsService/Kinds/Crusher`) is shot through a prop body whose only aim piece is high on it
   (`TEnemy.AimPieces`), immune until armed. **HudController's main chunk is at Luau's 200-local limit**: it reaches
   every event panel through `HudController/EventPanels`; a new panel goes there and keeps its sync in its own module. **A `Tags.Cursed` body pays nothing**: `EnemiesService` leaves it out of
   `OnEnemyDied`, `OnEnemyKilled` and a volley's kill count, as it does a kill taken (`EnemiesService.AddKillTaker`: the
@@ -72,8 +77,8 @@ Who owns what (Architecture.md, The run, has each one's detail):
   of the map: a mission may have its own (`TMission.Bosses`), and each has the one, back every time the run goes on. Defeat the T-Rex is done by his first death, not by its stages.
 - **What a mission's thing digs up round itself comes from `MissionsService/Raises`**, never a copy of it: the kind says when and
   how many.
-- **What a mission or an event asks the player to go to is shown on the floor by `Client/Utils/goalGuide`** (VFX.md 140), one trail at
-  a time, never by a trail of its own: a new one keeps a goal there, unless its thing comes to the player or finding it is the event.
+- **What a mission or an event asks the player to go to is shown on the floor by `Client/Utils/goalGuide`** (VFX.md 140), **every
+  thing that stands with its arrows until it is over** (hit, stood by or not), never by a trail of its own: a new one keeps a goal there, unless its thing comes to the player or finding it is the event.
 - **What opens a mission is `MissionsCore.LockOf`, for everybody**: the one before it in the story finished (its goal and its boss: `LeftOf`), then its level or its Robux
   (`PriceFor`). Never a level read alone, and never a mission sold that is off or whose turn has not come.
 - **StoryScenesService** (the missions' story scenes): an opening as the squad lands, an entrance in place of the Intro,
@@ -84,7 +89,8 @@ Who owns what (Architecture.md, The run, has each one's detail):
   the ground stays for the run** (`storyRemains`), so nothing else is set down there: the stall moves (`StoryScenesCore.ShopBy`).
 - **ChestsService** + **ChestsCore**: the chests that are no event's (PlanEvents.md section 12): one for sale turns up
   on the map every so often under a stream of light (`Client/Utils/chestBeam`), each player's price their own; a boss
-  leaves each player a chest by their share of its damage and what they healed. **A chest's rarity is never written on a screen**: its
+  leaves each player a chest by their share of its damage and what they healed, **down by the trader's stall as the rest opens** (`OpenRest`; a squad's in one arc round its opening, `layArc`), with arrows and a mark until
+  opened, opening itself as the rest ends or the run does, whichever way (`PayOwed`, before the pay is worked out). **A chest's rarity is never written on a screen**: its
   model, light and sounds tell it. **Every chest's opening throws the crowd at once and stands a ward**
   (`ChestsService.Ward`, an event's chest too): an open dome no monster enters and no blow crosses inward, while the
   opener's shots go out; never a sealed dome round a chest.
@@ -100,7 +106,7 @@ Who owns what (Architecture.md, The run, has each one's detail):
   A bottle taken is thrown to its drinker's left hand, its stopper bitten out and spat, and drunk on every client (`StallController/Drink`,
   Animations.md 74); a new or changed potion needs its opened pair too (`Models.PotionsOpen`, `Assets/models/Potions/round5/OPEN.md`).
   **An upgrade or an ability comes out of its vase, which stays** (`StallController/Vases`, `Client/Utils/vaseOpen`, VFX.md 119): the main file is near Luau's 200 locals, so what a buy
-  gains goes there.
+  gains goes there. A good its player holds the most of stands dimmed under MAX (`Vases.IsFull`, `Goods.SetDimmed`), and a press on it says why: nothing at the stall is refused without a word, **on the BUY plate itself** (`WorldPrompt.Refuse`): a word floating over the good is hidden behind its card and plate.
   **Two counters' goods stand over twice `REACH` apart**, so one BUY never reaches both (out to `LOOK_REACH` only the good
   looked straight at has it): `tools/lune/stall.luau` after moving a piece, a map's `stall.json` or `REACH`. Its one-use abilities go to the row under the Gold, a slot an ability (copies stack in it), three different
   ones at most (`AbilityService.GiveCharge`, `AbilitiesCore.MOST_CHARGES`).

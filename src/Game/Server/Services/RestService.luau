@@ -17,6 +17,7 @@ local Signal = require(ReplicatedStorage.Packages.Signal)
 local Network = require(ServerScriptService.GlobalServer.Network)
 local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
 local AnalyticsEventsService = require(ServerScriptService.GlobalServer.Services.AnalyticsEventsService)
+local ChestsService = require(script.Parent.ChestsService)
 local CutsceneService = require(script.Parent.CutsceneService)
 local MissionsService = require(script.Parent.MissionsService)
 local PodService = require(script.Parent.PodService)
@@ -54,9 +55,10 @@ local RestService = {}
 RestService.OnExtract = Signal.new()
 
 local isResting = false
--- Game seconds left and whether it is paused.
+-- Game seconds left, whether the host has it paused, and whether the players were last told that it holds (isHeld).
 local secondsLeft = 0
 local isPaused = false
+local isHeldSent = false
 -- Real seconds this rest has been paused with somebody else waiting on it.
 local pausedFor = 0
 -- The seconds the rest had left when everybody having chosen cut it short; nil while it runs its own length.
@@ -87,14 +89,40 @@ function RestService.GetHost(): Player?
 	return arrivals[1]
 end
 
+-- Whether everybody a pod fell for has chosen. Never with no pod standing: the timer runs out then.
+local function hasEverybodyChosen(): boolean
+	local asked = 0
+	for _, player in Players:GetPlayers() do
+		if not PodService.HasPod(player) then continue end
+		if (choices[player] or EChoices.None) == EChoices.None then return false end
+		asked += 1
+	end
+	return asked > 0
+end
+
+-- Whether anybody sits in their pod, ready to go home.
+local function isAnybodyIn(): boolean
+	for _, choice in choices do
+		if choice == EChoices.Extract then return true end
+	end
+	return false
+end
+
+-- Whether the host's pause holds the timer now: not while anybody sits in a pod, nor with nobody left to choose.
+local function isHeld(): boolean
+	return isPaused and not isAnybodyIn() and not hasEverybodyChosen()
+end
+
 local function sendTimer(player: Player?)
 	local left = math.max(secondsLeft, 0)
+	local isHolding = isHeld()
 	local host = RestService.GetHost()
 	local hostId = if host then host.UserId else 0
 	if player then
-		ServerNetworkRest.Timer.Fire(player, left, isPaused, hostId)
+		ServerNetworkRest.Timer.Fire(player, left, isHolding, hostId)
 	else
-		ServerNetworkRest.Timer.FireAll(left, isPaused, hostId)
+		isHeldSent = isHolding
+		ServerNetworkRest.Timer.FireAll(left, isHolding, hostId)
 	end
 end
 
@@ -121,6 +149,7 @@ local function finish()
 	isPaused = false
 	ServerNetworkRest.Ended.FireAll()
 	StallService.Close()
+	ChestsService.PayOwed()
 
 	local leaving: { Player } = {}
 	local isEarly = MissionsService.IsUndone()
@@ -151,6 +180,7 @@ function RestService.ExtractAll(): boolean
 	if #players == 0 or extracting then return false end
 	if isResting then ServerNetworkRest.Ended.FireAll() end
 	StallService.Close()
+	ChestsService.PayOwed()
 	isResting = false
 	isPaused = false
 	-- Before the scene that takes them out ends the hug's: no rest opens under it.
@@ -162,17 +192,6 @@ function RestService.ExtractAll(): boolean
 	RestService.OnExtract:Fire(players, bossesBeaten)
 	PodService.Extract(players, if Troopers.IsWhole() then Troopers else nil)
 	return true
-end
-
--- Whether everybody a pod fell for has chosen. Never with no pod standing: the timer runs out then.
-local function hasEverybodyChosen(): boolean
-	local asked = 0
-	for _, player in Players:GetPlayers() do
-		if not PodService.HasPod(player) then continue end
-		if (choices[player] or EChoices.None) == EChoices.None then return false end
-		asked += 1
-	end
-	return asked > 0
 end
 
 -- Everybody has chosen: the rest runs down to its last RestCore.CHOSEN_SECONDS, and ends there if they still have.
@@ -206,6 +225,7 @@ local function open()
 	local hasStall = StallService.Open(false)
 	PodService.OpenRest()
 	if not hasStall then hasStall = StallService.Open(true) end
+	ChestsService.OpenRest(StallService.Front(), PodService.RestPods())
 	secondsLeft = if hasStall then StallCore.Tune.REST_SECONDS else RestCore.SECONDS
 	ServerNetworkRest.Started.FireAll(secondsLeft, bossesBeaten)
 	sendTimer()
@@ -307,7 +327,8 @@ ClientNetworkRest.Choose.On(function(player: Player, choice: number)
 	if choice == EChoices.Extract then
 		if not PodService.Board(player) then return end
 	elseif choice == EChoices.None then
-		if not PodService.IsSeated(player) then return end
+		-- Not once the time is up: the rest is only waiting for whoever was getting out before.
+		if secondsLeft <= 0 or not PodService.IsSeated(player) then return end
 		PodService.Unboard(player)
 		restoreTimer()
 	elseif choice == EChoices.Continue then
@@ -325,11 +346,11 @@ local function isPauseSpent(): boolean
 	return pausedFor >= PAUSE_MOST_SECONDS and #Players:GetPlayers() > 1
 end
 
--- Only the host pauses it and lets it go, PAUSE_MOST_SECONDS a rest while others wait.
+-- Only the host pauses it and lets it go, PAUSE_MOST_SECONDS a rest while others wait; never with somebody in a pod.
 ClientNetworkRest.Pause.On(function(player: Player, shouldPause: boolean)
 	if not isResting or isPaused == shouldPause then return end
 	if RestService.GetHost() ~= player then return end
-	if shouldPause and isPauseSpent() then return end
+	if shouldPause and (isPauseSpent() or isAnybodyIn()) then return end
 	isPaused = shouldPause
 	sendTimer()
 end)
@@ -339,7 +360,9 @@ RunService.Heartbeat:Connect(function(dt: number)
 	stepHug(dt)
 	if not isResting then return end
 	PodService.Step()
-	if isPaused then
+	-- Somebody sat down or the last of them climbed out (or left): the timer goes or holds again with it.
+	if isHeld() ~= isHeldSent then sendTimer() end
+	if isHeldSent then
 		if #Players:GetPlayers() > 1 then
 			pausedFor += dt
 		end
@@ -348,7 +371,8 @@ RunService.Heartbeat:Connect(function(dt: number)
 		sendTimer()
 	end
 	secondsLeft -= TimeCore.GetDeltaTime(dt)
-	if secondsLeft <= 0 then finish() end
+	-- Never on a body still climbing out: its pod would leave with it inside.
+	if secondsLeft <= 0 and not PodService.IsAnybodyGettingOut() then finish() end
 end)
 
 return Ignis.Register(RestService)

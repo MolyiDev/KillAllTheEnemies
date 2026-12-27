@@ -182,7 +182,7 @@ def update(kind, item, field, value, key, is_dry):
         raise RuntimeError(f"{item['name']}'s {field} did not change")
 
 
-def ensure(kind, title, robux, description, image, existing, key, args):
+def ensure(kind, title, robux, description, image, existing, key, args, is_on_sale=True):
     """The id of the pass or product named `title`: the one there, else made now (None in a dry run)."""
     id_field = "gamePassId" if kind == "game pass" else "productId"
     found = [item for item in existing if item["name"] == title]
@@ -208,7 +208,7 @@ def ensure(kind, title, robux, description, image, existing, key, args):
         "name": title,
         "description": description,
         "price": robux,
-        "isForSale": "true",
+        "isForSale": "true" if is_on_sale else "false",
         "isManagedPricingEnabled": "false",
     }
     if kind == "game pass":

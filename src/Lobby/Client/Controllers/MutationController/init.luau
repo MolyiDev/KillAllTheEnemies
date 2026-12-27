@@ -31,6 +31,7 @@ local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Tra
 local TypedLine = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TypedLine)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
+local LessonSkipController = require(script.Parent.LessonSkipController)
 local Brew = require(script.Brew)
 local Flight = require(script.Flight)
 local Guide = require(script.Guide)
@@ -45,6 +46,7 @@ local cannotAfford = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Uti
 local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 local warmAssets = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.warmAssets)
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
 local ServerNetworkMutation = NetworkMeta.Server.Mutation
 local ClientNetworkMutation = NetworkMeta.Client.Mutation
@@ -314,7 +316,9 @@ end
 local function dropGuide()
 	local current = guide
 	guide = nil
-	if current then current.Destroy() end
+	if not current then return end
+	LessonSkipController.Close()
+	current.Destroy()
 end
 
 function MutationController.Open()
@@ -685,6 +689,14 @@ local function startGuide(hasGift: boolean, isBench: boolean?)
 			state.GuideStage(PotionsCore.EGuide.None)
 			ClientNetworkMutation.Guide.Fire(true)
 		end,
+		AskSkip = function(run: () -> ())
+			LessonSkipController.Ask(
+				EIcons.LookMiniGoober,
+				Translate.Mark("You will never see it again.\nA short version stays in the ? on this screen."),
+				run
+			)
+		end,
+		IsAsking = LessonSkipController.IsOpen,
 		TurnTab = function(tab: number)
 			state.Tab(tab)
 			state.TabAt(UiClock.Now())

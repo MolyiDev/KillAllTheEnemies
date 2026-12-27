@@ -10,6 +10,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local burstLayers = require(script.Parent.burstLayers)
 local fxPaint = require(script.Parent.fxPaint)
+local heldFx = require(script.Parent.heldFx)
 local kitLayers = require(script.Parent.kitLayers)
 
 local emit = burstLayers.Emit
@@ -119,7 +120,7 @@ type TLeak = { Attachment: Attachment, Emitter: ParticleEmitter, Rate: number }
 
 local soulJarFx = {}
 
-local kit = kitLayers.New({})
+local kit = heldFx.Kit(kitLayers.New({}))
 local souls: { TSoul } = {}
 local spareSouls: { TSoul } = {}
 local rays: { TRay } = {}
@@ -155,6 +156,7 @@ local function riding(name: string, layer: string): (Attachment?, ParticleEmitte
 	attachment.Name = `SoulFx{name}`
 	attachment.Parent = Workspace.Terrain
 	local emitter = source:Clone()
+	heldFx.Add(emitter)
 	emitter.Enabled = false
 	emitter.Parent = attachment
 	return attachment, emitter
@@ -206,7 +208,7 @@ function soulJarFx.Soul(from: Vector3, to: () -> Vector3?, onCaught: () -> (), i
 	soul.From = from
 	soul.To = to
 	soul.Side = if side.Magnitude > 1e-3 then side.Unit * random:NextNumber(-1, 1) else Vector3.zero
-	soul.BornAt = os.clock()
+	soul.BornAt = heldFx.Now()
 	soul.Seconds = Tune.FLY_SECONDS + way.Magnitude * Tune.FLY_PER_STUD
 	soul.OnCaught = onCaught
 	soul.IsClose = isClose
@@ -376,7 +378,7 @@ function soulJarFx.Ray(eyes: () -> CFrame?, target: Vector3, isClose: boolean)
 	end
 	ray.Eyes = eyes
 	ray.Target = target
-	ray.LitAt = os.clock()
+	ray.LitAt = heldFx.Now()
 	ray.HasLanded = false
 	ray.IsClose = isClose
 	ray.Paint = kit.Paint
@@ -436,7 +438,7 @@ function soulJarFx.Painted(color: Color3?, run: () -> ())
 end
 
 function soulJarFx.Step()
-	local now = os.clock()
+	local now = heldFx.Now()
 	if #souls > 0 then stepSouls(now) end
 	if #rays > 0 then stepRays(now) end
 	kitLayers.EndFrame(kit)

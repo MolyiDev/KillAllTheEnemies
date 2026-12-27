@@ -1196,6 +1196,32 @@ A player wrote that brewing is confusing. A page of words over a screen somebody
   (their silhouettes) on one never met, never a dark card or "???".
 - Filmed on the real controller with a stand-in server: `Assets/ui/mutation/guide/render.py live Play|Back|Skip|Regular`
   (`SCREEN=2400x1080 SCALE=0.566` for a phone).
+- **The second one, the first boss piece** (2026-12-27, `EquipmentController/Guide`; filmed by `Assets/ui/equipment/guide/film.py film
+  Play|Keep|Skip|Back|Refused|Help`): both are built from `Lobby/Client/Utils/gooberLesson`. What it added:
+  - **What a press changes is seen undimmed**: the light goes out on the press, the piece falls on or comes off, and the next line waits
+    for it (`Tune.WORN`).
+  - **What a player might not want is a choice, both sides of it one press**: the lit card, and KEEP IT ON over the foot that says WORN.
+  - **Played in Studio it showed what the film cannot** (2026-12-27): the mouse is still on the button just pressed, so its hover
+    word (UNEQUIP?) spoke over the lesson; a full locker puts the lit card on the second row, where the call had no room under it and
+    covered it (Spotlight now goes over it); a pad's key makes a call wider (`TCall.Right`, a panel it may not reach).
+  - **A plate over another button opens like a curtain** (`Plate`'s `IsCover`): grown from its middle, both words were read at once.
+  - **The pad's first selection waits for the picked card** (`EquipmentController.PickedCard`): a turned page is not drawn for its first
+    frames, and a card taken off the page leaving is hidden next, when the engine throws the selection anywhere, a board in the plaza too.
+  - **A lit card holds the pad's selection** (`Asks`): walked off with the d-pad, A was pressed on a card that did nothing. Its call says
+    A (`TCall.PadKey`), as every other button wears its own.
+  - **Play it with a pad too**: `tools/studio_pad.py`. A probe wrapping `Document.new`'s `dataStore` keeps every write of the playtest
+    in memory, off the shared profile.
+  - **A plate laid over a side panel's button reads `pageSpread`**: on a phone the panels stand further out, and it was left 100 px short.
+  - **A lesson nobody opens teaches nobody** (the user: "A Player can miss this out completely by never going into the equipment tab"): it is led to from the
+    lobby, and starts from whichever tab is up. **A tab at a time**: a pad's shoulder turns one, so COSMETICS lit from CLASSES was a trap.
+  - **What is taught is put to use at once**: COSMETICS looks useless to who owns none, so the lesson ends in a gift worn there, and skipping it costs the gift.
+  - **A way out for good is not a "skip the line"**: SKIP TUTORIAL opens a question (`LessonSkipController`), HOLD TO SKIP on its left, KEEP GOING its big button.
+    What was to come waits under it.
+  - **The call has room of its own, on the screen's scale** (not the page's): over a slab of the HUD his bubble stands 176 px at 1080 clear of it, and follows it as the HUD
+    is laid out again. SKIP TUTORIAL stands off the dotted line. Each was found by playing it, the phone's shape last (the notch's margins, the Gems counter over a title).
+  - **A card he asks for is dealt first** (`Parts.IsDealtFirst`): the gift, NEW no more on the next visit, was far down the grid and he lit NONE.
+  - **A line borrows only a voice already in the game** (`Voices`' values): a take in `Assets/sounds/Voices` may never have been shipped, and
+    `sounds.Voices.Goober.<name>` then throws in the Sync, the whole page with it.
 
 ### The lab in a match: the soul chip and the potions' card (the card remade 2026-12-26, played in Studio)
 
@@ -1684,9 +1710,12 @@ by `Assets/ui/edge_mark/render.sh`.
 | Hot Potato | the bomb | to all but its holder, only off screen (the mark over the bomb shows it in view) | each pass | none (its moment is felt, never read) | went off: taken |
 | Treasure hunt | nothing: finding the mounds is the event (the user, 2026-12-10) | | | | |
 | The upgrade pod (`UpgradePickController`, 2026-12-26) | the pod | while it holds a hand for this player, on screen from 40, over its words, whose px it is stood on (the user's: as the missions' and events') | each loud beat of its arrows | the last 5 s before the rest is picked for them | all picked: taken; left: gone |
+| A boss's chest (`ChestsController`, 2026-12-26) | this player's own, in its light's colour | on screen from 30 (its YOURS shows nearer) | each loud beat of its arrows | none | opened: taken; gone: gone |
 | A rest's pod (`PodController`) | its door (the EXTRACT card's chest, green) and its lever (the KEEP GOING card's flag, pink) | while the choice is open and the player stands free, from any distance; each folds into its own prompt as that shows; the lever's only on screen (`IsPinnable = false`: it would pin on top of the door's) | none | none | sat in: the door's taken; sent back: the lever's taken; the other gone |
+- **Two marks never lie over each other** (2026-12-26: a boss's chest, its pod's door and its lever pinned on one spot): the later one steps
+  aside, along the box's side for one pinned there (`EdgeMarkController`'s `APART`).
 - **Arrows on the floor and a gold beat go with the mark where the player has somewhere to go** (2026-12-26, VFX.md 140,
-  `Utils/goalGuide`): a mission's crystals, the Cursed Totem (until shot); the mission's drill (into its ring), the Gem Drill, the
+  `Utils/goalGuide`): a mission's crystals, both of them, and the Cursed Totem (until broken); a boss's chest (until opened); the mission's drill (into its ring), the Gem Drill, the
   Crystal Siege (to its turrets), the Crusher (to its plate's edge, never under it), the upgrade pod (while it holds a hand for them, over all the others: it
   leaves), until they are there. Never what comes to the
   player or runs from them (treasure bodies, the potato, the boulder, Bravo's carriers, the T-Rex), the meteors' crystals (more
@@ -2180,7 +2209,8 @@ is its hand (key, mouse, stick, finger); `UI/EmoteButton` the touch screens' but
 - **Its faces are painted a slice at a time, never one mask turned by the engine** (`Assets/ui/emotes/art.py`, `EmoteWheelArt`, 4 to 8 slices): the
   light comes from above on every slice, and a slice is four pictures and no gradient. A wheel loads its own count's sheets alone
   (the locker's always the eight). The
-  script also works out where each slice's picture and two lines of words fit; a slot not owned is the same face darkened by `ImageColor3`.
+  script also works out where each slice's picture and two lines of words fit; an empty slot is the same face darkened by `ImageColor3`. **An emote not got never stands on it**
+  (`EmotesCore.LayoutOf`; the user, 2026-12-26): its slot is empty.
 - **The match goes on under it**: `CameraController.SetPointing` holds the view and the gun and hides the crosshair while the body walks,
   `BlurController.SetSoft` is the light blur for what does not cover the world, and `UiFade.Middle` takes the Gold, the hotbar's row and the
   boss's shares and drops aside. A new piece in the screen's lower middle reads it too.
@@ -7306,8 +7336,13 @@ Every discovery pays, and the screen had to say so without a piece more to look 
   has three lines and is cut without a word past them**: about 105 characters in English, 95 to hold in a longer language too (`tools/lune/index.luau` fails one over 114).
 - **A page pays itself as it comes up** (the user: "just like the orders or the achievements"), never by a press on each
   card, which only picks it. Asked for at once, so a quick look pays as a long one does; played once the page has settled
-  (1.05 s from an open, 0.75 from a pick): green glow and the Gems in the corner till then, then the cards strike 0.09 s
-  apart, a tick for the chip, and nothing extra is left.
+  (1.05 s from an open, 0.75 from a pick): green glow till then, then the cards strike 0.09 s
+  apart, their Gems flying out of the card itself with a tick in its corner, and nothing extra is left (the user, 2026-12-26: a
+  "+25" in the corner was gone before it could be read). The Gems in the air are shared by the cards that throw together
+  (`IN_AIR`; `GemPayout.Burst`'s `most`). **With the player's REWARD FLIGHTS off nothing flies**, here as anywhere: look at that
+  setting in their save before looking for a fault (the user's own was off when they saw none).
+- **NEW comes off by itself** 2.5 s after its card is in view and paid, or as its page is left (`Claims`' `readSeen`); one under
+  the window's foot keeps it until it is scrolled to, and a press still takes it off at once.
 - A card out of the scroll's window strikes with the last one in it; one still being revealed waits for its reveal.
 - **CLAIM ALL is for the pages not on show**, in COMPLETION's place while any has something waiting, so the phone's panel,
   full to its foot, needs no room for it. Each page's card strikes for its whole page, a step higher each; the slab's Gems
@@ -7805,7 +7840,7 @@ card over the screen, a Plus gun opening a Plus card. Renders `Assets/ui/offer/p
 - **At rest only the light moves**, on a clock of its own (none on Low); every 7 s it calls.
 - **Its sounds are laid from its own beats** (`Badge.AddArrival`, a score the controller steps while it is in sight; Sounds.md
   8): a beat moved in `Timing` moves its sound, but the burst, the wheel's turn, the time's roll and the
-  ending are baked on theirs.
+  ending are baked on theirs. Before the pack's clock starts it has its price there, with the bundles' price sound.
 - **A row with ticking digits is laid out for its widest digits**, or it shivers every second.
 - **A time running out is `UI/Timer`** (the user, 2026-12-21: this badge's and the mission map's "should be the same
   component"): stopwatch and words, gold then pink, each of the last 10 seconds landing both as one piece about their
@@ -7981,11 +8016,13 @@ lever or monkeys. Picked by the user over five rounds of mock-ups (2026-12-09/10
 - **The name is ORDERS** (the user's, 2026-12-17: QUESTS read as fantasy, and MISSIONS is the planet map's, PlanMissions.md;
   orders are what the commander gives), in code too (`OrdersCore`, `TProfile.Orders`, `ESystems.Orders`, the `order`
   command), the saved key moved by `DatabaseService`'s first migration.
-- **Paid in the match, no claim**: CLAIM and CLAIM ALL are gone. The lobby replays from `TOrderBoard.Seen` (what the
+- **Got by looking, no claim button**: CLAIM and CLAIM ALL are gone. The lobby replays from `TOrderBoard.Seen` (what the
   player last saw): bars fill from there, a finished card is stamped, its prizes flash one after another, the Gems fly
   into the HUD's counter and **the XP into the level plate, which stays up over ORDERS** (the user's: "on the missions
-  tab should appear the xp / lvl bar so it can fly to it too"). Both are held back from the moment the lobby learns of
-  them until they land.
+  tab should appear the xp / lvl bar so it can fly to it too"). **They are the player's only from this look on** (the user, 2026-12-26; Architecture.md, ORDERS): until
+  then the counter, the level plate and LEVEL REWARDS all stand without them, the "!" says ORDERS has something, and LEVEL
+  REWARDS says "OPEN ORDERS FOR 1,255 XP". As the look pays, the bar climbs through every level again. The HUD holds back only
+  what is in the air.
 - **The card** (`Components.Card`, Tall, the group's accent turning DONE green as it is stamped): picture, name, the goal
   in sentence case (a boss keeps its capitals), a short note, the bar, the count under it (a pop and a flash a tick),
   the prize band at its foot. **No difficulty meter.**
@@ -8230,6 +8267,10 @@ stays for words that come and go letter by letter. Before / after and lean films
   and it stays so after shrinking back. `Lettered.Words`' copies were such children: a stamp falling from 1.9x pushed its
   tick off its word, and a screen over 1080 px tall spread every picture from its words. Each copy sizes itself now. rur
   draws it right either way, so only Studio tells: a frame's `AbsoluteSize` against its words' `TextBounds`.
+  **One such child inside another is worse** (2026-12-27, measured in Studio at 0.566, 1 and 1.333): the frame takes all
+  the width there is while the inner one shows. A tag's flash lay inside its baked picture, and every EXCLUSIVE tag of the
+  shop went 162 -> 1,734 px for the 0.43 s it flashed, at every page turn. Beside the picture, straight in the frame, it
+  keeps its width at all three.
 - Benches added: `Plaque`, `PodNamePlate`, `TutorialCalls`, `UpgradeCardHot`, `MutationLabels`, `ShopFaces` (the
   shop story never places its scroll offline: `ToggledAt = -math.huge` is the Screen's own start, read as never
   opened; ShopFaces sets -1000), and `UpgradePodMarker` / `ExtractCard`, which copy their controllers' drawing (those
@@ -8435,6 +8476,32 @@ stands between the Gold counter and the toast under the crosshair (the user's as
 - **A story that draws the line warms `Theme.Font.Display`** as DialogueController does as it starts, or the line is
   laid out from the stand-in advance and its letters stand apart. Bench: `Hud.story.luau`'s `Goober` control (with
   `Market` for the toast), `Dialogue.story.luau`'s moments.
+
+## Kill All The Monsters: the players' health bar (`HudController/PlayerBar`, 2026-12-26)
+
+One bar over your head, over a squadmate's and in first person's corner, in the look of the gloss buttons
+(`Components.GLOSS`): picked over bricks, a liquid, a heart and a cut crystal because it goes with the rest of the UI.
+The drill's, the siege's and the missions' bars are `HealthBar`'s, in their own colours. Rounds:
+`Assets/ui/health_bar/preview`; bench: `Health.story.luau`.
+
+- **It tells how far it is upgraded**: a part for every bought HEALTH (20), each with the bar's own corners at its top and foot
+  and a line as thick as the rim between two (one screen px was too thin, the user's). What worn pieces leave over (25, 30) is a part of its own from 10 up. Never
+  a smooth bar (the user: "it needs lines or something to see clearly that its getting upgraded"), and no corner rounder
+  than the bar's.
+- **Everything inside is a plain rectangle under the rim, whose own corners cut it.** In the mock-ups each piece rounded itself,
+  and the new part, which did not, stood square over the bar's end (the user saw it at once). The health still ends
+  square at its cut.
+- A blow leaves the bite white, cooling to an ember, with sparks along it; a heal from 4% up runs a light and sends plus
+  signs (`BarJuice.Step`'s second answer); a bought part lands white, gold, then health, with no outline round it (the user's), through lime (gold mixed straight
+  into green is olive), on a squadmate's bar too; under a third it breathes on `state.Breath`.
+- First person's stands in a root of its own (`HudHealth`): it is written all through a fight.
+- **Out of sight it works nothing out** (`TBar.IsShown`, `BarJuice.WhileShown`): the bar of the view you are not in, and a
+  squadmate's off the screen (`viewEdges`) or past 250 studs. The engine draws no billboard there, but a script goes on
+  writing it. Back in sight it stands at the truth, with no blow. Slow fades go in steps (`stepped`): five hits and a
+  heal write 4,000 on a squadmate's, 5,600 on your own, 8,300 on the bar before it. Count without `Absolute...` changes,
+  or a growing UIScale reads as thousands of writes.
+- Offline, a picture just uploaded is drawn as nothing: swap its id for the local file in a copy of the client, or the seams look
+  square.
 
 ## Kill All The Monsters: words in every language (`UI/Translate`, 2026-12-20)
 

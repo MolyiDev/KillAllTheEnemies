@@ -16,10 +16,16 @@ local data: TData.TEnemy = {
 	IndexSilhouette = EIcons.EnemySlammerSilhouette,
 	AnimationSet = "MummyCroc",
 	Sounds = { Group = "Enemies.CrocBrute", Idle = "Idle", Attack = "Attack", Death = "Death" },
-	Colors = {
-		Skin = Color3.fromRGB(38, 102, 84),
-		Top = Color3.fromRGB(52, 130, 98),
-		Legs = Color3.fromRGB(220, 198, 156),
+	Pieces = {
+		Of = "Linen",
+		Hue = Color3.fromRGB(74, 170, 128),
+		Bricks = {
+			Color3.fromRGB(52, 130, 98),
+			Color3.fromRGB(216, 192, 146),
+			Color3.fromRGB(38, 102, 84),
+			Color3.fromRGB(52, 130, 98),
+		},
+		Hero = Color3.fromRGB(52, 130, 98),
 	},
 	CollisionSize = Vector3.new(2.6, 6.3, 2),
 	Mass = 2,

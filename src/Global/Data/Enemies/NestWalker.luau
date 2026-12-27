@@ -17,10 +17,16 @@ local data: TData.TEnemy = {
 	AnimationSet = "NestWalker",
 	IsCreature = true,
 	Sounds = { Group = "Enemies.NestWalker", Idle = "Idle", Attack = "Attack", Death = "Death" },
-	Colors = {
-		Skin = Color3.fromRGB(176, 34, 38),
-		Top = Color3.fromRGB(233, 213, 170),
-		Legs = Color3.fromRGB(58, 36, 48),
+	Pieces = {
+		Of = "Bone",
+		Bricks = {
+			Color3.fromRGB(190, 198, 216),
+			Color3.fromRGB(233, 213, 170),
+			Color3.fromRGB(198, 174, 132),
+			Color3.fromRGB(233, 213, 170),
+			Color3.fromRGB(233, 213, 170),
+		},
+		Hero = Color3.fromRGB(233, 213, 170),
 	},
 	-- Its body is 6 studs up on legs 17 apart: the crowd and the players walk under it, and it fills no way in.
 	IsOverhead = true,
