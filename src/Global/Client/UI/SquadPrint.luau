@@ -1,7 +1,8 @@
 -- The squad's old photo as a thing: an instant print on worn paper, its picture, its back with what is written on it
--- and the light that slides over it. In the tutorial it is held in the commander's hand (scene 12, PlanTutorial.md;
--- StationController/Escape), and the same paper is drawn round the lens for the first instant its moment comes alive
--- (Paper, for StationController/Photo). Painted on one grid, a held thing's 20 pixels a stud: the paper is CELLS of
+-- and the light that slides over it. Its front also comes flat, for a screen (Flat), and as large as one, to be shared
+-- (Spread). In the tutorial it is held in the commander's hand (scene 12, PlanTutorial.md; StationController/Escape),
+-- and the same paper is drawn round the lens for the first instant its moment comes alive (Paper, for
+-- StationController/Photo). Painted on one grid, a held thing's 20 pixels a stud: the paper is CELLS of
 -- them, a pixel round the picture and three under it.
 -- The picture is the moment's last frame without the commander (Assets/cinematics/photo/photo.sh picture, uploaded by
 -- picture_upload.py: after a change to the moment's end, take it again), and the commander is drawn over it from the
@@ -28,6 +29,17 @@ SquadPrint.SIZE = Vector3.new(CELLS.X * STUDS_A_CELL, CELLS.Y * STUDS_A_CELL, ST
 SquadPrint.TALL = PICTURE.Y * STUDS_A_CELL
 SquadPrint.RISE = (CELLS.Y / 2 - 1 - PICTURE.Y / 2) * STUDS_A_CELL
 SquadPrint.PICTURE = "rbxassetid://106684695244261"
+-- The same moment as wide as any screen, in its own colours and three pieces side by side
+-- (Assets/cinematics/photo/scene_upload.py), and its width over its height.
+SquadPrint.SCENE = table.freeze({
+	"rbxassetid://106376011376706",
+	"rbxassetid://96920354818907",
+	"rbxassetid://79776686776657",
+})
+local SCENE_RATIO = 870 * 3 / 1024
+-- The lens it was taken through, the photo standing at the origin.
+local LENS = CFrame.new(1.5, 3.8, 14.5) * CFrame.Angles(0.125, 0, 0)
+local FOV = 47
 
 local Tune = table.freeze({
 	PAPER = Color3.fromRGB(240, 231, 208),
@@ -190,6 +202,119 @@ function SquadPrint.Paper(root: GuiObject): { GuiObject }
 	return pieces
 end
 
+local function newPicture(parent: Instance, image: string): ImageLabel
+	local picture = Instance.new("ImageLabel")
+	picture.Name = "Squad"
+	picture.BackgroundTransparency = 1
+	picture.Size = UDim2.fromScale(1, 1)
+	picture.Image = image
+	picture.ZIndex = 1
+	picture.Parent = parent
+	return picture
+end
+
+-- The viewport the commander is put in (Figure), over the whole of `parent`, their light faded by `tint`.
+local function newFigure(parent: Instance, tint: Color3): ViewportFrame
+	local figure = Instance.new("ViewportFrame")
+	figure.Name = "Commander"
+	figure.BackgroundTransparency = 1
+	figure.Size = UDim2.fromScale(1, 1)
+	figure.Ambient = Tune.FIGURE_AMBIENT
+	figure.LightColor = Tune.FIGURE_LIGHT
+	figure.ImageColor3 = tint
+	figure.ZIndex = 2
+	figure.Parent = parent
+	return figure
+end
+
+-- Where it was folded in a pocket for years: a line of light and one of shade down it, between two of them.
+local function fold(parent: Instance)
+	frame(parent, "Fold", Tune.LIGHT, 3, Vector2.new(0.7, 0), Vector2.new(0.004, 1)).BackgroundTransparency = 0.72
+	frame(parent, "Fold", Tune.SHADE, 3, Vector2.new(0.704, 0), Vector2.new(0.004, 1)).BackgroundTransparency = 0.78
+end
+
+-- The front in `sheet`, a box of the print's own shape: its paper, its picture, and the viewport the commander is put
+-- in over it.
+local function drawFront(sheet: Frame): ViewportFrame
+	local cell = Vector2.one / CELLS
+	local root = frame(sheet, "Picture", Tune.SHADE, 1, cell, PICTURE * cell)
+	SquadPrint.Paper(root)
+	newPicture(root, SquadPrint.PICTURE)
+	local figure = newFigure(root, Tune.FIGURE_TINT)
+	vignette(root, 3)
+	fold(root)
+
+	return figure
+end
+
+-- What the commander can be put in (Figure): a print to hold, a flat one, or a spread.
+export type TPicture = { Figure: ViewportFrame }
+
+-- The print's front on a screen, drawn in `sheet`, a frame of SIZE's shape. Paper of its own is under it, as the held
+-- one's boxes are: its strips alone let what is behind through where they meet.
+function SquadPrint.Flat(sheet: Frame): TPicture
+	local cell = Vector2.one / CELLS
+	frame(sheet, "Card", Tune.PAPER, 0, Vector2.new(cell.X, 0), Vector2.new(1 - 2 * cell.X, 1))
+	frame(sheet, "Wide", Tune.PAPER, 0, Vector2.new(0, cell.Y), Vector2.new(1, 1 - 2 * cell.Y))
+
+	return { Figure = drawFront(sheet) }
+end
+
+-- How it is shared: the old print, its paper out to the edges, or the moment itself, whole and in its own colours.
+export type TKind = "Old" | "Full"
+
+-- The moment over the whole of `parent`, a box `ratio` times as wide as it is tall, cut where the box is the narrower.
+local function drawScene(parent: Frame, ratio: number, tint: Color3): ViewportFrame
+	parent.ClipsDescendants = true
+	local scene = Instance.new("Frame")
+	scene.Name = "Scene"
+	scene.BackgroundColor3 = Tune.SHADE
+	scene.BorderSizePixel = 0
+	scene.AnchorPoint = Vector2.new(0.5, 0.5)
+	scene.Position = UDim2.fromScale(0.5, 0.5)
+	scene.Size = UDim2.fromScale(math.max(SCENE_RATIO / ratio, 1), math.max(ratio / SCENE_RATIO, 1))
+	scene.Parent = parent
+	local pieces = #SquadPrint.SCENE
+	for index, image in SquadPrint.SCENE do
+		local piece = newPicture(scene, image)
+		piece.Position = UDim2.fromScale((index - 1) / pieces, 0)
+		piece.Size = UDim2.fromScale(1 / pieces, 1)
+		piece.ImageColor3 = tint
+	end
+
+	return newFigure(scene, tint)
+end
+
+-- The photo as it is shared, over the whole of `sheet`, whose width is `ratio` times its height.
+function SquadPrint.Spread(sheet: Frame, ratio: number, kind: TKind): TPicture
+	if kind == "Full" then return { Figure = drawScene(sheet, ratio, Color3.new(1, 1, 1)) } end
+
+	-- The print's own cells, as many more across as the sheet asks for.
+	local columns = math.max(math.round(CELLS.Y * ratio), CELLS.X)
+	local last = columns - 1
+	local cell = Vector2.new(1 / columns, 1 / CELLS.Y)
+	frame(sheet, "Card", Tune.PAPER, 0, Vector2.zero, Vector2.one)
+	for _, wear in FRONT do
+		local column, row = wear[1], wear[2]
+		-- The left's stays by its corner, the right's by its own, and the rest spreads out.
+		if column >= 19 and (row >= 15 or column == CELLS.X - 1) then
+			column = last - (CELLS.X - 1 - column)
+		elseif column > 3 or row == 0 then
+			column = math.round(column * last / (CELLS.X - 1))
+		end
+		frame(sheet, "Wear", wear[5], 2, Vector2.new(column, row) * cell, Vector2.new(wear[3], wear[4]) * cell)
+	end
+	words(sheet, Vector2.new(0.5, 1 - 1.55 * cell.Y), Vector2.new(0.62, 2.3 * cell.Y), -1.5)
+
+	local size = Vector2.new(columns - 2, PICTURE.Y) * cell
+	local root = frame(sheet, "Picture", Tune.SHADE, 1, cell, size)
+	local figure = drawScene(root, ratio * size.X / size.Y, Tune.FIGURE_TINT)
+	vignette(root, 3)
+	fold(root)
+
+	return { Figure = figure }
+end
+
 -- Its picture fetched ahead. Fetched is not drawn: an image comes in only once something draws it, so New draws it too
 -- (a dark square in their hand for half a second, 2026-12-21).
 function SquadPrint.Warm()
@@ -268,29 +393,8 @@ function SquadPrint.New(): TCard
 	sheet.Transparency = 1
 
 	local front, gui = face(sheet, Enum.NormalId.Front, Tune.FRONT_TEXELS)
-	local cell = Vector2.new(1 / CELLS.X, 1 / CELLS.Y)
-	local root = frame(front, "Picture", Tune.SHADE, 1, cell, PICTURE * cell)
-	SquadPrint.Paper(root)
-	local picture = Instance.new("ImageLabel")
-	picture.Name = "Squad"
-	picture.BackgroundTransparency = 1
-	picture.Size = UDim2.fromScale(1, 1)
-	picture.Image = SquadPrint.PICTURE
-	picture.ZIndex = 1
-	picture.Parent = root
-	local figure = Instance.new("ViewportFrame")
-	figure.Name = "Commander"
-	figure.BackgroundTransparency = 1
-	figure.Size = UDim2.fromScale(1, 1)
-	figure.Ambient = Tune.FIGURE_AMBIENT
-	figure.LightColor = Tune.FIGURE_LIGHT
-	figure.ImageColor3 = Tune.FIGURE_TINT
-	figure.ZIndex = 2
-	figure.Parent = root
-	vignette(root, 3)
-	-- Where it was folded in a pocket for years: a line of light and one of shade down it, between two of them.
-	frame(root, "Fold", Tune.LIGHT, 3, Vector2.new(0.7, 0), Vector2.new(0.004, 1)).BackgroundTransparency = 0.72
-	frame(root, "Fold", Tune.SHADE, 3, Vector2.new(0.704, 0), Vector2.new(0.004, 1)).BackgroundTransparency = 0.78
+	local cell = Vector2.one / CELLS
+	local figure = drawFront(front)
 	-- The light over the whole of it, clear until it is asked for.
 	local glossed = frame(front, "Gleam", Color3.new(1, 1, 1), 6, cell, Vector2.one - 2 * cell)
 	glossed.Visible = false
@@ -341,14 +445,15 @@ function SquadPrint.Destroy(card: TCard)
 	card.Folder:Destroy()
 end
 
--- The commander put in its picture: `model` as it stands (Photo.Figure), seen from the photo's own lens.
-function SquadPrint.Figure(card: TCard, model: Model, lens: CFrame, fov: number)
-	model.Parent = card.Figure
+-- The commander put in its picture: `model` as it stands (Photo.Figure, squadFigure), seen from the photo's own lens,
+-- `lens` where the photo does not stand at the origin.
+function SquadPrint.Figure(print: TPicture, model: Model, lens: CFrame?, fov: number?)
+	model.Parent = print.Figure
 	local camera = Instance.new("Camera")
-	camera.CFrame = lens
-	camera.FieldOfView = fov
-	camera.Parent = card.Figure
-	card.Figure.CurrentCamera = camera
+	camera.CFrame = lens or LENS
+	camera.FieldOfView = fov or FOV
+	camera.Parent = print.Figure
+	print.Figure.CurrentCamera = camera
 end
 
 -- The light sliding over it: `share` of its way across (0 before it, 1 past it).

@@ -27,7 +27,7 @@ local MARCH = 0.2
 local REACH = 80
 local SEEDS = tonumber(process.env.SEEDS) or 40
 
-local gunName = process.args[2] or "AWP The Prince"
+local gunName = process.args[2] or "Sniper"
 local gun
 for _, candidate in DataCore.Weapons.Every do
 	if candidate.Name == gunName then gun = candidate end

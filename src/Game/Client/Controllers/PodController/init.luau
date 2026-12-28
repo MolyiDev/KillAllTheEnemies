@@ -149,6 +149,8 @@ local Tune = table.freeze({
 	SHUT_AFTER_SIT = 0.1,
 	LEAVE_AFTER_LEVER = 0.55,
 	LEVER_SECONDS = 0.22,
+	-- One nobody sits in as the rest ends lifts off this long after it shuts.
+	LEAVE_AFTER_SHUT = 0.45,
 	-- Out of its seat, another player's copy waits on its last pose for the server to let their body go, at most this
 	-- long; handed back, for its copy's draw to end and its body to be posed (BodyPoseController.TakenOver), at most
 	-- this long.
@@ -1162,7 +1164,8 @@ local function stepRest(rest: TRestPod, clock: number, dt: number)
 		elseif rest.OutAt and clock >= rest.OutAt then
 			Riders.Play(rider, "GetOut")
 		end
-		Riders.Step(rider, PodCore.SeatRoot(pod.Frame))
+		-- On the pod's spot: one still climbing out as it leaves stands on the floor, never goes up with it.
+		Riders.Step(rider, PodCore.SeatRoot(pod.At))
 		-- The real body goes as its copy comes, never a frame before.
 		if rider.IsUp then Riders.Hide(rider, true) end
 		if rest.FreeAt and clock >= rest.FreeAt and isOutOfSeat(rider, rest.FreeAt + Tune.FREE_WAIT) then
@@ -1663,8 +1666,10 @@ RestController.OnEnded:Connect(function()
 		endChoice(rest, nil)
 		if rest.IsBoarded or rest.SentAt then continue end
 		rest.SentAt = clock
-		dropPodShow.Shut(rest.Pod, clock)
-		dropPodShow.Lift(rest.Pod, clock + 0.45)
+		-- The server waits for whoever is climbing out, by its own clock: a copy still at it here is waited for too.
+		local shutAt = math.max(clock, rest.FreeAt or clock)
+		dropPodShow.Shut(rest.Pod, shutAt)
+		dropPodShow.Lift(rest.Pod, shutAt + Tune.LEAVE_AFTER_SHUT)
 	end
 end)
 

@@ -24,6 +24,7 @@ local LobbyController = require(script.Parent.Parent.Controllers.LobbyController
 local PartyParts = require(script.Parent.Parent.Controllers.LobbyController.Party.Parts)
 local LobbyEnteringController = require(script.Parent.Parent.Controllers.LobbyEnteringController)
 local LobbyTutorialController = require(script.Parent.Parent.Controllers.LobbyTutorialController)
+local lobbyGuide = require(script.Parent.Parent.Utils.lobbyGuide)
 local MutationController = require(script.Parent.Parent.Controllers.MutationController)
 local OrdersController = require(script.Parent.Parent.Controllers.OrdersController)
 local RangeController = require(script.Parent.Parent.Controllers.RangeController)
@@ -102,7 +103,21 @@ local function spots(): { { Name: string, At: CFrame } }
 	return list
 end
 
+-- GOOBER's lessons take every press but the one he asks for, and a save that owes one owes it again at each join. Over for
+-- the bench alone: TakeGifts has the server put the save back after.
+local function endLesson()
+	if not lobbyGuide.IsHeld() then return end
+	Kit.TakeGifts()
+	Kit.Command("tutorial off")
+	for _ = 1, 20 do
+		task.wait(0.25)
+		if not lobbyGuide.IsHeld() then return end
+	end
+	warn("[bench] the lobby is still held for a lesson: the screens' own presses do nothing")
+end
+
 local function tidy(): string?
+	endLesson()
 	if LobbyEnteringController.IsOpen() then LobbyEnteringController.Close() end
 	Kit.ShutScreens()
 	return nil
@@ -657,7 +672,8 @@ local function addOffers(cases: { Types.TCase })
 	local hasPass = false
 	for _, offer in ShopCore.OFFERS do
 		local isPass = offer.Section == "Passes"
-		if (isPass and hasPass) or offer.Section == "Gems" then continue end
+		-- Gems and snacks have no card of their own: they are bought off the shop's.
+		if (isPass and hasPass) or offer.Section == "Gems" or offer.Section == "Snacks" then continue end
 		hasPass = hasPass or isPass
 		table.insert(cases, {
 			Name = `offer/{offer.Name}`,
@@ -792,6 +808,43 @@ local function addTutorial(cases: { Types.TCase })
 	})
 end
 
+-- The tutorial's results with the squad's photo on them, which waits for the avatar and its pictures: up long enough to
+-- press SHARE by hand. Pressed here it would put Roblox's own menu over the cases that follow.
+local function addSquadPhoto(cases: { Types.TCase })
+	local hasCome = false
+	table.insert(cases, {
+		Name = "tutorial/photo",
+		Before = function()
+			tidy()
+			hasCome = false
+			return nil
+		end,
+		Phases = {
+			{
+				Name = "come",
+				Seconds = 12,
+				Run = function()
+					task.spawn(Kit.Command, "tutorial results")
+				end,
+				Each = function()
+					if hasCome then return end
+					local results = Players.LocalPlayer.PlayerGui:FindFirstChild("LobbyEntering")
+					local share = if results then results:FindFirstChild("Share", true) else nil
+					hasCome = share ~= nil and share:IsA("GuiObject") and share.AbsoluteSize.X > 20
+				end,
+			},
+			{ Name = "stand", Seconds = 14 },
+			{ Name = "close", Seconds = 3, Run = LobbyEnteringController.Close },
+		},
+		IsUp = function(): boolean
+			return hasCome
+		end,
+		Note = function()
+			return { HasPhoto = hasCome }
+		end,
+	})
+end
+
 function Cases.Build(): { Types.TCase }
 	hasRange = nil
 	EquipmentController.LetGoLesson()
@@ -880,6 +933,7 @@ function Cases.Build(): { Types.TCase }
 		end
 	end
 	addTutorial(cases)
+	if not isAfkWorld then addSquadPhoto(cases) end
 	Common.Guns(cases, inRange, function(_: string, id: number)
 		RangeController.Try(id)
 		task.wait(1.5)

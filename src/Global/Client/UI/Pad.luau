@@ -47,7 +47,8 @@ function Pad.RightStick(): Vector2
 		for _, input in UserInputService:GetGamepadState(gamepad) do
 			if input.KeyCode ~= Enum.KeyCode.Thumbstick2 then continue end
 			local tilt = Vector2.new(input.Position.X, input.Position.Y)
-			return if tilt.Magnitude > STICK_DEADZONE then tilt else Vector2.zero
+			-- Of two pads plugged in, the one being pushed: the first's stick at rest hid the other's.
+			if tilt.Magnitude > STICK_DEADZONE then return tilt end
 		end
 	end
 

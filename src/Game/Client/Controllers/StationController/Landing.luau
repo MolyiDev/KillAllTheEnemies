@@ -199,10 +199,11 @@ function Landing.New(
 	return landing
 end
 
--- Where the commander sits in the pod now.
+-- Where the commander's seat is: in the pod as it falls and settles, then where it stood. They are out on the floor by
+-- the time it lifts off, their walk out still played from that seat: on the pod's own frame they went up with it.
 local function seat(landing: TLanding): CFrame
 	local pod = landing.Pod
-	return PodCore.SeatRoot(if pod then pod.Frame else landing.Stage.Landing)
+	return PodCore.SeatRoot(if pod and not pod.IsLifting then pod.Frame else landing.Stage.Landing)
 end
 
 -- The hit: the blast over the pod's own, the flash and the impact frame, the ring thrown (the server's kills).

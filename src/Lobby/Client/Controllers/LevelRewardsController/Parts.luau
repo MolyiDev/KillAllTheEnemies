@@ -82,7 +82,6 @@ Parts.LOOKAHEAD = 10
 -- Each row's colour: the free row his steel, the premium row his gold. A claimed card goes to his grey violet.
 Parts.ACCENTS = table.freeze({ Free = Palette.Steel, Premium = Palette.Gold } :: { [Types.TRow]: Color3 })
 Parts.CLAIMED = Color3.fromRGB(100, 88, 116)
-Parts.TILE_FACE = Color3.fromRGB(26, 20, 48)
 -- The road's line: its track a violet a step over the panel's face (the panel's own ink read as no line at all, so the
 -- stretch to the next level did not read as a bar), and its fill in the HUD's XP bar's pinks (Hud's FILL_KEYS).
 Parts.XP_TRACK = Color3.fromRGB(58, 45, 98)

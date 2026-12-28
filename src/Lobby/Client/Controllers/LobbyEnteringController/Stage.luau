@@ -153,6 +153,8 @@ local clock = 0
 local showSince = 0
 local ring: BasePart? = nil
 local ringAt = CFrame.identity
+-- Where the camera is sent instead of the bay (Look).
+local lookAt: { Lens: CFrame, Fov: number }? = nil
 local rocks: { { Part: BasePart, From: Vector3, Axis: Vector3, Tumble: number, Speed: number } } = {}
 local handing: { { Body: Arrival.TBody, Spot: Vector3 } } = {}
 local handOver: RBXScriptConnection? = nil
@@ -533,6 +535,7 @@ function Stage.Step(state: Types.TState, times: Types.TClock, dt: number, arrive
 	local dolly = 1 - (1 - math.clamp(showSince / Tune.DOLLY, 0, 1)) ^ 3
 	local from = Tune.EYE_FROM:Lerp(Tune.EYE, dolly) + Vector3.new(0, kick, 0)
 	camera.CameraType = Enum.CameraType.Scriptable
+	camera.FieldOfView = Tune.FOV
 	camera.CFrame = CFrame.lookAt(origin * from, origin * (Tune.TARGET + Vector3.new(0, kick * 0.6, 0)))
 
 	local since = showSince
@@ -542,6 +545,16 @@ function Stage.Step(state: Types.TState, times: Types.TClock, dt: number, arrive
 		local point = camera:WorldToViewportPoint(head)
 		member.HeadAt(Vector3.new(point.X / scale, point.Y / scale, point.Z))
 	end
+	-- Last, so the tags stay where the bay has them.
+	if lookAt then
+		camera.CFrame = lookAt.Lens
+		camera.FieldOfView = lookAt.Fov
+	end
+end
+
+-- Holds the camera at `lens` while the bay goes on; with nil it is back in the bay from the next frame.
+function Stage.Look(lens: CFrame?, fov: number?)
+	lookAt = if lens then { Lens = lens, Fov = fov or Tune.FOV } else nil
 end
 
 -- Gives the camera back, shuts the bay and takes it out of the world (it is kept for the next show).
@@ -556,6 +569,7 @@ function Stage.End()
 	table.clear(arrivals)
 	if folder then folder:Destroy() end
 	folder = nil
+	lookAt = nil
 	if bay then
 		settleHatches()
 		bay.Parent = nil

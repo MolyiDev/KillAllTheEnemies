@@ -28,8 +28,12 @@ local Sign = {}
 -- From the panel's top left, in px at 1080.
 local Layout = table.freeze({
 	PAD = 20,
-	WHEEL = 104,
+	-- The Queen and her wheel, and in shares of that box where the wheel's middle is and how big its picture
+	-- (Assets/ui/rendered/badge_pictures/spin.py prints both).
+	WHEEL = 126,
 	WHEEL_AT = Vector2.new(68, 66),
+	TURNING_AT = UDim2.fromScale(0.5, 0.6958),
+	TURNING = UDim2.fromScale(0.6005, 0.6005),
 	WORDS_X = 130,
 	KICKER_Y = 32,
 	KICKER_TEXT = 26,
@@ -122,13 +126,21 @@ local function wheel(state: Types.TState, elapsed: () -> number): Frame
 				return math.max(Motion.OutBack(Motion.Progress(elapsed(), 0.05, 0.42)), 0.001)
 			end,
 		}),
-		Components.Picture(EIcons.WebOfFortune, {
-			Name = "Picture",
-			Size = UDim2.fromScale(1, 1),
+		-- The Queen holds it still: only the wheel turns, under her.
+		Components.Picture(EIcons.WebWheel, {
+			Name = "Turning",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = Layout.TURNING_AT,
+			Size = Layout.TURNING,
 			Rotation = function()
 				return (spun() + notch()) % 360
 			end,
 			ZIndex = 6,
+		}),
+		Components.Picture(EIcons.WebQueen, {
+			Name = "Queen",
+			Size = UDim2.fromScale(1, 1),
+			ZIndex = 7,
 		}),
 	})
 end

@@ -57,11 +57,11 @@ type TGlyphState = "Hidden" | "Appearing" | "Shown" | "Falling" | "Cutting"
 
 type TGlyph = {
 	-- Its block's ink, its block, its face's ink and its face, each with its cap; the two inks' strokes; the face's
-	-- gradient, whose Offset pushes the white down over the whole face (hot).
+	-- gradient, whose Offset pushes the white down over the whole face (hot). Empty until it is first revealed (dress).
 	Labels: { TextLabel },
 	Caps: { UITextSizeConstraint },
 	Strokes: { UIStroke },
-	Gradient: UIGradient,
+	Gradient: UIGradient?,
 	State: TGlyphState,
 	-- Seconds into its stamp, its fall or its break-up; a fall waits out a negative age first.
 	Age: number,
@@ -71,8 +71,10 @@ type TGlyph = {
 	X: number,
 	Y: number,
 	Letter: string,
-	-- The gradient its face is in now (its block's tone goes with it), and the size it stamps down from.
+	-- Its labels' size, the gradient its face is in and its block's tone, and the size it stamps down from.
+	Box: UDim2,
 	Sequence: ColorSequence?,
+	Tone: Color3,
 	Pop: number,
 	-- What the light crossing tints its face to at its middle.
 	Shine: Color3,
@@ -88,6 +90,8 @@ type TGlyph = {
 	DrawnHot: number,
 	DrawnShine: number,
 	DrawnText: string,
+	DrawnBox: UDim2?,
+	DrawnSequence: ColorSequence?,
 }
 
 local WHITE = Color3.new(1, 1, 1)
@@ -433,10 +437,9 @@ function TypedLine.new(font: Font, zIndex: number, palette: TPalette?): TLine
 		return sequence
 	end
 
-	local function newGlyph(index: number): TGlyph
-		local labels: { TextLabel } = table.create(4)
-		local caps: { UITextSizeConstraint } = table.create(4)
-		local strokes: { UIStroke } = {}
+	-- Its four labels, made as it is first revealed.
+	local function build(glyph: TGlyph)
+		local labels, caps, strokes = glyph.Labels, glyph.Caps, glyph.Strokes
 		for slot, name in LAYER_NAMES do
 			local label = Instance.new("TextLabel")
 			label.Name = name
@@ -465,18 +468,25 @@ function TypedLine.new(font: Font, zIndex: number, palette: TPalette?): TLine
 		local gradient = Instance.new("UIGradient")
 		gradient.Rotation = 90
 		gradient.Parent = labels[4]
+		glyph.Gradient = gradient
+		glyph.DrawnText = ""
+	end
+
+	local function newGlyph(index: number): TGlyph
 		return {
-			Labels = labels,
-			Caps = caps,
-			Strokes = strokes,
-			Gradient = gradient,
+			Labels = {},
+			Caps = {},
+			Strokes = {},
+			Gradient = nil,
 			State = "Hidden",
 			Age = 0,
 			HopAge = nil,
 			X = 0,
 			Y = 0,
 			Letter = "",
+			Box = UDim2.new(),
 			Sequence = nil,
+			Tone = INK,
 			Pop = Tune.PopSize,
 			Shine = WHITE,
 			IsWave = false,
@@ -491,6 +501,8 @@ function TypedLine.new(font: Font, zIndex: number, palette: TPalette?): TLine
 			DrawnHot = -1,
 			DrawnShine = 0,
 			DrawnText = "",
+			DrawnBox = nil,
+			DrawnSequence = nil,
 		}
 	end
 
@@ -513,6 +525,9 @@ function TypedLine.new(font: Font, zIndex: number, palette: TPalette?): TLine
 		hot: number,
 		shine: number
 	)
+		local labels = glyph.Labels
+		-- A space, never revealed.
+		if not labels[1] then return end
 		local x = math.round(glyph.X + dx)
 		local y = math.round(glyph.Y + dy)
 		lift = math.round(lift)
@@ -520,7 +535,6 @@ function TypedLine.new(font: Font, zIndex: number, palette: TPalette?): TLine
 		size = math.round(size)
 		alpha = math.clamp(alpha, 0, 1)
 		hot = math.clamp(stepped(hot, Tune.HotStep), 0, 1)
-		local labels = glyph.Labels
 		if x ~= glyph.DrawnX or y ~= glyph.DrawnY or lift ~= glyph.DrawnLift then
 			glyph.DrawnX, glyph.DrawnY, glyph.DrawnLift = x, y, lift
 			local block = UDim2.fromOffset(x, y + deep)
@@ -558,7 +572,8 @@ function TypedLine.new(font: Font, zIndex: number, palette: TPalette?): TLine
 		end
 		if hot ~= glyph.DrawnHot then
 			glyph.DrawnHot = hot
-			glyph.Gradient.Offset = Vector2.new(0, 0.5 * hot)
+			local gradient = glyph.Gradient
+			if gradient then gradient.Offset = Vector2.new(0, 0.5 * hot) end
 		end
 		shine = math.clamp(stepped(shine, Tune.ShineStep), 0, 1)
 		if shine ~= glyph.DrawnShine then
@@ -573,6 +588,28 @@ function TypedLine.new(font: Font, zIndex: number, palette: TPalette?): TLine
 		for _, label in glyph.Labels do
 			label.Text = text
 		end
+	end
+
+	local function drawBox(glyph: TGlyph)
+		local box = glyph.Box
+		if box == glyph.DrawnBox then return end
+		glyph.DrawnBox = box
+		for _, label in glyph.Labels do
+			label.Size = box
+		end
+	end
+
+	-- Puts its letter on its labels, as it is revealed: a whole line's at once, as it was said, were 70 ms of one frame on
+	-- a phone (performance/bench/LOOP.md).
+	local function dress(glyph: TGlyph)
+		if not glyph.Labels[1] then build(glyph) end
+		setText(glyph, glyph.Letter)
+		drawBox(glyph)
+		local sequence, gradient = glyph.Sequence, glyph.Gradient
+		if not sequence or not gradient or sequence == glyph.DrawnSequence then return end
+		glyph.DrawnSequence = sequence
+		gradient.Color = sequence
+		glyph.Labels[2].TextColor3 = glyph.Tone
 	end
 
 	local function startMoving(glyph: TGlyph)
@@ -711,12 +748,10 @@ function TypedLine.new(font: Font, zIndex: number, palette: TPalette?): TLine
 				x = 0
 			end
 			local w = advance(letterIndex)
-			local box = UDim2.fromOffset(math.ceil(w) + 2 * ink, textSize)
+			glyph.Box = UDim2.fromOffset(math.ceil(w) + 2 * ink, textSize)
 			glyph.X = math.round(x + w / 2)
 			glyph.Y = math.round((letterRow - 0.5) * lineH - deep / 2)
-			for _, label in glyph.Labels do
-				label.Size = box
-			end
+			if glyph.State ~= "Hidden" and glyph.Labels[1] then drawBox(glyph) end
 			glyph.DrawnX = 0 / 0
 			if glyph.State == "Shown" then pose(glyph, 0) end
 			x += w
@@ -751,6 +786,7 @@ function TypedLine.new(font: Font, zIndex: number, palette: TPalette?): TLine
 			letterCount += 1
 			glyph.State = "Appearing"
 			glyph.Age = 0
+			dress(glyph)
 			pose(glyph, 0)
 			setShown(glyph, true)
 			startMoving(glyph)
@@ -851,14 +887,9 @@ function TypedLine.new(font: Font, zIndex: number, palette: TPalette?): TLine
 				local own = colors[index]
 				local isLit = typeof(own) == "Color3"
 				glyph.Letter = if letter == "\n" then "" else letter
-				setText(glyph, glyph.Letter)
 				local color = if typeof(own) == "Color3" then own else accent
-				local sequence = gradientOf(color, isLit)
-				if sequence ~= glyph.Sequence then
-					glyph.Sequence = sequence
-					glyph.Gradient.Color = sequence
-					glyph.Labels[2].TextColor3 = color:Lerp(INK, Tune.DeepTone)
-				end
+				glyph.Sequence = gradientOf(color, isLit)
+				glyph.Tone = color:Lerp(INK, Tune.DeepTone)
 				glyph.Shine = color:Lerp(WHITE, Tune.ShinePale)
 				glyph.Pop = if LOUD_MARKS[letter] then Tune.LoudPop elseif isLit then Tune.LitPop else Tune.PopSize
 				glyph.DrawnAlpha = -1

@@ -1,11 +1,12 @@
 --!nonstrict
--- The lobby's notice at the top: why a press did nothing, or what changed (state.Notice, LobbyController.ShowToast). A card in
--- the match's announcements' look (HudController/Toast): its kind's picture on a tile, its kind's word in its colour and
--- the line under it. It drops in, lit white once as it lands; asked for again while it is up, it stays and shakes its
--- picture's head; it lifts away.
+-- The lobby's notice at the top: why a press did nothing, or what changed (state.Notice, LobbyController.ShowToast). A
+-- card in the match's announcements' look (HudController/Toast): its kind's picture (CardIcon), its kind's word in its
+-- colour and the line under it. It drops in, lit white once as it lands; asked for again while it is up, it stays and
+-- shakes its picture's head; it lifts away.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
+local CardIcon = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.CardIcon)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
@@ -26,10 +27,8 @@ local Layout = table.freeze({
 	TOP = 22,
 	HEIGHT = 92,
 	LEAST = 360,
-	TILE = 64,
-	PAD = 14,
-	PICTURE = 54,
-	GAP = 16,
+	-- Between the picture and the words.
+	GAP = 14,
 	WORD_Y = 18,
 	WORD_TEXT = 21,
 	LINE_Y = 43,
@@ -108,7 +107,7 @@ function TopNotice.Build(state: Types.TLobbyState): Frame
 			measure()
 		end)
 	end
-	local wordsX = Layout.PAD + Layout.TILE + Layout.GAP
+	local wordsX = CardIcon.Right(Layout.HEIGHT) + Layout.GAP
 	local width = derive(function(): number
 		return math.max(wordsX + math.max(widths[1](), widths[2]()) + Layout.RIGHT, Layout.LEAST)
 	end)
@@ -144,25 +143,19 @@ function TopNotice.Build(state: Types.TLobbyState): Frame
 			Size = function()
 				return UDim2.fromOffset(width(), Layout.HEIGHT)
 			end,
-			Components.DarkPlate({ Glow = accent, GlowTransparency = 0.7 }, {
-				Name = "Tile",
-				AnchorPoint = Vector2.new(0, 0.5),
-				Position = UDim2.new(0, Layout.PAD, 0.5, 0),
-				Size = UDim2.fromOffset(Layout.TILE, Layout.TILE),
-				ZIndex = 3,
-				Components.Picture(function(): string?
-					return kind().Icon
-				end, {
-					AnchorPoint = Vector2.new(0.5, 0.5),
-					Position = function()
-						return UDim2.new(0.5, math.round(Timing.NOD * 0.5 * nod()), 0.5, 0)
-					end,
-					Size = Components.PictureBox(Layout.PICTURE),
-					Rotation = function()
-						return Timing.NOD * nod()
-					end,
-					ZIndex = 5,
-				}),
+			CardIcon.Light({ Accent = accent, Height = Layout.HEIGHT }),
+			Components.Picture(function(): string?
+				return kind().Icon
+			end, {
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = function()
+					return CardIcon.Place(Layout.HEIGHT) + UDim2.fromOffset(0, math.round(Timing.NOD * 0.5 * nod()))
+				end,
+				Size = Components.PictureBox(CardIcon.Longest(Layout.HEIGHT)),
+				Rotation = function()
+					return Timing.NOD * nod()
+				end,
+				ZIndex = 5,
 			}),
 			create("TextLabel")({
 				Name = "Word",

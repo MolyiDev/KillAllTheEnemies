@@ -2375,18 +2375,21 @@ LobbyController.OnStart = function()
 	Hud.Emotes.Build(function(key: Enum.KeyCode): boolean
 		return padActions[key] ~= nil
 	end, showNotice)
+	Hud.IsKeyTaken = function(key: Enum.KeyCode): boolean
+		if not RangeController.IsInside() then return false end
+		local value = key.Value
+		return KeybindsCore.IsBound(EKeybinds.PreviousGun, value)
+			or KeybindsCore.IsBound(EKeybinds.NextGun, value)
+			or KeybindsCore.IsBound(EKeybinds.AbilityOne, value)
+			or KeybindsCore.IsBound(EKeybinds.AbilityTwo, value)
+			or KeybindsCore.IsBound(EKeybinds.Ultimate, value)
+	end
 	ContextActionService:BindAction("LobbyPadKeys", function(_, inputState, input: InputObject)
 		-- As it goes down, or for the emote wheel's own key as a tap of it is let go.
 		if not Hud.Emotes.Acts(inputState, input.KeyCode) then return Enum.ContextActionResult.Pass end
 		-- In the range, the keys that step through its guns (the shoulders by default) and cast the class's abilities
 		-- are its own.
-		local value = input.KeyCode.Value
-		local isRangeKey = KeybindsCore.IsBound(EKeybinds.PreviousGun, value)
-			or KeybindsCore.IsBound(EKeybinds.NextGun, value)
-			or KeybindsCore.IsBound(EKeybinds.AbilityOne, value)
-			or KeybindsCore.IsBound(EKeybinds.AbilityTwo, value)
-			or KeybindsCore.IsBound(EKeybinds.Ultimate, value)
-		if isScreenUp() or GamepadController.IsMenuOpen() or (isRangeKey and RangeController.IsInside()) then
+		if isScreenUp() or GamepadController.IsMenuOpen() or Hud.IsKeyTaken(input.KeyCode) then
 			return Enum.ContextActionResult.Pass
 		end
 		local action = (actions :: any)[padActions[input.KeyCode]]
@@ -2465,7 +2468,15 @@ LobbyController.OnStart = function()
 	-- Each page its own first: the classes, or the piece or look picked on the equipment page (never the cards of the page leaving,
 	-- still drawn as it fades, which the engine then left for the slot tabs). With no look card on show (a locker tab
 	-- turned to COLORS or ADJUST), the locker tab's own first: its colour rows or its first number field ("Box").
-	local firstClass = GamepadController.FirstIn("Classes", classNames)
+	local anyClass = GamepadController.FirstIn("Classes", classNames)
+	-- The class on show (theirs, as the screen opens): walked onto, a card is picked, so landing on the list's first
+	-- turned the screen to another class.
+	local function firstClass(): GuiObject?
+		local class = DataCore.Classes.ById[state.ShownClass()]
+		if not class then return anyClass() end
+		-- Not another class while its card is still to be built.
+		return GamepadController.FirstIn("Classes", { class.Name, "Exit" })()
+	end
 	-- Only the page's own are looked for: a turned page is not drawn for its first frames, and a card taken off the one
 	-- leaving is hidden a moment later, when the engine throws the selection anywhere (a leaderboard in the plaza).
 	local firstOfLocker = GamepadController.FirstIn(
@@ -2661,7 +2672,8 @@ LobbyController.OnStart = function()
 		Keys = {
 			{
 				Key = Enum.KeyCode.ButtonL1,
-				Button = { "PinBack" },
+				Button = { "PadSlotMissionPrev" },
+				Place = "Slot",
 				Press = function()
 					SoundsCore.PlayClick()
 					actions.StepMission(-1)
@@ -2669,7 +2681,8 @@ LobbyController.OnStart = function()
 			},
 			{
 				Key = Enum.KeyCode.ButtonR1,
-				Button = { "PinOn" },
+				Button = { "PadSlotMissionNext" },
+				Place = "Slot",
 				Press = function()
 					SoundsCore.PlayClick()
 					actions.StepMission(1)

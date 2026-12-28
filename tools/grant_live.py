@@ -18,11 +18,23 @@ import grant_test as test
 from studio_mcp import ROOT, Studio
 
 LIVE_UNIVERSE = "10768635421"
+# How many a request: one of 100 was answered 504 and 500 (2026-12-27), these go through.
+A_REQUEST = 10
 DONE = os.path.join(ROOT, "Assets/granted_live.json")
 
 
-def wanted():
+def in_code():
     ids = set()
+    for path in pathlib.Path(ROOT, "src").rglob("*.luau"):
+        if path.name == "Icons.luau" or path.parent.name == "paintMaps":  # images: open to every experience of ours
+            continue
+        found = r"\b\d{12,16}\b" if path.name == "soundIds.luau" else r"rbxassetid://(\d{8,})"
+        ids |= set(re.findall(found, path.read_text()))
+    return ids
+
+
+def wanted():
+    ids = in_code()
     for name, place_id in test.PLACES.items():
         try:
             here = set(Studio(place_id, wait=5).luau(test.FIND) or [])
@@ -31,11 +43,6 @@ def wanted():
             continue
         print(f"{name}: {len(here)}")
         ids |= here
-    for path in pathlib.Path(ROOT, "src").rglob("*.luau"):
-        if path.name == "Icons.luau" or path.parent.name == "paintMaps":  # images: open to every experience of ours
-            continue
-        found = r"\b\d{12,16}\b" if path.name == "soundIds.luau" else r"rbxassetid://(\d{8,})"
-        ids |= set(re.findall(found, path.read_text()))
     return ids
 
 
@@ -47,7 +54,7 @@ def send(ids, secret):
         try:
             return json.load(urllib.request.urlopen(request, timeout=60))
         except urllib.error.HTTPError as error:
-            if error.code not in (429, 500, 503) or wait is None:
+            if error.code not in (429, 500, 503, 504) or wait is None:
                 raise SystemExit(f"{error.code}: {error.read().decode()[:400]}")
             time.sleep(wait)
 
@@ -60,8 +67,8 @@ def main():
     if "--go" not in sys.argv or not ids:
         return
     secret, refused = test.key(), {}
-    for start in range(0, len(ids), test.A_REQUEST):
-        reply = send(ids[start:start + test.A_REQUEST], secret)
+    for start in range(0, len(ids), A_REQUEST):
+        reply = send(ids[start:start + A_REQUEST], secret)
         done |= {str(one) for one in reply.get("successAssetIds") or []}
         for error in reply.get("errors") or []:
             refused.setdefault(error["code"], []).append(error["assetId"])

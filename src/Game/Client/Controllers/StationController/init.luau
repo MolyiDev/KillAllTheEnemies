@@ -55,6 +55,7 @@ local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClo
 local dropPodRig = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.dropPodRig)
 local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
 local bravoSquad = require(script.Parent.Parent.Utils.bravoSquad)
+local parentInTurns = require(script.Parent.Parent.Utils.parentInTurns)
 local fossilHeap = require(script.Parent.Parent.Utils.fossilHeap)
 local tutorialPrompt = require(script.Parent.Parent.Utils.tutorialPrompt)
 local fingerHands = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fingerHands)
@@ -95,6 +96,8 @@ local LENGTH: number = LANDING_FROM + Landing.LENGTH
 
 -- SteppedAt: os.clock() as the camera last asked for a frame of it.
 type TStation = {
+	-- What the next cuts need, made a few pieces a frame ahead of them (ahead): each job until it is done.
+	Ahead: { [string]: (() -> ()) | false },
 	Room: any,
 	Space: Space.TSpace,
 	Pod: any,
@@ -220,6 +223,10 @@ local COVER_SECONDS = 40
 -- And this long at least past the planet's pictures being fetched, it drawn whole under the black (Planet.Warm): its
 -- shells stream in sharp over a few seconds of being drawn, and the fall shows a new one every 0.3 s.
 local WARM_SECONDS = 3
+-- The station starts coming back into the world this long before the dig cuts to it, and the drop is started this long
+-- before the pod falls: each in one frame held a phone 60 to 90 ms on its cut.
+local ROOM_AHEAD = 3
+local FALL_AHEAD = 3
 -- A body handed back is shown once posed (BodyPoseController.TakenOver), or after this long whatever.
 local HAND_WAIT = 0.3
 -- `station play` alone lands the pod this far in front of the player.
@@ -285,6 +292,7 @@ local function open(): TStation?
 	folder.Name = "StationDrop"
 	folder.Parent = Workspace
 	local made: TStation = {
+		Ahead = {},
 		Room = Room.New(model, AT),
 		Space = Space.New(pieces, AT),
 		Pod = dropPodRig.New(),
@@ -376,6 +384,35 @@ local function dropGhosts(made: TStation)
 	made.Ghosts = nil
 end
 
+-- What is made ahead of its cut, with its pauses.
+local AHEAD: { [string]: (made: TStation) -> () } = {
+	Room = function(made: TStation)
+		parentInTurns(made.Room.Model, Workspace, coroutine.yield)
+	end,
+	Fall = function(made: TStation)
+		made.Fall = Fall.New(made.Drop :: Fall.TDrop, coroutine.yield)
+	end,
+}
+
+-- A frame of the job `name`: started by the first call, nothing more once it is done.
+local function stepAhead(made: TStation, name: string)
+	if made.Ahead[name] == nil then
+		made.Ahead[name] = coroutine.wrap(function()
+			AHEAD[name](made)
+			made.Ahead[name] = false
+		end)
+	end
+	local step = made.Ahead[name]
+	if step then step() end
+end
+
+-- All that is left of it at once: its cut is here.
+local function finishAhead(made: TStation, name: string)
+	repeat
+		stepAhead(made, name)
+	until made.Ahead[name] == false
+end
+
 -- Everything of the intro gone. `isLost`: another scene has the camera and the HUD, and gives them back itself.
 local function close(isLost: boolean)
 	local made = station
@@ -405,6 +442,10 @@ local function close(isLost: boolean)
 		made.Dig = nil
 	end
 	dropGhosts(made)
+	-- Whatever was being made ahead is whole before it goes, none of it left behind.
+	for name in made.Ahead do
+		finishAhead(made, name)
+	end
 	if made.Fall then Fall.Clear(made.Fall) end
 	if made.Landing then
 		Landing.Destroy(made.Landing)
@@ -926,6 +967,7 @@ local function show(dt: number): (CFrame, number)
 			made.IsPlanetWarm = Planet.WarmUnder(planet, digFrame, WARM_SECONDS, made.Folder)
 		end
 		if made.Ghosts then Ghosts.Step(made.Ghosts, digFrame) end
+		if made.Clock >= made.DigLength - ROOM_AHEAD then stepAhead(made, "Room") end
 		return digFrame, digFov
 	end
 	if dig then
@@ -934,7 +976,7 @@ local function show(dt: number): (CFrame, number)
 		made.Dig = nil
 		dropGhosts(made)
 		if made.Planet then Planet.EndWarm(made.Planet) end
-		made.Room.Model.Parent = Workspace
+		finishAhead(made, "Room")
 		made.Space.Folder.Parent = Workspace
 		Look.On()
 		made.Scene = Scene.New(made.SceneStage :: Scene.TStage)
@@ -942,6 +984,7 @@ local function show(dt: number): (CFrame, number)
 	local t = made.Clock - made.DigLength
 	local frame, fov
 	if t < FALL_FROM then
+		if t >= FALL_FROM - FALL_AHEAD then stepAhead(made, "Fall") end
 		frame, fov = Scene.Step(made.Scene :: Scene.TScene, t, dt)
 		tagScene(Scenes.Of("Station", t))
 		-- The planet under the hatch as it opens.
@@ -951,12 +994,8 @@ local function show(dt: number): (CFrame, number)
 		end
 		Space.Step(made.Space, dt, frame.Position)
 	elseif t < LANDING_FROM then
-		local fall = made.Fall
-		if not fall then
-			fall = Fall.New(made.Drop :: Fall.TDrop)
-			made.Fall = fall
-		end
-		frame, fov = Fall.Step(fall :: Fall.TFall, t - FALL_FROM, dt)
+		finishAhead(made, "Fall")
+		frame, fov = Fall.Step(made.Fall :: Fall.TFall, t - FALL_FROM, dt)
 		tagScene(Scenes.Of("Fall", t - FALL_FROM))
 	else
 		local landing = made.Landing

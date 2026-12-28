@@ -164,6 +164,8 @@ type THunt = {
 	Found: number,
 	-- Mounds dug out, with a chest or not.
 	Dug: number,
+	-- A mound of it was cleared away with every other body (OnEnemyRemoving).
+	IsCleared: boolean,
 	-- Game clock: its next mound, and its end.
 	RiseAt: number,
 	EndsAt: number,
@@ -343,6 +345,7 @@ function Hunt.Start(complete: (player: Player) -> ()): boolean
 		ChestCount = chestCount,
 		Found = 0,
 		Dug = 0,
+		IsCleared = false,
 		RiseAt = now,
 		EndsAt = now + Tune.LIFE_SECONDS,
 		Gold = math.max(math.floor(goldPot * (1 - Tune.COIN_SHARE) / chestCount), 1),
@@ -525,6 +528,10 @@ function Hunt.Step(now: number)
 	Shockwave.Step(flung, Tune.CHEST_THROW, now - flungAt, false)
 	local hunt = active
 	if not hunt then return end
+	if hunt.IsCleared then
+		finish(hunt, EOutcome.Gone)
+		return
+	end
 	rise(hunt, now)
 
 	-- Rooted, but a crowd's press could still nudge one: each stands where it rose.
@@ -602,7 +609,12 @@ EnemiesService.OnEnemyRemoving:Connect(function(enemyEntity: jecs.Entity<any>, i
 	if not hunt or not mound then return end
 	hunt.Mounds[enemyEntity] = nil
 	Foot.Free(mound.Nodes)
-	if not isKilled then return end
+	-- Taken out with no blow while it stood: every body was cleared (`enemy clear`), and the hunt goes with them (Step): no
+	-- client hears of a mound that went so, and would leave it standing.
+	if not isKilled then
+		hunt.IsCleared = true
+		return
+	end
 
 	hunt.Dug += 1
 	local opensIn = if mound.HasChest then Tune.OPEN_SECONDS else 0

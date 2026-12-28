@@ -9713,10 +9713,16 @@ and 20's "few plain boxes" for those twelve; their paint, scale (20 pixels a stu
 - **Flat sides, square shapes, one small bevel on every long edge**, sights and gas block too; round only the barrel.
 - **What is one flat side on the real gun is one here**, the line painted; a stock and its boot are one plate.
 - **Two sides that meet are level or half a pixel apart, never a sliver** (`tools/models/seams.py` says 0); what stands on a thing is narrower than it; a cut end is never seen. Every pair of parts is looked at (`PackRemade/joins.py`).
+- **Every block is bevelled, no part ends in the middle of a painted hole, a bright tip ends at one height on every side** (`tools/models/finish.py` says 0): the Double Barrel's square action, the pump's lip over the shield's slots, the front sight's yellow (2026-12-27).
 - **Few colours, uneven by hand, as dark as the bought gun**: its four close tones and near blacks, its marks read off its faces as tables. A light edge on every part, even rows and one rule everywhere is what "AI" looked like; lifted greys were "too gray".
 - **The bought gun's best part keeps its share** (the Double Barrel's long black barrels). A part that reads as another goes. A small detail stays half a pixel.
 - **Normals stay flat** (soft ones shown and refused). A side that narrows is laid with square pixels (`tools/models/bent.py`).
 - **Tried painted and held before it is shown** (`review.py`, `hand.py`).
+
+**Before showing any gun, the table "Sent back already" in `GunSources/PackRemade/README.md` is answered line by line, by eye**: twelve mistakes the user found on models that had passed every check of their day. An exception in an `.allow` is for what is right, never for what is hard to mend (the Pump Shotgun's crooked yellow tip was passed by one). A bolt's place along the gun is measured on the photo; a bright tip is a block of its own.
+
+**Sent back on 2026-12-27, the third set of comments** (the rules are in `GunSources/PackRemade/README.md`): a handle lies exactly over its painted slot; what the real gun has on one side is on one side; every muzzle shows its hole; a front sight is
+low and broad, a double barrel's a one-pixel bead; and a thread of another colour along an edge (`finish.py`'s `thread`), which reads as "the pixels don't connect" though `connected.py` passes it.
 
 ## 143. A head worn over the head with the wearer's face in it (GOOBER's Head, the prize of his lesson on equipment): built, uploaded, in the game (2026-12-27)
 

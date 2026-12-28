@@ -9,6 +9,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
+local CardIcon = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.CardIcon)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
@@ -63,16 +64,12 @@ local Layout = table.freeze({
 	WHOLE_GAP = 14,
 	WHOLE_WORD_GAP = 10,
 	WHOLE_TITLE_GAP = 8,
-	-- The page cards: the first one's top left, the step down, their size; inside one the glyph's tile, the name, the
-	-- count and the NEW ribbon over the top right corner. Six pages fit over COMPLETION at 86 tall, 14 apart and 28 in
-	-- from the panel's sides: a card's brackets reach 25 px out across and 13 down at a press.
+	-- The page cards: the first one's top left, the step down, their size; inside one (after its glyph, CardIcon) the
+	-- name, the count and the NEW ribbon over the top right corner. Six pages fit over COMPLETION at 86 tall, 14 apart
+	-- and 28 in from the panel's sides: a card's brackets reach 25 px out across and 13 down at a press.
 	CARD = Vector2.new(28, 91),
 	CARD_STEP = 100,
 	CARD_SIZE = Vector2.new(384, 86),
-	TILE = Vector2.new(14, 11),
-	TILE_SIZE = 64,
-	-- The picture's longer side, centred in the tile.
-	TILE_PICTURE = 56,
 	NAME = Vector2.new(97, 14),
 	NAME_TEXT = 32,
 	FOUND = Vector2.new(97, 52),
@@ -255,39 +252,21 @@ local function pageCard(
 			Size = UDim2.fromScale(1, 1),
 			Hand.WashLayer(hand, 3, 2),
 			Components.Sheen(hand.Glint, 3),
-			create("Frame")({
-				Name = "Tile",
-				Position = UDim2.fromOffset(Layout.TILE.X, Layout.TILE.Y),
-				Size = UDim2.fromOffset(Layout.TILE_SIZE, Layout.TILE_SIZE),
-				BackgroundColor3 = Parts.STAT_FACE,
-				BorderSizePixel = 0,
+			CardIcon.Light({ Accent = accent, Height = Layout.CARD_SIZE.Y }),
+			Lettered.Picture({
+				Name = "Glyph",
+				Picture = category.Picture,
+				Longest = CardIcon.Longest(Layout.CARD_SIZE.Y),
+				LetterSize = Layout.NAME_TEXT,
+				Weight = Lettered.GLYPH_WEIGHT,
+				Color = accent,
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = CardIcon.Place(Layout.CARD_SIZE.Y),
 				ZIndex = 4,
-				create("UICorner")({ CornerRadius = UDim.new(0, 2) }),
-				Components.Border(2, { { Name = "Edge", Px = 1, Color = Parts.EdgeOf(accent) } }),
-				-- Clips the picture inside the edge.
-				create("Frame")({
-					Name = "Face",
-					Position = UDim2.fromOffset(1, 1),
-					Size = UDim2.new(1, -2, 1, -2),
-					BackgroundTransparency = 1,
-					BorderSizePixel = 0,
-					ClipsDescendants = true,
-					create("UICorner")({ CornerRadius = UDim.new(0, 1) }),
-					Lettered.Picture({
-						Name = "Glyph",
-						Picture = category.Picture,
-						Longest = Layout.TILE_PICTURE,
-						LetterSize = Layout.NAME_TEXT,
-						Weight = Lettered.GLYPH_WEIGHT,
-						Color = accent,
-						AnchorPoint = Vector2.new(0.5, 0.5),
-						Position = UDim2.fromScale(0.5, 0.5),
-						create("UIScale")({
-							Scale = function()
-								return 1 + Timing.GLYPH_GROW * hand.Rise()
-							end,
-						}),
-					}),
+				create("UIScale")({
+					Scale = function()
+						return 1 + Timing.GLYPH_GROW * hand.Rise()
+					end,
 				}),
 			}),
 			Lettered.Words({

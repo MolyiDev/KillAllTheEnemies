@@ -42,6 +42,18 @@ local MENU_BUTTONS = table.freeze({
 	Enum.KeyCode.ButtonR3,
 })
 local MENU_TRIGGERS = table.freeze({ Enum.KeyCode.ButtonL2, Enum.KeyCode.ButtonR2 })
+-- While anything is selected the engine keeps these from ContextActionService: A presses the selected button, and R3 is
+-- its own too (measured 2026-12-28: a bind at any priority hears nothing). L3, Select and the rest come through.
+local ENGINE_KEYS = table.freeze({
+	[Enum.KeyCode.ButtonA] = true,
+	[Enum.KeyCode.ButtonR3] = true,
+})
+local DPAD_WAYS: { [Enum.KeyCode]: Vector2 } = table.freeze({
+	[Enum.KeyCode.DPadLeft] = Vector2.new(-1, 0),
+	[Enum.KeyCode.DPadRight] = Vector2.new(1, 0),
+	[Enum.KeyCode.DPadUp] = Vector2.new(0, -1),
+	[Enum.KeyCode.DPadDown] = Vector2.new(0, 1),
+})
 local BUTTON_CLASSES = table.freeze({ TextButton = true, ImageButton = true })
 -- Full-screen buttons that catch a click behind a window or under a drag: never a place for the selection.
 local CATCHERS = table.freeze({
@@ -56,6 +68,25 @@ local CATCHERS = table.freeze({
 local MAX_APPLY_FRAMES = 30
 -- And at least this long (seconds): thirty frames of a fast screen are over before a turned page is drawn.
 local MIN_APPLY_SECONDS = 0.5
+-- Past the first try, a screen's First (a getter) is looked after: a window opened for the first time is still being
+-- built, for seconds on a phone, and a page turned takes the card the selection was on away a moment later, when the
+-- engine throws the selection anywhere. All until the player moves it.
+local Follow = table.freeze({
+	-- The last resort of every First: taken only once nothing better has come for this long, and left for what does.
+	STAND_IN = "Exit",
+	STAND_IN_AFTER = 0.6,
+	-- What it landed on is held this long; with nothing (or the last resort) it is looked for this long, this often.
+	HOLD = 2,
+	SEARCH = 12,
+	EVERY = 0.2,
+})
+-- A move off to the side: further across than this many times what it went the way it was pushed, with no row or
+-- column shared. Out of its list it is taken back (the last card's Down went to a button on the screen's other half).
+local SIDEWAYS = 2.2
+-- A stick this near its other axis (a share of the way it leans most) is pushed both ways: neither is judged.
+local DIAGONAL_SHARE = 0.7
+-- A button smaller than this (screen px) takes no selection yet.
+local LEAST_SIZE = 4
 -- The left stick is held left or right (HeldDirection) once tilted this far that way.
 local STICK_TILT = 0.5
 -- The ticks in the hands as the selection moves and as A presses it.
@@ -127,7 +158,7 @@ export type TScreen = {
 	Prev: (() -> ())?,
 	Next: (() -> ())?,
 	-- What the selection is kept inside while it is up; nil for no fence.
-	Root: (() -> GuiObject?)?,
+	Root: (() -> GuiBase2d?)?,
 	-- True for a plate over the run that leaves the run's pad buttons and the camera's stick working (the receipt).
 	KeepsRunKeys: boolean?,
 	-- A source of the page the screen shows: each time it changes while the screen is up, the selection lands on First
@@ -169,6 +200,12 @@ local focusStack: { TFocusEntry } = {}
 local desiredFocus: TTarget? = nil
 local applyToken = 0
 local isApplying = false
+-- What this file last put the selection on, and when the player last moved or pressed it (os.clock): the rest of its
+-- changes are the engine's.
+local written: GuiObject? = nil
+local steeredAt = -math.huge
+-- The button the selection was on as a show took it off the screen (judgeMove): gone back to, before the target asked for.
+local hidden: GuiObject? = nil
 
 local backStack: { () -> () } = {}
 type TCycle = { Prev: () -> (), Next: () -> () }
@@ -254,11 +291,6 @@ function GamepadController.Rumble(amplitude: number, seconds: number)
 	end)
 end
 
-local function resolve(target: TTarget?): GuiObject?
-	if type(target) == "function" then return target() end
-	return target :: GuiObject?
-end
-
 -- The engine only takes a selection that is drawn: in the player's gui, selectable, laid out, every GuiObject over it
 -- visible and its layer on. A write it refuses is dropped with a warning.
 local function isDrawn(gui: GuiObject): boolean
@@ -276,12 +308,70 @@ local function canTake(gui: GuiObject?): boolean
 	return gui ~= nil and gui.Selectable and isDrawn(gui)
 end
 
+-- Whether it can take the selection and has grown in enough to be put on: on a card a hair wide the engine gave the
+-- selection to its neighbour, and the classes screen opened on another class than the player's. Waited for, never passed
+-- over in a search (canTake): the settings opened on the first row to have grown, half way down.
+local function isReady(gui: GuiObject): boolean
+	local size = gui.AbsoluteSize
+	return math.min(size.X, size.Y) >= LEAST_SIZE and canTake(gui)
+end
+
 -- Whether the selection can be put on `gui` now: selectable and drawn.
 function GamepadController.CanTake(gui: GuiObject?): boolean
 	return canTake(gui)
 end
 
--- Writes the wanted focus once it can take, a Heartbeat at a time: a screen opened this frame is not drawn yet, and
+local function resolve(target: TTarget?): GuiObject?
+	if hidden and canTake(hidden) then return hidden end
+	if type(target) == "function" then return target() end
+	return target :: GuiObject?
+end
+
+-- Puts the selection on `gui`; whether the engine took it.
+local function putOn(gui: GuiObject): boolean
+	written = gui
+	GuiService.SelectedObject = gui
+	return GuiService.SelectedObject == gui
+end
+
+local function isStandIn(gui: GuiObject?): boolean
+	return gui ~= nil and gui.Name == Follow.STAND_IN
+end
+
+-- Looks after the selection `target` was given (Follow), `taken` being what it landed on, until the player steers it,
+-- another focus is asked for or its time is over. The screen is searched only while the selection is on nothing, or on
+-- the last resort.
+local function followFocus(target: () -> GuiObject?, token: number, taken: GuiObject?)
+	local since = os.clock()
+	local lookAt = since + Follow.EVERY
+	while true do
+		RunService.Heartbeat:Wait()
+		if applyToken ~= token or desiredFocus ~= target then return end
+		-- With nothing selected a push moves nothing: still looked for, or a push during a show left the screen dead.
+		if steeredAt >= since and GuiService.SelectedObject then return end
+		if not GamepadController.IsGamepad() then return end
+		local now = os.clock()
+		if now - since >= Follow.SEARCH then return end
+
+		local isThere = taken ~= nil and GuiService.SelectedObject == taken and canTake(taken)
+		if isThere and not isStandIn(taken) then
+			if now - since >= Follow.HOLD then return end
+			continue
+		end
+		-- Just taken away: looked for at once, then as often as ever.
+		if taken and not isThere then
+			taken, lookAt = nil, now
+		end
+		if now < lookAt then continue end
+		lookAt = now + Follow.EVERY
+		local gui = resolve(target)
+		if not gui or gui == taken or not isReady(gui) then continue end
+		if isStandIn(gui) and now - since < Follow.STAND_IN_AFTER then continue end
+		if putOn(gui) then taken = gui end
+	end
+end
+
+-- Writes the wanted selection, trying again each frame while its target is not there to take it (a screen building):
 -- the engine refuses a selection on what it has not drawn once.
 local function applyFocus()
 	if not GamepadController.IsGamepad() or desiredFocus == nil then
@@ -294,6 +384,7 @@ local function applyFocus()
 	task.spawn(function()
 		local seen = applyToken
 		local framesLeft, since = MAX_APPLY_FRAMES, os.clock()
+		local taken: GuiObject? = nil
 		while true do
 			RunService.Heartbeat:Wait()
 			if applyToken ~= seen then
@@ -305,20 +396,26 @@ local function applyFocus()
 				break
 			end
 			local gui = resolve(desiredFocus)
-			if canTake(gui) then
-				GuiService.SelectedObject = gui
-				if GuiService.SelectedObject == gui then break end
+			local isEarly = isStandIn(gui)
+				and type(desiredFocus) == "function"
+				and os.clock() - since < Follow.STAND_IN_AFTER
+			if gui and not isEarly and isReady(gui) and putOn(gui) then
+				taken = gui
+				break
 			end
 			framesLeft -= 1
-			if framesLeft <= 0 and os.clock() - since >= MIN_APPLY_SECONDS then break end
+			if framesLeft <= 0 and not isEarly and os.clock() - since >= MIN_APPLY_SECONDS then break end
 		end
 		isApplying = false
+		local target = desiredFocus
+		if type(target) == "function" then followFocus(target, seen, taken) end
 	end)
 end
 
 -- Puts the pad's selection on `target` (a button, or a getter tried until it gives one); nil clears it.
 function GamepadController.SetFocus(target: TTarget?)
 	desiredFocus = target
+	hidden = nil
 	applyFocus()
 end
 
@@ -467,10 +564,8 @@ function GamepadController.PushButton(keyCode: Enum.KeyCode, handler: () -> ()):
 		end
 		ContextActionService:BindActionAtPriority(actionName, function(_, inputState)
 			if inputState ~= Enum.UserInputState.Begin then return Enum.ContextActionResult.Sink end
-			-- With a selection up, A is the engine's (it presses the selected button) and is heard in OnStart instead.
-			if keyCode == Enum.KeyCode.ButtonA and GuiService.SelectedObject then
-				return Enum.ContextActionResult.Sink
-			end
+			-- With a selection up these are the engine's, and heard in OnStart instead.
+			if ENGINE_KEYS[keyCode] and GuiService.SelectedObject then return Enum.ContextActionResult.Sink end
 			local top = stack[#stack]
 			if top then top() end
 			return Enum.ContextActionResult.Sink
@@ -513,9 +608,9 @@ function GamepadController.PushCursor(target: TTarget, keys: { [Enum.KeyCode]: (
 	end
 end
 
--- Keeps the pad's selection inside `gui` (a window over the HUD): the engine's own fence, so a d-pad press at the
--- window's edge stays on it.
-function GamepadController.Fence(gui: GuiObject)
+-- Keeps the pad's selection inside `gui` (a window over the HUD, its whole ScreenGui): the engine's own fence, so a d-pad
+-- press at the window's edge stays on it.
+function GamepadController.Fence(gui: GuiBase2d)
 	gui.SelectionGroup = true
 	gui.SelectionBehaviorUp = Enum.SelectionBehavior.Stop
 	gui.SelectionBehaviorDown = Enum.SelectionBehavior.Stop
@@ -849,6 +944,28 @@ local function keepToList(spec: TScreen): () -> ()
 	end
 end
 
+-- Fences what `root` gives, at once or as soon as it is there: a screen opened for the first time is built after its
+-- IsOpen turns, and went unfenced until its second opening. Returns the release (the fence itself may stay: a shut
+-- screen has nothing to select).
+local function fenceWhenBuilt(root: () -> GuiBase2d?): () -> ()
+	local gui = root()
+	if gui then
+		GamepadController.Fence(gui)
+		return function() end
+	end
+
+	local waiting: RBXScriptConnection
+	waiting = RunService.Heartbeat:Connect(function()
+		local built = root()
+		if not built then return end
+		GamepadController.Fence(built)
+		waiting:Disconnect()
+	end)
+	return function()
+		waiting:Disconnect()
+	end
+end
+
 -- A screen the pad can work: from the frame it opens until it shuts, the selection is on it (its First, then wherever
 -- the pad takes it, fenced in its Root), B shuts it, LB / RB turn its tabs and the run's buttons are quiet. Shut, the
 -- selection goes back to where it was before it opened.
@@ -892,8 +1009,7 @@ function GamepadController.Screen(spec: TScreen)
 						end)
 					)
 				end
-				local root = if spec.Root then spec.Root() else nil
-				if root then GamepadController.Fence(root) end
+				if spec.Root then table.insert(list, fenceWhenBuilt(spec.Root)) end
 				table.insert(list, keepToList(spec))
 				if spec.OwnsStick then
 					stickOwners += 1
@@ -928,11 +1044,11 @@ function GamepadController.FirstIn(screen: string, names: { string }): () -> Gui
 	end
 end
 
--- A getter for GamepadController.Screen's Root: the player's ScreenGui `screen`'s first GuiObject.
-function GamepadController.RootOf(screen: string): () -> GuiObject?
-	return function(): GuiObject?
-		local gui = playerGui:FindFirstChild(screen)
-		return if gui then gui:FindFirstChildWhichIsA("GuiObject") else nil
+-- A getter for GamepadController.Screen's Root: the player's ScreenGui `screen`, whole. On many its first frame is
+-- the dim or the flying Gems, and fencing that alone left the window beside it open to the HUD.
+function GamepadController.RootOf(screen: string): () -> GuiBase2d?
+	return function(): GuiBase2d?
+		return playerGui:FindFirstChild(screen) :: GuiBase2d?
 	end
 end
 
@@ -1044,8 +1160,66 @@ end
 local function guard(instance: Instance)
 	-- Asked of every object of a panel that comes in or moves for its fade, thousands in a frame: one read each.
 	local class = instance.ClassName
-	if class ~= "ScrollingFrame" and not (BUTTON_CLASSES[class] and CATCHERS[instance.Name]) then return end
+	if class ~= "ScrollingFrame" then
+		if not BUTTON_CLASSES[class] then return end
+		-- A board out in the world is drawn in px of its own: the engine took them for the screen's, and the d-pad went
+		-- from the HUD's buttons onto the plaza's leaderboards.
+		if not CATCHERS[instance.Name] and not instance:FindFirstAncestorWhichIsA("SurfaceGui") then return end
+	end
 	(instance :: GuiObject).Selectable = false
+end
+
+-- The way the pad is pushed now, by the d-pad or the left stick; nil for neither, or a stick between two ways.
+local function heldWay(): Vector2?
+	for _, gamepad in UserInputService:GetConnectedGamepads() do
+		for _, input in UserInputService:GetGamepadState(gamepad) do
+			local way = DPAD_WAYS[input.KeyCode]
+			if way and input.UserInputState == Enum.UserInputState.Begin then return way end
+			if input.KeyCode ~= Enum.KeyCode.Thumbstick1 then continue end
+			local across, up = input.Position.X, input.Position.Y
+			local most, least = math.max(math.abs(across), math.abs(up)), math.min(math.abs(across), math.abs(up))
+			if most < STICK_TILT then continue end
+			if least > most * DIAGONAL_SHARE then return nil end
+			return if math.abs(across) == most
+				then Vector2.new(math.sign(across), 0)
+				else Vector2.new(0, -math.sign(up))
+		end
+	end
+
+	return nil
+end
+
+-- Takes back a move the engine made from `from` to `to` that went off to the side (SIDEWAYS): what the player sees that
+-- way is what is selected, or nothing is. Inside one list any card is near enough (a last row with one card), and EXIT
+-- is under everything. And one the player never made: with `from` hidden the engine takes any button there is, out of
+-- its layer (`fromLayer`) too (the black market's sale left the pad on the shop's Gems, a press from opening it).
+local function judgeMove(from: GuiObject, fromLayer: LayerCollector?, to: GuiObject)
+	if GuiService.SelectedObject ~= to then return end
+	if not canTake(from) then
+		if type(desiredFocus) ~= "function" or not fromLayer or to:IsDescendantOf(fromLayer) then return end
+		GuiService.SelectedObject = nil
+		hidden = from
+		applyFocus()
+		return
+	end
+	if isStandIn(to) then return end
+	local list = from:FindFirstAncestorWhichIsA("ScrollingFrame")
+	if list and to:IsDescendantOf(list) then return end
+	local way = heldWay()
+	if not way then return end
+
+	local fromLow, toLow = from.AbsolutePosition, to.AbsolutePosition
+	local fromHigh, toHigh = fromLow + from.AbsoluteSize, toLow + to.AbsoluteSize
+	local moved = (toLow + toHigh - fromLow - fromHigh) / 2
+	local isAcross = way.X ~= 0
+	local along = if isAcross then moved.X * way.X else moved.Y * way.Y
+	local aside = math.abs(if isAcross then moved.Y else moved.X)
+	local shared = if isAcross
+		then math.min(fromHigh.Y, toHigh.Y) - math.max(fromLow.Y, toLow.Y)
+		else math.min(fromHigh.X, toHigh.X) - math.max(fromLow.X, toLow.X)
+	-- Nor the way it was not pushed at all: a button's own card, whose middle is behind it.
+	if along > 0 and (shared > 0 or aside <= along * SIDEWAYS) then return end
+	putOn(from)
 end
 
 PadMarker.Moved = function()
@@ -1083,19 +1257,33 @@ GamepadController.OnStart = function()
 		for _, sticker in stickers do
 			if sticker.Key == input.KeyCode and sticker.Frame.Parent and not sticker.IsLeaving then dip(sticker) end
 		end
-		if input.KeyCode ~= Enum.KeyCode.ButtonA or not GuiService.SelectedObject then return end
+		local isPress = input.KeyCode == Enum.KeyCode.ButtonA
+		if isPress or DPAD_WAYS[input.KeyCode] then steeredAt = os.clock() end
+		if not ENGINE_KEYS[input.KeyCode] or not GuiService.SelectedObject then return end
 
-		GamepadController.Rumble(Ticks.PRESS, Ticks.PRESS_SECONDS)
-		-- While anything is selected the engine takes A before ContextActionService hears it (to press the selected
-		-- button), so a screen's own A (Keys) is heard here. The selected list card is pressed too: it only picks what is
-		-- picked already.
-		local stack = buttonStacks[Enum.KeyCode.ButtonA]
+		if isPress then GamepadController.Rumble(Ticks.PRESS, Ticks.PRESS_SECONDS) end
+		-- A screen's own A or R3 (Keys) is heard here (ENGINE_KEYS). The selected list card is pressed too by A: it only
+		-- picks what is picked already.
+		local stack = buttonStacks[input.KeyCode]
 		local top = if stack then stack[#stack] else nil
 		if top then top() end
 	end)
 
+	UserInputService.InputChanged:Connect(function(input: InputObject)
+		if input.KeyCode ~= Enum.KeyCode.Thumbstick1 or input.Position.Magnitude < STICK_TILT then return end
+		steeredAt = os.clock()
+	end)
+
 	-- Deferred past the engine's own scroll into view, which this corrects.
+	local last: GuiObject? = nil
+	local lastLayer: LayerCollector? = nil
 	GuiService:GetPropertyChangedSignal("SelectedObject"):Connect(function()
+		local from, fromLayer, to = last, lastLayer, GuiService.SelectedObject
+		last = to
+		lastLayer = if to then to:FindFirstAncestorWhichIsA("LayerCollector") else nil
+		-- Deferred: the engine moves the selection before the press that moved it is heard.
+		if from and to and from ~= to and to ~= written then task.defer(judgeMove, from, fromLayer, to) end
+		written = nil
 		-- A key worn only while the selection is somewhere (When) shows or goes as it moves.
 		if #stickers > 0 then placeStickers() end
 		local selected = GuiService.SelectedObject

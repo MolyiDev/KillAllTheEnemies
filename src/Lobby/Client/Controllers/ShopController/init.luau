@@ -1085,8 +1085,9 @@ local function step(now: number)
 	end
 end
 
--- Where the pad's selection lands: the first price in the window the scroll is on, or is gliding to as a tab turns. The
--- top-left price of the whole canvas is the first card's, out of the window.
+-- Where the pad's selection lands: the first price in the window the scroll is on, or is gliding to as a tab turns, or
+-- the first gift there with every price in it owned. The top-left price of the whole canvas is the first card's, out of
+-- the window.
 local function padFirst(): GuiObject?
 	local frame = scroll
 	if not frame or not frame.Parent then return nil end
@@ -1100,13 +1101,18 @@ local function padFirst(): GuiObject?
 
 	local best: GuiObject? = nil
 	local bestAt = Vector2.new(math.huge, math.huge)
+	local isBestPrice = false
 	for _, descendant in frame:GetDescendants() do
-		if descendant.Name ~= "Price" or not descendant:IsA("GuiObject") then continue end
+		local isPrice = descendant.Name == "Price"
+		if not (isPrice or descendant.Name == "Gift") or not descendant:IsA("GuiObject") then continue end
 		local at = (descendant.AbsolutePosition - origin) / scale + Vector2.new(0, scrolled)
 		if at.Y < top or at.Y > top + height or not GamepadController.CanTake(descendant) then continue end
-		if at.Y < bestAt.Y - 1 or (math.abs(at.Y - bestAt.Y) <= 1 and at.X < bestAt.X) then
-			best = descendant
-			bestAt = at
+		-- A price before any gift, then the top-left one.
+		local isBetter = if best and isPrice ~= isBestPrice
+			then isPrice
+			else at.Y < bestAt.Y - 1 or (math.abs(at.Y - bestAt.Y) <= 1 and at.X < bestAt.X)
+		if isBetter then
+			best, bestAt, isBestPrice = descendant, at, isPrice
 		end
 	end
 
@@ -1231,12 +1237,14 @@ ShopController.OnStart = function()
 		IsOpen = state.IsPopupUp,
 		Close = ShopController.ClosePopup,
 		First = GamepadController.FirstIn("Offer", { "Price", "Plus" }),
+		Root = GamepadController.RootOf("Offer"),
 	})
 	GamepadController.Screen({
 		Name = "TryTrial",
 		IsOpen = state.IsTryUp,
 		Close = closeTry,
 		First = GamepadController.FirstIn("Offer", { "Answer" }),
+		Root = GamepadController.RootOf("Offer"),
 	})
 	GamepadController.Screen({
 		Name = "Receipt",
@@ -1244,6 +1252,7 @@ ShopController.OnStart = function()
 			return state.Receipt() ~= nil
 		end,
 		First = GamepadController.FirstIn("Receipt", { "Continue" }),
+		Root = GamepadController.RootOf("Receipt"),
 		KeepsRunKeys = true,
 		Bench = {
 			Name = "Receipt",
@@ -1264,7 +1273,8 @@ ShopController.OnStart = function()
 		Close = ShopController.Close,
 		Bench = { Open = ShopController.Open, Presses = benchPages() },
 		First = function(): GuiObject?
-			return padFirst() or GamepadController.FirstIn("Shop", { "Price", "Exit" })()
+			-- Never a price out of the window: the cards in it are still being built as it first opens.
+			return padFirst() or GamepadController.FirstIn("Shop", { "Exit" })()
 		end,
 		Prev = function()
 			ShopController.TurnTab(-1)

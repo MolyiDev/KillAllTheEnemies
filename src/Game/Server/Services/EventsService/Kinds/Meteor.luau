@@ -198,6 +198,8 @@ type TShower = {
 	CrystalCount: number,
 	Mined: number,
 	Burst: number,
+	-- A crystal of it was cleared away with every other body (OnEnemyRemoving).
+	IsCleared: boolean,
 	Falling: { TFalling },
 	Crystals: { [jecs.Entity<any>]: TCrystal },
 	-- Where its crystals came down, for their spacing.
@@ -410,6 +412,7 @@ function Meteor.Start(complete: (player: Player) -> ()): boolean
 		CrystalCount = crystalCount,
 		Mined = 0,
 		Burst = 0,
+		IsCleared = false,
 		Falling = {},
 		Crystals = {},
 		Spots = {},
@@ -720,6 +723,10 @@ end
 function Meteor.Step(now: number)
 	local shower = active
 	if not shower then return end
+	if shower.IsCleared then
+		finish(shower, EOutcome.Gone)
+		return
+	end
 	if shower.Fired < shower.Count and now >= shower.NextFireAt then fire(shower, now) end
 
 	local falling = shower.Falling
@@ -785,7 +792,12 @@ EnemiesService.OnEnemyRemoving:Connect(function(enemyEntity: jecs.Entity<any>, i
 	if not shower or not crystal then return end
 	shower.Crystals[enemyEntity] = nil
 	Foot.Free(crystal.Nodes)
-	if not isKilled then return end
+	-- Taken out with no blow while it stood: every body was cleared (`enemy clear`), and the shower goes with them (Step). No
+	-- client hears of it otherwise, and it stood on in their crater, about to burst, for good.
+	if not isKilled then
+		shower.IsCleared = true
+		return
+	end
 	shower.Mined += 1
 	payBonus(shower, crystal)
 end)

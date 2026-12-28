@@ -2849,7 +2849,8 @@ return {
 			local width = math.round(root.AbsoluteSize.X)
 			if hudState.ScreenWidth() ~= width then hudState.ScreenWidth(width) end
 		end)
-		local iconsEnd = props.controls.Icons()
+		-- A story played through this one (TutorialCalls) hands no such control.
+		local iconsEnd = if props.controls.Icons then props.controls.Icons() else 0
 		if iconsEnd > 0 then
 			hudState.TopbarLeft(iconsEnd)
 			for index = 1, 7 do

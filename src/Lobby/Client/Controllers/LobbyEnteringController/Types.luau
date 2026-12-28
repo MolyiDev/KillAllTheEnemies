@@ -52,10 +52,20 @@ export type TState = {
 	Members: Source<{ TMember }>,
 	-- The player's Gems now, for TOTAL.
 	TotalGems: Source<number>,
+	-- The squad's old photo, on the tutorial's results (Photo): them in it, nil until it can be laid down; when it lands,
+	-- in seconds after the screen went up (math.huge until then); whether Roblox lets them share, or only save; and
+	-- whether they are picking which of its two pictures (UI/PhotoPicker), and since when, or since when not.
+	Figure: Source<Model?>,
+	PhotoAt: Source<number>,
+	MayShare: Source<boolean>,
+	IsPicking: Source<boolean>,
+	PickedAt: Source<number>,
 }
 
 export type TActions = {
 	Close: () -> (),
+	-- The squad's photo in its two pictures, to share or save one.
+	OpenPicker: () -> (),
 }
 
 return nil

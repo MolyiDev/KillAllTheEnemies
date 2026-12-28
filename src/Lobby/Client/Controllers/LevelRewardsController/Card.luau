@@ -1,6 +1,6 @@
 --!nonstrict
 -- One reward on the road: the order card's look in its row's colour (steel free, gold premium), the reward's picture
--- in its tile, what it is, and CLAIM, CLAIMED, LOCKED or the level it comes at.
+-- (CardIcon), what it is, and CLAIM, CLAIMED, LOCKED or the level it comes at.
 --
 -- A card grows onto its place as its row is dealt, and a reward that waits grows its CLAIM in as it lands, the light
 -- crossing CLAIM every few seconds. A claim winds the card up while the server is asked; on the answer the card
@@ -10,6 +10,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
+local CardIcon = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.CardIcon)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
@@ -32,11 +33,9 @@ local Progress = Motion.Progress
 
 -- In px at 1080, from the card's top left (Parts.Layout.CARD: 516 x 96), the order card's pieces where they fit.
 local Layout = table.freeze({
-	TILE = Vector2.new(12, 12),
-	TILE_SIZE = 72,
-	PICTURE = 56,
-	-- The small padlock over a locked tile's top right corner.
+	-- The small padlock over a locked picture's top right corner.
 	LOCK = 28,
+	LOCK_AT = Vector2.new(84, 12),
 	TITLE_X = 100,
 	TITLE_TEXT = 30,
 	EMOTE_TEXT = 20,
@@ -92,6 +91,8 @@ local Timing = table.freeze({
 	GLOW_LIT = 0.3,
 	GLOW_WAITING = 0.25,
 	GLOW_FAR = 0.88,
+	-- How much of the light behind a picture out of reach shows.
+	LIGHT_FAR = 0.5,
 })
 
 -- Everything a card's pieces read, derived once a card: what it pays and where it stands, and where each of its
@@ -282,6 +283,8 @@ local function claimButton(motion: TCardMotion, press: () -> ()): TextButton
 		),
 		Size = UDim2.fromOffset(Layout.BUTTON_SIZE.X, Layout.BUTTON_SIZE.Y),
 		BackgroundTransparency = 1,
+		-- A pad's stop is the card, whose press is the same: with both, right of CLAIM was the card round it.
+		Selectable = false,
 		Visible = function()
 			return motion.ClaimIn() > 0 and motion.SwapOut() < 1
 		end,
@@ -450,33 +453,26 @@ local function plaque(motion: TCardMotion, level: number): Frame
 	})
 end
 
--- The reward's picture in its tile, in the card's colour; a padlock on its corner while the premium row is shut. The
--- picture is what the Gems burst out of.
-local function tile(
+-- The reward's picture and the light behind it, in the card's colour; a padlock on its corner while the premium
+-- row is shut. The picture is what the Gems burst out of.
+local function icon(
 	motion: TCardMotion,
 	hand: Hand.TReaction,
 	actions: Types.TLevelsActions,
 	row: Types.TRow,
 	level: number
-): Frame
+): { Instance }
 	local isDim = derive(function(): boolean
 		return not motion.IsReached() or motion.IsLocked()
 	end)
 
-	return create("Frame")({
-		Name = "Tile",
-		Position = UDim2.fromOffset(Layout.TILE.X, Layout.TILE.Y),
-		Size = UDim2.fromOffset(Layout.TILE_SIZE, Layout.TILE_SIZE),
-		BackgroundColor3 = function()
-			return Parts.TILE_FACE:Lerp(motion.Accent(), 0.12)
-		end,
-		BorderSizePixel = 0,
-		ZIndex = 4,
-		create("UIStroke")({
-			Color = motion.Accent,
-			Transparency = 0.5,
-			Thickness = 1,
-			ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+	return {
+		CardIcon.Light({
+			Accent = motion.Accent,
+			Height = Card.SIZE.Y,
+			Share = function(): number
+				return if isDim() then Timing.LIGHT_FAR else 1
+			end,
 		}),
 		-- Lettered with the reward's words, in the card's colour.
 		Lettered.Picture({
@@ -484,7 +480,7 @@ local function tile(
 			Picture = function(): string
 				return Parts.PictureOf(motion.Reward())
 			end,
-			Longest = Layout.PICTURE,
+			Longest = CardIcon.Longest(Card.SIZE.Y),
 			LetterSize = Layout.TITLE_TEXT,
 			Weight = Lettered.GLYPH_WEIGHT,
 			Color = motion.Accent,
@@ -492,8 +488,8 @@ local function tile(
 				return if isDim() then Parts.DIM_PICTURE else Palette.White
 			end,
 			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(0.5, 0.5),
-			ZIndex = 2,
+			Position = CardIcon.Place(Card.SIZE.Y),
+			ZIndex = 4,
 			vide.action(function(instance: Instance)
 				actions.MarkGlyph(row, level, instance :: GuiObject)
 			end),
@@ -511,19 +507,19 @@ local function tile(
 			Weight = Lettered.GLYPH_WEIGHT,
 			Color = Palette.Gold,
 			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(1, 0),
+			Position = UDim2.fromOffset(Layout.LOCK_AT.X, Layout.LOCK_AT.Y),
 			Visible = motion.IsLockShown,
 			ImageTransparency = function()
 				return Motion.Accelerate(motion.LockOff())
 			end,
-			ZIndex = 3,
+			ZIndex = 5,
 			create("UIScale")({
 				Scale = function()
 					return 1 + Timing.LOCK_SWELL * motion.LockOff()
 				end,
 			}),
 		}),
-	})
+	}
 end
 
 -- One ring off the card as the claim lands.
@@ -656,7 +652,7 @@ function Card.Build(
 				if not motion.IsClaimed() then return 1 end
 				return Progress(state.Now(), motion.StrikeAt(), Timing.SWEEP)
 			end, 3),
-			tile(motion, hand, actions, row, level),
+			icon(motion, hand, actions, row, level),
 			Lettered.Words({
 				Name = "Title",
 				AnchorPoint = Vector2.new(0, 0.5),

@@ -29,28 +29,18 @@ function photoShare.Take(onTaken: (shot: TShot?, why: string) -> ())
 	if not isAsked then onTaken(nil, tostring(err)) end
 end
 
-function photoShare.ContentOf(shot: TShot): Content
-	return Content.fromObject(shot)
-end
-
 -- The device's share sheet, with an invite that carries `launchData`; where there is none Roblox offers a download.
--- `onAnswer` hears whether they went on with it, never whether it was sent. False, and why, when it could not be asked.
-function photoShare.Share(shot: TShot, launchData: string, onAnswer: (hasAccepted: boolean) -> ()): (boolean, string?)
+-- False, and why, when it could not be asked.
+function photoShare.Share(shot: TShot, launchData: string): (boolean, string?)
 	return pcall(function()
-		CaptureService:PromptShareCapture(photoShare.ContentOf(shot), launchData, function()
-			onAnswer(true)
-		end, function()
-			onAnswer(false)
-		end)
+		CaptureService:PromptShareCapture(Content.fromObject(shot), launchData, function() end, function() end)
 	end)
 end
 
 -- Into the player's own captures in Roblox's menu.
-function photoShare.Save(shot: TShot, onAnswer: (hasAccepted: boolean) -> ()): (boolean, string?)
+function photoShare.Save(shot: TShot): (boolean, string?)
 	return pcall(function()
-		CaptureService:PromptSaveCapturesToGallery({ shot }, function(results: { [any]: boolean })
-			onAnswer(results[shot] == true)
-		end)
+		CaptureService:PromptSaveCapturesToGallery({ shot }, function() end)
 	end)
 end
 

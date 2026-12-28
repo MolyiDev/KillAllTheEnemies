@@ -30,6 +30,9 @@ local HOLD_WORD = Translate.Mark("HOLD LONGER")
 -- through.
 local HELD_SHARE = 0.9
 
+-- Every prompt's button on a pad, as F is every prompt's key: the left stick pressed in, free in every place.
+local PAD_KEY = Enum.KeyCode.ButtonL3
+
 local PromptController = {}
 
 -- Each prompt name drawn, with the picture (an EIcons name) its plate hangs off its end, or false for none.
@@ -67,6 +70,8 @@ PromptController.OnStart = function()
 	ProximityPromptService.PromptShown:Connect(function(prompt: ProximityPrompt)
 		local picture = drawn[prompt.Name]
 		if picture == nil then return end
+		-- Whoever made it: Roblox's own (X) is a button of the lobby's HUD and an ability of a match.
+		if prompt.GamepadKeyCode ~= PAD_KEY then prompt.GamepadKeyCode = PAD_KEY end
 		local hide = hides[prompt]
 		if hide then hide() end
 		hides[prompt] = false

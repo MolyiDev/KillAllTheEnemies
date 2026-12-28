@@ -118,7 +118,8 @@ if old then old:Destroy() end
 made.Name = "StationHeadset"
 made.Parent = models
 return { blank = 0, parts = #made:GetChildren() }"""
-# One of the commander's clips (Assets/animations/Pod/clips) into Models.StationClips, which StationController samples.
+# One of the commander's clips (Assets/animations/Pod/clips) into Models.StationClips, which StationController samples: packed
+# into a StringValue as its Clips reads it (JOINTS, unpackClip).
 CLIP = """
 local made = game:GetService("SerializationService"):DeserializeInstancesAsync(shared.__station)[1]
 shared.__station = nil
@@ -130,10 +131,52 @@ if not folder then
 	folder.Name = "StationClips"
 	folder.Parent = models
 end
+local JOINTS = { "Torso", "Head", "Right Arm", "Left Arm", "Right Leg", "Left Leg" }
+local keys = {}
+for _, key in made:GetChildren() do
+	if key:IsA("Keyframe") then table.insert(keys, key) end
+end
+table.sort(keys, function(a, b) return a.Time < b.Time end)
+local size = 4 + 20 * #JOINTS
+local bytes = buffer.create(1 + size * #keys)
+buffer.writeu8(bytes, 0, if made.Loop then 1 else 0)
+for k, key in keys do
+	local at = 1 + (k - 1) * size
+	buffer.writef32(bytes, at, key.Time)
+	local poses = {}
+	for _, pose in key:GetDescendants() do
+		if pose:IsA("Pose") then poses[pose.Name] = pose.CFrame end
+	end
+	for i, joint in JOINTS do
+		local frame = poses[joint] or CFrame.identity
+		local from = at + 4 + (i - 1) * 20
+		buffer.writef32(bytes, from, frame.X)
+		buffer.writef32(bytes, from + 4, frame.Y)
+		buffer.writef32(bytes, from + 8, frame.Z)
+		-- Its quaternion off the matrix: ToAxisAngle is 0.3 degrees off on a small turn.
+		local _, _, _, a, b, c, d, e, f, g, h, i2 = frame:GetComponents()
+		local four = { 1 + a - e - i2, 1 - a + e - i2, 1 - a - e + i2, 1 + a + e + i2 }
+		local most = 1
+		for n = 2, 4 do
+			if four[n] > four[most] then most = n end
+		end
+		local q = if most == 1 then { four[1], b + d, c + g, h - f }
+			elseif most == 2 then { b + d, four[2], f + h, c - g }
+			elseif most == 3 then { c + g, f + h, four[3], d - b }
+			else { h - f, c - g, d - b, four[4] }
+		local long = math.sqrt(q[1] ^ 2 + q[2] ^ 2 + q[3] ^ 2 + q[4] ^ 2)
+		for n, value in q do
+			buffer.writei16(bytes, from + 10 + n * 2, math.round(value / long * 32767))
+		end
+	end
+end
+local packed = Instance.new("StringValue")
+packed.Name = made.Name
+packed.Value = buffer.tostring(game:GetService("EncodingService"):Base64Encode(bytes))
 local old = folder:FindFirstChild(made.Name)
 if old then old:Destroy() end
-made.Parent = folder
-return #made:GetChildren()"""
+packed.Parent = folder
+return #keys"""
 CLIPS = ("GetIn", "Launch", "PoseCommand", "Ride", "Impact", "Seat", "GetOut")
 # The planet under the station (the lobby's: Assets/models/Lobby/Planet) as Models.Planet, and the crystals' light over it
 # (Assets/models/Station/spread) as Models.PlanetSpread, for the fall (StationController's Planet). Pixelated may not

@@ -84,6 +84,8 @@ local ending: TEnding? = nil
 local hasFallen: { [number]: true } = {}
 -- What follows the opening playing.
 local afterOpening: (() -> ())? = nil
+-- The boss brought for the console's entrance (Play), taken away as it ends.
+local rehearsed: any? = nil
 
 local function isOn(): boolean
 	return SwitchesCore.IsSystemOn(ESystems.StoryScenes)
@@ -289,7 +291,8 @@ function StoryScenesService.Names(): { string }
 end
 
 -- The console's: scene `name` (in any case) plays now for everybody, by itself: the match is held and goes on as it
--- was, with no boss brought or put down. Returns why not, nil when it plays.
+-- was, with no boss put down. An entrance is drawn on the boss's own body, so its boss is brought for it and taken away as
+-- it ends. Returns why not, nil when it plays.
 function StoryScenesService.Play(name: string): string?
 	local scene: number? = nil
 	for key, id in SCENES do
@@ -311,6 +314,11 @@ function StoryScenesService.Play(name: string): string?
 		if not boss or kit.EntranceScene == scene or kit.EndingScene == scene then boss = data end
 	end
 	if not boss then return "No boss has a scene yet." end
+	local kit = boss.Boss
+	if kit and kit.EntranceScene == scene then
+		rehearsed = BossIntroService.Rehearse(boss.Id)
+		return if rehearsed then nil else "Nobody is standing, so there is nowhere to play it."
+	end
 	local stage = BossIntroService.SceneStage(scene, boss)
 	if not stage then return "Nobody is standing, so there is nowhere to play it." end
 
@@ -322,6 +330,7 @@ end
 function StoryScenesService.Reset()
 	BossIntroService.Reset()
 	table.clear(hasFallen)
+	rehearsed = nil
 	if not ending and not afterOpening then return end
 	ending = nil
 	afterOpening = nil
@@ -340,6 +349,9 @@ end)
 CutsceneService.OnEnded:Connect(function()
 	local held = ending
 	if held and held.HasBegun and not held.IsOver then settleEnding(held) end
+	local shown = rehearsed
+	rehearsed = nil
+	if shown and EnemyWorld:contains(shown) then EnemiesService.Remove(shown, true) end
 	local follow = afterOpening
 	if not follow then return end
 	afterOpening = nil

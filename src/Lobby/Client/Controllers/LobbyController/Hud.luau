@@ -522,6 +522,20 @@ for _, spec in SLABS do
 	if spec.Action then table.insert(padKeys, table.freeze({ Key = spec.PadKey, Action = spec.Action })) end
 end
 Hud.PAD_KEYS = table.freeze(padKeys)
+
+-- Whether a pad's button does something else where the player stands (LobbyController: the range's guns and abilities).
+-- Reads a vide source.
+Hud.IsKeyTaken = function(_key: Enum.KeyCode): boolean
+	return false
+end
+
+-- A button's key for its picture: none while it is taken, or the range showed Y on PLAY and on the ultimate it casts.
+local function freeKey(key: Enum.KeyCode): () -> Enum.KeyCode?
+	return function(): Enum.KeyCode?
+		return if Hud.IsKeyTaken(key) then nil else key
+	end
+end
+
 -- Design px off the screen's right edge the HUD takes, for the debug readout to stand left of: the rail is on the left.
 Hud.RAIL_CLEAR = 0
 
@@ -1602,7 +1616,7 @@ local function railCard(
 		}),
 		Children = {
 			waits.Chip,
-			Components.PadGlyph(spec.PadKey, Layout.CARD_PAD_KEY, {
+			Components.PadGlyph(freeKey(spec.PadKey), Layout.CARD_PAD_KEY, {
 				AnchorPoint = Vector2.new(1, 0),
 				Position = UDim2.new(1, -Layout.CARD_PAD_INSET, 0, Layout.CARD_PAD_INSET),
 				ZIndex = 20,
@@ -1827,7 +1841,7 @@ local function slab(state: Types.TLobbyState, actions: Types.TLobbyActions, inde
 		end,
 		hand.Events,
 		if beats then launchRing(beats.Ring) else nil,
-		Components.PadGlyph(spec.PadKey, Layout.SLAB_PAD_KEY, {
+		Components.PadGlyph(freeKey(spec.PadKey), Layout.SLAB_PAD_KEY, {
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromScale(1, 0),
 			ZIndex = 20,

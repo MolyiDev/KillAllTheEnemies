@@ -42,6 +42,7 @@ VisitsCore.SCREENS = table.freeze({
 	"Results",
 	"Extracted",
 	"LastRun",
+	"SharePhoto",
 	"Queue",
 	"Party",
 	"Weapons",

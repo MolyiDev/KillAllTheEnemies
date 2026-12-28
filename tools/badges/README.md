@@ -13,6 +13,7 @@ already earned it once it exists.
    The same run puts right any badge there whose words the game has changed (`catalog.json` against Roblox): EXTINCT is the
    first (the user's yes, 2026-12-24). Its picture goes through an endpoint whose page could not be read; it took EXTINCT's
    (2026-12-24). Refused, the run says to change it by hand and goes on.
+   `--pictures BabySteps SquadGoals` puts only those badges' pictures on again, for a new icon with the same words (free).
 
 Roblox's rules (its docs and its badges announcement of 2026-12-10, read 2026-12-16):
 

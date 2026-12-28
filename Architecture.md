@@ -2209,8 +2209,10 @@ films' mounts (`mounts.sh`), so a change here is filmed as it is.
 - **`Headset`**: `Models.StationHeadset` (`Assets/models/Station/CommanderHeadset.rbxm`, uploaded) as a rig placed whole
   each frame; `Break` throws a piece off on its own (the aerial, on the spike). From the grip the headset is placed at the
   hand times the offset taken that frame, so it never leaves the hand.
-- **`Clips`**: KeyframeSequences sampled at any moment: `Models.StationClips` (GetIn, Launch and the commander's seat,
-  `PoseCommand`, from `Assets/animations/Pod/pod_clips.py`; never uploaded: sampled, not played).
+- **`Clips`**: clips sampled at any moment: `Models.StationClips` (GetIn, Launch and the commander's seat,
+  `PoseCommand`, from `Assets/animations/Pod/pod_clips.py`; never uploaded: sampled, not played), each packed into a
+  StringValue by `put_station.py clips` (as KeyframeSequences they were 9,959 instances in every match). The films'
+  own are still sequences: it reads both.
 - **`Overlay`** (vide): the letterbox, a radio line typed under its speaker's tag, the name card, the flash, the black;
   stepped by the scene's clock. A scene that hands back to the player lets it go with `Overlay.Leave` (its bars slide
   away and its black lifts on UiClock, then it destroys itself), never `Destroy`: the bars cut off read as a snap. **`Cues`**: `Sounds.Station` (the films' cues rendered one file each by
@@ -2336,6 +2338,10 @@ films' mounts (`mounts.sh`), so a change here is filmed as it is.
   about the commander, mirrored and brought in (`VIEW_YAWS`, `VIEW_REACHES`) until the lines from what it looks at to
   the lens's middle and corners are clear of the map (invisible walls seen through, the crowd and the commander
   excluded); a frame still blocked near the lens is brought in along that line (`keepSeen`, `PULL_MOST`).
+- **What a scene is staged with is there before its cut**, a few pieces a frame (`AHEAD` in StationController: the station back in the
+  world over the dig's last 3 s, the drop's rain and cabin over the hatch's; `Escape`'s cabin and photo under the lift-off;
+  `Utils/parentInTurns` for a set already built). In one frame on the cut each held a phone 60 to 140 ms. A cut that comes sooner
+  (a skip) makes what is left at once, and the close finishes it before it is thrown away.
 - **TutorialService** (server): `tutorial on` sets `IsOn` and restarts the run (`MatchService.Restart`, every system of
   the run cleared and every body fresh); `MatchService`'s arrival then calls `TutorialService.Begin` in place of the pods':
   each body held hidden in Bravo's ring for the dig, then parked off the map (`PARK`), unhurtable, and told where its pod lands (`Cutscenes.TutorialIntro`, the landing
@@ -2574,6 +2580,16 @@ PlanTutorial.md section 5: the first gun, the first ability level, then an ordin
   way), marked by `TMatchRecord.TutorialGold`, and `ResultsService` shows it as any run's. That mark picks the results'
   three cards (`LobbyEnteringController/Stats`) and hides the Xp header; it sets no record, and the Starter Pack's clock
   passes over it (`ShopService.startStarterClock`). `open` waits for the screen to go and points at its LOBBY (`Arrow.Beside`).
+- **The squad's photo on those results** (`LobbyEnteringController/Photo`, over `UI/PhotoOffer`, the print and its button for any results
+  screen): `UI/SquadPrint`'s front drawn flat, the player in it from the avatar the results loaded (`Utils/squadFigure`),
+  laid down once its picture and the avatar are in, or never. SHARE (SAVE where `PolicyService` does not allow sharing) works as
+  often as it is pressed and opens `UI/PhotoPicker`, a ScreenGui of its own over the tutorial's arrow: OLD PHOTO, the print
+  with its paper out to the edges, or FULL PICTURE, the moment whole (`SquadPrint.Spread`: one scene in three uploaded
+  pieces, `Assets/cinematics/photo/scene_upload.py`, tinted for the old one). Roblox shares screenshots alone, so either is
+  the screen's shape and never transparent. The pick is captured by `Utils/printShot`: a flash that uncovers the picture
+  over the whole screen hides the camera's trip (`Stage.Look`) to a sheet that fills the lens 1,500 studs up, for as long
+  as the capture takes (near 2 s on the A13); Roblox's capture (`Utils/photoShare`) leaves every ScreenGui out. Each look's
+  capture is kept while the results are up.
 - **The step is worked out from the profile, never kept** (`LobbyTutorialCore.StepOf`, Lobby/Shared): `Tutorial.Step` is 1 once
   the run is done (the Game place's TutorialService) and 2 once this is; between them, the gun not owned, then the ability
   on level 1, then nothing. A gift switched off live is passed over. `LobbyTutorialService` tells the client as it changes

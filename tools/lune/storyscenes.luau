@@ -1684,6 +1684,14 @@ check(not TimeCore.IsCutscene and count("Rest.Started") == 0, "it left a rest be
 
 -- ============================== The console ==============================
 
+local function bossesUp(): number
+	local up = 0
+	for _ in EnemyWorld:query(Tags.Boss) do
+		up += 1
+	end
+	return up
+end
+
 on("FossilDig")
 newRun("the console", 1)
 startRun()
@@ -1698,8 +1706,11 @@ for _, scene in StoryScenesService.Names() do
 	local why = StoryScenesService.Play(string.lower(scene))
 	check(why == nil and count("Missions.StoryScene") == before + 1, `{scene}: {why}`)
 	check(StoryScenesService.Play(scene) ~= nil, `{scene} played twice at once`)
+	local isEntrance = string.find(scene, "Entrance") ~= nil
+	check(bossesUp() == (if isEntrance then 1 else 0), `{scene}: {bossesUp()} bosses under it`)
 	run(StoryScenesCore.HeldSeconds(EStoryScenes[scene]) + 0.1)
 	check(not TimeCore.IsCutscene, `{scene} holds the match`)
+	check(bossesUp() == 0, `{scene} left its boss behind`)
 end
 check(StoryScenesService.Play("nothing") ~= nil, "a scene of no name")
 check(count("Cutscenes.Arrival") == 1 and died == 0, "a scene of the console's changed the run")

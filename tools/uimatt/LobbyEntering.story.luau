@@ -3,8 +3,12 @@
 --   rur-native render --headless --offline --rojo <lobby.project.json without its comments> \
 --     --story tools/uimatt/LobbyEntering.story.luau --viewport 1920x1080 --scale 1 --background 40,40,60 --time 1.5 \
 --     --controls '{"Moment": "Rest", "Squad": 2}' --dir <out>
--- Moment: Rest (everything landed, his numbers), Open (the screen going up 0.2 s in, for `rur-native sequence`).
+-- Moment: Rest (everything landed, his numbers), Tutorial (the same of the tutorial's run, for the checks),
+-- Picking (SHARE pressed on it: the two pictures; W the screen's width), Open (the
+-- screen going up 0.2 s in, for `rur-native sequence`).
 -- Squad: 1 to 4. Bought: true for a run something was bought in with Robux. Tutorial: the tutorial's run (with Squad 1).
+-- Photo: what the button under the squad's photo says, on the tutorial's (landed, or landing with Moment Open).
+-- Touch: as a touch screen has it.
 -- Arrow: the tutorial's arrow by LOBBY, landed. The stage behind is a still of the recovery bay
 -- (Assets/models/Lobby/RecoveryBay/preview/stage.png, its film's last frame) with stand-ins for avatars.
 -- rur reads the project file as plain JSON, so strip its comments into a copy first. The group-owned images 403
@@ -20,8 +24,12 @@ local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Controller = StarterPlayer.StarterPlayerScripts.Client.Controllers.LobbyEnteringController
 local Header = require(Controller.Header)
 local OffBoards = require(Controller.OffBoards)
+local Photo = require(Controller.Photo)
 local Squad = require(Controller.Squad)
 local Stats = require(Controller.Stats)
+local Pad = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Pad)
+local PhotoPicker = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.PhotoPicker)
+local SquadPrint = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.SquadPrint)
 
 local source = vide.source
 local create = vide.create
@@ -50,6 +58,10 @@ local SWAPS = {
 	[Icons.Pictures.Shard.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures19.png",
 	[Icons.Pictures.ShoppingBagWhite.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures24.png",
 	[Icons.Pictures.GearWhite.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures25.png",
+	[SquadPrint.PICTURE] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/cinematics/photo/preview/picture.png",
+	["rbxassetid://106376011376706"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/cinematics/photo/preview/scene_1.png",
+	["rbxassetid://96920354818907"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/cinematics/photo/preview/scene_2.png",
+	["rbxassetid://79776686776657"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/cinematics/photo/preview/scene_3.png",
 	[Icons.IMAGE] = ROOT .. "Icons.png",
 	[Icons.PANEL_TEXTURE] = ROOT .. "PanelTexture.png",
 }
@@ -90,23 +102,52 @@ local STAGE = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/Lobb
 
 local ACTIONS = {
 	Close = function() end,
+	OpenPicker = function() end,
 }
+
+-- A plain body to stand in for the avatar in the photo, posed as Utils/squadFigure has it (which needs a running game).
+local SKIN, SHIRT, TROUSERS = Color3.fromRGB(234, 184, 146), Color3.fromRGB(196, 62, 52), Color3.fromRGB(52, 74, 120)
+local ROOT = CFrame.new(-1.75, 3, 1.2) * CFrame.Angles(0, math.pi, 0)
+local LIMBS = {
+	{ Vector3.new(2, 2, 1), SHIRT, CFrame.new(-0.05, 0.005, 0.02) * CFrame.Angles(0.0871, -0.0681, 0) },
+	{ Vector3.one * 1.2, SKIN, CFrame.new(-0.035, 1.49, 0.21) * CFrame.Angles(0.2186, 0.3392, -0.0326) },
+	{ Vector3.new(1, 2, 1), SKIN, CFrame.new(1.42, 1.02, 0.075) * CFrame.Angles(2.9751, 0.066, -0.052) },
+	{ Vector3.new(1, 2, 1), SKIN, CFrame.new(-1.702, 0.24, 0.008) * CFrame.Angles(-0.2056, -0.0652, -0.4002) },
+	{ Vector3.new(1, 2, 1), TROUSERS, CFrame.new(0.601, -1.993, 0.057) * CFrame.Angles(-0.06, -0.0238, 0.0986) },
+	{ Vector3.new(1, 2, 1), TROUSERS, CFrame.new(-0.53, -1.999, -0.019) * CFrame.Angles(0.02, -0.0238, -0.0295) },
+}
+
+local function standIn(): Model
+	local body = Instance.new("Model")
+	for _, limb in LIMBS do
+		local part = Instance.new("Part")
+		part.Size = limb[1]
+		part.Color = limb[2]
+		part.CFrame = ROOT * limb[3]
+		part.Parent = body
+	end
+	return body
+end
 
 return {
 	vide = vide,
 	controls = {
-		Moment = { "Rest", "Open" },
+		Moment = { "Rest", "Open", "Tutorial", "Picking" },
 		Squad = 2,
 		-- Something bought with Robux in the run: OFF THE LEADERBOARDS at the bottom left.
 		Bought = false,
 		Tutorial = false,
 		Arrow = false,
+		Photo = { "Share", "Save" },
+		Touch = false,
+		W = 1920,
 	},
 	story = function(props)
 		local moment = props.controls.Moment()
 		local size = math.clamp(math.floor(props.controls.Squad()), 1, 4)
-		local isRest = moment == "Rest"
-		local isTutorial = props.controls.Tutorial()
+		local isRest = moment ~= "Open"
+		local isTutorial = moment == "Tutorial" or moment == "Picking" or props.controls.Tutorial()
+		local photo = if isTutorial then props.controls.Photo() else ""
 
 		local squad = table.create(size)
 		for index = 1, size do
@@ -160,7 +201,11 @@ return {
 			}),
 			Members = source(members),
 			TotalGems = source(16365),
+			Figure = source(if photo ~= "" then standIn() else nil),
+			PhotoAt = source(if photo == "" then math.huge elseif isRest then Photo.LANDS_AT else MOMENT_AT + 0.1),
+			MayShare = source(photo ~= "Save"),
 		}
+		if props.controls.Touch() then Pad.IsTouch(true) end
 
 		if not isRest then RunService.Heartbeat:Connect(function()
 			state.Now(os.clock())
@@ -202,6 +247,26 @@ return {
 			Header.Build(state, clock),
 			Stats.Build(state, clock, ACTIONS),
 			OffBoards.Build(state, clock),
+			Photo.Build(state, clock, ACTIONS),
+			if moment == "Picking"
+				then create("Frame")({
+					Name = "PhotoPicker",
+					Size = UDim2.fromScale(1, 1),
+					BackgroundTransparency = 1,
+					ZIndex = 20,
+					PhotoPicker.Build({
+						IsOpen = function()
+							return true
+						end,
+						Elapsed = elapsed,
+						Width = props.controls.W,
+						MayShare = state.MayShare,
+						Figure = state.Figure,
+						Pick = function() end,
+						Close = function() end,
+					}),
+				})
+				else nil,
 		})
 		swapImages(root)
 		if props.controls.Arrow() then

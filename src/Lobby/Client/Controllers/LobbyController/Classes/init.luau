@@ -17,6 +17,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
+local CardIcon = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.CardIcon)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local DetailParts = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.DetailParts)
 local AbilityPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.AbilityPicture)
@@ -88,17 +89,14 @@ local Layout = table.freeze({
 	RULE_WIDTH = 472,
 	-- The classes scroll in a window under the rule (Scrollbar.Window).
 	LIST_WINDOW_Y = 70,
-	-- A class card in the list (its top in the window's canvas, 84 in the panel), and inside it the glyph's box, the
-	-- rarity, the name and the EQUIPPED tag. Scrollbar.Room.CONTENT_FROM_RIGHT in from the panel's right, room for the
-	-- bar, which it takes back while the list fits (Scrollbar.Widen).
+	-- A class card in the list (its top in the window's canvas, 84 in the panel), and inside it, after its
+	-- picture (CardIcon), the rarity, the name and the EQUIPPED tag. Scrollbar.Room.CONTENT_FROM_RIGHT in
+	-- from the panel's right, room for the bar, which it takes back while the list fits (Scrollbar.Widen).
 	CLASS_CARD = Vector2.new(24, 14),
 	CLASS_CARD_SIZE = Vector2.new(455, 88),
 	-- 19 apart rather than his 10: an Operate card's brackets reach 10.6 px at a press (UI.md, "Brackets, picked and side
 	-- by side"), and two cards' corners crossed at his.
 	CLASS_CARD_STEP = 107,
-	GLYPH_BOX = Vector2.new(12, 12),
-	GLYPH_BOX_SIZE = Vector2.new(63, 64),
-	CLASS_GLYPH = 62,
 	RARITY = Vector2.new(92, 20),
 	RARITY_TEXT = 20,
 	CLASS_NAME = Vector2.new(92, 45),
@@ -163,17 +161,14 @@ local ABILITY_ROW_HALF = ABILITY_ROW_MIDDLE - Layout.ABILITY_LEFTS[1]
 -- with the top, and ABILITIES' price and its two slabs keep their place.
 local lift = panelTop.Lift(Layout.LIST.Y)
 
--- His colours that are not in the Palette, sampled off his art: the rules, the glyph box's face, a stat row's edge
--- and face, an unlit star, the price tag's edge, the ULT tag.
+-- His colours that are not in the Palette, sampled off his art: the rules, a stat row's edge and face, an unlit
+-- star, the price tag's edge, the ULT tag.
 local Colors = table.freeze({
-	GLYPH_BOX_FACE = Color3.fromRGB(40, 35, 60),
 	-- An unlit star, the same on every details panel (the weapons screen's).
 	STAR_OFF = Color3.fromRGB(61, 57, 76),
 	ULT = Color3.fromRGB(232, 176, 56),
-	-- His cards' edge is their accent this much darker, the glyph box's edge more; how far a card's face warms toward
-	-- its accent at the bottom.
+	-- His cards' edge is their accent this much darker; how far a card's face warms toward its accent at the bottom.
 	CARD_EDGE = 0.77,
-	GLYPH_BOX_EDGE = 0.65,
 	CLASS_TINT = 0.12,
 	DIM_TRANSPARENCY = 0.7,
 })
@@ -794,36 +789,17 @@ local function classCard(
 			Size = UDim2.fromScale(1, 1),
 			Hand.WashLayer(hand, 3, 2),
 			Components.Sheen(Hand.Sheen(hand, landed), 3),
-			create("Frame")({
-				Name = "GlyphBox",
-				Position = UDim2.fromOffset(Layout.GLYPH_BOX.X, Layout.GLYPH_BOX.Y),
-				Size = UDim2.fromOffset(Layout.GLYPH_BOX_SIZE.X, Layout.GLYPH_BOX_SIZE.Y),
-				BackgroundColor3 = Colors.GLYPH_BOX_FACE,
-				BorderSizePixel = 0,
+			CardIcon.Light({ Accent = rarity, Height = Layout.CLASS_CARD_SIZE.Y }),
+			Components.Picture(class.Icon, {
+				Name = "Glyph",
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = CardIcon.Place(Layout.CLASS_CARD_SIZE.Y),
+				Size = Components.PictureBox(CardIcon.Longest(Layout.CLASS_CARD_SIZE.Y)),
 				ZIndex = 4,
-				create("UICorner")({ CornerRadius = UDim.new(0, 2) }),
-				Components.Border(2, {
-					{ Name = "Edge", Px = 2, Color = shade(rarity, Colors.GLYPH_BOX_EDGE) },
-				}),
-				-- Holds the picture inside the edge.
-				create("Frame")({
-					Name = "Face",
-					Position = UDim2.fromOffset(2, 2),
-					Size = UDim2.new(1, -4, 1, -4),
-					BackgroundTransparency = 1,
-					BorderSizePixel = 0,
-					create("UICorner")({ CornerRadius = UDim.new(0, 1) }),
-					Components.Picture(class.Icon, {
-						Name = "Glyph",
-						AnchorPoint = Vector2.new(0.5, 0.5),
-						Position = UDim2.fromScale(0.5, 0.5),
-						Size = Components.PictureBox(Layout.CLASS_GLYPH),
-						create("UIScale")({
-							Scale = function()
-								return 1 + Gesture.PICTURE_RISE * hand.Rise()
-							end,
-						}),
-					}),
+				create("UIScale")({
+					Scale = function()
+						return 1 + Gesture.PICTURE_RISE * hand.Rise()
+					end,
 				}),
 			}),
 			-- The rarity and the name lettered in the rarity's colour.

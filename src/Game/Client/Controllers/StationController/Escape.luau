@@ -135,6 +135,8 @@ local Tune = table.freeze({
 	-- The planet's turning is about this axis in its own frame (Climb.Turned).
 	PLANET_AXIS = Vector3.new(0.3, 0, 1).Unit,
 	GLASS = 0.85,
+	-- When its cabin is made (scene 11's seconds), clear of the planet's frame.
+	CABIN_AT = 1.1,
 	-- The planet's pictures are in after this many seconds drawn.
 	PLANET_WARM = 1.6,
 	-- The photo's set, far out of sight (Photo).
@@ -946,6 +948,25 @@ local function faceLight(at: CFrame, host: BasePart)
 end
 
 -- Out of the world into the pod at the window: the cabin stood apart, lit as inside, the planet ahead and below.
+-- The cabin the climb is seen in, out of the world: shut, as a pod in space is, its glass cleared so its rider is seen
+-- through it.
+local function newCabin(escape: TEscape): dropPodRig.TRig?
+	local cabin = dropPodRig.New()
+	if not cabin then return nil end
+	dropPodRig.Place(cabin, Fall.CABIN)
+	dropPodRig.Name(cabin, escape.Args.Name)
+	dropPodRig.Legs(cabin, 0)
+	dropPodRig.Visor(cabin, 0)
+	local glass = cabin.Model:FindFirstChild("Glass")
+	if glass and glass:IsA("BasePart") then glass.Transparency = Tune.GLASS end
+	dropPodRig.Ramp(cabin, 0)
+	dropPodRig.Cabin(cabin, 1)
+	dropPodRig.Lamp(cabin, 1)
+	dropPodRig.Lights(cabin, dropPodRig.LIGHTS)
+	dropPodRig.Slit(cabin, dropPodRig.Colors.Ready)
+	return cabin
+end
+
 local function goInside(escape: TEscape)
 	if escape.IsInside then return end
 	escape.IsInside = true
@@ -966,23 +987,8 @@ local function goInside(escape: TEscape)
 	faceLight(CFrame.identity, holder)
 	holder.Parent = Workspace
 	escape.FaceLight = holder
-	local cabin = dropPodRig.New()
-	if cabin then
-		dropPodRig.Place(cabin, Fall.CABIN)
-		dropPodRig.Name(cabin, escape.Args.Name)
-		dropPodRig.Legs(cabin, 0)
-		-- Shut, as a pod in space is, its glass cleared so its rider is seen through it.
-		dropPodRig.Visor(cabin, 0)
-		local glass = cabin.Model:FindFirstChild("Glass")
-		if glass and glass:IsA("BasePart") then glass.Transparency = Tune.GLASS end
-		dropPodRig.Ramp(cabin, 0)
-		dropPodRig.Cabin(cabin, 1)
-		dropPodRig.Lamp(cabin, 1)
-		dropPodRig.Lights(cabin, dropPodRig.LIGHTS)
-		dropPodRig.Slit(cabin, dropPodRig.Colors.Ready)
-		cabin.Model.Parent = Workspace
-	end
-	escape.Cabin = cabin
+	local cabin = escape.Cabin
+	if cabin then cabin.Model.Parent = Workspace end
 	escape.CabinFrame = Fall.CABIN
 	escape.Drive = if cabin then Climb.New(cabin, roundAt(T.CUT_SPACE)) else nil
 	if escape.Planet then Planet.Ghost(escape.Planet, nil) end
@@ -1400,6 +1406,9 @@ function Escape.Step(escape: TEscape, dt: number): (CFrame, number)
 		escape.Planet = planet
 	end
 
+	-- So does the cabin, out of the world.
+	if once(escape, "cabin", Tune.CABIN_AT) then escape.Cabin = newCabin(escape) end
+
 	-- Scene 12.
 	if once(escape, "rush", T.CUT_SPACE - Climb.RUSH_LEAD) then Climb.Rush() end
 	if once(escape, "inside", T.CUT_SPACE) then
@@ -1556,6 +1565,9 @@ local function strike(escape: TEscape)
 	Look.LiftOff(nil)
 	dropGhosts(escape)
 	goOut(escape)
+	-- Made under scene 11 and never gone into.
+	if escape.Cabin then dropPodRig.Destroy(escape.Cabin) end
+	escape.Cabin = nil
 	if escape.Planet then Planet.Destroy(escape.Planet) end
 	escape.Planet = nil
 	if escape.Pod then dropPodShow.Destroy(escape.Pod) end

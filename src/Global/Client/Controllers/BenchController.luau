@@ -8,6 +8,8 @@ local AdminController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.C
 local LoadingGate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.LoadingGate)
 local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
 
+local READY_SECONDS = 30
+
 local BenchController = {}
 
 NetworkMeta.Server.Console.Bench.On(function(order)
@@ -26,6 +28,12 @@ NetworkMeta.Server.Console.Bench.On(function(order)
 	while not LoadingGate.IsLifted do
 		task.wait(0.5)
 	end
+	-- Lifted by itself or by a skip before the place was ready, its screens are not all registered yet.
+	local lateFor = 0
+	while not LoadingGate.IsReady and lateFor < READY_SECONDS do
+		lateFor += task.wait(0.5)
+	end
+	if lateFor > 0 then warn(string.format("[bench] the place was ready %.1f s after its screen lifted", lateFor)) end
 	Runner.Run(Cases.Build(), order.Filter, Kit.TakeOffAll, if Cases.MapName then Cases.MapName() else nil)
 end)
 

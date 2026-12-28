@@ -939,7 +939,7 @@ local function tryOut(): TSection
 			{
 				Id = "Tutorial",
 				Name = "TUTORIAL",
-				About = "Plays the tutorial again. Your Revolver and your Decoy's levels go back to a new player's.",
+				About = "Plays the tutorial again. Your Revolver and your Decoy's levels go back to a new player's; its results alone change nothing.",
 				Verb = "PLAY",
 				Icon = EIcons.PlayCrest,
 				Accent = "Green",
@@ -950,6 +950,7 @@ local function tryOut(): TSection
 					Options = {
 						{ Word = "THE LOBBY", Value = "on" },
 						{ Word = "THE START", Value = "run" },
+						{ Word = "ONLY ITS RESULTS", Short = "RESULTS", Value = "results" },
 					},
 				},
 				IsDangerous = true,

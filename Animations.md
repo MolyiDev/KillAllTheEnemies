@@ -3789,7 +3789,7 @@ frame 0.119 studs against 0.078).
 - **His face at rest is `Content`**, never Neutral's flat mouth: out of a laugh only the eyes open, over 0.32 s, and the smile stays.
 - The photo of scene 12 plays SnapLeft, SixSeven and `Cheese` (Wow's jump with both hands beside his face: straight up, they left the picture).
   **The print is an uploaded picture of that same moment**: a change to anything in its last frame needs `photo.sh picture`, `picture_upload.py --go`
-  and `Print.PICTURE`, or the photo in the hand is not the one that was taken. `photo.sh` films it with these clips. `ids.json`'s
+  and `SquadPrint.PICTURE`, or the photo in the hand is not the one that was taken. `photo.sh` films it with these clips. `ids.json`'s
   `RobotAxleSecond` and `TraderRobot/versions/axle1` hold the clips before.
 
 ## 66. The Mythic Chest's clips: a box that flies on a dragon's measured wingbeat, its clips as functions of time on its own generator (2026-12-18, four rounds, filmed in ror over its pit, round 4 judged good by the user, uploaded and wired the same day)
@@ -4058,7 +4058,7 @@ be"; no hand on the photo's corner; "BRAVO + GOOBER + ME" took the feeling out o
 - **Only Studio proves what the engine draws** (0.752, 2026-12-21; ree and ror drew all three): a ViewportFrame in a
   SurfaceGui standing in the Workspace draws nothing (the gui goes in the PlayerGui with an `Adornee`); an EditableImage
   draws nothing on a Humanoid's own Head, though an uploaded picture does (`bravoFace.Wear` puts the face on a clear shell
-  over the head); and an image fetched by PreloadAsync still comes in late the first time it is drawn (`Print` draws it
+  over the head); and an image fetched by PreloadAsync still comes in late the first time it is drawn (`SquadPrint` draws it
   unseen under the letterbox first).
 - **In and out of a memory**: the swap to the live set is under the light the paper catches; the moment is then alive
   inside the same paper on the same grid, and the paper clears. The way back is under the shutter's flash.

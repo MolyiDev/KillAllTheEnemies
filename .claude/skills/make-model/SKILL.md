@@ -159,6 +159,7 @@ From the user's own corrections:
    sides). The number sorts, the eye decides: 3% ragged was sent back. `bands.py` for every ring, groove and level. `bent.py`: 0 flats whose pixels lean left then right.
    **On a repaint of anything they have seen**: `python3 tools/models/marks.py <original> <now> --top 30 --sheet out.png` against the ORIGINAL, every patch looked at: made straight is fine, gone or moved is not. Then the whole model, original beside now, front, back, over, under.
    **`python3 tools/models/seams.py <model>.bbmodel`**: 0 slivers (a side under half a pixel out of the one it meets reads as a mistake; the SCAR's sight, sent back twice).
+   **`python3 tools/models/finish.py <model>.bbmodel`** says 0: a big block left square along its length among bevelled ones, two parts flickering in one plane, a part that ends in the middle of a painted hole, a bright tip that ends at two heights or misses a side.
 2. **The kind's own checks**: `check_winding.py` (guns; Roblox draws one side of a face), `unseen.py` or the kit's
    survey, the worn kit's fit counts and `Assets/models/Equipment/check_faces.py` (flicker), `tools/pixel_density.py`
    with `--units` and `--scale` (8 a stud as the game draws it, 20 for held things).
@@ -207,6 +208,8 @@ Renders in the kit's `preview/` (kept, not scratch), sent inline with SendUserFi
 - beside its family at the same scale;
 - in the hand or on the R6 body, as it is held or worn; opened, posed or at each size if it moves or grows;
 - variants side by side on one sheet.
+
+The user comments on its parts in Blockbench (`tools/blockbench/README.md`): the tab holds the version shown.
 
 The report, short: the idea in two lines; what each reference gave; triangles, bones and pieces against the budget
 with the three lean lists; `check.py`'s counts and the `.allow` lines; what is ready for animation (bones, pivots);

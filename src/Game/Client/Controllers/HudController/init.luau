@@ -3066,7 +3066,8 @@ HudController.OnStart = function()
 	local luckyDap = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.luckyDap)
 	local EDapLuck = require(ReplicatedStorage.Types.Enums.EDapLuck)
 	KeybindsController.Bind(EKeybinds.AutoSkip, function(isDown: boolean, input: InputObject)
-		if EmotesController.Wheel.Acts(isDown, input) then actions.ToggleAutoSkip() end
+		-- Never under a scene: with its switch out of sight, a press meant for the wheel turned it on unseen.
+		if isUiShown() and EmotesController.Wheel.Acts(isDown, input) then actions.ToggleAutoSkip() end
 	end)
 	-- A super or a mega dap, for the whole squad, slammed down on its blast.
 	luckyDap.OnBlast(EmotesController, function(pair, names: string)

@@ -18,6 +18,8 @@ local Sprites = table.freeze({
 	FATFRAME = "rbxassetid://75984748419851",
 })
 local Tune = table.freeze({
+	-- Rocks made between two pauses, each with three tails: some 2 ms on a phone.
+	ROCKS_A_TURN = 3,
 	-- Each rock's size (times the model's) and how far out it starts, how long its tail is, its fall's seconds (times
 	-- the rain's) and its tumble (radians a second).
 	SIZE_MIN = 5,
@@ -211,7 +213,8 @@ local function attachment(): Attachment
 end
 
 -- The rain over `planet`, its rocks `seconds` in the air (times their own); nil with no meteor model in the place.
-function Rain.New(parent: Instance, planet: Planet.TPlanet, seconds: number): TRain?
+-- `pause` is called between a few of its pieces (made at once, they held the drop's first frame).
+function Rain.New(parent: Instance, planet: Planet.TPlanet, seconds: number, pause: () -> ()): TRain?
 	local models = ReplicatedStorage:FindFirstChild("Models")
 	local events = if models then models:FindFirstChild("Events") else nil
 	local meteor = if events then events:FindFirstChild("Meteor") else nil
@@ -275,10 +278,12 @@ function Rain.New(parent: Instance, planet: Planet.TPlanet, seconds: number): TR
 			IsDown = false,
 			IsSeen = false,
 		})
+		if #rocks % Tune.ROCKS_A_TURN == 0 then pause() end
 	end
 	local bursts = table.create(Tune.BURSTS)
 	for i = 1, Tune.BURSTS do
 		bursts[i] = burst(folder)
+		pause()
 	end
 	return { Folder = folder, Rocks = rocks, Bursts = bursts, Next = 1, Clock = 0 }
 end

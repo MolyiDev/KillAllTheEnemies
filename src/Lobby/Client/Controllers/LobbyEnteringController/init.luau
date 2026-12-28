@@ -1,26 +1,33 @@
 -- The results of the last run, back in the lobby (UIMatt.md, Lobby Entering): the server sends the run the profile
 -- holds as it loads (Results.Show), whether the player came back from it or walked out of it and came in again, and
 -- LOBBY drops it (Results.Dismiss). The camera goes to the station's recovery bay (Stage), where the squad's pods come
--- home and they step out under their tags (Squad); Header and Stats are over it. This owns the state, loads the squad's avatars, cuts to black
--- and back across each jump of the camera, and drives the stage and the clock.
+-- home and they step out under their tags (Squad); Header and Stats are over it, and after the tutorial the squad's old
+-- photo, to share (Photo, UI/PhotoPicker). This owns the state, loads the squad's avatars, cuts to black and back
+-- across each jump of the camera, and drives the stage and the clock.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
-local Conch = require(ReplicatedStorage.Packages.conch)
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local vide = require(ReplicatedStorage.Packages.vide)
 local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
 -- Through PlayerScripts, the copy that runs: requiring the StarterPlayer one would load a second controller.
 local ProfileController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.ProfileController)
 local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GamepadController)
+local photoShare = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.photoShare)
+local printShot = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.printShot)
+local squadFigure = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.squadFigure)
+local HeldPictures = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.HeldPictures)
 local LoadingGate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.LoadingGate)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local PhotoPicker = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.PhotoPicker)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
+local SquadPrint = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.SquadPrint)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Header = require(script.Header)
 local OffBoards = require(script.OffBoards)
+local Photo = require(script.Photo)
 local Squad = require(script.Squad)
 local Stage = require(script.Stage)
 local Stats = require(script.Stats)
@@ -28,7 +35,6 @@ local Types = require(script.Types)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local classAvatar = require(script.Parent.Parent.Utils.classAvatar)
-local photoTest = require(script.Parent.Parent.Utils.photoTest)
 local fitBody = require(ReplicatedStorage.GlobalShared.Utils.Functions.fitBody)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
@@ -53,7 +59,13 @@ local Timing = table.freeze({
 	CUT_CLOSE = 0.35,
 	-- The cut starts lifting.
 	LIFTS = 0.05,
+	-- The longest the photo's picture and their avatar are waited for: past it there is none.
+	PHOTO_WAIT = 10,
 })
+-- Whether the tutorial's results offer the squad's photo: false, and they are as they were without it.
+local HAS_PHOTO = true
+-- What a friend who joins through a shared photo carries (JoinData).
+local PHOTO_LAUNCH = "SquadPhoto"
 local RENDER_STEP = "LobbyEnteringStage"
 
 local LobbyEnteringController = {}
@@ -67,6 +79,11 @@ local state: Types.TState = {
 	Record = source(nil :: TProfile.TMatchRecord?),
 	Members = source({} :: { Types.TMember }),
 	TotalGems = source(0),
+	Figure = source(nil :: Model?),
+	PhotoAt = source(math.huge),
+	MayShare = source(false),
+	IsPicking = source(false),
+	PickedAt = source(-math.huge),
 }
 
 -- Whether the results are up, for the lobby's screen to step aside (LobbyController's cover).
@@ -75,6 +92,11 @@ LobbyEnteringController.IsOpen = state.IsOpen
 -- Counts the records shown: an avatar that loads for one already gone is thrown away.
 local generation = 0
 local isStaged = false
+-- What the photo draws next held ready, while a tutorial's results are up; the captures asked for so far, one for each
+-- look; and whether one is being taken.
+local held: { ImageLabel } = {}
+local shots: { [SquadPrint.TKind]: photoShare.TShot } = {}
+local isTaking = false
 
 -- The screen's sounds: each piece adds its own beats (the bay's own are its pods', Stage's).
 local score = uiSounds.NewScore()
@@ -129,6 +151,7 @@ local function startSounds()
 	Header.Score(state, score)
 	Squad.Score(state, score)
 	Stats.Score(state, score)
+	Photo.Score(state, score)
 end
 
 local function stepSounds()
@@ -198,9 +221,75 @@ local function loadAvatar(member: Types.TMember, shownGeneration: number)
 	end)
 end
 
+local function clearPhoto()
+	local figure = state.Figure()
+	vide.batch(function()
+		state.Figure(nil)
+		state.PhotoAt(math.huge)
+		state.IsPicking(false)
+		state.PickedAt(-math.huge)
+	end)
+	if figure then figure:Destroy() end
+	HeldPictures.LetGo(held)
+	table.clear(shots)
+end
+
+local function setPicking(isPicking: boolean)
+	vide.batch(function()
+		state.IsPicking(isPicking)
+		state.PickedAt(state.Now())
+	end)
+end
+
+-- Lays the squad's old photo down once it is whole: its picture in, and `member`, the player, in it. Yields.
+local function layPhoto(member: Types.TMember, shownGeneration: number)
+	held = HeldPictures.Hold({ SquadPrint.PICTURE }, Photo.WIDTH)
+	local waitUntil = os.clock() + Timing.PHOTO_WAIT
+	local mayShare = photoShare.MayShareAsync()
+	while member.LoadedAt() == math.huge or not HeldPictures.IsReady(held) do
+		if shownGeneration ~= generation or os.clock() > waitUntil then return end
+		task.wait()
+	end
+	if shownGeneration ~= generation or not state.IsOpen() then return end
+
+	local avatar = member.Avatar()
+	local figure = if avatar then squadFigure.Of(avatar) else nil
+	if not figure then return end
+	vide.batch(function()
+		state.MayShare(mayShare)
+		state.PhotoAt(math.max(elapsed(), Photo.LANDS_AT))
+		state.Figure(figure)
+	end)
+	-- Laid down it draws its own picture: now the two to pick from, while the results are read.
+	HeldPictures.LetGo(held)
+	held = HeldPictures.Hold(SquadPrint.SCENE, PhotoPicker.PIECE_WIDTH)
+end
+
+-- Asks Roblox to share the photo as `kind`, or to save it where it does not let them share. Captured the first time,
+-- and kept for the next while the results are up. Yields.
+local function sharePhotoAsync(kind: SquadPrint.TKind, shownGeneration: number)
+	local shot = shots[kind]
+	if not shot then
+		local figure = state.Figure()
+		shot = if figure then printShot.TakeAsync(kind, figure, Stage.Look) else nil
+		if not shot or shownGeneration ~= generation or not state.IsOpen() then return end
+		shots[kind] = shot
+	end
+
+	if state.MayShare() then
+		local isAsked, err = photoShare.Share(shot, PHOTO_LAUNCH)
+		if isAsked then return end
+		warn(`[LobbyEnteringController] the photo cannot be shared: {err}`)
+		state.MayShare(false)
+	end
+	local isAsked, err = photoShare.Save(shot)
+	if not isAsked then warn(`[LobbyEnteringController] the photo cannot be saved: {err}`) end
+end
+
 local function show(record: TProfile.TMatchRecord)
 	generation += 1
 	clearAvatars()
+	clearPhoto()
 
 	local slots, turns, mvp = Squad.Arrange(record.Squad)
 	local members = table.create(#record.Squad)
@@ -236,6 +325,8 @@ local function show(record: TProfile.TMatchRecord)
 	for _, member in members do
 		task.spawn(loadAvatar, member, generation)
 	end
+	-- The tutorial is played alone: its one member is them.
+	if HAS_PHOTO and record.TutorialGold and members[1] then task.spawn(layPhoto, members[1], generation) end
 end
 
 local actions: Types.TActions = {
@@ -254,10 +345,32 @@ local actions: Types.TActions = {
 		task.delay(Timing.CLOSE + Timing.CUT_CLOSE + 0.05, function()
 			if closedGeneration ~= generation or state.IsOpen() then return end
 			clearAvatars()
+			clearPhoto()
 			state.Members({})
 		end)
 	end,
+	OpenPicker = function()
+		if isTaking or not state.IsOpen() then return end
+		setPicking(true)
+		uiSounds.Play("Open")
+	end,
 }
+
+local function closePicker()
+	if not state.IsPicking() then return end
+	setPicking(false)
+	uiSounds.Play("Back")
+end
+
+local function pick(kind: SquadPrint.TKind)
+	if isTaking then return end
+	isTaking = true
+	setPicking(false)
+	task.spawn(function()
+		sharePhotoAsync(kind, generation)
+		isTaking = false
+	end)
+end
 
 LobbyEnteringController.Close = actions.Close
 
@@ -285,25 +398,21 @@ ServerNetworkResults.Show.On(function(record: TProfile.TMatchRecord)
 end)
 
 LobbyEnteringController.OnStart = function()
-	Conch.register("photo", {
-		permissions = {},
-		description = "Capture the squad's old photo with you in it, and try Roblox's share menu and SAVE on this device",
-		arguments = function() end,
-		callback = function()
-			-- The last run's results hold the camera.
-			actions.Close()
-			while isStaged do
-				task.wait()
-			end
-			photoTest.RunAsync()
-		end,
-	})
 	-- On a pad: the selection on LOBBY, and B does what it does.
 	GamepadController.Screen({
 		Name = "LastRun",
 		IsOpen = state.IsOpen,
 		Close = actions.Close,
 		First = GamepadController.FirstIn("LobbyEntering", { "Lobby" }),
+		Root = GamepadController.RootOf("LobbyEntering"),
+	})
+	GamepadController.Screen({
+		Name = "SharePhoto",
+		Gui = "PhotoPicker",
+		IsOpen = state.IsPicking,
+		Close = closePicker,
+		First = GamepadController.FirstIn("PhotoPicker", { "FullPicture" }),
+		Root = GamepadController.RootOf("PhotoPicker"),
 	})
 	ProfileController.OnChanged:Connect(function()
 		state.TotalGems(ProfileController.Gems)
@@ -353,6 +462,7 @@ LobbyEnteringController.OnStart = function()
 				Header.Build(state, clock),
 				Stats.Build(state, clock, actions),
 				OffBoards.Build(state, clock),
+				Photo.Build(state, clock, actions),
 			}),
 			create("Frame")({
 				Name = "Cut",
@@ -365,6 +475,41 @@ LobbyEnteringController.OnStart = function()
 				Visible = function()
 					return cut() < 0.999
 				end,
+			}),
+		})
+	end, LocalPlayer:WaitForChild("PlayerGui"))
+
+	-- Over the tutorial's arrow by LOBBY and GOOBER's line (LobbyTutorialController), and the notch too.
+	local function sincePicked(): number
+		return state.Now() - state.PickedAt()
+	end
+	vide.mount(function()
+		return create("ScreenGui")({
+			Name = "PhotoPicker",
+			ResetOnSpawn = false,
+			ScreenInsets = Enum.ScreenInsets.None,
+			ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+			DisplayOrder = 60,
+			Enabled = function()
+				return state.IsPicking() or sincePicked() < ScreenMotion.LEAVE_SECONDS
+			end,
+			create("Frame")({
+				Name = "Root",
+				BackgroundTransparency = 1,
+				Size = function()
+					local scale = state.Scale()
+					return UDim2.fromScale(1 / scale, 1 / scale)
+				end,
+				create("UIScale")({ Scale = state.Scale }),
+				PhotoPicker.Build({
+					IsOpen = state.IsPicking,
+					Elapsed = sincePicked,
+					Width = state.Width,
+					MayShare = state.MayShare,
+					Figure = state.Figure,
+					Pick = pick,
+					Close = closePicker,
+				}),
 			}),
 		})
 	end, LocalPlayer:WaitForChild("PlayerGui"))

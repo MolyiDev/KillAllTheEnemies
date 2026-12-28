@@ -166,6 +166,16 @@ def outdated(catalog, there):
             if badge["badgeId"] in live and live[badge["badgeId"]] != (badge["name"], badge["description"])]
 
 
+def repaint(names, catalog, key):
+    """Only the pictures of badges already on Roblox: their words are the same, so outdated() never sees them."""
+    for name in names:
+        badge = next((badge for badge in catalog["badges"] if badge["name_in_code"] == name), None)
+        if not badge or not badge["badgeId"]:
+            raise RuntimeError(f"{name}: no such badge on Roblox")
+        request(ICON.format(badge["badgeId"]), key, *multipart({}, "Files", badge["icon"]))
+        print(f"{badge['name']}: {badge['badgeId']} has its new picture", flush=True)
+
+
 def update(badge, key):
     """Its picture, then its words: they are what outdated() sees, so a run cut short between the two does both again."""
     try:
@@ -215,6 +225,7 @@ def main():
     parser.add_argument("--create", action="store_true", help="make them; without it nothing is made")
     parser.add_argument("--max-cost", type=int, default=0, help="Robux this run may spend in all (0)")
     parser.add_argument("--limit", type=int, help="make at most this many")
+    parser.add_argument("--pictures", nargs="+", metavar="NAME", help="put these badges' pictures on again (free), nothing else")
     args = parser.parse_args()
     if args.max_cost < 0 or (args.limit is not None and args.limit < 1):
         parser.error("--max-cost is 0 or more, --limit 1 or more")
@@ -222,6 +233,9 @@ def main():
     catalog = json.loads(CATALOG.read_text())
     universe = catalog["universeId"]
     check(catalog)
+    if args.pictures:
+        repaint(args.pictures, catalog, api_key())
+        return
     there = badges_there(universe)
     found = reconcile(catalog, there)
     left = [badge for badge in catalog["badges"] if not badge["badgeId"]]

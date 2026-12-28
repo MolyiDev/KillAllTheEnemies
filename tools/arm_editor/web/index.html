@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Arm editor</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{ "imports": { "three": "./three/three.module.min.js" } }</script>
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<header>
+	<div class="weapon">
+		<button id="previous" title="Previous weapon ( [ )">&#x2190;</button>
+		<button id="next" title="Next weapon ( ] )">&#x2192;</button>
+		<h1 id="name"></h1>
+		<span id="tag" class="tag" hidden>NEW MODEL</span>
+	</div>
+	<div class="switch" role="group">
+		<button id="held">HELD</button><button id="aimed">AIMED</button>
+	</div>
+	<button id="before" title="Shows the arms as they were (B)">SHOW BEFORE</button>
+	<span class="gap"></span>
+	<button id="undo" title="Ctrl+Z">Undo</button>
+	<button id="redo" title="Ctrl+Shift+Z">Redo</button>
+	<button id="reset" title="Puts this weapon's arms back to what they were. Undo brings yours back.">Reset weapon</button>
+	<button id="save" title="Ctrl+S">Save</button>
+	<button id="send" class="main">SEND TO CLAUDE</button>
+</header>
+<aside id="list">
+	<input id="search" type="search" placeholder="Search" autocomplete="off" spellcheck="false">
+	<nav id="weapons"></nav>
+	<footer><button id="refresh" title="Reads the weapons again, after a model or a hold has changed">Reload the models</button><p id="out"></p></footer>
+</aside>
+<main id="stage">
+	<canvas id="canvas"></canvas>
+	<section class="view" id="first"><h2>First person</h2><div id="crosshair"></div></section>
+	<section class="view" id="left"><h2>From the left</h2><button class="home">Reset view</button></section>
+	<section class="view" id="below"><h2>From below</h2><button class="home">Reset view</button></section>
+	<section id="panel">
+		<div class="card arm" data-side="Left"></div>
+		<div class="card arm" data-side="Right"></div>
+		<div class="card" id="checks">
+			<h3>Checks</h3>
+			<ul id="warnings"></ul>
+			<p class="help tall">Drag the round points in any view: a <b>hand</b> moves the arm, a <b>shoulder</b> turns it round its hand. Drag beside them in the two outside views to look round, and zoom with the wheel.</p>
+			<p class="help"><b>Arrows</b> move the chosen point, <b>Page Up</b> and <b>Page Down</b> push and pull it. <b>Shift</b> bigger, <b>Ctrl</b> finer.</p>
+		</div>
+	</section>
+</main>
+<div id="message" role="status"></div>
+<dialog id="sent">
+	<h3 id="sentTitle"></h3>
+	<p id="sentText"></p>
+	<textarea id="line" readonly rows="3"></textarea>
+	<div><button id="copy">Copy again</button><button id="close" class="main">Close</button></div>
+</dialog>
+</body>
+</html>

@@ -669,8 +669,8 @@ Tools: `Assets/models/Guns/preview/viewmodel/round-rivals/` (`R` below).
    for a rifle, the Pistol's for a pistol, the Launcher's for a tube.
 4. **Search instead of guessing**: a loop in the holds file over `LeftAhead`, `LeftSide`, `LeftDrop`, `Left` and `Arm`
    (names `"AK-47#1"`, ...) and `--best 5`. A hundred take about a minute.
-5. **Look from outside too** (`ror video <folder>/record/scene.rbxm --camera ...` from the left and from below): that is where a hand
-   off its grip shows.
+5. **Look from outside too, every time: from the eye a wrong left arm looks right** (`ror video <folder>/record/scene.rbxm --camera ...` from the left and from below): that is where a hand
+   off its grip shows: `round-rivals/outside.py` draws the four views.
 6. **Film it** beside the game's: `R/film.sh before|after`, joined by `R/join.sh`. Look at frames of it fired, run, turned and
    heated.
 7. **Show**: reference, now, new, held and with the right click, close enough to read. Then wait for the yes.
@@ -680,11 +680,26 @@ Tools: `Assets/models/Guns/preview/viewmodel/round-rivals/` (`R` below).
 
 | What `try_hold.py` prints | The bar |
 | --- | --- |
-| `in hand` | 80% of the grip and up; 65% on a thin gun with thin arms. A pistol's second hand holds the first one |
-| `through` | under 5% or so, and never a drum or a magazine |
+| `in hand` | right hand 80% and up. A long gun's left hand cups the wood from below, a quarter of the fist up in it (the table under this one): this number is counted round the model's mark, so it says nothing once the hand is moved along the gun. A front grip is held whole, 80% (`HELD` in the holds file says where it is). A pistol's second hand holds the first one |
+| `left arm .. down .. out` | **10 to 11 degrees down, nearly level, and 21 to 25 out** (the user's own picks). `Left` = (-4.036, -2.881, 8.756) |
+| `of its widths along the gun` | up to 1.8 on a level arm: it runs along under the gun, touching little of it |
+| `through` | under 5% or so, and never a drum. Their AK's arm brushes its magazine; elsewhere the hand goes further forward until it does not |
 | `arms` | under 1%, except a pistol's two hands |
-| `cut end` | under 0 |
+| `cut end` | up to 0.2: the arm's square end may show at the bottom of the screen, as it does on three of their four picks. The right arm's never |
 | `arm/gun` | about 1.5 to 2.2; a gun wider than its arms is lower and right too |
+
+**The left arm of a long gun, from the four the user posed** (AK-47, Assault Rifle, Double Barrel, Pump Shotgun; 2026-12-28, `tools/arm_editor`). Mine had pointed 21 to 28 degrees down with half the fist and more in the wood.
+
+| | Their pick |
+| --- | --- |
+| Shoulder | one point for all: `Left` = (-4.036, -2.881, 8.756), x -4.5 on the wide Double Barrel |
+| Fist's top corner over the gun's underside | 0.21 to 0.31 of the arm's thickness |
+| Fist's middle left of the gun's | 0.23 to 0.32 of it (`LeftSide` about 0.075) |
+| Hand ahead of the right one | 0.8 to 0.92 studs, 1.32 on the pump: the front half of the wood |
+| Right arm | left as it was |
+
+Carried to the others (`R/round47_src/holds.py`, and `hold.py` of the SCAR, Sniper, SMG): a magazine in the way = the hand further forward, then the shoulder further out (SMG, x -5.5), and steeper only when nothing else clears it
+(the Grenade Launcher's drum, 18 degrees). Two hands on one grip: the live Pistol's arms. Two grips under a big body (Laser Cannon, Frog and Shark Launchers): a fist round each, top at the body's underside, `Fist` set so that arm and gun are one scale.
 
 **What the user corrected, in the order it came**: the wrong handle held; an arm through the drum; hands overlapping; arms too thick, too
 far left, endless; hands beside the grip; the gun pointing left of the middle; motion too smooth, then too much a copy; arms from below;

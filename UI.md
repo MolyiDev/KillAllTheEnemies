@@ -579,12 +579,21 @@ part, made once for every screen.
 | Tabs that pick what a screen shows | `GlobalClient.UI.TabBar` | plates, pink slab, gold words, header rule, the pick's gesture; the daily screen's header is the model |
 | Lines, window / panel / section titles, gold info words | `GlobalClient.UI.Heading` | `Rule`, `Title("Window" / "Panel" / "Section")`, `Info`, `Look` |
 | A details panel's ?, cost block, SHOW / HIDE, a slab's glyph and spaced word | `GlobalClient.UI.DetailParts` | the weapons screen is the model |
+| A wide card's icon, before its words | `GlobalClient.UI.CardIcon` | no tile: the picture straight on the card at 0.77 of its height, a soft light in the card's colour behind it (`Light`, `Longest`, `Place`); the index's pages are the model |
 | A stat, a bonus | `GlobalClient.UI.StatParts` | `Meter`, `Bonus` (`IsStacked`), `LevelRow` |
 | The way out | `ExitButton.Build` driven by `ScreenMotion.Gone` | one spot on every screen |
 | A paid random prize's odds | `GlobalClient.UI.OddsPanel` | the black market's RESTOCK is the model for rarities, the spins' SPIN ODDS for prizes |
 | A question over a screen (a confirm, a warning, a last offer) | `GlobalClient.UI.Dialog` | the settings' RESET ALL is the model: the tile and its ring, the title, a few words, a quiet way back on the left, the answer on the right (`Dialog.Slab`, or a price) |
 | A countdown's words | `formatCountdown` (`GlobalShared.Utils.Functions`) | "6D 2H", "13H 24M", "45S" |
 | A word on colour (a header over a card's edge, a price, NEW BEST, a count) | `Components.Tag`; stamped on, `UI/Stamp` (`IsHeader` for a card's header) | the gloss plate CLAIMED and COMPLETE wear, never a flat Frame with a label |
+
+**An icon never stands in a square of its own on a card** (the user, 2026-12-27, of the index's pages: "I don't like the
+squares background for the icons"; rendered in rur, not playtested). A flat dark tile with a thin edge read as a hole in the
+gloss, framed the picture twice and kept it small. Five screens each drew their own: the index's pages, ALL CLASSES, a
+class's passive, LEVEL REWARDS and the lobby's notice, all `CardIcon` now. Picked over the picture breaking out of the card
+(in a list each touches the next), the card's end in solid colour (it fights the name, and a pink icon is lost on pink) and
+a gloss tile (still boxed, still small): `Assets/ui/index/preview/icon-tile`. A square round a player's face stays: it
+frames a photo.
 
 **The motion (`ScreenMotion`):**
 
@@ -7553,6 +7562,33 @@ top-left one** (Daily on today's reward, SPIN on the spin button).
   the top; left / right move a slider (held: again after 0.35 s, then every 0.06 s, saved on release) or set a switch;
   A flips a switch, Y resets the row.
 - A held upgrade card keeps open thick corners over its frame (closed, they read as the frame).
+
+### Every move lands where it is pushed (2026-12-28, every lobby screen walked in Studio with the emulated pad)
+
+The user's test of a controller check: right selects what is at the right, left what is at the left, up, down and the
+stick's diagonals too. `python3 tools/studio_pad_walk.py lobby` presses every way from every button of the screen that is up and
+lists each move that went elsewhere. What the first walk found, all in `GamepadController` unless named:
+
+| Fault | Why | Now |
+| --- | --- | --- |
+| The mission map took no selection: CREATE could not be pressed | A window opened for the first time in a visit is built after its `IsOpen` turns; the focus gave up after half a second | `First` is asked again until it answers (`Follow`), and until the player moves the selection |
+| ORDERS and INDEX opened on EXIT, a turned tab left the marker on the old tab | The same: `First`'s last resort was there first, and the engine throws the selection anywhere as a page is hidden | `Exit` waits 0.6 s and is left for something better; a selection lost in the first 2 s is put back |
+| The d-pad walked out of windows onto the HUD | `RootOf` gave the first frame (a dim, flying Gems), or nothing yet | The fence is on the whole ScreenGui, set as soon as it is there. **Every window gives a `Root`** |
+| CLASSES opened on another class than the player's | The card was still growing in from nothing: the engine refused it for its neighbour, and walking onto a card picks it | What `First` gives is waited for until it is 4 px (`isReady`; never passed over for another: SETTINGS then opened half way down); `First` there is the class on show |
+| Down from a list's last card went to a button on the other half of the screen | The engine takes the nearest at any angle | A move more than 2.2 times aside what it goes along is taken back (`judgeMove`), but for one inside its list or onto EXIT |
+| The HUD's cursor walked onto the plaza's leaderboards | A SurfaceGui's px are read as the screen's | No button on a SurfaceGui is a stop |
+| R3 did nothing (WEAPONS' COLORS) | While anything is selected the engine keeps R3, as it does A, from ContextActionService | Both are heard from `InputBegan` (`ENGINE_KEYS`) |
+| After a buy at the black market the pad was on the shop's Gems + | Its cards are hidden for the show, and the engine puts the selection on any button of any window | A jump out of the window from a hidden button is undone, and the selection comes back to that button when it does (`judgeMove`, `hidden`) |
+| The black market's cocoons for sale were jumped over; right of CLAIM was its own card | **A button inside a selectable button**: the d-pad skips the outer one or comes back to it | One stop a card (the inner button `Selectable = false`), its press doing the work |
+
+- **A key is one thing at a time**: a prompt's button is L3 everywhere (`PromptController`; Roblox's own X opened the lobby's
+  INVITE FRIENDS too), and in the range the HUD's key pictures the range uses are gone (`Hud.IsKeyTaken`).
+- COLORS on the weapons screen walks its rows, swatches and gradient as the locker's does, from its first row.
+- The match walked the same day (HUD, SQUAD, SETTINGS, the wipe and EXTRACTED cards, prompts, the stall, the pods, the
+  tutorial's three button steps): the one fault was AUTO-SKIP turning on from a d-pad press under a scene, its switch out
+  of sight (`HudController`: nothing while the HUD is hidden).
+- The leaderboards' time tabs in the plaza are therefore for mouse and touch only; a pad still has their DONATE prompt.
+- With two pads plugged in the one being pushed counts (`Pad.RightStick`): the first's stick at rest hid the other's.
 
 ## Kill All The Monsters: the shop's bundle shows (`ShopController/Stage/Show`, 2026-12-05, filmed in ror, live scene not playtested)
 

@@ -4,8 +4,11 @@ A, B and the d-pad included (user_keyboard_input refuses those, and its other pa
 Studio's window need not be in front, but it must not be minimised (`xprop -id <window> WM_STATE`: Iconic hears no key). From the repo root, with a playtest running:
 
     python3 tools/studio_pad.py lobby|game|afk R1 R1 A 2.5 B     (buttons in turn; a number waits that many seconds)
+    python3 tools/studio_pad.py lobby LSup:600 X:1400 Select     (KEY:ms holds it; LS / RS up, down, left, right: the sticks)
     python3 tools/studio_pad.py lobby --close                    (unplugs it: close it when done, it was closed before)
 
+Whether every move lands where it is pushed: tools/studio_pad_walk.py. With a real pad plugged in too, this one is the second
+(Gamepad2) and Roblox's movement script hears the first alone: the body does not walk (unplug yours, or point the script at it).
 A mouse click puts the game back on the mouse: play a pad's run with the pad alone. In a script: Pad(studio).press("A")."""
 import os
 import sys
@@ -20,6 +23,9 @@ KEYS = {
     "A": "Nine", "B": "Zero", "X": "Eight", "Y": "Seven",
     "L1": "R", "R1": "O", "L2": "E", "R2": "P",
     "Up": "One", "Left": "Two", "Down": "Three", "Right": "Four",
+    "L3": "F", "R3": "H", "Select": "Q", "Start": "U",
+    "LSup": "W", "LSleft": "A", "LSdown": "S", "LSright": "D",
+    "RSup": "I", "RSleft": "J", "RSdown": "K", "RSright": "L",
 }
 GAP = 0.6
 
@@ -69,15 +75,16 @@ def main():
             "data_model": "Standalone", "open": False,
         })
         return
-    unknown = [word for word in sys.argv[2:] if word not in KEYS and not word.replace(".", "", 1).isdigit()]
+    unknown = [word for word in sys.argv[2:] if word.split(":")[0] not in KEYS and not word.replace(".", "", 1).isdigit()]
     if unknown:
         raise SystemExit(f"not a button: {' '.join(unknown)} (one of {' '.join(KEYS)})")
     if studio.mode() != "Play":
         raise SystemExit("start a playtest first")
     pad = Pad(studio)
     for word in sys.argv[2:]:
-        if word in KEYS:
-            pad.press(word)
+        button, _, held = word.partition(":")
+        if button in KEYS:
+            pad.press(button, int(held or 120))
             time.sleep(GAP)
         else:
             time.sleep(float(word))

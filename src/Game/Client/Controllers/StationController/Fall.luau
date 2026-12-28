@@ -268,8 +268,10 @@ local function heardPass(fall: TFall, size: number, lands: Vector3, left: number
 	spaceSounds.Play("MeteorPass", db, 1, math.max(0, Heard.PASS_SECONDS - left))
 end
 
-function Fall.New(stage: TDrop): TFall
+-- `pause` is called between its pieces: made ahead of the drop, a few a frame.
+function Fall.New(stage: TDrop, pause: () -> ()): TFall
 	local cabinRig, cabinLight = cabin(stage)
+	pause()
 	local lines: { TLine } = table.create(Tune.LINES)
 	local random = Random.new(21)
 	for i = 1, Tune.LINES do
@@ -327,7 +329,7 @@ function Fall.New(stage: TDrop): TFall
 		Done = {},
 		Clock = 0,
 		Shake = 0,
-		Rain = if stage.Planet then Rain.New(stage.Folder, stage.Planet, Tune.RAIN_SECONDS) else nil,
+		Rain = if stage.Planet then Rain.New(stage.Folder, stage.Planet, Tune.RAIN_SECONDS, pause) else nil,
 		HitAt = -math.huge,
 		PassAt = -math.huge,
 		Cabin = cabinRig,

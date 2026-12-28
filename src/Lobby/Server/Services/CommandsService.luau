@@ -794,7 +794,8 @@ end
 
 -- `tutorial on` puts you back where the tutorial's run leaves a new player, its two gifts not had yet, and plays the
 -- lobby's part of it, a made-up run's results first (LobbyTutorialService, ResultsService); `tutorial off` ends it.
--- `tutorial run` plays all of it as a new player does: sent to its run from here, and back to the gifts.
+-- `tutorial run` plays all of it as a new player does: sent to its run from here, and back to the gifts. `tutorial
+-- results` only shows its results.
 local function registerTutorial()
 	Conch.register("tutorial", {
 		permissions = { PERMISSION_DEV },
@@ -813,9 +814,18 @@ local function registerTutorial()
 					description = "Play all of it: sent to its run as a new player is, then back here for the gifts",
 					arguments = { args.literal("run") },
 				},
+				{
+					description = "Only the results of its run, the squad's photo on them: nothing of yours changes",
+					arguments = { args.literal("results") },
+				},
 			})
 		end,
 		callback = function(verb: string)
+			if verb == "results" then
+				local viewer = commandContext.Player()
+				if viewer then ResultsService.ShowTutorial(viewer) end
+				return
+			end
 			local isOn = verb ~= "off"
 			local isRun = verb == "run"
 			local isDone = commit(function(profile)

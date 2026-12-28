@@ -182,35 +182,35 @@
       "name": "Unbreakable",
       "description": "Reach wave 100 on any map. A hundred waves. Drink some water.",
       "icon": "Assets/ui/achievements/badges/Unbreakable.png",
-      "badgeId": 0
+      "badgeId": 1494317583982349
     },
     {
       "name_in_code": "NightTerror",
       "name": "Night Terror",
       "description": "Clear wave 20 on Nightmare. They lose sleep over you now.",
       "icon": "Assets/ui/achievements/badges/NightTerror.png",
-      "badgeId": 0
+      "badgeId": 55237569620931
     },
     {
       "name_in_code": "HellAndBack",
       "name": "Hell and Back",
       "description": "Clear wave 20 on Hell. Nobody will believe you.",
       "icon": "Assets/ui/achievements/badges/HellAndBack.png",
-      "badgeId": 0
+      "badgeId": 4369047360534555
     },
     {
       "name_in_code": "Shapeshifter",
       "name": "Shapeshifter",
       "description": "Own every class. Who are you today?",
       "icon": "Assets/ui/achievements/badges/Shapeshifter.png",
-      "badgeId": 0
+      "badgeId": 3856730744993807
     },
     {
       "name_in_code": "Apocalypse",
       "name": "Apocalypse",
       "description": "Kill 1,000,000 monsters. You are what the monsters fear.",
       "icon": "Assets/ui/achievements/badges/Apocalypse.png",
-      "badgeId": 0
+      "badgeId": 1714147794070400
     },
     {
       "name_in_code": "MissionAccomplished",
@@ -287,6 +287,55 @@
       "name": "Bone to Pick",
       "description": "Defeat the Broken T-Rex. It got away. It will be back.",
       "icon": "Assets/ui/achievements/badges/BoneToPick.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "SixSeven",
+      "name": "Six Seven",
+      "description": "Get your Decoy to do the 67. It picks its own moves. Keep throwing.",
+      "icon": "Assets/ui/achievements/badges/SixSeven.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "GangnamStyle",
+      "name": "Gangnam Style",
+      "description": "Get your Decoy to dance Gangnam Style. It learned from the best.",
+      "icon": "Assets/ui/achievements/badges/GangnamStyle.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "Dab",
+      "name": "Dab On Them",
+      "description": "Get your Decoy to dab. The monsters did not see it coming.",
+      "icon": "Assets/ui/achievements/badges/Dab.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "RescueBravo",
+      "name": "Rescue Bravo",
+      "description": "Free all four of squad Bravo. Kane owes you one. He pays in daps.",
+      "icon": "Assets/ui/achievements/badges/RescueBravo.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "WhileTheyPartied",
+      "name": "While They Partied",
+      "description": "Clear 5 waves in a row without getting hit, on Hard or harder. You were in the gym.",
+      "icon": "Assets/ui/achievements/badges/WhileTheyPartied.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "InfiniteAura",
+      "name": "Infinite Aura",
+      "description": "Beat a boss without getting hit once, on Hard or harder. It never even touched you.",
+      "icon": "Assets/ui/achievements/badges/InfiniteAura.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "MonkeySee",
+      "name": "Monkey See",
+      "description": "Clear wave 20 with a squad of 4 and nobody going down. Everybody did what the good one did.",
+      "icon": "Assets/ui/achievements/badges/MonkeySee.png",
       "badgeId": 0
     },
     {

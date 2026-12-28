@@ -148,6 +148,8 @@ local Tune = table.freeze({
 	NUKE_CROWD = 60,
 	-- The longest a wave is given to pour in and die, and the drill to end after it.
 	RACE_SECONDS = 60,
+	-- The longest a case waits for a scene still playing.
+	SCENE_WAIT_SECONDS = 30,
 	-- A held prompt let go this soon was tapped.
 	TAP_SECONDS = 0.1,
 	-- How far into the drill's ring its guard stands, and how long.
@@ -194,6 +196,10 @@ local function readyRun(): string?
 	while PodController.IsPlaying() and os.clock() - from < Tune.RUN_WAIT_SECONDS do
 		task.wait(0.5)
 	end
+	-- One body for a moment: the players' fields are flooded only while one stands, and with none yet no drill, crystal or
+	-- mound finds floor they reach. A few cases by themselves start before any crowd.
+	Kit.Command("enemy spawn basic 1")
+	task.wait(1.5)
 	Kit.Command("enemy clear")
 	Kit.Command(`gold {Tune.GOLD}`)
 	-- The map's own spawn, the same in every run and after a boss's fresh one: where the pod came down is anywhere, and
@@ -216,7 +222,16 @@ end
 local function emptied(): string?
 	local why = readyRun()
 	if why then return why end
+	-- A boss's entrance the case before brought on holds the match, and what this one asks for would wait under it.
+	local from = os.clock()
+	while CutsceneController.IsPlaying() and os.clock() - from < Tune.SCENE_WAIT_SECONDS do
+		task.wait(0.5)
+	end
 	guard()
+	-- An event that came by itself first: what it stood goes as it should, and nothing of it is measured. No event comes
+	-- with the upgrade pod due, which the waves a case has passed call.
+	Kit.Command("event clear")
+	Kit.Command("pod clear")
 	Kit.Command("enemy clear")
 	goHome()
 	task.wait(1)
@@ -997,9 +1012,10 @@ local function addDrillRace(cases: { Types.TCase })
 		local why = emptied()
 		if why then return why end
 		Kit.Command("event clear")
-		Kit.Command("pod clear")
 		Kit.Command(`wave {Tune.MISSION_WAVE}`)
 		Kit.Command("nextwave")
+		-- After the jump: the waves it passes call the upgrade pod, and no event comes with one due.
+		Kit.Command("pod clear")
 		task.wait(1)
 		hasEnded = false
 		return nil
@@ -1023,7 +1039,8 @@ local function addDrillRace(cases: { Types.TCase })
 				return hasEnded
 			end,
 		},
-		{ Name = "paid", Seconds = 5 },
+		-- Back to a plain wave: the boss waiting for it to end would come, and the rest after it, under the cases to follow.
+		{ Name = "paid", Seconds = 5, Run = command("wave 1") },
 	}, function()
 		isRacing = false
 		Kit.Command("pause reset")
@@ -1031,8 +1048,65 @@ local function addDrillRace(cases: { Types.TCase })
 		Kit.Command("event clear")
 		Kit.Command("enemy clear")
 	end)
+	cases[#cases].IsUp = function(): boolean
+		return hasEnded
+	end
 	cases[#cases].Note = function()
 		return { HasEnded = hasEnded }
+	end
+end
+
+-- What an event stood goes with it when every body is cleared (`enemy clear`): its crystals or mounds left standing for good
+-- were the user's find (2026-12-27).
+local CLEARED = {
+	{ Word = "meteor", Folder = "MeteorFx", Pattern = "^MeteorCrystal%d", Seconds = 24 },
+	{ Word = "hunt", Folder = "HuntFx", Pattern = "Mound", Seconds = 8 },
+}
+
+local function addCleared(cases: { Types.TCase })
+	local arena = Workspace:FindFirstChild("Arena")
+	for _, event in CLEARED do
+		-- The cave's own crystals, in the same folder, stand again as they are cleared: nothing to tell the shower's by.
+		if event.Word == "meteor" and arena and arena:FindFirstChild("Bores") then continue end
+		local before, stood, left = 0, 0, -1
+		local function standing(): number
+			local folder = Workspace:FindFirstChild(event.Folder)
+			local count = 0
+			for _, item in if folder then folder:GetChildren() else {} do
+				if string.find(item.Name, event.Pattern) then
+					count += 1
+				end
+			end
+			return count
+		end
+		add(cases, `event/{event.Word} cleared away`, function()
+			local why = emptied()
+			before, stood, left = standing(), 0, -1
+			return why
+		end, {
+			{
+				Name = "come",
+				Seconds = event.Seconds,
+				Run = command(`event {event.Word}`),
+				Each = function()
+					stood = math.max(stood, standing() - before)
+				end,
+			},
+			{ Name = "cleared", Seconds = 4, Run = command("enemy clear") },
+			{
+				Name = "after",
+				Seconds = 1,
+				Run = function()
+					left = math.max(standing() - before, 0)
+				end,
+			},
+		})
+		cases[#cases].IsUp = function(): boolean
+			return stood > 0
+		end
+		cases[#cases].Note = function()
+			return { Stood = stood, Left = left }
+		end
 	end
 end
 
@@ -1293,26 +1367,21 @@ local function addMissions(cases: { Types.TCase })
 				local why = emptied()
 				if why then return why end
 				stagesCame = 0
-				Kit.Command("event clear")
-				Kit.Command("pod clear")
 				-- From a wave with no boss's way behind it: one full (it fills by time alone in a long bench) or a boss's rest
 				-- holds every stage back, and a phone's run measured both missions on an empty map (2026-12-26).
 				Kit.Command(`wave {Tune.MISSION_WAVE}`)
 				Kit.Command("nextwave")
+				-- After the jump: the waves it passes call the upgrade pod, and no stage comes with one due.
+				Kit.Command("pod clear")
 				task.wait(1)
 				return nil
 			end,
 			phases,
 			function()
 				rest()
-				Kit.Command("mission clear")
-				if word == "crystals" then
-					Kit.Command("pause reset")
-					Kit.Command("pause spawns")
-				end
-				Kit.Command("enemy clear")
-				-- Its run ended on the way home.
-				if word == "bravo" then startOver("restart none") end
+				-- Its boss gone, the run is in a rest, which no wave is jumped in and no stage comes in (the drill never came
+				-- after the crystals), or it ended on the way home: the next one has a run of its own.
+				startOver("restart none")
 			end
 		)
 		-- One whose stage never came measured an empty map: the report says so.
@@ -1943,6 +2012,7 @@ function Cases.Build(): { Types.TCase }
 	addEmotes(cases)
 	addEvents(cases)
 	addDrillRace(cases)
+	addCleared(cases)
 	addCards(cases)
 	addSunset(cases)
 	addMissions(cases)

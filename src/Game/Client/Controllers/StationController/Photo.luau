@@ -22,6 +22,7 @@ local Print = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.SquadPr
 local FootstepsController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.FootstepsController)
 local fingerHands = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fingerHands)
 local dropPodRig = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.dropPodRig)
+local parentInTurns = require(script.Parent.Parent.Parent.Utils.parentInTurns)
 
 local Photo = {}
 
@@ -1858,7 +1859,7 @@ local function newSet(photo: TPhoto, pause: () -> ())
 	end
 	photo.Room = room
 	pause()
-	station.Parent = folder
+	parentInTurns(station, folder, pause)
 	pause()
 	for _, spec in STAGE.Pods do
 		local pod = dropPodRig.New()

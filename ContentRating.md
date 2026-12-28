@@ -3,7 +3,7 @@
 Roblox's content questionnaire sets the age rating in every country. The answers must be true of everything the game draws, says and names, so anything new is checked
 against this page first. Settled with the user in December 2026.
 
-**Until the no-blood round is published in the live game, the true answer for blood and gore is Moderate. It becomes None the day that version is live, never before.**
+**The no-blood round is live since 2026-12-27, 19:41 (Game 3748, Lobby 3750, AFK 684), so None is the true answer for blood and gore.** Going back to an older version of a place makes it untrue again.
 
 ## What the answers are
 

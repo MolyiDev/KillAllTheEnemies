@@ -1,7 +1,9 @@
 -- The one blur over the world, held by every screen that covers it (UI.md 5o). A BlurEffect never blurs the GUI, so
 -- the HUD a screen pays into stays sharp.
 local Lighting = game:GetService("Lighting")
+local StarterPlayer = game:GetService("StarterPlayer")
 local TweenService = game:GetService("TweenService")
+local LoadingGate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.LoadingGate)
 
 local Tune = table.freeze({
 	SIZE = 20,
@@ -21,8 +23,9 @@ local isBlurred = false
 
 local effect = Instance.new("BlurEffect")
 effect.Name = "ScreenBlur"
-effect.Size = 0
-effect.Enabled = false
+-- On under the loading screen, where nobody sees it: a phone sets a first blur up in one long frame, else the first
+-- screen's.
+effect.Size = Tune.SIZE
 effect.Parent = Lighting
 local blurIn = TweenService:Create(effect, Tune.IN, { Size = Tune.SIZE })
 local blurOut = TweenService:Create(effect, Tune.OUT, { Size = 0 })
@@ -72,5 +75,11 @@ local function cleared(playbackState: Enum.PlaybackState)
 end
 blurOut.Completed:Connect(cleared)
 softOut.Completed:Connect(cleared)
+
+LoadingGate.OnLifted(function()
+	if isBlurred or isSoft then return end
+	effect.Size = 0
+	effect.Enabled = false
+end)
 
 return BlurController

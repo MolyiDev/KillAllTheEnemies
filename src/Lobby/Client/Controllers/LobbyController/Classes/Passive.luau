@@ -1,14 +1,15 @@
 --!nonstrict
 -- A class's passive on the classes screen (PlanAbilities.md: a class above Rare has one): a plate on the front of the
--- stage's floor, under the avatar, in the class's rarity: its picture in a box (rendered: a scene of its class's
--- models where it has one), PASSIVE, its name and its line. The passive is the class itself, always on and never
--- bought, so it stands with the class on its stage rather than among the abilities, whose panel is for picking and
--- levelling. It is read, never pressed: no hover and no press. It acts as
--- it lands (its picture thumps and a ring goes out of its box), as the passive will each time it goes off in a match.
+-- stage's floor, under the avatar, in the class's rarity: its picture (rendered: a scene of its class's models
+-- where it has one), PASSIVE, its name and its line. The passive is the class itself, always on and never bought, so it
+-- stands with the class on its stage rather than among the abilities, whose panel is for picking and levelling. It is
+-- read, never pressed: no hover and no press. It acts as it lands (its picture thumps and a ring goes out of it), as
+-- the passive will each time it goes off in a match.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local AbilityPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.AbilityPicture)
+local CardIcon = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.CardIcon)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local TextFit = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextFit)
@@ -25,17 +26,12 @@ local Font = Theme.Font
 local Progress = Motion.Progress
 
 -- In the stage's px at 1080, x from the screen's middle: the plate's bottom and its size with a line of one row (its
--- top just over the floor's front edge, its bottom clear of EXIT's brackets), and inside it the picture's box, the
--- PASSIVE tag, the name and the line. A line too long for one row wraps, and the plate grows up by the rows it adds:
--- down, it would meet EXIT.
+-- top just over the floor's front edge, its bottom clear of EXIT's brackets), and inside it, after its
+-- picture (CardIcon), the PASSIVE tag, the name and the line. A line too long for one row wraps, and the plate grows up
+-- by the rows it adds: down, it would meet EXIT.
 local Layout = table.freeze({
 	BOTTOM_Y = 936,
 	SIZE = Vector2.new(600, 76),
-	BOX_X = 10,
-	BOX_SIZE = 58,
-	-- The box's stroke: a model's picture is drawn inside it (a viewport fills its whole frame, over the stroke).
-	BOX_EDGE = 2,
-	GLYPH = 44,
 	TEXT_X = 84,
 	TAG_Y = 11,
 	TAG_SIZE = Vector2.new(112, 26),
@@ -48,16 +44,14 @@ local Layout = table.freeze({
 })
 
 local Colors = table.freeze({
-	BOX_FACE = Color3.fromRGB(40, 35, 60),
-	-- The card's edge and the box's are the accent this much darker, as a class card's.
+	-- The card's edge is the accent this much darker, as a class card's.
 	CARD_EDGE = 0.77,
-	BOX_EDGE = 0.65,
 	TINT = 0.16,
 })
 
 -- Seconds and sizes of its gestures: it rises this far (px) and grows from this share as it comes in, the tag stamps
 -- down from this much bigger this long after, and as it acts the picture thumps by this share, swings and turns round
--- its model (deg), and the ring grows to this many times the box as it fades.
+-- its model (deg), and the ring grows to this many times the picture as it fades.
 local Gesture = table.freeze({
 	RISE = 26,
 	GROW_FROM = 0.9,
@@ -151,7 +145,7 @@ function Passive.Build(spec: TSpec): Frame?
 		return math.min(1, acting() / Gesture.RING)
 	end)
 	local size = Layout.SIZE
-	local box = Layout.BOX_SIZE
+	local longest = CardIcon.Longest(size.Y)
 	-- The line as drawn, in the player's language, measured again as that changes.
 	local extra = vide.source(0)
 	vide.effect(function()
@@ -203,21 +197,16 @@ function Passive.Build(spec: TSpec): Frame?
 				Name = "Card",
 				Size = UDim2.fromScale(1, 1),
 				Components.Sheen(arrived, 3),
+				CardIcon.Light({ Accent = accent, Height = size.Y }),
 				create("Frame")({
-					Name = "GlyphBox",
-					AnchorPoint = Vector2.new(0, 0.5),
-					Position = UDim2.new(0, Layout.BOX_X, 0.5, 0),
-					Size = UDim2.fromOffset(box, box),
-					BackgroundColor3 = Colors.BOX_FACE,
-					BorderSizePixel = 0,
+					Name = "Glyph",
+					AnchorPoint = Vector2.new(0.5, 0.5),
+					Position = CardIcon.Place(size.Y),
+					Size = UDim2.fromOffset(longest, longest),
+					BackgroundTransparency = 1,
 					ZIndex = 4,
-					create("UICorner")({ CornerRadius = UDim.new(0, 2) }),
-					-- Over the picture: a model's shadow is drawn a little under it, across the stroke.
-					Components.Border(Layout.BOX_EDGE, {
-						{ Name = "Edge", Px = Layout.BOX_EDGE, Color = shade(accent, Colors.BOX_EDGE) },
-					}, 8),
-					-- Its scene of the class's own models rendered when it has one (the Gargoyle's statue), filling
-					-- the box, else its icon.
+					-- Its scene of the class's own models rendered when it has one (the Gargoyle's statue), else its
+					-- icon.
 					AbilityPicture.Icon(passive.Kind or "", {
 						Rotation = function(): number
 							return Gesture.SWING * Motion.Swing(acting())
@@ -229,19 +218,17 @@ function Passive.Build(spec: TSpec): Frame?
 					}, {
 						AnchorPoint = Vector2.new(0.5, 0.5),
 						Position = UDim2.fromScale(0.5, 0.5),
-						Size = if passive.Scene
-							then UDim2.fromOffset(box - 2 * Layout.BOX_EDGE, box - 2 * Layout.BOX_EDGE)
-							else Components.PictureBox(Layout.GLYPH),
+						Size = Components.PictureBox(longest),
 						ZIndex = 6,
 					}),
-					-- The act's ring, out of the box and away.
+					-- The act's ring, out of the picture and away.
 					create("Frame")({
 						Name = "Ring",
 						AnchorPoint = Vector2.new(0.5, 0.5),
 						Position = UDim2.fromScale(0.5, 0.5),
 						Size = function()
 							local grown = 1 + (Gesture.RING_GROWTH - 1) * Motion.Decelerate(ring())
-							return UDim2.fromOffset(math.round(box * grown), math.round(box * grown))
+							return UDim2.fromOffset(math.round(longest * grown), math.round(longest * grown))
 						end,
 						BackgroundTransparency = 1,
 						Visible = function()

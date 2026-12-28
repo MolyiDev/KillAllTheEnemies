@@ -417,6 +417,16 @@ function BossIntroService.Arrive(dataId: number, healthScale: number?, damageSca
 	return entity
 end
 
+-- The console's: boss `dataId` comes in its story entrance as if it never had in this run, which goes on as it was. Its
+-- entity, for the caller to take away.
+function BossIntroService.Rehearse(dataId: number): any?
+	local had = hasCome[dataId]
+	hasCome[dataId] = nil
+	local entity = BossIntroService.Arrive(dataId)
+	hasCome[dataId] = had
+	return entity
+end
+
 -- The run is over (StoryScenesService.Reset): no boss has come yet in the next.
 function BossIntroService.Reset()
 	table.clear(hasCome)

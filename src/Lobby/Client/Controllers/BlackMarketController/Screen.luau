@@ -17,6 +17,7 @@ local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local OddsPanel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.OddsPanel)
+local Pad = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Pad)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local ShardParts = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ShardParts)
 local Stamp = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Stamp)
@@ -302,6 +303,10 @@ local function card(
 		return hush() == 0 and leaving() == 0
 	end)
 	local buyHand = Hand.React("Operate", isLive)
+	local function buy()
+		if isLive() then buyHand.Commit() end
+		actions.Buy(index)
+	end
 	-- Dealt as the screen opens, as a new six come, and as its tab is picked again (as the ALL page's are). Settled
 	-- while the ALL page is up: hidden, it was dealt again as that page was picked.
 	local elapsed = derive(function(): number
@@ -354,8 +359,14 @@ local function card(
 		Visible = function()
 			return dealt() >= ScreenMotion.SHOWN_FROM and hush() < 1
 		end,
+		-- On a pad the card is the one stop and buys, as the ALL page's cards do: with BUY a stop inside it, the d-pad
+		-- went past every cocoon that could be bought.
 		Activated = function()
-			actions.Pick(index)
+			if Pad.IsActive() and not isOwned() then
+				buy()
+			else
+				actions.Pick(index)
+			end
 		end,
 		MouseEnter = function()
 			actions.Pick(index)
@@ -436,13 +447,11 @@ local function card(
 						Size = UDim2.fromOffset(Layout.SLAB.X, Layout.SLAB.Y),
 						BackgroundTransparency = 1,
 						ZIndex = 5,
+						Selectable = false,
 						Visible = function()
 							return not isOwned() or fall() < 1
 						end,
-						Activated = function()
-							if isLive() then buyHand.Commit() end
-							actions.Buy(index)
-						end,
+						Activated = buy,
 						buyHand.Events,
 						create("UIScale")({ Scale = buyHand.Scale }),
 						Components.Slab({

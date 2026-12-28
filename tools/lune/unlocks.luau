@@ -160,6 +160,9 @@ local EnemiesService = {
 		return enemyData
 	end,
 	ShowToEveryone = function() end,
+	IsBlastRolling = function(): boolean
+		return false
+	end,
 	Spawn = function()
 		local body = {}
 		table.insert(bodies, body)
@@ -184,7 +187,7 @@ local TimeCore = {
 H.Stub("ReplicatedStorage/GlobalShared/Core/TimeCore", TimeCore)
 H.Stub("ReplicatedStorage/Shared/Core/ArenaCore", { FlatY = 0 })
 H.Stub("ReplicatedStorage/Shared/Core/EnemiesCore", {
-	EnemiesSpatialHash = { QueryRadius = function() end },
+	EnemiesSpatialHash = { Records = {}, QueryRadius = function() end },
 	HasModel = function()
 		return true
 	end,

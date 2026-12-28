@@ -41,6 +41,10 @@ local Layout = table.freeze({
 	SIZE = Vector2.new(788, 776),
 	-- From the screen's top left: the title over the globe, and the time left to pick under it.
 	TITLE = Vector2.new(70, 212),
+	-- The planet's middle and half its width as the map draws it: a pad's LB / RB, which turn it to the next mission, stand
+	-- off its sides.
+	PLANET = Vector2.new(527, 590),
+	PLANET_HALF = 408,
 	CLOCK = Vector2.new(252, 260),
 	-- Room round the panel inside the group that fades it, for the glow, the brackets, the picture over its top and
 	-- the foot's ring.
@@ -122,6 +126,21 @@ local function header(state: Types.TLobbyState, elapsed: () -> number, screen: (
 	}
 end
 
+-- Where the pad's key that turns the planet stands, on its `side` (-1 left, 1 right): LobbyController's Party screen
+-- wears it.
+local function missionKey(name: string, side: number): Frame
+	return Components.PadSlot({
+		Name = name,
+		Middle = Layout.PLANET.X,
+		Half = Layout.PLANET_HALF,
+		Y = Layout.PLANET.Y,
+		Side = side,
+		Squeeze = function(): number
+			return 0
+		end,
+	})
+end
+
 function Party.Build(state: Types.TLobbyState, actions: Types.TLobbyActions): { ScreenGui }
 	local elapsed = Parts.Elapsed(state)
 	local heat, heatColor = Parts.Heat(state)
@@ -188,6 +207,8 @@ function Party.Build(state: Types.TLobbyState, actions: Types.TLobbyActions): { 
 				end,
 				ZIndex = 2,
 				Seats.Build(state, actions, elapsed),
+				missionKey("MissionPrev", -1),
+				missionKey("MissionNext", 1),
 			}),
 			create("Frame")({
 				Name = "Window",

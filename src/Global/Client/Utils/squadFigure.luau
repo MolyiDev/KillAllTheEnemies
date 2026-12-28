@@ -7,11 +7,7 @@ local copyCharacter = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Uti
 
 local squadFigure = {}
 
--- The photo's lens, the photo standing at the origin.
-squadFigure.LENS = CFrame.new(1.5, 3.8, 14.5) * CFrame.Angles(0.125, 0, 0)
-squadFigure.FOV = 47
-
--- The HumanoidRootPart, and each limb from it.
+-- The HumanoidRootPart, the photo standing at the origin as the print's own lens has it, and each limb from it.
 local ROOT = CFrame.new(-1.75, 3, 1.2) * CFrame.Angles(0, math.pi, 0)
 local LIMBS: { [string]: CFrame } = table.freeze({
 	Torso = CFrame.new(-0.05, 0.005, 0.02) * CFrame.Angles(0.0871, -0.0681, 0),

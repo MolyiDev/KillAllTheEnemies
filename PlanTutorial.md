@@ -434,6 +434,11 @@ EARNED and TIME. No Gems, Xp, wave or best, since the tutorial pays none and set
 quietly: nothing dimmed, lit or said, only a small arrow nudging at its left (over it, it would cover TIME), once the
 numbers have been up 3 s and it has not been pressed.
 
+**The squad's photo is theirs to share there** (the user's, 2026-12-27): once the numbers have landed, the old print with them in
+it is laid at the bottom left, tilted, and one small dark button under it says SHARE, or SAVE for who Roblox does not let share
+(their age or country). It opens two pictures to pick from, as often as they like (the user's, 2026-12-28): OLD PHOTO, the
+print edge to edge, and FULL PICTURE, the moment whole in its own colours. Nobody mentions it and nothing is paid for it.
+
 | # | Lit | What happens | GOOBER |
 | --- | --- | --- | --- |
 | 1 | WEAPONS (its slab slams in) | The weapons screen, on the Revolver | "You went down there with a pistol. Never again." |

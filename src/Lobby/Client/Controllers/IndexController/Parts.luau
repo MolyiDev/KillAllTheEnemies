@@ -59,9 +59,6 @@ Parts.EDGE_SHARE = 0.85
 -- An unknown enemy's card and silhouette: his locked cards' grey violet, and the dark the silhouette is filled with.
 Parts.LOCKED = Color3.fromRGB(104, 84, 168)
 Parts.SILHOUETTE = Color3.fromRGB(44, 34, 78)
--- The stat boxes' edge and face. Rules are every screen's (Heading.Rule).
-Parts.STAT_EDGE = Color3.fromRGB(54, 47, 73)
-Parts.STAT_FACE = Color3.fromRGB(29, 25, 47)
 -- What a page with nothing found yet is drawn as on its card.
 Parts.UNKNOWN = "???"
 

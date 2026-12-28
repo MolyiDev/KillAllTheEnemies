@@ -348,6 +348,7 @@ TrialsController.OnStart = function()
 			Shut = close,
 		},
 		First = GamepadController.FirstIn("Trials", { "Answer", "Price" }),
+		Root = GamepadController.RootOf("Trials"),
 	})
 
 	LoadingGate.OnLifted(function()

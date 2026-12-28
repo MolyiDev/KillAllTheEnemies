@@ -9,6 +9,7 @@
 -- as they land does the gun become owned on the screen. So a Sync that answers a purchase is held until then. A level
 -- is taken at once and its star lights as its own Gems land (LevelStars), so UPGRADE can be pressed as fast as the hand
 -- goes.
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -643,7 +644,10 @@ WeaponsController.OnStart = function()
 			-- Not Close: with the colours up that only puts them away.
 			Shut = WeaponsController.Close,
 		},
+		-- COLORS up, its first row; put away, the gun again.
+		Refocus = paint.IsUp,
 		First = function(): GuiObject?
+			if paint.IsUp() then return GamepadController.FirstIn("Weapons", { "ColorRows>", "QuickColors>" })() end
 			local gun = selectedGun()
 			return (if gun then GamepadController.FirstIn("Weapons", { gun.Name })() else nil) or firstCard()
 		end,
@@ -656,12 +660,17 @@ WeaponsController.OnStart = function()
 		Root = GamepadController.RootOf("Weapons"),
 		Gui = "Weapons",
 		Tabs = { First = "Tier1", Last = `Tier{LoadoutCore.TIERS}` },
-		List = { "Cards" },
+		List = { "Cards", "ColorRows", "GradientRows", "QuickColors" },
 		OwnsStick = true,
 		Keys = {
 			{
 				Key = Enum.KeyCode.ButtonA,
 				Button = { "Equip" },
+				-- On a colour A is that colour's own press.
+				When = function(): boolean
+					local selected = GuiService.SelectedObject
+					return not selected or not selected:FindFirstAncestor("Painting")
+				end,
 				Press = function()
 					local gun = selectedGun()
 					if state.IsSellingPass() then

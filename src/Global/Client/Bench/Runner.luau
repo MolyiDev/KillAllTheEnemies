@@ -295,6 +295,11 @@ function Runner.Run(cases: { Types.TCase }, filter: string, finish: () -> (), ma
 	local label, gui = makeLabel()
 	-- Told on the screen: on a phone a bench of nothing looks like one that ran.
 	if #wanted == 0 then
+		local names = {}
+		for _, case in cases do
+			table.insert(names, case.Name)
+		end
+		warn("[bench] nothing is called that; there are:", table.concat(names, " "))
 		label.Text = `BENCH: NOTHING IS CALLED "{filter}"`
 		task.wait(Tune.NOTHING_SECONDS)
 	end
