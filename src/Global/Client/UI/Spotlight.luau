@@ -54,8 +54,8 @@ export type TCall = {
 
 export type TSpotlight = {
 	-- Lights `target`, ringed in `color`, `call` beside it. With words close by, the ring reaches no further out of it than
-	-- `room` px at 1080.
-	Focus: (target: TTarget, color: Color3, call: TCall?, room: number?) -> (),
+	-- `room` px at 1080. `dark` is how see-through the dark round it is (Tune.DIM_TRANSPARENCY), for one lit a moment only.
+	Focus: (target: TTarget, color: Color3, call: TCall?, room: number?, dark: number?) -> (),
 	-- Points at `target` in `color` with nothing else touched: the arrow on its `side`, pointing at it, clear of `clear`
 	-- px at 1080 beside it (a bar the HUD draws there).
 	Point: (target: TTarget, color: Color3, side: TSide, clear: number?) -> (),
@@ -151,6 +151,9 @@ local Tune = table.freeze({
 
 local WHITE = Color3.new(1, 1, 1)
 local TAP = Translate.Mark("TAP")
+-- Where the call waits while it is not up: its first frame can be drawn before what is written to it that frame (a phone
+-- showed it whole at the screen's corner).
+local OFF_SCREEN = UDim2.fromScale(2, 2)
 local create = vide.create
 
 type TSpring = { X: number, V: number, Goal: number, Hz: number, Damping: number }
@@ -479,6 +482,7 @@ function Spotlight.New(order: number): TSpotlight
 	callAt.BackgroundTransparency = 1
 	callAt.ZIndex = 3
 	callAt.Visible = false
+	callAt.Position = OFF_SCREEN
 	callScale.Parent = callAt
 	callAt.Parent = screen
 	local capAt: GuiObject
@@ -631,6 +635,7 @@ function Spotlight.New(order: number): TSpotlight
 	local iris = spring(Tune.IRIS_HZ, Tune.IRIS_DAMPING)
 	-- How far out of the target the ring may reach, its breath and all, px at 1080 (Focus).
 	local ringRoom = math.huge
+	local dimmest = Tune.DIM_TRANSPARENCY
 	local urgent = spring(Tune.URGENT_HZ, Tune.URGENT_DAMPING)
 	local isLeaving = false
 	local isStepping = false
@@ -709,7 +714,7 @@ function Spotlight.New(order: number): TSpotlight
 		end
 		ring.Position, ring.Size = boxPosition, boxSize
 		local dimShare = if isGliding then 1 else math.clamp(share, 0, 1)
-		dim.Transparency = if side then 1 else 1 - (1 - Tune.DIM_TRANSPARENCY) * dimShare
+		dim.Transparency = if side then 1 else 1 - (1 - dimmest) * dimShare
 		ringStroke.Color = color:Lerp(WHITE, pulse * 0.5)
 		ringStroke.Thickness = thickness
 		ringStroke.Transparency = 1 - math.clamp(share, 0, 1)
@@ -732,7 +737,10 @@ function Spotlight.New(order: number): TSpotlight
 		end
 		local call = shown()
 		local isCallUp = call ~= nil and share > 0.12 and grown > 0.02
-		if callAt.Visible ~= isCallUp then callAt.Visible = isCallUp end
+		if callAt.Visible ~= isCallUp then
+			callAt.Visible = isCallUp
+			if not isCallUp then callAt.Position = OFF_SCREEN end
+		end
 		if call and isCallUp then
 			-- Its size at a scale of 1, so what it is scaled by never feeds back into where it stands.
 			local natural = callSize()
@@ -877,9 +885,10 @@ function Spotlight.New(order: number): TSpotlight
 	end
 
 	return {
-		Focus = function(next: TTarget, nextColor: Color3, nextCall: TCall?, room: number?)
+		Focus = function(next: TTarget, nextColor: Color3, nextCall: TCall?, room: number?, dark: number?)
 			side = nil
 			ringRoom = room or math.huge
+			dimmest = dark or Tune.DIM_TRANSPARENCY
 			hole.Visible, arrow.Visible, ringInk.Visible = true, false, false
 			inkDots(false)
 			focus(next, nextColor, nextCall)

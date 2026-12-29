@@ -12,6 +12,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local KeyImages = require(ReplicatedStorage.GlobalShared.Utils.KeyImages)
 local Baked = require(script.Parent.Baked)
+local Breath = require(script.Parent.Breath)
 local Hand = require(script.Parent.Hand)
 local Icons = require(script.Parent.Icons)
 local Pad = require(script.Parent.Pad)
@@ -21,6 +22,8 @@ local Theme = require(script.Parent.Theme)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 
 local create = vide.create
+-- Where a shut screen's build may wait for the next frame (Breath): as each of these pieces is begun.
+local breathe = Breath.Point
 local action = vide.action
 local Color = Theme.Color
 local Font = Theme.Font
@@ -325,6 +328,7 @@ end
 
 -- An opaque ink block with an edge. Pass an Edge in `props` for a coloured one, or `hasEdge = false` for none.
 function Components.Block(props: TProps, hasEdge: boolean?): Frame
+	breathe()
 	return create("Frame")({
 		BackgroundColor3 = Color.Ink,
 		BorderSizePixel = 0,
@@ -349,6 +353,7 @@ end)
 
 -- A Block that can be clicked. No AutoButtonColor: the caller decides what a hover looks like.
 function Components.Button(props: TProps): TextButton
+	breathe()
 	return create("TextButton")({
 		BackgroundColor3 = Color.Ink,
 		BorderSizePixel = 0,
@@ -360,6 +365,7 @@ function Components.Button(props: TProps): TextButton
 end
 
 function Components.Text(props: TProps): TextLabel
+	breathe()
 	return create("TextLabel")({
 		BackgroundTransparency = 1,
 		FontFace = Font.Bold,
@@ -419,6 +425,7 @@ end
 -- A gem drawn as a turned square: no art to load, and it reads as a gem at 16 pixels. Small, unclipped and never
 -- hit-tested, so none of UI.md's rotation traps apply.
 function Components.GemMark(props: TProps): Frame
+	breathe()
 	return create("Frame")({
 		Size = UDim2.fromOffset(16, 16),
 		AnchorPoint = Vector2.new(0.5, 0.5),
@@ -531,6 +538,7 @@ end
 -- `shown` is under 1: a group re-renders its whole texture on any change inside it, so at rest every hover and punch
 -- would redraw the panel. Returns both frames, for the caller to place.
 function Components.FadeGroup(name: string, shown: () -> number, props: TProps, content: { any }): { Instance }
+	breathe()
 	local isFading = vide.derive(function(): boolean
 		return shown() < 1
 	end)
@@ -672,6 +680,7 @@ end
 -- A flat glyph from the atlas (Icons.Cells), white, tinted by `ImageColor3` in `props`. Only Roblox's own marks (Robux,
 -- Plus) are drawn this way, as Roblox draws them; every other icon is a Picture.
 function Components.Icon(name: string, props: TProps): ImageLabel
+	breathe()
 	return create("ImageLabel")({
 		BackgroundTransparency = 1,
 		Image = Icons.IMAGE,
@@ -693,6 +702,7 @@ end
 -- `name` may be a source, for a spot whose picture changes (nil draws nothing); the pictures span several atlases, so
 -- the Image follows it.
 function Components.Picture(name: string | () -> string?, props: TProps): ImageLabel
+	breathe()
 	if type(name) == "string" then
 		local picture = Icons.Pictures[name]
 		return create("ImageLabel")({
@@ -1210,6 +1220,7 @@ end
 -- Stroke that is a source is drawn live), HasRimLight (false to leave out the lip and the shade; never a source).
 -- `props` is the outer Frame's; children are placed against it.
 function Components.Panel(spec: TProps, props: TProps): Frame
+	breathe()
 	local corner = Look.PANEL_CORNER
 	local edge = Look.GLOSS_RIM + Look.GLOSS_EDGE
 	local hasRimLight = spec.HasRimLight ~= false
@@ -1290,6 +1301,7 @@ end
 Components.WELL_EDGE = 1
 Components.WELL_CORNER = Look.WELL_CORNER
 function Components.Well(spec: TProps, props: TProps): Frame
+	breathe()
 	local corner = Look.WELL_CORNER
 	local function fade(): number
 		return read(spec.Transparency) or 0
@@ -1400,6 +1412,7 @@ end
 -- (IsStepped, true or a source): then each colour is a baked picture. One that fades is baked with LitAccent (the colour
 -- it goes to) and Lit (how far, 0 to 1, a source), with its Glow given apart.
 function Components.Card(spec: TProps, props: TProps): Frame
+	breathe()
 	local edge = spec.Edge or Look.CARD_EDGE
 	local band = spec.Band
 	local corner = Look.CARD_CORNER
@@ -1627,6 +1640,7 @@ end
 -- GlowTransparency, Brackets, BracketsClosed, SquareSide (the side it meets another piece flush on, as
 -- Components.Corner's); HasRimLight (false for none) may not. `props` is the outer Frame's, sized to his drawn rect.
 function Components.Slab(spec: TProps, props: TProps): Frame
+	breathe()
 	return gloss(function()
 		return GLOSS[read(spec.Kind) or "Go"] or GLOSS.Go
 	end, function(): string?
@@ -1642,6 +1656,7 @@ end
 -- may be sources: GlowTransparency, Brackets (true, or the hand's rise), BracketTransparency, BracketsClosed. `props`
 -- is the outer Frame's, sized to his drawn rect.
 function Components.FlatSlab(spec: TProps, props: TProps): Frame
+	breathe()
 	local color: Color3 = spec.Face
 	local look = table.freeze({
 		Rim = shade(color, Look.FLAT_RIM),
@@ -1672,6 +1687,7 @@ end
 -- hand's rise), BracketLength, BracketTransparency, BracketsClosed; HasRimLight (false for none) may not. `props` is the
 -- outer Frame's, sized to the drawn rect.
 function Components.DarkPlate(spec: TProps, props: TProps): Frame
+	breathe()
 	local hasRimLight = spec.HasRimLight ~= false
 	local faceKeys = { { 0, Look.DARK_FACE_TOP }, { 1, Look.DARK_FACE_BOTTOM } }
 	local edgeColor, edgeRamp = ramp({ { 0, Look.DARK_RIM_TOP }, { 1, Look.DARK_RIM_BOTTOM } })
@@ -1720,6 +1736,7 @@ end
 -- His grey-edged ink square (the vote count, the keybind badges), a faint rim light along its top. `props` is the outer
 -- Frame's.
 function Components.Plaque(props: TProps): Frame
+	breathe()
 	return create("Frame")({
 		BackgroundColor3 = Look.PLAQUE_FACE,
 		BorderSizePixel = 0,
@@ -1917,6 +1934,7 @@ end
 -- Icon (an EIcons picture before the word), HasIcon (a source: whether it shows now; nil, always), AutoLocalize (false
 -- for a number rewritten often). `props` is the outer Frame's.
 function Components.Tag(spec: TProps, props: TProps?): Frame
+	breathe()
 	return tagPlate(spec, nil, false, props or NO_PROPS)
 end
 
@@ -2174,6 +2192,7 @@ end
 -- A keybind badge, his grey-edged ink square with the key's letter. `key` is an Enum.KeyCode or a source of one or
 -- nil; nil hides it. With `padKey` (the same, for a pad) it is that button's glyph while the player is on a pad.
 function Components.KeyBadge(key: any, size: number, props: TProps?, padKey: any?): Frame
+	breathe()
 	if padKey ~= nil then
 		return create("Frame")({
 			Name = "Key",
@@ -2282,6 +2301,7 @@ end
 -- letters are white; `props` is the row's (a TextColor3 there colours nothing: pass `Color`, a Color3 or a source, and
 -- `TextTransparency`). The row sits at ZIndex 4, over a slab's face, unless `props` says otherwise.
 function Components.Tracked(text: string, size: number, tracking: number, font: Font, props: TProps): Frame
+	breathe()
 	local color = props.Color or Palette.White
 	local transparency = props.TextTransparency or 0
 	local letters = {}

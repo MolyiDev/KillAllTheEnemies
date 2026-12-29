@@ -27,6 +27,7 @@ dummies, the SHOP's theatre, the offer card, ORDERS, the free rewards).
 - **The lobby has no `Workspace.Arena`**, and `sightCast` with no params casts at the arena: a client that needs the
   lobby's floor or walls casts with params including `Workspace.Lobby` (`stepFx`, `WhipController`,
   `RangeCore.SightParams`).
+- **After new pieces of the map: `tools/lobby/lighter.luau`** in the Lobby and the AFK place (Maps.md, "Studs in one layer"): a wall's studs are its own material, never six Textures over it.
 - **The black market** (`BlackMarketCore`, `BlackMarketService`, `BlackMarketController`, `LairCore`; Architecture.md,
   The black market): its stock is worked out from the clock on every side and never sent; the place holds the cave's
   rock (`tools/lobby/black_market.py`, Maps.md 17) and each client draws the Queen, her cocoons and the mist in the

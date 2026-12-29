@@ -6,13 +6,13 @@
 -- A claim plays on today's card in beats: it winds up while the server is asked (squeezed in, the gem rattling), lets
 -- go on the answer (a flash of its own shape, one ring, the gem bursting into the Gems that fly to the pill, GemPayout),
 -- then the CLAIMED slab slams down (its own flash and ring) and the card settles into claimed: the colour drains back to
--- the day's own, the ring goes, CLAIM NOW's slab gives way to GEMS. A gun day spins its gun round instead of bursting.
+-- the day's own, the ring goes, CLAIM NOW's slab gives way to GEMS. A gun day's pack stays, its gun revealed out
+-- of it first.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Stamp = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Stamp)
-local GunPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GunPicture)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
@@ -21,6 +21,7 @@ local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion
 local Ribbon = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Ribbon)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Showcase = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Showcase)
+local PrizeParts = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.PrizeParts)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local DailyRewardsCore = require(ReplicatedStorage.Shared.Core.DailyRewardsCore)
@@ -57,13 +58,31 @@ local Layout = table.freeze({
 	PRIZE_DAY_TEXT = 31,
 	-- The day's picture's middle, and each picture's longer side by its place in the week (PICTURES): the climb in
 	-- Gems is a climb in size, each kept inside 76 px of height between the plate and the value.
-	GEM = Vector2.new(124.5, 90),
-	GEM_GLYPHS = { 72, 92, 76, 100, 92, 78 },
+	GEM = Vector2.new(124.5, 88),
+	GEM_GLYPHS = { 72, 92, 76, 100, 96, 78 },
+	-- What comes with a day's Gems stands beside them, by how many things it is: where the Gems' middle and each
+	-- thing's stand from the card's, and its longer side by kind.
+	BESIDE = table.freeze({
+		table.freeze({ Vector2.new(-50, 0), Vector2.new(50, 0) }),
+		table.freeze({ Vector2.new(-62, 0), Vector2.new(20, 0), Vector2.new(76, 6) }),
+	}),
+	EXTRA_GLYPHS = table.freeze({ Snacks = 76, Spins = 74, Brews = 74, Shards = 56 } :: { [string]: number }),
+	-- A small card's gun: its pack (PACKS), its name, and PERMANENT on the plate, DAY n stepped aside for it: the
+	-- ribbon of day 7 would cover half the card.
+	SMALL_PACK = Vector2.new(124.5, 88),
+	SMALL_PACK_SIDE = 156,
+	SMALL_NAME_TOP = 126,
+	SMALL_NAME = 28,
+	SMALL_DAY_ASIDE = 74,
+	SMALL_PERMANENT = Vector2.new(164, 25),
+	SMALL_PERMANENT_HEIGHT = 28,
+	SMALL_PERMANENT_ROOM = 136,
 	-- The still sunburst and the soft light behind it, centred on the picture, inside the face under the plate.
 	RAYS = 300,
 	RAYS_GLOW = 150,
-	VALUE_TOP = 128,
-	VALUE_TEXT = 39,
+	-- The number's comma hangs under its digits, and ends over CLAIM NOW.
+	VALUE_TOP = 122,
+	VALUE_TEXT = 36,
 	-- Both tags are centred on this line, 16 px over the card's foot as his were.
 	TAG_MIDDLE = 182,
 	-- Where the CLAIMED stamp (UI/Stamp) lands.
@@ -78,9 +97,21 @@ local Layout = table.freeze({
 	PRIZE_SHOWCASE = 600,
 	PRIZE_FLOOR = 110,
 	PRIZE_EDGE = 3,
-	GUN_BOX = 280,
-	GUN_LEAN = 38,
+	-- Day 7's pack (PACKS): its middle and side. The rocket's tip stays clear of PERMANENT.
+	PACK = Vector2.new(190, 189),
+	PACK_SIDE = 268,
 	PRIZE_GEM_GLYPH = 210,
+	-- What comes with a day 7's Gems, in front of them.
+	PRIZE_EXTRA = Vector2.new(292, 248),
+	PRIZE_EXTRA_GLYPH = 116,
+	-- What comes with day 7's gun, told under its name.
+	EXTRAS_MIDDLE = 374,
+	EXTRAS_TEXT = 22,
+	-- How far a day 7's Gems and a gun's name are lifted for what stands under them.
+	EXTRAS_LIFT = 14,
+	-- A day 7's number of Gems: its comma hangs under the digits, and must end over CLAIM NOW.
+	PRIZE_NUMBER = 64,
+	PRIZE_NUMBER_TOP = 310,
 	-- The ribbon's word fits its short side (Ribbon.MinAlong) and clears DAY 7 on the plate.
 	PERMANENT_ALONG = 150,
 	PERMANENT_THICKNESS = 32,
@@ -115,11 +146,37 @@ local PICTURES = table.freeze({
 	EIcons.GemTrio,
 	EIcons.GemPouch,
 	EIcons.GemPile,
-	-- Its snack (DailyRewardsCore).
-	EIcons.BoxSnack,
+	EIcons.GemHeap,
 	EIcons.GemChest,
 	EIcons.GemVault,
 })
+-- A gun day's picture, all it gives in one heap, by its gun's Name, and the same heap without the gun, on show while
+-- the gun is out being revealed (Assets/ui/rendered/bundles/daily.py, which prints the rest). As shares of the
+-- picture's side, from its middle: where the gun lies, how big its own Icon lies over it and how far it climbs
+-- (degrees), and where the Gems are heaped.
+type TPack = { Whole: string, Open: string, GunAt: Vector2, GunSide: number, GunClimb: number, GemsAt: Vector2 }
+local PACKS: { [string]: TPack } = table.freeze({
+	["Pump Shotgun"] = {
+		Whole = EIcons.DailyPack2,
+		Open = EIcons.DailyPack2Open,
+		GunAt = Vector2.new(-0.105, 0.03),
+		GunSide = 0.835,
+		GunClimb = 10.4,
+		GemsAt = Vector2.new(0.12, 0.19),
+	},
+	["Rocket Launcher"] = {
+		Whole = EIcons.DailyPack,
+		Open = EIcons.DailyPackOpen,
+		GunAt = Vector2.new(-0.003, -0.108),
+		GunSide = 1.123,
+		GunClimb = 35.6,
+		GemsAt = Vector2.new(-0.16, 0.24),
+	},
+})
+for day in DailyRewardsCore.REWARDS do
+	local gun = DailyRewardsCore.GunOf(day)
+	if gun and not PACKS[gun.Name] then warn(`[DailyRewards] day {day}'s {gun.Name} has no picture (PACKS)`) end
+end
 -- The sunburst's and its light's strength, in the card's colour; a claimed day keeps CLAIMED_ART's share less.
 local RAYS_ALPHA = 0.3
 local RAYS_GLOW_ALPHA = 0.45
@@ -166,7 +223,8 @@ local Timing = table.freeze({
 	SETTLE = 0.32,
 	JOLT = 6,
 	JOLT_SECONDS = 0.18,
-	GUN_SPIN = 1,
+	-- Held after its last beat, to be taken in.
+	HOLD = 1,
 	REFUSE = 0.42,
 	REFUSE_SHAKE = 10,
 	-- CLAIM NOW's slab gives way to GEMS as the card settles: it shrinks away over the first share of the settle, the
@@ -212,7 +270,7 @@ Cards.CALL_SECONDS = Timing.CALL_SHEEN
 -- When a claim's stamp lands, from its let-go: what the controller times the stamp's sound on.
 Cards.IMPACT_SECONDS = Timing.STAMP_DELAY + Timing.STAMP
 -- How long every beat of a claim takes, so the controller keeps the clock ticking for it.
-Cards.CLAIM_SECONDS = Timing.STAMP_DELAY + Timing.STAMP + Timing.SETTLE + Timing.GUN_SPIN
+Cards.CLAIM_SECONDS = Timing.STAMP_DELAY + Timing.STAMP + Timing.SETTLE + Timing.HOLD
 -- When a week's last day claimed turns the screen to the next week, from its let-go: once the card has settled.
 Cards.TURN_SECONDS = Timing.STAMP_DELAY + Timing.STAMP + Timing.SETTLE + 0.5
 -- Tomorrow's card has winked this long after a week has turned.
@@ -250,9 +308,9 @@ type TCard = {
 	ToGems: () -> number,
 	-- 0 to 1 of today's ping, `seconds` long.
 	Pinged: (seconds: number) -> number,
-	-- Day 7: the gun on offer (nil when it pays Gems instead), and whether it pays Gems.
+	-- The gun it gives (nil when it pays Gems instead), and whether it pays Gems.
 	Gun: () -> any,
-	IsGemsPrize: () -> boolean,
+	IsGems: () -> boolean,
 	Offset: () -> Vector2,
 	Fade: () -> number,
 	-- Its fade as the day it shows comes in, leaving out the card going (the old week's in a switch, the screen shutting).
@@ -432,11 +490,14 @@ local function cardState(state: Types.TDailyState, elapsed: () -> number, shown:
 		return Progress(state.Now(), state.CallAt(), Timing.CALL_SHEEN)
 	end)
 
-	local isGemsPrize = derive(function(): boolean
-		if not isPrize then return false end
+	-- What it pays is Gems: no gun that day, or one owned already.
+	local isGems = derive(function(): boolean
 		if not DailyRewardsCore.GunOf(day()) then return true end
 		if isOwnClaim() then return state.ClaimedGun() == 0 end
 		return status() ~= "Claimed" and state.OwnedPrizes()[day()] == true
+	end)
+	local gun = derive(function(): any
+		return if isGems() then nil else DailyRewardsCore.GunOf(day())
 	end)
 
 	return {
@@ -462,15 +523,13 @@ local function cardState(state: Types.TDailyState, elapsed: () -> number, shown:
 		Settled = settled,
 		Greenness = greenness,
 		Accent = derive(function(): Color3
-			return restAccent:Lerp(Palette.Green, greenness())
+			-- A gun's day is day 7's violet, wherever it stands in the week.
+			return (if gun() then Palette.Violet else restAccent):Lerp(Palette.Green, greenness())
 		end),
 		ToGems = toGems,
 		Pinged = pinged,
-		Gun = derive(function()
-			if not isPrize or isGemsPrize() then return nil end
-			return DailyRewardsCore.GunOf(day())
-		end),
-		IsGemsPrize = isGemsPrize,
+		Gun = gun,
+		IsGems = isGems,
 		Offset = offset,
 		Fade = fade,
 		Coming = coming,
@@ -484,14 +543,52 @@ end
 
 -- ============================== The pieces ==============================
 
--- The day's gem: it rattles in the wind-up, bursts into the flying Gems as the claim lets go, and comes back dimmed
--- once the stamp has landed.
-local function gem(state: Types.TDailyState, card: TCard): ImageLabel
-	local at = if card.IsPrize then Layout.DISC else Layout.GEM
+-- How many things come on top of a small card's Gems, drawn beside them: by its place in the week, as every week gives
+-- the same kinds; and the picture of one of them. The second reads a source.
+local function extraCount(card: TCard): number
+	return #DailyRewardsCore.ExtrasOf(card.Slot)
+end
+local function extraPicture(card: TCard, order: number): string
+	local prize = DailyRewardsCore.ExtrasOf(card.Day())[order]
+	return if prize then PrizeParts.PictureOf(prize) else EIcons.BoxSnack
+end
+
+-- What comes with a day's gun, told in a line under its name: its Gems and all on top (they are in its picture). Reads
+-- a source.
+local function extrasLine(card: TCard): string
+	local told = {}
+	for _, prize in DailyRewardsCore.REWARDS[card.Day()] do
+		if prize.Kind ~= "Gun" then table.insert(told, `+{PrizeParts.TitleOf(prize)}`) end
+	end
+	return table.concat(told, "   ")
+end
+
+-- The word under what a day gives: what comes with its gun or on top of its Gems, else GEMS; and its colour.
+-- Each reads a source.
+local function underWord(card: TCard): string
+	if card.Gun() then return extrasLine(card) end
+	local told = {}
+	for _, prize in DailyRewardsCore.ExtrasOf(card.Day()) do
+		table.insert(told, `+{PrizeParts.TitleOf(prize, not card.IsPrize)}`)
+	end
+	return if #told > 0 then table.concat(told, "  ") else Translate.T("GEMS")
+end
+local function underColor(card: TCard): Color3
+	return if #DailyRewardsCore.ExtrasOf(card.Day()) > 0 then Palette.Gold else Parts.GEM_BLUE
+end
+
+-- `Longest`: px, its longer side. `IsShown`: always, unless given.
+type TPicture =
+	{ Name: string, Picture: string | () -> string, At: Vector2, Longest: number, IsShown: (() -> boolean)? }
+
+-- A picture of what the day gives: it rattles in the wind-up, bursts (the gem into the flying Gems) as the claim lets
+-- go, and comes back dimmed once the stamp has landed.
+local function prizePicture(state: Types.TDailyState, card: TCard, spec: TPicture): ImageLabel
+	local at = spec.At
 	local claimShare = card.ClaimShare
 
-	return Components.Picture(PICTURES[card.Slot], {
-		Name = "Gem",
+	return Components.Picture(spec.Picture, {
+		Name = spec.Name,
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = function()
 			local wound = card.Charge()
@@ -502,10 +599,8 @@ local function gem(state: Types.TDailyState, card: TCard): ImageLabel
 				at.Y + Timing.RATTLE * wound * math.cos(now * 97)
 			)
 		end,
-		Size = Components.PictureBox(if card.IsPrize then Layout.PRIZE_GEM_GLYPH else Layout.GEM_GLYPHS[card.Slot]),
-		Visible = function()
-			return not card.IsPrize or card.IsGemsPrize()
-		end,
+		Size = Components.PictureBox(spec.Longest),
+		Visible = spec.IsShown,
 		ImageTransparency = function()
 			if card.Status() ~= "Claimed" then return 0 end
 			if not card.IsOwnClaim() then return CLAIMED_GEM end
@@ -524,18 +619,27 @@ local function gem(state: Types.TDailyState, card: TCard): ImageLabel
 	})
 end
 
+-- The day's gem, which its Gems fly out of.
+local function gem(state: Types.TDailyState, card: TCard): ImageLabel
+	local beside = Layout.BESIDE[extraCount(card)]
+	local at = if beside then Layout.GEM + beside[1] else Layout.GEM
+	return prizePicture(state, card, {
+		Name = "Gem",
+		Picture = PICTURES[card.Slot],
+		At = if card.IsPrize then Layout.DISC - Vector2.new(0, Layout.EXTRAS_LIFT) else at,
+		Longest = if card.IsPrize then Layout.PRIZE_GEM_GLYPH else Layout.GEM_GLYPHS[card.Slot],
+		IsShown = card.IsGems,
+	})
+end
+
 -- How far a claimed day's words are dimmed into its face (none until its slab has landed). Reads sources.
 local function claimedDim(card: TCard): number
 	return if card.Status() == "Claimed" then CLAIMED_VALUE * card.Settled() else 0
 end
 
--- Whether the card's day gives BOX SNACKS rather than Gems. Reads a source.
-local function hasSnacks(card: TCard): boolean
-	return DailyRewardsCore.SnacksOf(card.Day()) > 0
-end
-
 -- CLAIM NOW, a green slab centred on `middleY`, giving way as the claim settles: on a small card to the GEMS word under
--- the value, on day 7 (`isPrize`) to the rarity tag under it.
+-- the value (to the snack's where one comes with them: the number is in the gem's blue, by its picture), on day 7
+-- (`isPrize`) to the rarity tag under it.
 local function claimTag(card: TCard, middleY: number, isPrize: boolean): { Instance }
 	local toGems = card.ToGems
 	local gone = derive(function(): number
@@ -575,12 +679,14 @@ local function claimTag(card: TCard, middleY: number, isPrize: boolean): { Insta
 	return {
 		slab,
 		Parts.GemsWord({
+			IsVerbatim = true,
 			Text = function(): string
-				return if hasSnacks(card) then "BOX SNACK" else "GEMS"
+				return underWord(card)
 			end,
 			Color = function(): Color3
-				return if hasSnacks(card) then Palette.Gold else Parts.GEM_BLUE
+				return underColor(card)
 			end,
+			MaxWidth = card.Size.X - 20,
 			Position = UDim2.fromOffset(card.Size.X / 2, middleY),
 			-- Dimmed with the value once the day is claimed.
 			TextTransparency = function()
@@ -676,8 +782,97 @@ local function rays(card: TCard): Frame
 	})
 end
 
--- A Gems day's number (run up as the card is dealt in, dimmed once claimed), its tag and its stamp.
-local function gemsPieces(card: TCard): { Instance }
+-- PERMANENT across day 7's corner (Ribbon, the shop's and the index's look), once the card is dealt in: it slaps
+-- in, and catches the light now and then. One a week: the old week's stays on its card as it fades out of a week switch
+-- and goes with it, and the new week's slaps in as its card comes back.
+local function permanent(card: TCard): any
+	local ribbons: { [number]: () -> Frame } = {}
+	for week = 1, DailyRewardsCore.WEEKS do
+		local day = (week - 1) * WEEK + card.Slot
+		if not DailyRewardsCore.GunOf(day) then continue end
+		ribbons[day] = function()
+			return Ribbon.Build({
+				Corner = "TopRight",
+				Text = "PERMANENT",
+				Color = Palette.Pink,
+				-- Reading `day` keeps each week's builder its own closure: one closure for every week (the same
+				-- upvalues) is one component to vide.switch, which then keeps the old week's ribbon.
+				IsShown = function()
+					return card.Day() == day and card.Gun() ~= nil and card.Coming() < Timing.RIBBON_SHOWN
+				end,
+				Along = Layout.PERMANENT_ALONG,
+				Thickness = Layout.PERMANENT_THICKNESS,
+				TextSize = Layout.PERMANENT_TEXT,
+				CallOrder = 1,
+				ZIndex = 6,
+			})
+		end
+	end
+	return vide.switch(card.Day)(ribbons)
+end
+
+-- A small card's gun: its pack in the Gems' place (`pack`), its name in its rarity where the number stands, PERMANENT
+-- on its plate.
+local function gunPieces(card: TCard, pack: Frame): { any }
+	return {
+		pack,
+		Lettered.Words({
+			Name = "Name",
+			AnchorPoint = Vector2.new(0.5, 0),
+			Position = UDim2.fromOffset(card.Size.X / 2, Layout.SMALL_NAME_TOP),
+			Size = Layout.SMALL_NAME,
+			MaxWidth = card.Size.X - 20,
+			Color = function(): Color3
+				local gun = card.Gun()
+				return if gun then WeaponParts.RARITIES[gun.Rarity].Accent else Palette.White
+			end,
+			Text = function(): string
+				local gun = card.Gun()
+				return if gun then string.upper(gun.Name) else ""
+			end,
+			TextTransparency = function()
+				return claimedDim(card)
+			end,
+			ZIndex = 4,
+		}),
+		Components.Tag({
+			Accent = Palette.Pink,
+			Text = "PERMANENT",
+			IsInk = false,
+			Height = Layout.SMALL_PERMANENT_HEIGHT,
+			TextSize = Layout.PERMANENT_TEXT,
+			Pad = 8,
+			MaxWidth = Layout.SMALL_PERMANENT_ROOM,
+		}, {
+			Name = "Permanent",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromOffset(Layout.SMALL_PERMANENT.X, Layout.SMALL_PERMANENT.Y),
+			Visible = function()
+				return card.Gun() ~= nil
+			end,
+			ZIndex = 5,
+		}),
+	}
+end
+
+-- A Gems day's number (run up as the card is dealt in, dimmed once claimed), its tag and its stamp; with `pack`, the
+-- gun it gives in some week in their place.
+local function gemsPieces(state: Types.TDailyState, card: TCard, pack: Frame?): { any }
+	local beside = Layout.BESIDE[extraCount(card)]
+	local extras = {}
+	for order = 1, extraCount(card) do
+		-- The kinds are the same every week, only the shards' type is not.
+		local kind = DailyRewardsCore.ExtrasOf(card.Slot)[order].Kind
+		extras[order] = prizePicture(state, card, {
+			Name = `Extra{order}`,
+			Picture = function(): string
+				return extraPicture(card, order)
+			end,
+			At = Layout.GEM + beside[order + 1],
+			Longest = Layout.EXTRA_GLYPHS[kind],
+			IsShown = card.IsGems,
+		})
+	end
 	return {
 		rays(card),
 		Lettered.Words({
@@ -685,25 +880,24 @@ local function gemsPieces(card: TCard): { Instance }
 			AnchorPoint = Vector2.new(0.5, 0),
 			Position = UDim2.fromOffset(card.Size.X / 2, Layout.VALUE_TOP),
 			Size = Layout.VALUE_TEXT,
-			Color = function(): Color3
-				return if hasSnacks(card) then Palette.Gold else Parts.GEM_BLUE
-			end,
+			Color = Parts.GEM_BLUE,
 			IsVerbatim = true,
 			MaxWidth = card.Size.X - 20,
 			ZIndex = 4,
 			Text = function()
-				local snacks = DailyRewardsCore.SnacksOf(card.Day())
-				if snacks > 0 then return `+{snacks}` end
-				local gems = DailyRewardsCore.GemsOf(card.Day())
+				local gems = DailyRewardsCore.GemsOf(card.Day(), true)
 				local counted = math.round(gems * Motion.Out(card.Counted()) / 5) * 5
 				return Components.Commas(math.min(counted, gems))
 			end,
 			TextTransparency = function()
 				return claimedDim(card)
 			end,
+			Visible = card.IsGems,
 		}),
 		claimTag(card, Layout.TAG_MIDDLE, false),
 		claimedStamp(card),
+		extras,
+		if pack then gunPieces(card, pack) else nil,
 	}
 end
 
@@ -748,39 +942,15 @@ local function prizeArt(state: Types.TDailyState, card: TCard): (Frame?, Frame?)
 	return clipped("Art", showcase, 2), clipped("ArtFront", showcaseFront, 3)
 end
 
--- Day 7's disc, PERMANENT, the gun's name and its rarity; for a gun owned already, the Gems it pays and the GEMS word.
--- `art` is the art behind the prize when it is not his disc.
-local function prizePieces(card: TCard, art: Frame?): { Instance }
+-- Day 7's disc, PERMANENT, the gun's name, what comes with it and its rarity; for a gun owned already, the Gems
+-- it pays, its snack in front of them and the word under them. `art` is the art behind the prize when it is not his
+-- disc.
+local function prizePieces(state: Types.TDailyState, card: TCard, art: Frame?): { Instance }
 	local gun = card.Gun
 	local rarity = derive(function()
 		local current = gun()
 		return if current then WeaponParts.RARITIES[current.Rarity] else nil
 	end)
-
-	-- PERMANENT across the card's corner (Ribbon, the shop's and the index's look), once the card is dealt in: it
-	-- slaps in, and catches the light now and then. One a week: the old week's stays on its card as it fades out of a
-	-- week switch and goes with it, and the new week's slaps in as its card comes back.
-	local ribbons: { [number]: () -> Frame } = {}
-	for week = 1, DailyRewardsCore.WEEKS do
-		local day = week * WEEK
-		ribbons[day] = function()
-			return Ribbon.Build({
-				Corner = "TopRight",
-				Text = "PERMANENT",
-				Color = Palette.Pink,
-				-- Reading `day` keeps each week's builder its own closure: one closure for every week (the same
-				-- upvalues) is one component to vide.switch, which then keeps the old week's ribbon.
-				IsShown = function()
-					return card.Day() == day and gun() ~= nil and card.Coming() < Timing.RIBBON_SHOWN
-				end,
-				Along = Layout.PERMANENT_ALONG,
-				Thickness = Layout.PERMANENT_THICKNESS,
-				TextSize = Layout.PERMANENT_TEXT,
-				CallOrder = 1,
-				ZIndex = 6,
-			})
-		end
-	end
 
 	return {
 		art,
@@ -802,11 +972,11 @@ local function prizePieces(card: TCard, art: Frame?): { Instance }
 					Transparency = DISC_LINE,
 				}),
 			}),
-		vide.switch(card.Day)(ribbons),
+		permanent(card),
 		Lettered.Words({
 			Name = "Name",
 			AnchorPoint = Vector2.new(0.5, 0),
-			Position = UDim2.fromOffset(Layout.DISC.X, Layout.NAME_TOP),
+			Position = UDim2.fromOffset(Layout.DISC.X, Layout.NAME_TOP - Layout.EXTRAS_LIFT),
 			Size = Layout.NAME_SIZE.Y,
 			MaxWidth = Layout.NAME_SIZE.X,
 			Color = function(): Color3
@@ -815,12 +985,25 @@ local function prizePieces(card: TCard, art: Frame?): { Instance }
 			end,
 			Text = function()
 				local current = gun()
-				if current then return string.upper(current.Name) end
-				return Components.Commas(DailyRewardsCore.GemsOf(card.Day()))
+				return if current then string.upper(current.Name) else ""
+			end,
+			ZIndex = 6,
+		}),
+		Lettered.Words({
+			Name = "Number",
+			AnchorPoint = Vector2.new(0.5, 0),
+			Position = UDim2.fromOffset(Layout.DISC.X, Layout.PRIZE_NUMBER_TOP),
+			Size = Layout.PRIZE_NUMBER,
+			MaxWidth = Layout.NAME_SIZE.X,
+			Color = Parts.GEM_BLUE,
+			IsVerbatim = true,
+			Text = function()
+				return Components.Commas(DailyRewardsCore.GemsOf(card.Day(), true))
 			end,
 			TextTransparency = function()
-				return if card.IsGemsPrize() then claimedDim(card) else 0
+				return claimedDim(card)
 			end,
+			Visible = card.IsGems,
 			ZIndex = 6,
 		}),
 		-- His gold tag, in the gun's own rarity.
@@ -854,41 +1037,121 @@ local function prizePieces(card: TCard, art: Frame?): { Instance }
 			ZIndex = 5,
 		}),
 		Parts.GemsWord({
+			IsVerbatim = true,
+			Text = function(): string
+				return underWord(card)
+			end,
+			Color = function(): Color3
+				return underColor(card)
+			end,
+			MaxWidth = Layout.NAME_SIZE.X,
 			Position = UDim2.fromOffset(Layout.DISC.X, Layout.RARITY_TOP + Layout.RARITY_HEIGHT / 2),
 			TextTransparency = function()
 				return 1 - card.ToGems() * (1 - claimedDim(card))
 			end,
 			Visible = function()
-				return card.IsGemsPrize() and card.ToGems() > 0
+				return card.IsGems() and card.ToGems() > 0
 			end,
 		}, Layout.PRIZE_GEMS_TEXT),
 		claimTag(card, Layout.PRIZE_TAG_MIDDLE, true),
+		prizePicture(state, card, {
+			Name = "Extra",
+			Picture = function(): string
+				return extraPicture(card, 1)
+			end,
+			At = Layout.PRIZE_EXTRA,
+			Longest = Layout.PRIZE_EXTRA_GLYPH,
+			IsShown = function(): boolean
+				return card.IsGems() and #DailyRewardsCore.ExtrasOf(card.Day()) > 0
+			end,
+		}),
+		Lettered.Words({
+			Name = "Extras",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromOffset(Layout.DISC.X, Layout.EXTRAS_MIDDLE),
+			Size = Layout.EXTRAS_TEXT,
+			MaxWidth = Layout.NAME_SIZE.X,
+			Color = Palette.Gold,
+			IsVerbatim = true,
+			Text = function(): string
+				return extrasLine(card)
+			end,
+			Visible = function()
+				return gun() ~= nil
+			end,
+			ZIndex = 5,
+		}),
 	}
 end
 
--- Day 7's gun on its disc (its render), spinning round once as it is claimed, over the card's group; gone from it while
--- it is revealed.
-local function gunPicture(state: Types.TDailyState, card: TCard): Frame
-	local gun = card.Gun
-
-	return GunPicture.Gun(gun, {
-		Lean = Layout.GUN_LEAN,
-		-- Spun round once in the card's plane as it is claimed (a render cannot turn in depth).
-		Rotation = function(): number
-			if state.ClaimedGun() == 0 then return 0 end
-			return 360 * Motion.Decelerate(card.ClaimShare(0, Timing.GUN_SPIN))
-		end,
-		Transparency = card.Fade,
-	}, {
-		Name = "Gun",
+-- A gun day's pack, and where in it its Gems fly out of; the gun is gone from it while it is revealed. Day 7's stands
+-- over the card's group, a small card's in it, dimmed once claimed as its Gems would be. `Render` lies over the gun as
+-- its own Icon would: what weaponReveal lifts it out by, and brings it back to.
+local function packPicture(state: Types.TDailyState, card: TCard): (Frame, Frame)
+	local function pack(): TPack?
+		local gun = card.Gun()
+		return if gun then PACKS[gun.Name] else nil
+	end
+	local function placed(at: Vector2): UDim2
+		return UDim2.fromScale(0.5 + at.X, 0.5 + at.Y)
+	end
+	local middle = if card.IsPrize then Layout.PACK else Layout.SMALL_PACK
+	local side = if card.IsPrize then Layout.PACK_SIDE else Layout.SMALL_PACK_SIDE
+	local gemsAt = create("Frame")({
+		Name = "GemsAt",
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.new(0.5, Layout.DISC.X - card.Size.X / 2, 0.5, Layout.DISC.Y - card.Size.Y / 2),
-		Size = UDim2.fromOffset(Layout.GUN_BOX, Layout.GUN_BOX),
-		Visible = function()
-			return gun() ~= nil and not state.IsGunOut()
+		Position = function(): UDim2
+			local current = pack()
+			return placed(if current then current.GemsAt else Vector2.zero)
 		end,
-		ZIndex = 2,
+		BackgroundTransparency = 1,
 	})
+
+	return create("Frame")({
+		Name = "Pack",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(0.5, middle.X - card.Size.X / 2, 0.5, middle.Y - card.Size.Y / 2),
+		Size = UDim2.fromOffset(side, side),
+		BackgroundTransparency = 1,
+		Visible = function()
+			return card.Gun() ~= nil
+		end,
+		ZIndex = if card.IsPrize then 2 else 5,
+		Components.Picture(function(): string?
+			local current = pack()
+			if not current then return nil end
+			return if state.IsGunOut() and card.IsOwnClaim() then current.Open else current.Whole
+		end, {
+			Name = "Picture",
+			Size = UDim2.fromScale(1, 1),
+			ImageTransparency = if card.IsPrize
+				then card.Fade
+				else function(): number
+					return if card.Status() == "Claimed" then CLAIMED_GEM * card.Settled() else 0
+				end,
+			ZIndex = if card.IsPrize then 1 else 5,
+		}),
+		create("Frame")({
+			Name = "Render",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = function(): UDim2
+				local current = pack()
+				return placed(if current then current.GunAt else Vector2.zero)
+			end,
+			Size = function(): UDim2
+				local current = pack()
+				local share = if current then current.GunSide else 1
+				return UDim2.fromScale(share, share)
+			end,
+			Rotation = function(): number
+				local current = pack()
+				return if current then -current.GunClimb else 0
+			end,
+			BackgroundTransparency = 1,
+		}),
+		gemsAt,
+	}),
+		gemsAt
 end
 
 -- A light of the card's own shape: white over it, growing `grow` px each side as `share` runs 0 to 1, from
@@ -959,7 +1222,7 @@ local function effects(state: Types.TDailyState, card: TCard, artFront: Frame?, 
 			end,
 			Timing.RING_REACH,
 			function()
-				local gun = if card.IsPrize and state.ClaimedGun() ~= 0 then card.Gun() else nil
+				local gun = if card.IsOwnClaim() and state.ClaimedGun() ~= 0 then card.Gun() else nil
 				local look = if gun then WeaponParts.RARITIES[gun.Rarity] else nil
 				return if look then look.Accent else Palette.Green
 			end,
@@ -988,7 +1251,8 @@ local function face(
 	actions: Types.TDailyActions,
 	card: TCard,
 	gemGlyph: ImageLabel,
-	art: Frame?
+	art: Frame?,
+	pack: Frame?
 )
 	local hand = card.Hand
 	local size = card.Size
@@ -1042,10 +1306,11 @@ local function face(
 				Name = "Day",
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				-- In the middle of the plate, which is inside the card's rim and edge.
-				Position = UDim2.fromOffset(
-					size.X / 2,
-					Layout.CARD_EDGE + (if card.IsPrize then Layout.PRIZE_BAND else Layout.BAND) / 2
-				),
+				Position = function(): UDim2
+					local aside = if not card.IsPrize and card.Gun() then Layout.SMALL_DAY_ASIDE else 0
+					local band = if card.IsPrize then Layout.PRIZE_BAND else Layout.BAND
+					return UDim2.fromOffset(size.X / 2 - aside, Layout.CARD_EDGE + band / 2)
+				end,
 				Size = if card.IsPrize then Layout.PRIZE_DAY_TEXT else Layout.DAY_TEXT,
 				Color = card.Accent,
 				IsVerbatim = true,
@@ -1056,38 +1321,49 @@ local function face(
 				end,
 			}),
 			gemGlyph,
-			if card.IsPrize then prizePieces(card, art) else gemsPieces(card),
+			if card.IsPrize then prizePieces(state, card, art) else gemsPieces(state, card, pack),
 		}),
 	})
 end
 
 -- ============================== The week ==============================
 
--- The week's cards, the effects over each, each card's gem glyph by its place in the week, and day 7's gun's picture (nil
--- until its card is built).
+-- The week's cards, the effects over each, each card's gem glyph by its place in the week, and a gun day's pack by
+-- its place (nil until its card is built).
 function Cards.Build(
 	state: Types.TDailyState,
 	actions: Types.TDailyActions,
 	elapsed: () -> number,
 	shown: () -> number
-): ({ any }, { ImageLabel }, () -> Frame?)
-	local gunPiece: Frame? = nil
+): ({ any }, { GuiObject }, (slot: number) -> Frame?)
+	local packs: { [number]: Frame } = {}
 	local children = table.create(WEEK)
 	local glyphs = table.create(WEEK)
 	local function build(slot: number): { Instance }
 		local card = cardState(state, elapsed, shown, slot)
 		local size = card.Size
 		local gemGlyph = gem(state, card)
+		glyphs[slot] = gemGlyph
 		local art, artFront = nil, nil
+		local hasGun = false
+		for week = 1, DailyRewardsCore.WEEKS do
+			hasGun = hasGun or DailyRewardsCore.GunOf((week - 1) * WEEK + slot) ~= nil
+		end
+		if hasGun then
+			local pack, packGems = packPicture(state, card)
+			packs[slot] = pack
+			-- With a gun its Gems fly out of the pack.
+			vide.effect(function()
+				glyphs[slot] = if card.IsGems() then gemGlyph else packGems
+			end)
+		end
 		if card.IsPrize then
 			art, artFront = prizeArt(state, card)
-			gunPiece = gunPicture(state, card)
 		end
 		local topLeft = function(): UDim2
 			local at = card.Corner + card.Offset()
 			return UDim2.fromOffset(at.X, at.Y)
 		end
-		glyphs[slot] = gemGlyph
 
 		local group = create("CanvasGroup")({
 			Name = `Day{slot}`,
@@ -1098,7 +1374,7 @@ function Cards.Build(
 			BackgroundTransparency = 1,
 			GroupTransparency = card.Fade,
 			ZIndex = 3,
-			face(state, actions, card, gemGlyph, art),
+			face(state, actions, card, gemGlyph, art, packs[slot]),
 		})
 		-- The same rect, offset and scale as the card, anchored in its middle so the scale grows it about the same point.
 		local over = create("Frame")({
@@ -1111,7 +1387,7 @@ function Cards.Build(
 			BackgroundTransparency = 1,
 			ZIndex = 4,
 			create("UIScale")({ Scale = card.Scale }),
-			effects(state, card, artFront, if card.IsPrize then gunPiece else nil),
+			effects(state, card, artFront, if card.IsPrize then packs[slot] else nil),
 		})
 
 		return { group, over }
@@ -1123,8 +1399,8 @@ function Cards.Build(
 		end)
 	end
 
-	return children, glyphs, function(): Frame?
-		return gunPiece
+	return children, glyphs, function(slot: number): Frame?
+		return packs[slot]
 	end
 end
 

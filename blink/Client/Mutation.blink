@@ -46,14 +46,6 @@ event Guide {
 	data: boolean
 }
 
--- Buy the potion slot sold for Gems.
-event BuySlot {
-	from: Client,
-	type: Reliable,
-	call: SingleAsync,
-	data: ()
-}
-
 -- Buy the bag's next slot for Gems (PotionsCore.BagSlotPrice).
 event BuyBagSlot {
 	from: Client,

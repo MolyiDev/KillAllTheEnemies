@@ -137,7 +137,7 @@ local state: Types.TEquipmentState = {
 	SavedPaints = source({} :: { [number]: { ColorsCore.TPaint } }),
 	SavedAdjusts = source({} :: { [number]: { number } }),
 	Outfits = source({} :: { [number]: TDress }),
-	OutfitSlots = source(EquipmentCore.FREE_OUTFITS),
+	OutfitsOpen = source({ [1] = true } :: { [number]: boolean }),
 	OpenedAt = source({} :: { [number]: number }),
 	IsBuyingSlot = source(false),
 	SlotCallAt = source(-math.huge),
@@ -212,12 +212,12 @@ local guideStep: RBXScriptConnection? = nil
 local hasLetGo = false
 local pageScale: () -> number = source(1)
 
--- A kind of slot sold one at a time (Locker/ForSale): its product, its section, the most there are, how many are open.
+-- A kind of slot sold one at a time (Locker/ForSale): its product, its section, whether one is left to buy (never one a
+-- level's reward opens).
 type TSale = {
 	Product: number,
 	Section: Types.TSection,
-	Most: number,
-	Slots: () -> number,
+	HasOne: () -> boolean,
 	OpenedAt: Types.Source<{ [number]: number }>,
 	IsBuying: Types.Source<boolean>,
 	CallAt: Types.Source<number>,
@@ -229,8 +229,9 @@ type TSale = {
 local outfitSale: TSale = {
 	Product = EProducts.OutfitSlot,
 	Section = "Outfits",
-	Most = EquipmentCore.OUTFITS,
-	Slots = state.OutfitSlots,
+	HasOne = function(): boolean
+		return EquipmentCore.NextOutfitForSale(state.OutfitsOpen()) ~= nil
+	end,
 	OpenedAt = state.OpenedAt,
 	IsBuying = state.IsBuyingSlot,
 	CallAt = state.SlotCallAt,
@@ -240,9 +241,11 @@ local outfitSale: TSale = {
 local emoteSale: TSale = {
 	Product = EProducts.EmoteSlot,
 	Section = "Emotes",
-	Most = EmotesCore.SLOTS,
-	Slots = function(): number
-		return EmotesCore.OpenIn(state.EmoteLayout())
+	HasOne = function(): boolean
+		for slot, id in state.EmoteLayout() do
+			if id == EmotesCore.CLOSED and not EmotesCore.LevelOf(slot) then return true end
+		end
+		return false
 	end,
 	OpenedAt = state.EmoteOpenedAt,
 	IsBuying = state.IsBuyingEmoteSlot,
@@ -582,7 +585,7 @@ end
 
 -- Roblox's dialog for a slot; the one for sale waits on it, and the slot opens once the server has it.
 local function buySlot(sale: TSale)
-	if sale.Slots() >= sale.Most or sale.IsBuying() then return end
+	if not sale.HasOne() or sale.IsBuying() then return end
 	if sale.Product == 0 or not SwitchesCore.IsProductOn(sale.Product) then
 		refuse()
 		return
@@ -715,6 +718,10 @@ local function pressEmoteSlot(slot: number, isDouble: boolean)
 	local id = state.EmoteLayout()[slot]
 	if not id then return end
 	if id == EmotesCore.CLOSED then
+		if EmotesCore.LevelOf(slot) then
+			refuse()
+			return
+		end
 		if emoteSale.IsBuying() then return end
 		state.EmoteSlotAsked(slot)
 		EmotesController.WantSlot(slot)
@@ -1327,7 +1334,7 @@ local actions: Types.TEquipmentActions = {
 		uiSounds.Play("ReelStart")
 	end,
 	SaveOutfit = function()
-		if state.Outfit() > state.OutfitSlots() then
+		if not state.OutfitsOpen()[state.Outfit()] then
 			refuse()
 			return
 		end
@@ -1371,6 +1378,7 @@ local actions: Types.TEquipmentActions = {
 		ClientNetworkEquipment.DeleteOutfit.Fire(index)
 		uiSounds.Play("ReelStart")
 	end,
+	Refuse = refuse,
 	BuyOutfitSlot = function()
 		buySlot(outfitSale)
 	end,
@@ -1746,19 +1754,21 @@ ServerNetworkEquipment.Looks.On(
 				seedRecent(paints, owned)
 			end
 			if isOutfitsNew then
-				local slots = outfitBytes[1] or EquipmentCore.FREE_OUTFITS
-				local outfits, open = {}, table.create(slots)
-				local at = 2
-				for index = 1, slots do
-					open[index] = index
-					local isSaved = outfitBytes[at] == 1
+				-- The slots open, as a set and in order.
+				local outfits, isOpen, open = {}, {}, {}
+				local at = 1
+				for index = 1, EquipmentCore.OUTFITS do
+					local stands = outfitBytes[at] or 0
 					at += 1
-					if isSaved then
+					if stands == 0 then continue end
+					isOpen[index] = true
+					table.insert(open, index)
+					if stands == 2 then
 						outfits[index], at = EquipmentCore.UnpackDress(outfitBytes, at)
 					end
 				end
 				state.Outfits(outfits)
-				state.OutfitSlots(slots)
+				state.OutfitsOpen(isOpen)
 				local bought = openSlots(outfitSale, open)
 				if bought then
 					state.Outfit(bought)
@@ -1804,7 +1814,7 @@ EquipmentController.OnStart = function()
 			task.wait(Tune.SLOT_CALL_EVERY)
 			if not state.IsShown() or state.Mode() ~= "Cosmetics" then continue end
 			for _, sale in SALES do
-				if state.Section() ~= sale.Section or sale.Slots() >= sale.Most or sale.IsBuying() then continue end
+				if state.Section() ~= sale.Section or not sale.HasOne() or sale.IsBuying() then continue end
 				if sale == emoteSale and not state.IsEmoteSlotSold() then continue end
 				stamp(sale.CallAt)
 				stir(UiClock.Now() + ForSale.CALL_SECONDS)

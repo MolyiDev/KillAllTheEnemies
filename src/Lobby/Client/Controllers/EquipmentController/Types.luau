@@ -85,8 +85,8 @@ export type TEquipmentState = {
 	HowToShownAt: Source<number>,
 
 	-- From Equipment.Looks: the cosmetics owned (look Id -> true; a piece's look is owned with the piece), what the
-	-- save wears, how every owned look is saved painted and moved (by look Id), the outfit slots open
-	-- (EquipmentCore.OutfitSlotsOf) and the outfits (1 to those, nil for an empty one).
+	-- save wears, how every owned look is saved painted and moved (by look Id), the outfit slots open and
+	-- the outfits, by slot (nil for a closed or an empty one).
 	OwnedLooks: Source<{ [number]: boolean }>,
 	-- From Equipment.Unseen: the looks owned that no page has shown yet (look Id -> true; a piece's on EQUIPMENT, a
 	-- cosmetic's in the locker), and those shown since the classes screen came up, whose NEW stays until it shuts.
@@ -96,7 +96,7 @@ export type TEquipmentState = {
 	SavedPaints: Source<{ [number]: { ColorsCore.TPaint } }>,
 	SavedAdjusts: Source<{ [number]: { number } }>,
 	Outfits: Source<{ [number]: EquipmentCore.TDress }>,
-	OutfitSlots: Source<number>,
+	OutfitsOpen: Source<{ [number]: boolean }>,
 	-- OUTFITS' slots for sale: when each slot opened while the page was up (its padlock breaks then; a slot open
 	-- before is not in it), whether Roblox's purchase dialog is up for one, and the call the slot for sale makes now
 	-- and then (its padlock rattles, a light crosses it).
@@ -220,6 +220,8 @@ export type TEquipmentActions = {
 	SaveOutfit: () -> (),
 	DeleteOutfit: () -> (),
 	BuyOutfitSlot: () -> (),
+	-- A press turned down (a slot only a level's reward opens).
+	Refuse: () -> (),
 	-- EMOTES: an emote's card pressed (on the wheel or off it: into the slot picked, else the first empty one, else it
 	-- waits for a slot; one already on the wheel is taken off, or changes places with the slot picked's), a slot of the
 	-- wheel pressed (`isDouble`: twice, which empties it; a closed one is bought), and the emote under the hand played again.

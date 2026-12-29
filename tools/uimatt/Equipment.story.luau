@@ -379,7 +379,7 @@ return {
 			SavedPaints = source({}),
 			SavedAdjusts = source({}),
 			Outfits = source({}),
-			OutfitSlots = source(1),
+			OutfitsOpen = source({ [1] = true }),
 			EmoteLayout = source({ 1, 2, 3, 4 }),
 			EmoteSlot = source(0),
 			Emote = source(0),

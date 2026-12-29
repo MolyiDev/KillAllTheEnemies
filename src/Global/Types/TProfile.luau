@@ -190,10 +190,12 @@ export type TEquipmentSave = {
 	Colors: { [string]: { string } }?,
 	-- How each moved look sits, by its Name: EquipmentCore.ADJUSTS' values in order, each -100 to 100.
 	Adjust: { [string]: { number } }?,
-	-- The saved looks, by their number ("1" to EquipmentCore.OutfitSlotsOf).
+	-- The saved looks, by their slot (EquipmentCore.IsOutfitOpen).
 	Outfits: { [string]: TOutfit }?,
-	-- Outfit slots bought (EProducts.OutfitSlot), on top of EquipmentCore.FREE_OUTFITS.
+	-- Outfit slots bought (EProducts.OutfitSlot), on top of EquipmentCore.FREE_OUTFITS, and those opened by levels
+	-- (EquipmentCore.REWARD_OUTFITS).
 	OutfitSlots: number?,
+	OutfitRewards: number?,
 	-- GOOBER's lesson on a boss's piece (EquipmentCore.GuideOf): "Given" once his prize is, "Done" once it is over or skipped,
 	-- nil before it.
 	Guide: string?,
@@ -216,10 +218,11 @@ export type TPotionFound = {
 
 -- The Mutation Lab (PotionsCore). Energy: the shards held, by shard type Name (Data/Shards). Equipped: potion Ids in slot order, never more
 -- than the slots open. BrewDay / BrewsUsed: the UTC day brews were last used on and how many. Found: by recipe Name.
--- HasGemSlot: the slot bought with Gems. BrewsBought: brews bought with Robux and not used yet (nil for none, so adding
--- it needed no store wipe); the day's free ones go first. BagSlots: the bag's slots bought on top of
--- PotionsCore.BAG_FREE (nil for none, so adding it needed no store wipe). Guide: GOOBER's taught first brew
--- (PotionsCore.FIRST): "Given" once its shards are, "Done" once it is over or skipped (nil before it).
+-- HasGemSlot: the slot a level's reward opens (PotionsCore.SLOT_LEVEL; sold for Gems until 2026-12-29). BrewsBought:
+-- brews bought with Robux and not used yet (nil for none, so adding it needed no store wipe); the day's free ones go
+-- first. BagSlots: the bag's slots bought on top of PotionsCore.BAG_FREE (nil for none, so adding it needed no store
+-- wipe). Guide: GOOBER's taught first brew (PotionsCore.FIRST): "Given" once its shards are, "Done" once it is over or
+-- skipped (nil before it).
 export type TMutation = {
 	Energy: { [string]: number },
 	Potions: { TPotion },
@@ -236,8 +239,9 @@ export type TMutation = {
 
 -- The emotes (EmotesCore), by data Name. Which are owned is worked out from the rest of the profile, never kept, but for
 -- one given by hand (Granted). Layout: the wheel's slot ("1" on, clockwise from the top) -> Name, "" for a slot emptied by
--- hand; a slot never set holds EmotesCore.DEFAULT's. Bought: the slots bought, by the same number. Seen: each owned one the
--- locker has shown (an owned one not in it is NEW). Told: each owned one the lobby's toast has told of, once.
+-- hand; a slot never set holds EmotesCore.DEFAULT's. Bought: the slots bought or opened by a level, by the same number.
+-- Seen: each owned one the locker has shown (an owned one not in it is NEW). Told: each owned one the lobby's toast has
+-- told of, once.
 export type TEmotesSave = {
 	Layout: { [string]: string }?,
 	Bought: { [string]: boolean }?,

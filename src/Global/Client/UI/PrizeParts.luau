@@ -14,6 +14,7 @@ local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Tra
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
+local ShardsCore = require(ReplicatedStorage.GlobalShared.Core.ShardsCore)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
 local create = vide.create
@@ -46,6 +47,13 @@ local KINDS: { [PrizesCore.TKind]: TKindLook } = table.freeze({
 		Word = Translate.Mark("{amount} BREW"),
 		Plural = Translate.Mark("{amount} BREWS"),
 	},
+	-- Its own type's picture and name (PictureOf, WordsOf).
+	Shards = {
+		Picture = EIcons.ShardBasic,
+		Color = Palette.Green,
+		Word = Translate.Mark("{amount} {type} SHARD"),
+		Plural = Translate.Mark("{amount} {type} SHARDS"),
+	},
 	OutfitSlots = {
 		Picture = EIcons.Hanger,
 		Color = Palette.Steel,
@@ -58,6 +66,7 @@ local KINDS: { [PrizesCore.TKind]: TKindLook } = table.freeze({
 		Word = Translate.Mark("{amount} EMOTE SLOT"),
 		Plural = Translate.Mark("{amount} EMOTE SLOTS"),
 	},
+	PotionSlot = { Picture = EIcons.PotionRack, Color = Palette.Pink },
 	Gun = { Picture = EIcons.Rifle, Color = Palette.Gold },
 	Class = { Picture = EIcons.ClassHuman, Color = Palette.Gold },
 	Equipment = { Picture = EIcons.Helmet, Color = Palette.Gold },
@@ -113,7 +122,9 @@ function PrizeParts.WordsOf(prize: TPrize): string
 		local amount = prize.Amount or 0
 		local template = if amount == 1 then look.Word else look.Plural
 		local shown = Components.Commas(amount)
-		return if template then Translate.F(template, { amount = shown }) else shown
+		if not template then return shown end
+		if prize.Kind ~= "Shards" then return Translate.F(template, { amount = shown }) end
+		return Translate.F(template, { amount = shown, type = Translate.T(string.upper(prize.Name or "")) })
 	end
 	if prize.Kind == "Class" then
 		local class = DataCore.Classes.ById[prize.ClassId or 0]
@@ -123,13 +134,30 @@ function PrizeParts.WordsOf(prize: TPrize): string
 	return Translate.T(string.upper(prize.Name or ""))
 end
 
--- The picture a prize is drawn with: its kind's, but an aura's own (it has no model to know it by) and an emote's.
+-- WordsOf where no picture says what a bare number is: "250 GEMS", "1 BOX SNACK" too. `isShort`: shards without their
+-- type, which is in the picture beside ("+3 EXPLOSIVE SHARDS" ran under LEAST_TEXT on a reward's card).
+function PrizeParts.TitleOf(prize: TPrize, isShort: boolean?): string
+	local amount = prize.Amount or 0
+	if prize.Kind == "Gems" then
+		return Translate.F("{count} GEMS", { count = Components.Commas(amount) })
+	elseif prize.Kind == "Snacks" then
+		return if amount == 1 then Translate.T("1 BOX SNACK") else Translate.F("{count} BOX SNACKS", { count = amount })
+	elseif prize.Kind == "Shards" and isShort then
+		return if amount == 1 then Translate.T("1 SHARD") else Translate.F("{count} SHARDS", { count = amount })
+	end
+
+	return PrizeParts.WordsOf(prize)
+end
+
+-- The picture a prize is drawn with: its kind's, but an aura's own (it has no model to know it by), an emote's and a
+-- type of shards'.
 function PrizeParts.PictureOf(prize: TPrize): string
 	if prize.Kind == "Emote" then
 		for _, emote in DataCore.Emotes.Every do
 			if emote.Name == prize.Name then return emote.Icon end
 		end
 	end
+	if prize.Kind == "Shards" then return ShardsCore.ByName[prize.Name :: string].Icon end
 	local look = if prize.Kind == "Cosmetic" then EquipmentCore.LookByName[prize.Name or ""] else nil
 	local cosmetic = if look then look.Cosmetic else nil
 	return if cosmetic and cosmetic.Aura and cosmetic.Picture then cosmetic.Picture else KINDS[prize.Kind].Picture

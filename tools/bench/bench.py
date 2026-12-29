@@ -8,6 +8,9 @@ each measured by the game itself (src/*/Client/Bench) and, in Studio, by its Mic
         leaves the MicroProfiler out: frame lengths and the labelled hooks only. The window must be on show the whole time;
         --map plays a map other than the one saved in the place (ServerStorage.StudioMap, put back after).
         --hidden runs without: what the scripts and the UI cost is right, what the world costs to draw is missing.
+    python3 tools/bench/bench.py sober game|lobby|afk <label> --only=<words> [--level=10] [--gpu=radeon|nvidia]
+        The TEST place in the user's Sober at a graphics level: opens it on their screen and account, so only on their yes.
+        --gpu=radeon: this PC's weak chip, the nearest it has to a player's laptop.
     python3 tools/bench/bench.py phone <label> [--dumps] [--catch]
         Reads a bench running on the phone (adb logcat) until it is done: start it there with the console's `bench`
         or the admin panel. --dumps fetches a MicroProfiler dump as every phase begins (tools/phone/mp.py), --dumps=9 that
@@ -314,6 +317,122 @@ return string.sub(value.Value, {len(text.encode()) + 1}, {len(text.encode()) + 6
         print(f"{len(records):3d} {record['Case']} #{record['Pass']}\n{one_line(record)}", flush=True)
 
 
+# ============================== Sober (Roblox's own player, on this PC) ==============================
+
+SOBER = pathlib.Path.home() / ".var/app/org.vinegarhq.Sober/data/sober"
+SOBER_ID = "org.vinegarhq.Sober"
+TEST_PLACES = {"game": 131663110055306, "lobby": 98738088429658, "afk": 122709818965099}
+
+
+def sober_is_open():
+    return SOBER_ID in subprocess.run(["flatpak", "ps", "--columns=application"], capture_output=True, text=True,
+                                      check=False).stdout
+
+
+def set_quality(level):
+    """The player's saved graphics level, written while it is closed. Returns the one it had."""
+    path = max(SOBER.glob("appData/GlobalBasicSettings_*.xml"), key=lambda p: p.stat().st_mtime)
+    text = path.read_text()
+    found = re.search(r'(<token name="SavedQualityLevel">)(\d+)(</token>)', text)
+    if not found:
+        sys.exit("no graphics level in Sober's settings")
+    path.write_text(text[:found.start()] + found[1] + str(level) + found[3] + text[found.end():])
+    return int(found[2])
+
+
+def sober_run(place, label, only, level, gpu):
+    """The TEST place played by the user's own Sober, on their yes: their screen and their account. The PC is watched all
+    along (pc_load), and a phase something else was busy in is marked."""
+    import pc_load
+
+    if sober_is_open():
+        sys.exit("Sober is open: the user may be playing")
+    # Its shell's keys are nobody's business in there.
+    unset = [f"--unset-env={name}" for name in os.environ if re.search(r"KEY|TOKEN|SECRET|PASS", name)]
+    chosen = {"radeon": ["--env=VK_LOADER_DRIVERS_SELECT=*radeon*"], "nvidia": ["--env=VK_LOADER_DRIVERS_SELECT=*nvidia*"]}
+    link = f"roblox://placeId={TEST_PLACES[place]}&launchData=" + (f"bench:{only}" if only else "bench:")
+    watch = pc_load.Watch(r"(?i)sober")
+    watch.start()
+    time.sleep(6)
+    print("before it:", pc_load.line(watch.samples[-1]), flush=True)
+    was = set_quality(level)
+    records, start, pieces, spans, case, opened = [], {}, {}, {}, "", None
+    log = SOBER / "sober_logs" / "latest.log"
+    old = log.resolve()
+    game = subprocess.Popen(["flatpak", "run", *unset, *chosen.get(gpu, []), SOBER_ID, link], stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL, start_new_session=True)
+    try:
+        until = time.monotonic() + 60
+        while log.resolve() == old and time.monotonic() < until:
+            time.sleep(0.5)
+        if log.resolve() == old:
+            sys.exit("Sober wrote no log: it did not start")
+        until, heard = time.monotonic() + 150, open(log.resolve(), errors="replace")
+        rest = ""
+        while True:
+            read = heard.readline()
+            if not read.endswith("\n"):
+                rest += read
+                if time.monotonic() > until:
+                    print("NOTHING HEARD for too long: stopped here", flush=True)
+                    break
+                time.sleep(0.05)
+                continue
+            line, rest = rest + read, ""
+            chip = re.search(r"(?i)vulkan.*(radv|radeon|nvidia|llvmpipe)[^\"]*", line)
+            if chip and not opened:
+                opened = chip[0][:140]
+                print(f"drawn by: {opened}", flush=True)
+            if start and re.search(r"replicator disconnect reason to \d+|Client has been disconnected", line):
+                print(f"DISCONNECTED in {case}: stopped here", flush=True)
+                break
+            found = re.search(r"\[bench\] (START|CASE|PHASE|FREEZE|RESULT|DONE)(\+?) (.*)$", line.rstrip())
+            if not found:
+                continue
+            until = time.monotonic() + 150
+            kind, more, body = found.groups()
+            if more:
+                pieces[kind] = pieces.get(kind, "") + body
+                continue
+            try:
+                data = json.loads(pieces.pop(kind, "") + body)
+            except json.JSONDecodeError:
+                continue
+            if kind == "START":
+                start = data
+                print(f"{data['Cases']} cases, tier {data['Tier']}, place version {data.get('PlaceVersion')}", flush=True)
+            elif kind == "CASE":
+                case, spans = data["Case"], {}
+            elif kind == "PHASE":
+                for span in spans.values():
+                    span.setdefault("End", time.time())
+                spans[data["Phase"]] = {"Start": time.time()}
+            elif kind == "FREEZE":
+                print(f"  FREEZE {case} {data['Phase']} {data['Ms']} ms", flush=True)
+            elif kind == "RESULT":
+                time.sleep(1.1)
+                for phase in data["Phases"]:
+                    span = spans.get(phase["Phase"])
+                    phase["Pc"] = watch.between(span["Start"], span.get("End", time.time())) if span else None
+                records.append(data)
+                save(label, "sober", records, start)
+                print(f"{len(records):3d} {data['Case']} #{data['Pass']}\n{one_line(data)}", flush=True)
+                for phase in data["Phases"]:
+                    for busy in (phase["Pc"] or {}).get("Busy", []):
+                        print(f"    THE PC WAS BUSY in {phase['Phase']}: {busy}", flush=True)
+            elif kind == "DONE":
+                break
+    finally:
+        subprocess.run(["flatpak", "kill", SOBER_ID], check=False)
+        game.wait(20)
+        time.sleep(1)
+        set_quality(was)
+        watch.stop()
+        print(f"Sober closed, its graphics level back at {was}", flush=True)
+    if records:
+        report(save(label, "sober", records, start))
+
+
 # ============================== The phone ==============================
 
 def phone_run(label, with_dumps, catch=False):
@@ -602,6 +721,8 @@ if __name__ == "__main__":
                    flag("map"))
     elif words[0] == "phone" and len(words) == 2:
         phone_run(words[1], flag("dumps"), flag("catch"))
+    elif words[0] == "sober" and len(words) == 3:
+        sober_run(words[1], words[2], flag("only"), int(flag("level") or 10), flag("gpu"))
     elif words[0] == "report":
         report(words[1], int(words[2]) if len(words) > 2 else 25)
     elif words[0] == "case":

@@ -28,6 +28,7 @@ local runCheats = require(script.Parent.Parent.Utils.runCheats)
 local waitingPrizes = require(script.Parent.Parent.Utils.waitingPrizes)
 local AchievementsCore = require(ReplicatedStorage.GlobalShared.Core.AchievementsCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local EmotesCore = require(ReplicatedStorage.GlobalShared.Core.EmotesCore)
 local LeaderboardsCore = require(ReplicatedStorage.GlobalShared.Core.LeaderboardsCore)
 local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
 local CommandTypes = require(ReplicatedStorage.Types.CommandTypes)
@@ -215,7 +216,13 @@ local function registerGear()
 			if verb == "slot" then
 				local isFull = false
 				local written = commandSaves.Write(target, function(profile)
-					if not EquipmentService.OpenOutfitSlot(profile) then isFull = true end
+					-- With none left to sell, the levels' next.
+					if
+						not EquipmentService.OpenOutfitSlot(profile)
+						and not EquipmentService.OpenOutfitSlot(profile, true)
+					then
+						isFull = true
+					end
 					return nil
 				end, EquipmentService.SyncLooks)
 				if #written == 0 then return end
@@ -498,7 +505,9 @@ local function registerEmote()
 				if verb == "clear" then
 					profile.Emotes = nil
 				elseif verb == "slot" then
-					EmotesService.OpenSlot(profile)
+					-- With none left to sell, the levels' next.
+					local save = profile.Emotes or {}
+					if EmotesCore.Open(save) or EmotesCore.OpenReward(save) then profile.Emotes = save end
 				else
 					local save = profile.Emotes or {} :: any
 					local granted = save.Granted or {}

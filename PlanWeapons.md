@@ -132,6 +132,69 @@ file and Balance.md section 3.
 | Mythic | **Shark Launcher** (the store's exclusive: its own pass, 799 R$ with Gems, UI.md the Shark Launcher's card) | punches a whole shark out over its ramp: a little up, growing as it flies (a far shot builds a bigger, harder-biting shark: the user's technique), biting through what it flies through, then as its push runs out it bends down in **one smooth arc** and dives nose first into the ground where its bite does most, a shockwave tossing the survivors, and is gone under the ground. Every 6th shot is the giant black shark. The user's calls, each a build sent back: "it loses the shark element ... it goes out of the gun mostly in a horizontal push, and it looks pretty strange if it goes up or down in a snap" (a swim under the floor); "it just floats there ... when it has no more 'power' it does a smoothly arc (without being a snap) to the ground and goes under". The look: a whole shark launched, never a head on a tube, massive on the shoulder, its tail where the owner's camera sees it ("the shark should be big so the gun should be bigger with it"). The top of tier 4 | ours, the war shark in a water channel with a ram behind it (`GunSources/SharkLauncher`, Models.md 66; concepts `concepts/CONCEPTS.md`). Built: `Spell` "Shark" on `SharkCore` |
 | Mythic | **Tornado Fist** (picked 2026-12-05; not built, no longer the store's exclusive since the Shark Launcher took that place on 2026-12-07: whether it is made at all is open) | a gauntlet with a living tornado wound round the forearm (the arm is the storm). Every cast is a punch: the tornado unwinds off the arm and a small one wanders down the aim at a walking pace for about 2 s, seen travelling, sucking in the bodies on its path, whirling them up and throwing them out of its sides (each thrown within about half a second and not picked up again for a moment: a move, never a hold). Every 6th cast is the giant tornado, its charge the arm's storm growing thicker and climbing to the shoulder. A boss is not lifted: the tornado parks on it and grinds it. The only thing that travels through the crowd lifting it. Not a staff, so tier 4 keeps one staff | to build in the kit: a chunky gauntlet with a mesh twister spun as a piece and wind streaks riding the Handle (`heldRide`); mock-ups of the twister first. Needs a travelling zone that lifts and throws (section 4), its own punch hold |
 
+### The melee round (2026-12-29, nothing built)
+
+The user: more weapons that do not really shoot (as the Spatula, the Boombox, the Electric Guitar), of different
+rarities, plain Uncommon ones too. Before it: 5 of 36, none under Epic, and tier 4's only one a bundle's. "The
+user's" = they picked it; "proposed" = in the list they called good, not yet picked by name. No numbers run.
+
+**Plain melees share one plain swing, as the plain guns share bullets**: "no two kill the same way" is for the
+specials. Each still sends a short slash out past the blade (section 2), and deals a boss no less than its tier's free
+gun (Balance.md section 3).
+
+| Tier | Rarity | Name | What it does | Status |
+| --- | --- | --- | --- | --- |
+| 1 | Uncommon | **Knight Sword** | quick cuts left and right at everything close in front; between the UZI and the Revolver | the user's |
+| 1 | Rare | **Yo-Yo** | thrown out, spins in the crowd a moment, snaps back: hits both ways, one out at a time | proposed |
+| 1 | Epic | **Boxing Gloves** | fast left and right punches, each a giant glove on a spring that hits one body very hard: the melee for bosses and big bodies | the user's, first batch |
+| 2 | Uncommon | **Mace** | a slow overhead blow on a small circle ahead; between the SMG and the Pump Shotgun | the user's (model liked) |
+| 2 | Rare | **Frying Pan** | a smack at what is close in front, and what it breaks flies on as a spray of bricks into those behind: a shotgun made of monsters. Not the Spatula's (whole bodies batted, bowling over a line). First pitched as knocking thrown things back: nothing throws on waves 4 to 9 (the first is the Cursed Priest, wave 10), and his orb's hitbox is its floor circle | the user's, first batch; the spray proposed |
+| 3 | Uncommon | **Spear** | a long narrow stab through a line; between the AK-47 and the Sniper | the user's (model liked) |
+| 3 | Epic | **Katana** | each swing sends a wide slash that marks what it cuts; every 6th, every mark is cut again at once. Plain steel, no petals (`sakura_ghostkatana` a reference). First pitched as tier 4's Legendary: moved so that it and the Scythe are not two big blades in one tier, and a light blade is not "heavy" | proposed |
+| 3 | Legendary | **Vacuum** | sucks the crowd in front toward you, swallows what it kills, and blasts it all out when the tank is full | proposed |
+| 4 | Rare | **Lawn Mower** | pushed ahead, mows what it touches, harder on the move; the bricks spray out of its side into the rest | proposed |
+| 4 | Epic | **Jackhammer** | pounds the floor ahead, the broken patch growing while you stand your ground; takes the Ice Hammer's slot (the Freeze Ray has its trick). Never the Double Axe's crack line | proposed |
+| 4 | Mythic | **Scythe** | see below | rarity the user's ("the common fantasy of having a big scythe of death"); the design proposed |
+
+**The Scythe**: taller than its holder. Wide slow sweeps, and a body left under about a fifth of its health is reaped at
+once (never a boss). Each reaped body's soul, a pale wisp, is seen flying to the blade and lights it a step; the blade
+full, the next swing is the Harvest: a giant ghost scythe sweeps right round its holder. A blow on a boss lights it too, so
+it comes in a boss fight. A sweep, never a slam (the Minotaur's Ghost Axe). No blood: bodies break into bricks
+(`ContentRating.md`). Scored between the Eye Book and the Skull Staff. **Open**: how it is got; proposed as the daily
+rewards' day 28, with a pass too (below).
+
+**For later**: Grabber Claw (tier 2 Rare: grabs one body and swings it through the others; the Pan took its slot),
+Paint Roller (tier 3 Rare: a wet stripe that hurts and slows, never like an enemy's warning), Cymbals (tier 1
+Legendary: two waves that crush what is between), Umbrella (tier 2 Rare: opens, shoves, softens a blow), Wrecking Ball
+(tier 4 Mythic, a bundle's). Left out: a Chainsaw (the age rating).
+
+### The Uncommon melee weapons (2026-12-29, models only)
+
+The user: "We will be doing melee weapons now. Make 3 of them. The knight sword, Mace and Spear", then "These weapons will be uncommon rarity, so they should look uncommon". **Knight Sword** (6 studs, one hand, long and slim as the user's own photo), **Mace** (4.4, one hand), **Spear** (9, two hands): previews in `Assets/models/GunRemakes/{KnightSword,Mace,Spear}`, brief `GunSources/PackRemade/MELEE.md`.
+Plain soldier's gear: worn steel, black iron, one quiet material; no gold, glow or skull. **Liked** ("Good, I like them", the same day). Tiers and attacks: the melee round's table above. **Open**: their holds and swings (seen so far in the Spatula's and the Double Axe's).
+Next, asked for the same day: the Katana, the Boxing Gloves and the Frying Pan, "having them look good for their respective rarities": brief `GunSources/PackRemade/MELEE2.md`. Made and shown 2026-12-29 (Katana 6.5 studs, violet and dark blue; gloves cherry red on a spring, 3 studs at the punch; pan copper, our skull pressed in its bottom), waiting for the user's word; what each wants from the code is at that brief's end. The gloves were sent back once ("Pixels don't connect correctly") and laid again.
+Then the Yo-Yo, the Jackhammer and the Scythe (the user: "Yes, go on", 2026-12-29): brief `GunSources/PackRemade/MELEE3.md`. After them the Vacuum and the Lawn Mower.
+
+### Prizes for the daily rewards' days 14, 21 and 28 (2026-12-29, nothing built)
+
+The user asked what would be wanted on those days by a player who probably has a really good weapon by then, a weapon,
+a piece or something else, and had this kept. All three are proposed, none picked yet. Today they pay 5,000, 7,500 and
+10,000 Gems (Balance.md section 10). A regular earns about 6,700 a day (section 18), so has had about 94,000, 140,000 and
+187,000 by then, and the best weapon on Gems (the Eye Book) is 26,000: each prize is a day or so of playing. **So they
+give what Gems cannot buy**, and a weapon only if it beats the Eye Book.
+
+| Day | Prize | Why | To settle |
+| --- | --- | --- | --- |
+| 14 | **War Horn** (accessory, Epic): fills with kills, then blows by itself, shoves back everything around its wearer and speeds up their attacks for a few seconds | helps whatever weapon they hold; no accessory does crowd control, and the free ones stop at Rare | pieces come only from bosses and bundles (PlanEquipment.md section 1): this would be an exception, the user's to make. It takes the horn from "the next" bundle there, whose Call to Arms was another trick (wider melee swings) |
+| 21 | **Mine Cart** (ride, Legendary): throws sparks, tips on turns | they have power by now and want something to show; the whole lobby sees a ride | starts from the Cart Crab's cart |
+| 28 | **Scythe** (tier 4 Mythic, the melee round above) | over the Eye Book, so an upgrade even for them; under the Skull Staff and the Double Axe, which are paid. On the calendar from day 1, a reason to come back | day 28 only, or a pass too (proposed: both, as few reach day 28) |
+
+- **The Gems stay on top**, so no day pays less than now. The 28 days over again, a prize already owned pays extra Gems
+  in its place, how many not set.
+- **To build besides the three**: `PrizesCore` has the kinds (`Equipment`, `Cosmetic`), but the daily rewards have given
+  only a gun, Gems, spins and snacks so far: their screen's cards for a piece and a ride are to check. The Scythe is
+  `TGun.IsDailyPrize`, never sold for Gems.
+
 ### The Skull Staff: what to build (2026-12-06)
 
 Built the same day. Kept as **the method for a homing weapon** (and any Mythic tuned to a reference gun):
@@ -300,4 +363,4 @@ For each new weapon, in order:
 4. Its effects and motion (filmed offline), its data and the weapons screen's ? lines, its bundle if any.
 5. Its sound round: a weapon stays silent until then.
 
-**Open**: the Ice Hammer's trick and slot; whether the Tornado Fist is made; the Flare Gun's VIEW stand in the lobby.
+**Open**: the melee round (section 3): the proposed rows; the daily rewards' days 14, 21 and 28 (section 3): the three prizes, and whether the Scythe is a pass too; the Ice Hammer's trick and slot; whether the Tornado Fist is made; the Flare Gun's VIEW stand in the lobby.

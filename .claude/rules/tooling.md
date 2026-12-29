@@ -21,6 +21,12 @@ paths:
   console's words and every `GamepadController.Screen`'s `Bench` field, so **a new screen gives its `Bench` (how it is
   opened, what else is pressed on it)** and everything else joins by itself; a card only the server sends is a line in `BenchService`'s `SHOWS`. Studio's window must be on show. A change
   that could cost frames is run through its cases before and after.
+- **Max graphics is measured too, and the PC beside it** (the user, 2026-12-29: "you've only measured the ones at low graphics", "you should also read how my cpu / gpu / ram / disk is"):
+  `bench.py sober <place> <label> --only=<words> --level=10 --gpu=radeon` plays the TEST place in the user's Sober on this PC's weak chip (their screen and account: only on their yes), with
+  `tools/bench/pc_load.py` marking every phase something else was busy in. On the phone the level is Roblox's own slider (its menu): a run says `tier 3` at 10; put it back to 1, and leave the game by a link to another place before the app is closed, or Roblox forgets it (killed at once, it kept 10). What a part costs: the
+  `turns/` cases (`tools/bench/turns.py <label>`), never two runs of one crowd; the first case after a join is not to be read.
+- **An update without the others' unfinished work**: `tools/patch_place.py <place> <published.rbxl> <out.rbxl> <src files>` (scripts only, `tools/rbxl.py`; never lune's `serializePlace`, it loses properties);
+  a change to the map is a Luau script run on a copy of the published file in a windowless Studio.
 - **Performance benches:** `performance/optimization-2026-11-26/harness/` runs the game's modules in ree (`mounts.sh`
   server code, `runfx.sh` client utils, `Context.StandIn` for a before / after, priced by `Context.WorkSeconds()`). ree
   runs no GC: judge allocation-bound work by `--profile alloc`. The `studio_*_bench.py` ones were written for the

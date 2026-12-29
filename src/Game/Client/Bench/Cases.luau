@@ -34,6 +34,7 @@ local TutorialController = require(script.Parent.Parent.Controllers.TutorialCont
 local WeaponRunController = require(script.Parent.Parent.Controllers.WeaponRunController)
 local enemyImpacts = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.enemyImpacts)
 local goalGuide = require(script.Parent.Parent.Utils.goalGuide)
+local loanerFx = require(script.Parent.Parent.Utils.loanerFx)
 local megaDrillShow = require(script.Parent.Parent.Utils.megaDrillShow)
 local missionDusk = require(script.Parent.Parent.Utils.missionDusk)
 local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
@@ -1925,6 +1926,46 @@ local function squadLoaners()
 	end)
 end
 
+-- What a loan draws besides its weapon (its fire, its shots' and kills'), taken out of the world and put back by turns while it is
+-- in hand, as addTurns does. Its charge is all the time there is.
+local function addLoanerTurns(cases: { Types.TCase })
+	local folder: Instance? = nil
+	local world: Instance? = nil
+	local function show(isShown: boolean)
+		local drawn = folder
+		-- Not nil: loanerFx would make another.
+		if drawn then drawn.Parent = if isShown then world else ReplicatedStorage end
+	end
+	local phases: { Types.TPhase } = {
+		{ Name = "coming", Seconds = LOANER_COMING + 0.6, Run = command(`loaner {Tune.LOANERS[1]}`) },
+		{ Name = "close in", Seconds = 1, Run = fight },
+	}
+	for index, isWith in Tune.TURNS do
+		table.insert(phases, {
+			Name = `turn {index}`,
+			Seconds = 0.35,
+			Run = function()
+				show(isWith)
+			end,
+		})
+		table.insert(phases, { Name = `{if isWith then "with" else "without"} {index}`, Seconds = 1.3 })
+	end
+	add(
+		cases,
+		"turns/loaner fire",
+		function()
+			folder = loanerFx.Folder()
+			world = (folder :: Instance).Parent
+			return atCrowd()
+		end,
+		phases,
+		function()
+			show(true)
+			rest()
+		end
+	)
+end
+
 -- GOOBER's loaners from the call to the next one's shape, in a crowd: coming, in hand and shot, its last seconds, dry.
 local function addLoaners(cases: { Types.TCase })
 	for _, gun in Tune.LOANERS do
@@ -1993,6 +2034,7 @@ local function addRun(cases: { Types.TCase })
 		{ Name = "bought", Seconds = 5, Run = command("pad buy") },
 	})
 	addLoaners(cases)
+	addLoanerTurns(cases)
 	add(cases, "run/shards", emptied, { { Name = "fly in", Seconds = 4, Run = Kit.Show("Shards") } })
 	add(cases, "run/potions drunk", emptied, { { Name = "banner", Seconds = 9, Run = Kit.Show("PotionsDrunk") } })
 	add(cases, "run/equipment won", emptied, { { Name = "reveal", Seconds = 8, Run = Kit.Show("EquipmentDrop") } })

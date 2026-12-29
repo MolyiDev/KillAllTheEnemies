@@ -83,11 +83,17 @@ EquipmentCore.ADJUSTS = table.freeze({ "Height", "Forward", "Sideways", "Turn", 
 EquipmentCore.ADJUST_REST = 50
 EquipmentCore.ADJUST_REACH =
 	table.freeze({ Height = 2.5, Forward = 1.5, Sideways = 1.5, Turn = 60, Size = 0.6, Spread = 1 })
--- How many saved looks a player can keep (OUTFITS): the first slot is everybody's, the rest are bought one at a time,
--- each the same developer product (EProducts.OutfitSlot) at the Robux set on it.
+-- How many saved looks a player can keep (OUTFITS): the first slot is everybody's, REWARD_OUTFITS' only their level's
+-- reward opens (LevelRewardsCore), first to last, and the rest are bought one at a time, in order, each the same
+-- developer product (EProducts.OutfitSlot) at the Robux set on it.
 EquipmentCore.OUTFITS = 9
 EquipmentCore.FREE_OUTFITS = 1
 EquipmentCore.OUTFIT_SLOT_ROBUX = 49
+EquipmentCore.REWARD_OUTFITS = table.freeze({
+	table.freeze({ Slot = 2, Level = 10 }),
+	table.freeze({ Slot = 3, Level = 50 }),
+})
+local SOLD_OUTFITS = EquipmentCore.OUTFITS - EquipmentCore.FREE_OUTFITS - #EquipmentCore.REWARD_OUTFITS
 -- The slots a boss's set fills. A set is a collection (one boss's pieces, one look), never a bonus: pieces are picked
 -- one by one for how somebody plays (the user's, 2026-12-22).
 EquipmentCore.SET_SLOTS = table.freeze({ "Head", "Torso", "Legs" } :: { TData.TEquipmentSlot })
@@ -788,9 +794,49 @@ function EquipmentCore.Wear(save: TSave, dress: TDress)
 	save.Adjust = if next(adjusts) then adjusts else nil
 end
 
--- How many outfit slots `save` has open: the free ones and every one bought.
+-- How many outfit slots `save` has open: the free ones, those levels opened and those bought.
 function EquipmentCore.OutfitSlotsOf(save: TSave): number
-	return math.min(EquipmentCore.FREE_OUTFITS + (save.OutfitSlots or 0), EquipmentCore.OUTFITS)
+	return EquipmentCore.FREE_OUTFITS
+		+ math.min(save.OutfitRewards or 0, #EquipmentCore.REWARD_OUTFITS)
+		+ math.min(save.OutfitSlots or 0, SOLD_OUTFITS)
+end
+
+-- The level whose reward opens outfit slot `index`, nil for one that is everybody's or sold.
+function EquipmentCore.OutfitLevelOf(index: number): number?
+	for _, reward in EquipmentCore.REWARD_OUTFITS do
+		if reward.Slot == index then return reward.Level end
+	end
+
+	return nil
+end
+
+function EquipmentCore.IsOutfitOpen(save: TSave, index: number): boolean
+	if index < 1 or index > EquipmentCore.OUTFITS then return false end
+	if index <= EquipmentCore.FREE_OUTFITS then return true end
+	-- Its place among those sold.
+	local place = index - EquipmentCore.FREE_OUTFITS
+	for order, reward in EquipmentCore.REWARD_OUTFITS do
+		if reward.Slot == index then return order <= (save.OutfitRewards or 0) end
+		if reward.Slot < index then
+			place -= 1
+		end
+	end
+
+	return place <= (save.OutfitSlots or 0)
+end
+
+-- The outfit slot for sale with those of `open` open: the first closed one that no level opens, nil for none left.
+function EquipmentCore.NextOutfitForSale(open: { [number]: boolean }): number?
+	for index = 1, EquipmentCore.OUTFITS do
+		if not open[index] and not EquipmentCore.OutfitLevelOf(index) then return index end
+	end
+
+	return nil
+end
+
+-- How many outfit slots are left to buy.
+function EquipmentCore.OutfitsLeftToBuy(save: TSave): number
+	return math.max(SOLD_OUTFITS - (save.OutfitSlots or 0), 0)
 end
 
 -- `dress` as an outfit is saved (TOutfit: by Name).

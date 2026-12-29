@@ -2,7 +2,7 @@
 -- paid for.
 return table.freeze({
 	Sent = 0,
-	-- They hold it already: the pass, the weapon, every slot.
+	-- They hold it already, or a gift of it waits for them: the pass, the weapon, every slot sold.
 	HasIt = 1,
 	-- They left the server, and are no friend to send it after.
 	Left = 2,

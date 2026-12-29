@@ -815,12 +815,47 @@ local function isGiftable(giver: Player, offer: ShopCore.TOffer): boolean
 	return not (isRandom and ShopService.IsRandomRestricted(giver))
 end
 
+-- Whether `offer` could give the player `userId` nothing more once every gift paid for has reached them: those in their
+-- inbox, and those of `giver`'s still to be written there. `saved` is the save of somebody not here. Nil when it cannot
+-- be told now. Yields.
+local function isFilled(
+	giver: Player,
+	receiver: Player?,
+	userId: number,
+	saved: TProfile.TProfile,
+	offer: ShopCore.TOffer
+): boolean?
+	local ok, entries = pcall(inbox.GetAsync, inbox, userKey.Of(userId), fresh)
+	-- Read after the inbox, or a gift they took meanwhile would count twice.
+	local held = if receiver then DatabaseService.Get(receiver) else saved
+	if not ok or not held then return nil end
+
+	local seen: { [string]: boolean } = {}
+	local waiting: { ShopCore.TOffer } = {}
+	local function count(id: string, name: string)
+		local gift = ShopCore.ByName[name]
+		-- One already taken stays in the inbox until their save is written.
+		if not gift or seen[id] or DatabaseService.HasReceipt(held, `gift:{id}`) then return end
+		seen[id] = true
+		table.insert(waiting, gift)
+	end
+	for _, entry: TInboxEntry in if type(entries) == "table" then entries else {} do
+		count(entry.Id, entry.Offer)
+	end
+	local profile = DatabaseService.Get(giver)
+	for _, gift in if profile then profile.GiftsOut or {} else {} do
+		if gift.UserId == userId then count(gift.Id, gift.Offer) end
+	end
+
+	return ShopCore.IsOwned(held, offer, waiting)
+end
+
 -- How `giver`'s pick of the player `userId` for `offer` stands (EGiftResult.Sent: it may be paid for), and the
 -- receiver's display name. Somebody absent is a friend who has played (absentProfile). A pass that is a paid random item is
 -- never sold for somebody who may not have it, nor turned into Gems on them: PolicyService answers only for players here,
 -- so for a friend away it is what it last said, kept in their save (keepPolicy), and no word yet is a no. A bundle
--- holding spins or brews may always be given, as those are paid to a restricted receiver as Gems (grant). Yields for
--- somebody not here.
+-- holding spins or brews may always be given, as those are paid to a restricted receiver as Gems (grant). What waits
+-- for them counts as held (isFilled), so no more slots are paid for than they have left. Yields.
 local function checkPick(giver: Player, offer: ShopCore.TOffer, userId: number): (number, string?)
 	local receiver = Players:GetPlayerByUserId(userId)
 	if receiver == giver or not isGiftable(giver, offer) then return EGiftResult.NotAllowed, nil end
@@ -836,6 +871,11 @@ local function checkPick(giver: Player, offer: ShopCore.TOffer, userId: number):
 	end
 	local held = profile :: TProfile.TProfile
 	if ShopCore.IsOwned(held, offer) then return EGiftResult.HasIt, nil end
+	if ShopCore.IsLimited(offer) then
+		local isFull = isFilled(giver, receiver, userId, held, offer)
+		if isFull == nil then return EGiftResult.Failed, nil end
+		if isFull then return EGiftResult.HasIt, nil end
+	end
 	if offer.IsRandomItem then
 		local isRestricted = if receiver
 			then ShopService.IsRandomRestricted(receiver)

@@ -12,6 +12,7 @@ local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local PotionsCore = require(ReplicatedStorage.GlobalShared.Core.PotionsCore)
 local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
+local ShardsCore = require(ReplicatedStorage.GlobalShared.Core.ShardsCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 
@@ -83,9 +84,27 @@ function prizes.Grant(profile: TProfile.TProfile, list: { PrizesCore.TPrize }, c
 			profile.Snacks = snacks
 			gems += (amount - taken) * BoxesCore.SNACK_GEMS
 			if taken > 0 then table.insert(given, PrizesCore.Snacks(taken)) end
+		elseif kind == "Shards" then
+			-- Never past the most of its type they may hold: what does not fit is lost, as a drop's is.
+			local shard = ShardsCore.ByName[prize.Name :: string]
+			local mutation = profile.Mutation or PotionsCore.Empty()
+			local added = ShardsCore.Give(mutation.Energy, shard, amount, ShopCore.MaxShards(profile, shard))
+			profile.Mutation = mutation
+			if added > 0 then table.insert(given, PrizesCore.Shards(shard.Name, added)) end
+		elseif kind == "PotionSlot" then
+			local mutation = profile.Mutation or PotionsCore.Empty()
+			if mutation.HasGemSlot then
+				local instead = prize.GemsIfOwned or 0
+				gems += instead
+				refund += instead
+				continue
+			end
+			mutation.HasGemSlot = true
+			profile.Mutation = mutation
+			table.insert(given, prize)
 		elseif kind == "OutfitSlots" then
 			for _ = 1, amount do
-				if EquipmentService.OpenOutfitSlot(profile) then continue end
+				if EquipmentService.OpenOutfitSlot(profile, prize.IsReward) then continue end
 				local slotGems = ShopCore.RobuxToGems(EquipmentCore.OUTFIT_SLOT_ROBUX)
 				gems += slotGems
 				refund += slotGems
@@ -95,7 +114,8 @@ function prizes.Grant(profile: TProfile.TProfile, list: { PrizesCore.TPrize }, c
 			-- EmotesService sends the wheel as its layout changes.
 			for _ = 1, amount do
 				local save = profile.Emotes or {}
-				if EmotesCore.Open(save) then
+				local isOpened = if prize.IsReward then EmotesCore.OpenReward(save) else EmotesCore.Open(save)
+				if isOpened then
 					profile.Emotes = save
 					continue
 				end

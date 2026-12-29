@@ -1,18 +1,23 @@
 -- The level rewards' rules, the same on both sides (LevelRewardsService decides, LevelRewardsController shows): every
 -- level from the second pays a reward on the free row, and one more on the premium row for a player with the pass
--- (PASS). The level never ends, so the rewards are a rule of the level rather than a list: Gems on most levels, a daily
--- spin every 5th, a Mutation Lab brew every 10th, a BOX SNACK every 15th, a pile of Gems every 25th, and a few levels' own (Tune.SPECIAL). A
--- level that takes more XP pays as much more (PrizesCore.XpOf). Rewards are claimed in order, so the profile
--- keeps only the last level claimed on each row (TProfile.LevelRewards). PlanLevels.md has the design.
+-- (PASS). The level never ends, so the rewards are a rule of the level rather than a list: Gems on most levels, with a
+-- daily spin on top every 5th (and on a few early ones) and a BOX SNACK every 15th, a Mutation Lab brew with a few
+-- shards every 10th, a pile of Gems every 25th (some with a slot on top, Tune.ON_TOP), and a few levels' own
+-- (Tune.SPECIAL). A level that takes more XP pays as much more (PrizesCore.XpOf). Rewards are claimed in order, so the
+-- profile keeps only the last level claimed on each row (TProfile.LevelRewards). PlanLevels.md has the design.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local BoxesCore = require(ReplicatedStorage.GlobalShared.Core.BoxesCore)
+local EmotesCore = require(ReplicatedStorage.GlobalShared.Core.EmotesCore)
+local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
+local PotionsCore = require(ReplicatedStorage.GlobalShared.Core.PotionsCore)
 local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 
 export type TRow = "Free" | "Premium"
--- A level's reward: Gems, Spins, Brews, Snacks or OutfitSlots, with its Amount.
-export type TReward = PrizesCore.TPrize
+-- A level's reward, all of its prizes: Gems, Brews or OutfitSlots first (what it is pictured as), then the one that
+-- comes on top: Snacks, Spins, Shards or a slot.
+export type TReward = { PrizesCore.TPrize }
 
 local LevelRewardsCore = {}
 
@@ -21,6 +26,17 @@ LevelRewardsCore.PASS = "LevelPass"
 -- The first level with a reward: every player starts at 1.
 LevelRewardsCore.FIRST_LEVEL = 2
 LevelRewardsCore.ROWS = table.freeze({ "Free", "Premium" } :: { TRow })
+
+-- Tune.SPECIAL and Tune.ON_TOP. The slots in them are opened in no other way, each at the level its own screen says (LV
+-- 25 on the wheel).
+local specials: { [number]: PrizesCore.TPrize } = { [100] = PrizesCore.Gems(10000) }
+for _, reward in EquipmentCore.REWARD_OUTFITS do
+	specials[reward.Level] = PrizesCore.OutfitSlots(1, true)
+end
+local slotsOnTop: { [number]: PrizesCore.TPrize } = { [PotionsCore.SLOT_LEVEL] = PrizesCore.PotionSlot(25000) }
+for _, reward in EmotesCore.REWARD_SLOTS do
+	slotsOnTop[reward.Level] = PrizesCore.EmoteSlots(1, true)
+end
 
 local Tune = table.freeze({
 	-- A plain level's Gems: GEMS_BASE + GEMS_PER_LEVEL a level, up to GEMS_MOST (from level 20). A level is 25 cleared
@@ -35,14 +51,20 @@ local Tune = table.freeze({
 	JACKPOT_GEMS = 1000,
 	-- The free row's own prizes, once each, in place of the level's: something to see from far down the road. Not
 	-- grown by the level's XP.
-	SPECIAL = table.freeze({
-		[10] = PrizesCore.OutfitSlots(1),
-		[50] = PrizesCore.OutfitSlots(1),
-		[100] = PrizesCore.Gems(10000),
-	} :: { [number]: PrizesCore.TPrize }),
+	SPECIAL = table.freeze(specials),
+	-- On top of what the free row pays, once each; every such level is one of JACKPOT_EVERY's.
+	ON_TOP = table.freeze(slotsOnTop),
+	-- With its brews, SHARDS of one type, each brew level the next type. Never the bosses': those are won from bosses,
+	-- and from the last days of the daily rewards.
 	BREW_EVERY = 10,
+	SHARDS = 3,
+	SHARD_NAMES = table.freeze({ "Basic", "Fast", "Magic", "Heavy", "Armored", "Explosive" }),
+	-- One spin on top of a plain level's Gems, however much the level took. EARLY_SPINS: level 5's was the only one
+	-- until 35, as the snacks, brews and piles take the levels between.
 	SPIN_EVERY = 5,
-	-- In the spin's or the brew's place, the same however much the level took: how many there are in all is what keeps a
+	EARLY_SPINS = table.freeze({ [12] = true, [18] = true, [24] = true, [28] = true } :: { [number]: boolean }),
+	-- In the spin's or the brew's place, on top of a plain level's Gems (it opens only cosmetics: alone it read as a
+	-- level that pays nothing). The same however much the level took: how many there are in all is what keeps a
 	-- Legendary rare (PlanCosmeticBoxes.md 5b).
 	SNACK_EVERY = 15,
 	-- The premium row pays this many times the free row's.
@@ -64,6 +86,14 @@ local function tens(gems: number): number
 	return math.floor(gems / 10 + 0.5) * 10
 end
 
+-- The type of shards a brew level gives: the next one each time (every third ten is a snack's, so it is not counted),
+-- and the premium row three on, never the free row's.
+local function shardName(level: number, isPremium: boolean): string
+	local ten = level // Tune.BREW_EVERY
+	local order = ten - ten // 3 + (if isPremium then 3 else 0)
+	return Tune.SHARD_NAMES[order % #Tune.SHARD_NAMES + 1]
+end
+
 -- What the shop's card tells of the premium row: the most a plain level pays (once levels take the most XP), and the
 -- pile every so many levels, at its least.
 LevelRewardsCore.PREMIUM = table.freeze({
@@ -77,34 +107,40 @@ LevelRewardsCore.PREMIUM = table.freeze({
 function LevelRewardsCore.RewardAt(level: number, row: TRow, isRandomRestricted: boolean): TReward
 	local isPremium = row == "Premium"
 	local special = Tune.SPECIAL[level]
-	if special and not isPremium then return special end
+	if special and not isPremium then return { special } end
 
 	local growth = growthOf(level)
 	local scale = if isPremium then Tune.PREMIUM_SCALE else 1
 	if level % Tune.JACKPOT_EVERY == 0 then
-		return PrizesCore.Gems(tens((if isPremium then Tune.PREMIUM_JACKPOT_GEMS else Tune.JACKPOT_GEMS) * growth))
+		local pile =
+			PrizesCore.Gems(tens((if isPremium then Tune.PREMIUM_JACKPOT_GEMS else Tune.JACKPOT_GEMS) * growth))
+		local onTop = Tune.ON_TOP[level]
+		return if onTop and not isPremium then { pile, onTop } else { pile }
 	end
 
+	local gems = tens(math.min(Tune.GEMS_BASE + Tune.GEMS_PER_LEVEL * level, Tune.GEMS_MOST) * scale * growth)
 	if level % Tune.SNACK_EVERY == 0 then
-		if isPremium and isRandomRestricted then return PrizesCore.Gems(scale * BoxesCore.SNACK_GEMS) end
-		return PrizesCore.Snacks(scale)
+		if isPremium and isRandomRestricted then return { PrizesCore.Gems(gems + scale * BoxesCore.SNACK_GEMS) } end
+		return { PrizesCore.Gems(gems), PrizesCore.Snacks(scale) }
 	end
 
-	local isBrew = level % Tune.BREW_EVERY == 0
-	if isBrew or level % Tune.SPIN_EVERY == 0 then
+	if level % Tune.BREW_EVERY == 0 then
+		local shards = PrizesCore.Shards(shardName(level, isPremium), Tune.SHARDS)
 		if isPremium and isRandomRestricted then
-			local each = if isBrew then Tune.BREW_GEMS else Tune.SPIN_GEMS
-			return PrizesCore.Gems(tens(each * scale * growth))
+			return { PrizesCore.Gems(tens(Tune.BREW_GEMS * scale * growth)), shards }
 		end
-		local count = math.max(math.floor(scale * growth + 0.5), 1)
-		return if isBrew then PrizesCore.Brews(count) else PrizesCore.Spins(count)
+		return { PrizesCore.Brews(math.max(math.floor(scale * growth + 0.5), 1)), shards }
 	end
 
-	local gems = math.min(Tune.GEMS_BASE + Tune.GEMS_PER_LEVEL * level, Tune.GEMS_MOST)
-	return PrizesCore.Gems(tens(gems * scale * growth))
+	if level % Tune.SPIN_EVERY == 0 or Tune.EARLY_SPINS[level] then
+		if isPremium and isRandomRestricted then return { PrizesCore.Gems(gems + scale * Tune.SPIN_GEMS) } end
+		return { PrizesCore.Gems(gems), PrizesCore.Spins(scale) }
+	end
+
+	return { PrizesCore.Gems(gems) }
 end
 
--- Whether `level` is a milestone (a spin, a brew or a jackpot level): the road draws it bigger.
+-- Whether `level` is a milestone (a spin, a brew, a snack or a jackpot level): the road draws it bigger.
 function LevelRewardsCore.IsMilestone(level: number): boolean
 	return level % Tune.SPIN_EVERY == 0
 end
@@ -132,13 +168,17 @@ function LevelRewardsCore.ReadyCount(level: number, free: number, premium: numbe
 end
 
 -- What a claim of `row` from level `from` to `to` pays, merged (PrizesCore.Merge).
-function LevelRewardsCore.PrizesOf(row: TRow, from: number, to: number, isRandomRestricted: boolean): { TReward }
+function LevelRewardsCore.PrizesOf(row: TRow, from: number, to: number, isRandomRestricted: boolean): TReward
 	local each = {}
 	for level = from, to do
-		table.insert(each, { LevelRewardsCore.RewardAt(level, row, isRandomRestricted) })
+		table.insert(each, LevelRewardsCore.RewardAt(level, row, isRandomRestricted))
 	end
 
 	return PrizesCore.Merge(each)
+end
+
+for level in Tune.ON_TOP do
+	assert(level % Tune.JACKPOT_EVERY == 0, `[LevelRewardsCore] level {level}'s slot has no pile to come with`)
 end
 
 return table.freeze(LevelRewardsCore)

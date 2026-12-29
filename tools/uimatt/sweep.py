@@ -40,6 +40,18 @@ def plain_project(name):
     return path
 
 
+def clear_left():
+    # A run killed on its way (a timeout) never reaches its own removal: those of runs that are gone go now.
+    for path in glob.glob(os.path.join(ROOT, ".sweep_*.project.json")):
+        owner = re.search(r"_(\d+)\.project\.json$", path)
+        if not owner or os.path.exists(f"/proc/{owner.group(1)}"):
+            continue
+        try:
+            os.remove(path)
+        except FileNotFoundError:
+            pass  # another run starting now took it
+
+
 def stories(filters):
     files = sorted(set(glob.glob(os.path.join(ROOT, "tools/uimatt/*.story.luau"))
                        + glob.glob(os.path.join(ROOT, "src/**/Stories/*.story.luau"), recursive=True)))
@@ -108,6 +120,7 @@ def main():
         if content:
             os.environ["RUR_ROBLOX_CONTENT"] = content[0]
     work = tempfile.mkdtemp(prefix="uisweep-")
+    clear_left()
     projects = {name: plain_project(name) for name in ("lobby", "game")}
     runs = list(stories(set(sys.argv[1:])))
     grouped = collections.defaultdict(set)

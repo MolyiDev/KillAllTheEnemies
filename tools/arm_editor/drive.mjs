@@ -5,7 +5,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-export async function page(S, P, work) {
+export async function page(S, P, work, url = `http://127.0.0.1:${P}/`) {
 	mkdirSync(`${S}/chrome`, { recursive: true });
 	const C = P + 1000;
 	const server = spawn("python3", [`${HERE}/start.py`, "--serve", `${P}`], { env: { ...process.env, ARM_EDITOR_DATA: `${S}/arms`, ARM_EDITOR_PORT: `${P}` }, stdio: "ignore" });
@@ -19,7 +19,7 @@ export async function page(S, P, work) {
 		ws.onmessage = (m) => { const d = JSON.parse(m.data); if (d.id) open[d.id](d.result ?? d.error); else if (d.method === "Runtime.exceptionThrown") errors.push(d.params.exceptionDetails.exception?.description ?? d.params.exceptionDetails.text); };
 		const send = (method, params = {}) => new Promise((r) => { open[++id] = r; ws.send(JSON.stringify({ id, method, params })); });
 		const run = async (expression) => { const a = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true }); return a.exceptionDetails ? `ERROR ${a.exceptionDetails.exception?.description}` : a.result?.value; };
-		await send("Runtime.enable"); await send("Page.enable"); await send("Page.navigate", { url: `http://127.0.0.1:${P}/` });
+		await send("Runtime.enable"); await send("Page.enable"); await send("Page.navigate", { url });
 		for (let i = 0; i < 80 && !(await run(`document.querySelectorAll("#weapons button").length`)); i++) await wait(200);
 		await wait(700);
 		const at = (find) => run(`(() => { const e = ${find}; if (!e) return null; e.scrollIntoView({ block: "center" }); const b = e.getBoundingClientRect(); return b.width ? [b.x + b.width / 2, b.y + b.height / 2, !!e.disabled] : null; })()`);

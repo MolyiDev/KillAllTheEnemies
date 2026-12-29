@@ -390,9 +390,9 @@ AchievementsCore.LIST = table.freeze({
 	achievement({
 		Id = 40,
 		Name = "WellOiled",
-		Title = "WELL OILED",
+		Title = "NOT ONE BOLT LOST",
 		Description = "Guard the Drill without it breaking down",
-		Note = "Not one bolt lost.",
+		Note = "It runs like new.",
 		Picture = EIcons.MegaDrill,
 		Rarity = "Rare",
 		Gems = 400,

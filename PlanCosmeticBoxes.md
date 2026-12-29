@@ -268,8 +268,9 @@ each with the same green + beside it: the Gems' opens the shop on GEMS, the snac
 | Where | What | In a regular's first month |
 | --- | --- | --- |
 | The first box | 1, as they first come to it | 1 |
-| Level rewards, every 15th level (never a 75th, which is the pile), in the spin's or brew's place | 1; 2 on the premium row | 4 |
-| Daily rewards, day 5 of each week, **in place of its 1,000 Gems** | 1 | 4 |
+| Level rewards, every 15th level (never a 75th, which is the pile), in the spin's or brew's place, **on top of a plain level's Gems** | 1; 2 on the premium row | 4 |
+| Daily rewards, day 5 of each week, **on top of its 1,000 Gems** (in their place until 2026-12-29: "it is only a cosmetic", the user) | 1 | 4 |
+| Daily rewards, day 7 of week 1 alone, with the Rocket Launcher and 2,500 Gems (2026-12-29; on every day 7 it is 93% with a Legendary by day 30, Balance.md section 10) | 1 | 1 |
 | **The daily spins**, 2% (out of the 28% of the 50 Gems) | 1 | 1.2 |
 | Each of the three missions, the first time it is finished | 1 | 3 |
 | **The AFK world**, by luck: 1 in 6,000 every paid minute | 1 | 2.4 for whoever leaves it on 8 hours a night; none for whoever does not |
@@ -482,7 +483,7 @@ What it was to be: `BoxFeed` and `boxShow` become a controller (one `GamepadCont
 
 **4 and 5: WRITTEN 2026-12-26 (the user: "do everything together"), `Enabled = true` on the box and its 21 pieces; not live yet.**
 - What others see: `BoxesController/Crowd`, off the film's numbers (`Assets/effects/cosmeticbox/lobby.luau`). The chat: `BoxesService`'s `tell`.
-- Snacks are given by the daily rewards (day 5 of every week), the levels (every 15th), the spins (2%), each mission's first prize taken home and the AFK world (`Afk.SnackEvery` in the live configs, 6,000). **WELCOME BACK keeps its 500 Gems**: its screen is built round Gems flying to the next weapon.
+- Snacks are given by the daily rewards (day 5 of every week, day 7 of the first), the levels (every 15th), the spins (2%), each mission's first prize taken home and the AFK world (`Afk.SnackEvery` in the live configs, 6,000). **WELCOME BACK keeps its 500 Gems**: its screen is built round Gems flying to the next weapon.
 - Sold: SNACKS in the shop (`ShopCore`'s `snackPack`) and AUTO SKIP (`BoxSkip`). **Made on Roblox and OFF sale** (`tools/shop/create_snacks.py`): run it with `--sell` right after the live publish, or nothing of it can be bought.
 - Seen running in Studio 2026-12-26 (`BenchCrowd`, nothing given): no error, longest frame 11 ms. The chat waits for each show's real length (`BoxesService`'s TOLD, checked by `boxes.luau`).
 - Left: the user's yes to go live; the analytics events of section 10; twenty opening at once on the A13.

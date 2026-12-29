@@ -280,6 +280,7 @@ local function closedSlot(
 		Now = state.Now,
 		KindOf = function(): ForSale.TKind
 			if state.EmoteLayout()[slot] ~= EmotesCore.CLOSED then return "Open" end
+			if EmotesCore.LevelOf(slot) then return "Reward" end
 			return if state.IsEmoteSlotSold() then "Buy" else "Locked"
 		end,
 		OpenedAt = state.EmoteOpenedAt,
@@ -319,7 +320,7 @@ local function closedSlot(
 						return (sold.Kind() ~= "Open" or isOpening()) and areMarksIn()
 					end,
 					ZIndex = 7,
-					ForSale.Lock(sold, EmotesCore.SLOT_ROBUX, Look.SALE_BOX, rise),
+					ForSale.Lock(sold, EmotesCore.SLOT_ROBUX, EmotesCore.LevelOf(slot), Look.SALE_BOX, rise),
 					create("Frame")({
 						Name = "Sparks",
 						AnchorPoint = Vector2.new(0.5, 0.5),

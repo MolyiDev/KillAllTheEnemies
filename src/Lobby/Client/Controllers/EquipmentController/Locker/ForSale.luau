@@ -1,10 +1,10 @@
 --!nonstrict
 -- A slot sold in the locker, one design for every kind (OUTFITS' cards, sold one after another, and the emote wheel's
 -- diagonals, all for sale at once): one for sale is gold under a padlock with its price, and calls now and then (the
--- padlock rattles, a light crosses it); one that cannot be bought yet is dim. A slot bought breaks open in front of the
--- player: the padlock shakes, clicks and blows away, the card pops in gold with a flash, two rings and a burst of
--- sparks and says UNLOCKED!; the next slot takes the padlock. What each does once open is its owner's (Outfits,
--- Emotes).
+-- padlock rattles, a light crosses it); one that cannot be bought yet is dim; one only a level's reward opens is pink
+-- under a padlock with that level, and is never sold. A slot bought breaks open in front of the player: the padlock
+-- shakes, clicks and blows away, the card pops in gold with a flash, two rings and a burst of sparks and says
+-- UNLOCKED!; the next slot takes the padlock. What each does once open is its owner's (Outfits, Emotes).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
@@ -12,6 +12,7 @@ local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Co
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local padlock = require(script.Parent.Parent.Parent.Parent.Utils.padlock)
 local Bits = require(script.Parent.Bits)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
@@ -21,7 +22,7 @@ local derive = vide.derive
 local Palette = Theme.Palette
 local Progress = Motion.Progress
 
-export type TKind = "Open" | "Buy" | "Locked"
+export type TKind = "Open" | "Buy" | "Locked" | "Reward"
 
 -- The sources of one kind of slot: what each is now, when each opened while the page was up (its padlock breaks then; a
 -- slot open before is not in it), whether Roblox's dialog is up for one, and the call one for sale makes now and then.
@@ -64,6 +65,8 @@ local Look = table.freeze({
 	PRICE_Y = 140 / 168,
 	PRICE_TEXT = 26,
 	ROBUX = 21,
+	-- The least box with room for the rank's picture beside a level: a card's, never a slice of the wheel's.
+	RANK_FROM = 120,
 	DIM_LOCK = 56 / 168,
 	DIM_TINT = Color3.fromRGB(120, 112, 160),
 	DIM_TRANSPARENCY = 0.35,
@@ -249,6 +252,7 @@ function ForSale.Slot(sale: TSale, index: number, strikePop: ((number) -> ())?):
 		Accent = function(resting: Color3): Color3
 			local current = kind()
 			if current == "Locked" then return Palette.Grey end
+			if current == "Reward" then return Palette.Pink end
 			if current == "Buy" then return Palette.Grey:Lerp(Palette.Gold, promoted()) end
 			local seconds = opening()
 			if not seconds then return resting end
@@ -257,6 +261,7 @@ function ForSale.Slot(sale: TSale, index: number, strikePop: ((number) -> ())?):
 		Title = function(): string?
 			local current = kind()
 			if current == "Locked" then return "LOCKED" end
+			if current == "Reward" then return "LEVEL REWARD" end
 			if current == "Buy" then return if promoted() > 0 then "UNLOCK" else "LOCKED" end
 			local seconds = opening()
 			if seconds and seconds < Open.POP then return "UNLOCK" end
@@ -294,9 +299,9 @@ function ForSale.Slot(sale: TSale, index: number, strikePop: ((number) -> ())?):
 end
 
 -- What a slot not open shows in its card's picture, a square `box` px a side: the dim padlock of one past the one for sale,
--- fading out as the slot becomes it, and the padlock over `robux`, grown in as it takes it, broken open as it is bought.
--- `rise` is the hand's on the card.
-function ForSale.Lock(slot: TSlot, robux: number, box: number, rise: () -> number): { Instance }
+-- fading out as the slot becomes it, and the padlock over `robux`, grown in as it takes it, broken open as it is
+-- bought; over `level` for one only that level's reward opens. `rise` is the hand's on the card.
+function ForSale.Lock(slot: TSlot, robux: number, level: number?, box: number, rise: () -> number): { Instance }
 	-- Seconds into the padlock's opening (padlock.Build): 0 shut, past its end once gone.
 	local function unlocking(): number
 		if slot.Kind() ~= "Open" then return 0 end
@@ -335,6 +340,7 @@ function ForSale.Lock(slot: TSlot, robux: number, box: number, rise: () -> numbe
 			Size = UDim2.fromScale(1, 1),
 			Visible = function()
 				local current = slot.Kind()
+				if current == "Reward" then return true end
 				if current == "Buy" then return slot.Promoted() > 0 end
 				return current == "Open" and slot.Opening() ~= nil and unlocking() < padlock.SECONDS
 			end,
@@ -371,13 +377,21 @@ function ForSale.Lock(slot: TSlot, robux: number, box: number, rise: () -> numbe
 					Padding = UDim.new(0, 6),
 					SortOrder = Enum.SortOrder.LayoutOrder,
 				}),
-				Components.Icon("Robux", {
-					LayoutOrder = 1,
-					Size = Components.GlyphBox(Look.ROBUX),
-					ImageColor3 = Palette.White,
-					ImageTransparency = priceFade,
-					ZIndex = 6,
-				}),
+				if not level
+					then Components.Icon("Robux", {
+						LayoutOrder = 1,
+						Size = Components.GlyphBox(Look.ROBUX),
+						ImageColor3 = Palette.White,
+						ImageTransparency = priceFade,
+						ZIndex = 6,
+					})
+					elseif box >= Look.RANK_FROM then Components.Picture(EIcons.Rank, {
+						LayoutOrder = 1,
+						Size = Components.PictureBox(Look.PRICE_TEXT),
+						ImageTransparency = priceFade,
+						ZIndex = 6,
+					})
+					else nil,
 				Bits.Label({
 					LayoutOrder = 2,
 					AutomaticSize = Enum.AutomaticSize.X,
@@ -386,7 +400,7 @@ function ForSale.Lock(slot: TSlot, robux: number, box: number, rise: () -> numbe
 					TextColor3 = Palette.White,
 					TextTransparency = priceFade,
 					AutoLocalize = false,
-					Text = Components.Commas(robux),
+					Text = if level then Translate.F("LV {level}", { level = level }) else Components.Commas(robux),
 					ZIndex = 6,
 					create("UIStroke")({ Color = Palette.Ink, Transparency = 0.4, Thickness = 1.5 }),
 				}),

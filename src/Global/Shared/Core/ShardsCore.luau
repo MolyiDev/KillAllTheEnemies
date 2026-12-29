@@ -47,6 +47,11 @@ local MAX_HELD = table.freeze({
 
 local ShardsCore = {}
 
+ShardsCore.ByName = {} :: { [string]: TData.TShard }
+for _, shard in DataCore.Shards.All do
+	ShardsCore.ByName[shard.Name] = shard
+end
+
 -- The two horde types each weapon asks for, always the same two, so a player can save for it ahead. A starter has none:
 -- it is raised for Gems all the way. A weapon never sold for shards asks for at least as many as its tier's Mythic for
 -- its levels, so its two are picked for how many they come to as well as for what it is (the Shark Launcher's two

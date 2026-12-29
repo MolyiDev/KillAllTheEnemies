@@ -35,6 +35,9 @@ at a height on the weapon's OWN handle that leaves its back in sight, along the 
 
 `drive.mjs`: the page in a headless Chrome with real clicks, on a copy of the files, for tests and pictures.
 
+**As one file, no server** (the user, 2026-12-29: "as an .html like we've done with the sounds webpages"): `python3 tools/arm_editor/page.py` packs the page, its models and what is saved into `Assets/models/Guns/preview/viewmodel/arms/Arm_editor.html` and opens it. It saves in the browser; SEND TO CLAUDE copies the changed weapons as JSON.
+When that text is pasted: write it to a file, `page.py take <file>`, then into each `hold.py`, then `page.py` again. The server (`start.py`) still works the old way.
+
 ## What is saved
 
 `Assets/models/Guns/preview/viewmodel/arms/`: `saved.json` (the file as it was before each save is in `earlier/`), `unsaved.json` (edits not saved yet, also in the browser), `data/` (made by `prepare.py`).

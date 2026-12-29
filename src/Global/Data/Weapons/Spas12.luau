@@ -12,6 +12,8 @@ local data: TData.TGun = {
 	Rarity = "Uncommon",
 	Tier = 2,
 	Price = 2600,
+	-- Day 2 of the first week.
+	IsDailyPrize = true,
 	Kinds = { "Bullet" },
 	Damage = 102,
 	FireInterval = 0.7,

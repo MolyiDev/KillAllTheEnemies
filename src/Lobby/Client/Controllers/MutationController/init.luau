@@ -42,7 +42,6 @@ local Potions = require(script.Potions)
 local Screen = require(script.Screen)
 local Tray = require(script.Tray)
 local Types = require(script.Types)
-local cannotAfford = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.cannotAfford)
 local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 local warmAssets = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.warmAssets)
@@ -88,7 +87,7 @@ local Tune = table.freeze({
 
 local MutationController = {}
 
-local SLOT_KINDS = table.freeze({ Free = 1, Pass = 2, Gems = 3 })
+local SLOT_KINDS = table.freeze({ Free = 1, Pass = 2, Level = 3 })
 
 local state: Types.TLabState = {
 	Scale = source(1),
@@ -610,20 +609,11 @@ local actions: Types.TLabActions = {
 		for at, slot in state.Slots() do
 			if slot.Kind == kind then index = at end
 		end
-		if kind == SLOT_KINDS.Gems then
-			if state.Gems() < PotionsCore.GEM_SLOT_PRICE then
-				refuse(
-					`Slot{index}`,
-					Translate.F(
-						"NOT ENOUGH GEMS: THIS SLOT COSTS {price}",
-						{ price = Components.Commas(PotionsCore.GEM_SLOT_PRICE) }
-					)
-				)
-				cannotAfford("PotionSlot")
-				return
-			end
-			ClientNetworkMutation.BuySlot.Fire()
-			uiSounds.Unlock()
+		if kind == SLOT_KINDS.Level then
+			refuse(
+				`Slot{index}`,
+				Translate.F("LEVEL {level}'S REWARD OPENS THIS SLOT", { level = PotionsCore.SLOT_LEVEL })
+			)
 			return
 		end
 		local passId = ShopCore.ByName.PotionSlot.GamePassId

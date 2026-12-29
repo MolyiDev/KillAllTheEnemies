@@ -217,35 +217,35 @@
       "name": "Mission Accomplished",
       "description": "Finish a mission. The commander almost smiled.",
       "icon": "Assets/ui/achievements/badges/MissionAccomplished.png",
-      "badgeId": 0
+      "badgeId": 3807689544961629
     },
     {
       "name_in_code": "HomeSafe",
       "name": "Home Safe",
       "description": "Ride a drop pod home. You can stay longer next time.",
       "icon": "Assets/ui/achievements/badges/HomeSafe.png",
-      "badgeId": 0
+      "badgeId": 3658427211212423
     },
     {
       "name_in_code": "MadScientist",
       "name": "Mad Scientist",
       "description": "Brew 25 potions. Do not drink the green one.",
       "icon": "Assets/ui/achievements/badges/MadScientist.png",
-      "badgeId": 0
+      "badgeId": 4314592476530152
     },
     {
       "name_in_code": "PoweredUp",
       "name": "Powered Up",
       "description": "Pick every passive. Try them all, then pick a favorite.",
       "icon": "Assets/ui/achievements/badges/PoweredUp.png",
-      "badgeId": 0
+      "badgeId": 3344570802861165
     },
     {
       "name_in_code": "WellOiled",
-      "name": "Well Oiled",
-      "description": "Guard the Drill without it breaking down. Not one bolt lost.",
+      "name": "Not One Bolt Lost",
+      "description": "Guard the Drill without it breaking down. It runs like new.",
       "icon": "Assets/ui/achievements/badges/WellOiled.png",
-      "badgeId": 0
+      "badgeId": 4406212399851384
     },
     {
       "name_in_code": "MonsterExpert",

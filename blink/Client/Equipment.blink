@@ -50,7 +50,7 @@ event Seen {
 	data: u8[]
 }
 
--- Save what is worn now as outfit number n (1 to the slots open, EquipmentCore.OutfitSlotsOf), over what it held. (n)
+-- Save what is worn now as outfit number n (one open, EquipmentCore.IsOutfitOpen), over what it held. (n)
 event SaveOutfit {
 	from: Client,
 	type: Reliable,

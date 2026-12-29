@@ -3,6 +3,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local vide = require(ReplicatedStorage.Packages.vide)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
+local TData = require(ReplicatedStorage.Types.TData)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 
 type Source<T> = vide.Source<T>
@@ -60,10 +61,19 @@ export type TState = {
 	MayShare: Source<boolean>,
 	IsPicking: Source<boolean>,
 	PickedAt: Source<number>,
+	-- The gun waiting behind the tutorial's results (Gift), nil for none; when it comes down, in seconds after the screen went
+	-- up (math.huge until its pictures are in); when it was gone for (os.clock(), math.huge until then); and how full of light
+	-- the button is, 0 to 1, as it is about to press itself.
+	Gift: Source<TData.TGun?>,
+	GiftAt: Source<number>,
+	TakenAt: Source<number>,
+	Charge: Source<number>,
 }
 
 export type TActions = {
 	Close: () -> (),
+	-- To the gift: the card is struck, then the results go.
+	Take: () -> (),
 	-- The squad's photo in its two pictures, to share or save one.
 	OpenPicker: () -> (),
 }

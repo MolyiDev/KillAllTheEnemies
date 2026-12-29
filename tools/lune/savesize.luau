@@ -230,6 +230,7 @@ local function fullest(times: number, codes: number): { [string]: any }
 			Adjust = named(looks, times, always(fill(#EquipmentCore.ADJUSTS, -100))),
 			Outfits = outfits,
 			OutfitSlots = EquipmentCore.OUTFITS,
+			OutfitRewards = EquipmentCore.OUTFITS,
 			Guide = "Done",
 		},
 		Emotes = {

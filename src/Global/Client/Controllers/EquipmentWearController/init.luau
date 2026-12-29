@@ -1294,7 +1294,7 @@ local function killed(killerId: number, at: Vector3?)
 end
 
 -- `tool`, in `wearer`'s hand, drawn outside the body once the body is in the world and the tool's model has arrived.
-local function holdTool(wearer: TWearer, tool: Tool)
+local holdTool = frameLabel("Held.worn", function(wearer: TWearer, tool: Tool)
 	local character = wearer.Character
 	if not character:IsDescendantOf(Workspace) or wornLooks.Hold(tool, character) then return end
 	local waiting: RBXScriptConnection
@@ -1306,7 +1306,7 @@ local function holdTool(wearer: TWearer, tool: Tool)
 		if wornLooks.Hold(tool, character) then waiting:Disconnect() end
 	end)
 	table.insert(wearer.Connections, waiting)
-end
+end)
 
 EquipmentWearController.OnStart = function()
 	Spitters.GlowOf = function(character: Model): ColorsCore.TPaint?

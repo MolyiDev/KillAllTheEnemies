@@ -24,6 +24,7 @@ local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClo
 local BlurController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.BlurController)
 local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GamepadController)
 local ProfileController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.ProfileController)
+local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local LevelRewardsCore = require(ReplicatedStorage.Shared.Core.LevelRewardsCore)
@@ -458,7 +459,7 @@ local function schedule(cards: { TClaimedCard }, gems: number, now: number): num
 		strikes[card.Row][card.Level] = at
 		if order > shown then continue end
 		local reward = LevelRewardsCore.RewardAt(card.Level, card.Row, isRestricted)
-		local amount = if reward.Kind == "Gems" then math.min(reward.Amount, left) else 0
+		local amount = math.min(PrizesCore.AmountOf(reward, "Gems"), left)
 		left -= amount
 		followed[order] = card.Level
 		local job: TBurst = {

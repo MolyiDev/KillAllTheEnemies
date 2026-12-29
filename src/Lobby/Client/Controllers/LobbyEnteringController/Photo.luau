@@ -1,5 +1,5 @@
 -- The squad's old photo on the tutorial's results, with them in it, theirs to share (UI/PhotoOffer): at the bottom
--- left, the stats column's mirror, its button across from LOBBY. It lands once the numbers have.
+-- left, the stats column's mirror, its button across from LOBBY.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
@@ -22,8 +22,9 @@ local Photo = {}
 
 Photo.WIDTH = Layout.WIDTH
 
--- When it lands at the soonest, in seconds after the screen went up: Stats' last number is in.
-Photo.LANDS_AT = 1.9
+-- When it lands at the soonest, in seconds after the screen went up: with the first cards, so there is time to share it
+-- (the user, 2026-12-29).
+Photo.LANDS_AT = 0.6
 
 function Photo.Build(state: Types.TState, clock: Types.TClock, actions: Types.TActions): Frame
 	local x = Layout.LEFT + PhotoOffer.BoxOf(Layout.WIDTH, Layout.TILT).X / 2

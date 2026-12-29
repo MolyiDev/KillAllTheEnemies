@@ -759,7 +759,7 @@ end
 
 -- ============================== The cases ==============================
 
-local A, B = 1, 2
+local A, B, C = 1, 2, 3
 
 local function case(name: string, fn: () -> ())
 	print(`\n{name}`)
@@ -1236,7 +1236,7 @@ case("Outfit slots up to the last, and one past it (EquipmentService itself)", f
 	world:Join(server, A)
 	world:Run(5)
 	local receipts = {}
-	local sold = EquipmentCore.OUTFITS - EquipmentCore.FREE_OUTFITS
+	local sold = EquipmentCore.OUTFITS - EquipmentCore.FREE_OUTFITS - #EquipmentCore.REWARD_OUTFITS
 	for index = 1, sold + 1 do
 		receipts[index] = world:Buy(server, A, EProducts.OutfitSlot)
 		server.DialogClosed:Fire(A, EProducts.OutfitSlot, true)
@@ -1246,7 +1246,10 @@ case("Outfit slots up to the last, and one past it (EquipmentService itself)", f
 		check(false, err)
 	end
 	local slots = EquipmentCore.OutfitSlotsOf(world:Stored(A).Equipment)
-	check(slots == EquipmentCore.OUTFITS, `{slots} slots`)
+	check(slots == EquipmentCore.FREE_OUTFITS + sold, `{slots} slots`)
+	for _, reward in EquipmentCore.REWARD_OUTFITS do
+		check(not EquipmentCore.IsOutfitOpen(world:Stored(A).Equipment, reward.Slot), `slot {reward.Slot} was bought`)
+	end
 	check(#world.Cards == 1 and world.Cards[1].ProductId == EProducts.OutfitSlot, "not told once")
 	settled(
 		world,
@@ -1264,7 +1267,7 @@ case("Slots of the emote wheel up to the last, and one past it (EmotesService it
 	world:Join(server, A)
 	world:Run(5)
 	local receipts = {}
-	local sold = EmotesCore.SLOTS - EmotesCore.FREE_SLOTS
+	local sold = EmotesCore.SLOTS - EmotesCore.FREE_SLOTS - #EmotesCore.REWARD_SLOTS
 	for index = 1, sold + 1 do
 		receipts[index] = world:Buy(server, A, EProducts.EmoteSlot)
 		server.DialogClosed:Fire(A, EProducts.EmoteSlot, true)
@@ -1274,7 +1277,10 @@ case("Slots of the emote wheel up to the last, and one past it (EmotesService it
 		check(false, err)
 	end
 	local slots = EmotesCore.SlotsOf(world:Stored(A).Emotes)
-	check(slots == EmotesCore.SLOTS, `{slots} slots`)
+	check(slots == EmotesCore.FREE_SLOTS + sold, `{slots} slots`)
+	for _, reward in EmotesCore.REWARD_SLOTS do
+		check(not EmotesCore.IsOpen(world:Stored(A).Emotes, reward.Slot), `slot {reward.Slot} was bought`)
+	end
 	check(#world.Cards == 1 and world.Cards[1].ProductId == EProducts.EmoteSlot, "not told once")
 	settled(world, `{sold} slots opened, one more paid`, receipts, 0, ShopCore.RobuxToGems(EmotesCore.SLOT_ROBUX))
 end)
@@ -1516,14 +1522,27 @@ case("Slots and black market weapons as gifts, and one more than can be held", f
 	local LoadoutCore = H.require("ReplicatedStorage/GlobalShared/Core/LoadoutCore")
 	local slot, weapon = ShopCore.ByName.EmoteSlot, ShopCore.ByName.Whip
 	local world, server = apart()
-	-- Both paid for before the first is in their save, so the second finds the weapon owned.
-	for _, offer in { slot, weapon, weapon } do
-		world:Gift(server, A, B, offer)
+	-- Two givers' dialogs up at once for the weapon: neither is paid for as the other is checked, so the second finds
+	-- it owned.
+	world:Join(server, C)
+	world:Run(10)
+	for _, giver in { A, C } do
+		world:Gift(server, giver, B, weapon)
 		world:Run(8)
-		check(server.Prompted ~= nil and server.Prompted.ProductId == offer.GiftProductId, `{offer.Name}: not prompted`)
-		world:Buy(server, A, offer.GiftProductId)
+		check(server.Prompted ~= nil, "the weapon: not prompted")
+	end
+	for _, giver in { A, C } do
+		world:Buy(server, giver, weapon.GiftProductId)
 		world:Run(20)
 	end
+	world:Gift(server, A, B, slot)
+	world:Run(8)
+	check(server.Prompted ~= nil and server.Prompted.ProductId == slot.GiftProductId, "the slot: not prompted")
+	world:Buy(server, A, slot.GiftProductId)
+	world:Run(20)
+	world:Gift(server, A, B, weapon)
+	world:Run(8)
+	check(server.Prompted == nil and lastResult(server) == EGiftResult.HasIt, "a weapon waiting for them was sold")
 	world:Settle({ A, B })
 	local stored = world:Stored(B)
 	check(EmotesCore.SlotsOf(stored.Emotes) == EmotesCore.FREE_SLOTS + 1, "the emote slot is not open")
@@ -1538,6 +1557,70 @@ case("Slots and black market weapons as gifts, and one more than can be held", f
 	world:Gift(server, A, B, weapon)
 	world:Run(3)
 	check(server.Prompted == nil and lastResult(server) == EGiftResult.HasIt, "a weapon they own was sold")
+end)
+
+case("Slots as gifts: none past those sold, here, away or waiting, and never a level's", function()
+	for _, name in { "EmoteSlot", "OutfitSlot" } do
+		local slot = ShopCore.ByName[name]
+		local isEmote = name == "EmoteSlot"
+		local sold = if isEmote
+			then EmotesCore.SLOTS - EmotesCore.FREE_SLOTS - #EmotesCore.REWARD_SLOTS
+			else EquipmentCore.OUTFITS - EquipmentCore.FREE_OUTFITS - #EquipmentCore.REWARD_OUTFITS
+		-- Bought by themselves first, from none to all; then gifts until one is refused, them away or here.
+		for own = 0, sold do
+			for _, isHere in { false, true } do
+				local world = World.new()
+				world.HasEquipment, world.HasEmotes = true, true
+				world:Settle({ B })
+				local data = world.Data[world:StorePath(B)].data
+				if isEmote then
+					data.Emotes = data.Emotes or {}
+					for _ = 1, own do
+						EmotesCore.Open(data.Emotes)
+					end
+				else
+					data.Equipment = data.Equipment or { Owned = {}, Equipped = {} }
+					data.Equipment.OutfitSlots = own
+				end
+				local server = world:Start()
+				world:Join(server, A)
+				if isHere then world:Join(server, B) end
+				world:Run(10)
+
+				local given = 0
+				while given <= sold do
+					world:Gift(server, A, B, slot)
+					world:Run(8)
+					if not server.Prompted then break end
+					world:Buy(server, A, slot.GiftProductId)
+					-- Asked again at once, before the first is delivered.
+					world:Run(if given % 2 == 0 then 1 else 20)
+					given += 1
+				end
+				local label = `{name}, {own} bought, {if isHere then "here" else "away"}`
+				check(given == sold - own, `{label}: {given} gifts sold`)
+				check(lastResult(server) == EGiftResult.HasIt, `{label}: not told they have it`)
+				world:Run(30)
+				world:Settle({ A, B })
+				local stored = world:Stored(B)
+				check(stored.Gems == 0 and world:Stored(A).Gems == 0, `{label}: paid as Gems`)
+				if isEmote then
+					check(EmotesCore.LeftToBuy(stored.Emotes) == 0, `{label}: one left closed`)
+					for _, reward in EmotesCore.REWARD_SLOTS do
+						check(not EmotesCore.IsOpen(stored.Emotes, reward.Slot), `{label}: a level's opened`)
+					end
+				else
+					check(stored.Equipment.OutfitSlots == sold, `{label}: {stored.Equipment.OutfitSlots} open`)
+					for _, reward in EquipmentCore.REWARD_OUTFITS do
+						check(
+							not EquipmentCore.IsOutfitOpen(stored.Equipment, reward.Slot),
+							`{label}: a level's opened`
+						)
+					end
+				end
+			end
+		end
+	end
 end)
 
 case("A game pass with Gems in it: the server crashes after the grant, then it syncs on every load", function()

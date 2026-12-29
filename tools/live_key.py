@@ -4,6 +4,7 @@
     python3 tools/live_key.py             # what each key can change in the live game (never prints a key)
     python3 tools/live_key.py --lock      # the user's: paste the live key; sudo locks it
     python3 tools/live_key.py --everyday  # the user's: paste the everyday key; refused if it could change the live game
+    python3 tools/live_key.py --wait      # the user's, once: the live key's password question waits for ever (sudo gives up after 5 minutes)
 
 The everyday key (.env's ROBLOX_OPEN_CLOUD_KEY) uploads assets and changes the test universe only. A script that changes the
 live game takes its key from for_live(), which asks for the password in the terminal. A Claude session has none, so it runs
@@ -25,6 +26,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 ENV = ROOT / ".env"
 LOCKED = Path("/etc/killallthemonsters/live-key")
+READ_IT = ["/usr/bin/cat", str(LOCKED)]
+# For that one command alone. Never by asking again: each time sudo gives up counts as a wrong password, and three lock the user out.
+WAIT_RULE = Path("/etc/sudoers.d/killallthemonsters-wait")
+WAIT = f"Cmnd_Alias KATM_LIVE_KEY = {shlex.join(READ_IT)}\nDefaults!KATM_LIVE_KEY passwd_timeout=0\n"
 LIVE_UNIVERSE, TEST_UNIVERSE = "10768635421", "10793605229"
 EVERYDAY = "ROBLOX_OPEN_CLOUD_KEY"
 # Theirs reach no universe: assets are the group's, and a grant only lets a game play one.
@@ -79,11 +84,14 @@ def for_live(fallback=None):
         return fallback or everyday() or sys.exit(f"no {EVERYDAY} in .env")
     command = shlex.join(["python3", os.path.relpath(sys.argv[0], ROOT), *sys.argv[1:]])
     if not has_terminal():
-        sys.exit("This changes the LIVE game, so the user types its password. Nothing was sent. With their yes, in the background:\n"
+        sys.exit("This changes the LIVE game, so the user types its password. Nothing was sent. With their yes, in the background and with no time limit:\n"
                  f"  ask-terminal {shlex.quote(command)}")
     what = next((text for name, text in WHAT.items() if f"tools/{name}" in command), "It does not say what it does: ask before you type.")
     print(f"\nThis changes the LIVE game, the one players are in.\n\n{what}\n\nCommand: {command}\nCtrl+C to stop: nothing is sent.\n", flush=True)
-    answer = sudo(["cat", str(LOCKED)], "Your sudo password, to change the LIVE game: ", stdout=subprocess.PIPE)
+    try:
+        answer = sudo(READ_IT, "Your sudo password, to change the LIVE game: ", stdout=subprocess.PIPE)
+    except KeyboardInterrupt:
+        sys.exit("\nStopped. Nothing was sent.")
     unlocked = answer.stdout.decode().strip()
     return unlocked if answer.returncode == 0 and unlocked else sys.exit("The live key stays locked. Nothing was sent.")
 
@@ -142,6 +150,16 @@ def lock():
     print("Locked: from now on a change to the live game asks for your sudo password.")
 
 
+def wait_for_ever():
+    print(f"Adds this rule to sudo, for reading the live key alone, so its password question never gives up:\n\n{WAIT}\nUndo: sudo rm {WAIT_RULE}\n", flush=True)
+    # A rule sudo cannot read would break sudo itself: checked beside its place (a name with a dot is not read), and again once in.
+    keep = """umask 337; new="$(dirname "$1")/.$(basename "$1").new"; rm -f "$new"
+cat > "$new" && visudo -cf "$new" && mv -f "$new" "$1" || { rm -f "$new"; exit 1; }
+visudo -c | grep -F "$1" || { rm -f "$1"; echo "sudo does not take it: removed"; exit 1; }"""
+    made = sudo(["sh", "-c", keep, "sh", str(WAIT_RULE)], "Your sudo password, to add it: ", input=WAIT.encode())
+    sys.exit(None if made.returncode == 0 else "It was not added. Nothing was changed.")
+
+
 def replace_everyday():
     if not LOCKED.exists():
         sys.exit("Lock the live key first (--lock): without it nothing could reach the live game.")
@@ -177,9 +195,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--lock", action="store_true")
     parser.add_argument("--everyday", action="store_true")
+    parser.add_argument("--wait", action="store_true")
     options = parser.parse_args()
     if options.lock:
         return lock()
+    if options.wait:
+        return wait_for_ever()
     if options.everyday:
         return replace_everyday()
     print(f"the live key: {'locked' if LOCKED.exists() else 'NOT locked yet'}")

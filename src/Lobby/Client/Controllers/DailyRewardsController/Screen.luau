@@ -306,7 +306,7 @@ function Screen.Build(
 	state: Types.TDailyState,
 	actions: Types.TDailyActions,
 	lift: () -> number
-): ({ Instance }, { ImageLabel }, Frame)
+): ({ Instance }, { GuiObject }, (slot: number) -> Frame?)
 	local elapsed = Parts.Elapsed(state)
 	local shown = Parts.Shown(state, elapsed)
 	-- Px the window stands off its place: dropping in decelerating as it opens, lifted accelerating as it shuts.

@@ -138,8 +138,8 @@ local function change(player: Player, mutate: (save: TProfile.TEmotesSave) -> bo
 	end)
 end
 
--- One more slot of the wheel in `profile` (a draft being written): `asked`, or the first closed one. False with every one
--- open already.
+-- One more slot sold of the wheel in `profile` (a draft being written): `asked`, or the first closed one. False with
+-- every one open already.
 function EmotesService.OpenSlot(profile: TProfile.TProfile, asked: number?): boolean
 	local save = profile.Emotes or {}
 	if not EmotesCore.Open(save, asked) then return false end

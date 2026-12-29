@@ -235,7 +235,7 @@ piece:
 | Siren | sustain | first proposal a **Shell Necklace**: kills in quick succession build a song, at full song the wearer and teammates near heal and the Boombox and Guitar charge faster | later (the user's) |
 | Starter Pack | service | **Mini GOOBER** (Epic, not a monster's: a small GOOBER by the shoulder; every 40 kills he throws his wearer a med kit if hurt, a bomb if crowded, else a bag of Gold; +10% Gold from kills) | built 2026-12-21, silent until its round |
 | Gargoyle, Mandrake | open | none yet (`ShopCore` says so) | open |
-| the next | crowd control | the War Horn's Call to Arms can come back here (melee swings wider, shoving twice as far for 6 s) | open |
+| the next | crowd control | the War Horn's Call to Arms can come back here (melee swings wider, shoving twice as far for 6 s), unless the horn goes to the daily rewards' day 14 (proposed 2026-12-29, PlanWeapons.md section 3) | open |
 
 Left out: the Crystal Orb and a floating wisp (a wisp does not go with a lich; it waits for a bundle it suits, a forest
 spirit's, attacking with little rays; a healing wisp would copy the Vampire's Life Drain), the Headphones (a rock

@@ -126,7 +126,6 @@ local TRANSACTION_TYPES: { [string]: string } = table.freeze({
 	[EEconomySources.Class] = "Shop",
 	[EEconomySources.AbilityLevel] = "Shop",
 	[EEconomySources.Box] = "Shop",
-	[EEconomySources.PotionSlot] = "Shop",
 	[EEconomySources.PotionBag] = "Shop",
 	[EEconomySources.Brew] = "Shop",
 	[EEconomySources.Health] = "Shop",

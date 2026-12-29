@@ -6,6 +6,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local vide = require(ReplicatedStorage.Packages.vide)
+local Breath = require(script.Parent.Breath)
 local LoadingGate = require(script.Parent.LoadingGate)
 local UiClock = require(script.Parent.UiClock)
 local frameLabel = require(script.Parent.Parent.Utils.frameLabel)
@@ -13,6 +14,9 @@ local frameLabel = require(script.Parent.Parent.Utils.frameLabel)
 local source = vide.source
 
 local Kept = {}
+
+local queueAhead: (isBuilt: (boolean?) -> boolean, isFirst: boolean?, isSliced: boolean?) -> ()
+local finish: () -> ()
 
 -- The content `build` returns (a list of pieces), for a frame's children. `version`, read as the screen comes up: what
 -- it was built for, and once it is another (the shop's offers changed) the content is built again. `isAhead`: built on
@@ -25,6 +29,7 @@ function Kept.Show(isDrawn: () -> boolean, build: () -> { any }, version: (() ->
 	local builtFor: any = nil
 	vide.effect(function()
 		local isUp = isDrawn()
+		if isUp then finish() end
 		vide.untrack(function()
 			local isComing = isUp and not wasDrawn
 			wasDrawn = isUp
@@ -37,15 +42,20 @@ function Kept.Show(isDrawn: () -> boolean, build: () -> { any }, version: (() ->
 		end)
 	end)
 	if isAhead then
-		local isDue = Kept.Due(isDrawn, true)
-		vide.effect(function()
-			if not isDue() then return end
+		-- On its turn, from outside every effect: one that built it would run again half way through (Breath).
+		local function buildNow(isTurn: boolean?): boolean
+			if not isTurn or isDrawn() then return false end
 			local wanted = if version then version() else nil
+			local last = turn()
+			if last and wanted == builtFor then return false end
+			builtFor = wanted
+			turn(if last == 1 then 2 else 1)
+			return true
+		end
+		vide.effect(function()
+			if version then version() end
 			vide.untrack(function()
-				local last = turn()
-				if last and (wanted == builtFor or isDrawn()) then return end
-				builtFor = wanted
-				turn(if last == 1 then 2 else 1)
+				queueAhead(buildNow, true, true)
 			end)
 		end)
 	end
@@ -102,9 +112,17 @@ end
 
 -- How much of a frame the pieces built in turn may take, past the first of them.
 local TURN_SECONDS = 0.005
-type TTurn = { IsBuilt: (boolean?) -> boolean, IsWanted: () -> boolean, IsWaiting: boolean, IsAhead: boolean }
+type TTurn = {
+	IsBuilt: (boolean?) -> boolean,
+	IsWanted: () -> boolean,
+	IsWaiting: boolean,
+	IsAhead: boolean,
+	-- Built a few milliseconds a frame (Breath): only where nothing but `build` hangs on its turn.
+	IsSliced: boolean?,
+}
 -- The pieces waiting their turn, in the order they were asked for.
 local turns: { TTurn } = {}
+local inTurn: (isWanted: (() -> boolean)?, isSliced: boolean?) -> () -> boolean
 local turning: RBXScriptConnection? = nil
 -- A screen is up: the shut ones wait (Kept.Hold).
 local isHeld = false
@@ -114,6 +132,54 @@ local isHeld = false
 local isBuildingAhead = false
 local TURN_GAP_SHARE = 4
 local nextTurnAt = 0
+-- The piece half built (Breath), and what takes it on every frame until it is done.
+local halfBuilt: any = nil
+local goingOn: RBXScriptConnection? = nil
+
+local function goOn()
+	isBuildingAhead = true
+	local isFine, isDone = pcall(Breath.GoOn)
+	isBuildingAhead = false
+	if isFine and not isDone then return end
+	halfBuilt = nil
+	if goingOn then goingOn:Disconnect() end
+	goingOn = nil
+	if not isFine then error(isDone, 0) end
+end
+
+-- Builds a shut screen's piece, or starts to: whether it is done.
+local function buildShut(piece: { IsBuilt: (boolean?) -> boolean, IsSliced: boolean? }): boolean
+	isBuildingAhead = true
+	local isFine, isDone = pcall(function(): boolean
+		if not piece.IsSliced or isHeld then
+			piece.IsBuilt(true)
+			return true
+		end
+		return Breath.Start(function()
+			piece.IsBuilt(true)
+		end)
+	end)
+	isBuildingAhead = false
+	if not isFine then error(isDone, 0) end
+	if not isDone then
+		halfBuilt = piece
+		goingOn = goingOn or RunService.PreRender:Connect(frameLabel("Kept.GoOn", goOn))
+	end
+	return isDone
+end
+
+-- The rest of the piece half built, now: whatever is wanted at once, or about to be destroyed, may be it.
+function finish()
+	if halfBuilt == nil then return end
+	halfBuilt = nil
+	if goingOn then goingOn:Disconnect() end
+	goingOn = nil
+	local wasAhead = isBuildingAhead
+	isBuildingAhead = true
+	local isFine, problem = pcall(Breath.Finish)
+	isBuildingAhead = wasAhead
+	if not isFine then error(problem, 0) end
+end
 
 -- The place in line of the piece to build now: what is on show passes what is not.
 local function nextTurn(isGapOver: boolean): number?
@@ -126,7 +192,8 @@ end
 
 local function buildTurns()
 	local from = os.clock()
-	local isGapOver = from >= nextTurnAt
+	-- One is half built: a shut screen's next waits for it.
+	local isGapOver = from >= nextTurnAt and not halfBuilt
 	while os.clock() - from < TURN_SECONDS do
 		local at = nextTurn(isGapOver)
 		if not at then break end
@@ -134,9 +201,11 @@ local function buildTurns()
 		piece.IsWaiting = false
 		-- Scrolled past before its turn: asked for again as it comes back.
 		if not vide.untrack(piece.IsWanted) then continue end
-		isBuildingAhead = piece.IsAhead
-		piece.IsBuilt(true)
-		isBuildingAhead = false
+		if not piece.IsAhead then
+			piece.IsBuilt(true)
+		elseif not buildShut(piece) then
+			break
+		end
 	end
 	if isGapOver then
 		local now = os.clock()
@@ -151,6 +220,10 @@ end
 -- a few a frame, in the order they were made, where a whole page of cards held a phone for a second. `isWanted`: only
 -- once it is (a row near its window), and always when left out.
 function Kept.InTurn(isWanted: (() -> boolean)?): () -> boolean
+	return inTurn(isWanted, nil)
+end
+
+function inTurn(isWanted: (() -> boolean)?, isSliced: boolean?): () -> boolean
 	local isBuilt = source(false)
 	local piece: TTurn = {
 		IsBuilt = isBuilt,
@@ -159,6 +232,7 @@ function Kept.InTurn(isWanted: (() -> boolean)?): () -> boolean
 		end,
 		IsWaiting = false,
 		IsAhead = isBuildingAhead,
+		IsSliced = isSliced,
 	}
 	vide.effect(function()
 		if not piece.IsWanted() or piece.IsWaiting or vide.untrack(isBuilt) then return end
@@ -168,6 +242,7 @@ function Kept.InTurn(isWanted: (() -> boolean)?): () -> boolean
 	end)
 	-- Its page gone before its turn came.
 	vide.cleanup(function()
+		if halfBuilt == piece then finish() end
 		local at = if piece.IsWaiting then table.find(turns, piece) else nil
 		if at then table.remove(turns, at) end
 	end)
@@ -179,7 +254,7 @@ end
 -- given, the first in the same frame. Whole, such a panel was a 320 ms frame on a phone at every pick. What comes in on
 -- a wave is given in the wave's order; a part read by others (a list it fills) is asked for only once it is there.
 function Kept.Part(build: () -> any): () -> any
-	return vide.show(Kept.InTurn(), build)
+	return vide.show(inTurn(nil, true), build)
 end
 
 -- How long after the loading screen starts lifting the shut screens start being built, and the least time left between
@@ -190,7 +265,7 @@ local AHEAD_GAP_SECONDS = 0.2
 local AHEAD_GAP_SHARE = 2
 local AHEAD_TURN_SECONDS = 0.003
 -- The pieces of shut screens not built yet, in the order they were asked for.
-type TAhead = { IsBuilt: (boolean?) -> boolean }
+type TAhead = { IsBuilt: (boolean?) -> boolean, IsSliced: boolean? }
 local ahead: { TAhead } = {}
 local nextAheadAt = math.huge
 -- How many at the head of them are there before the rest: the pieces of a screen most players open.
@@ -198,17 +273,13 @@ local firstCount = 0
 
 local function buildAhead(now: number): boolean
 	if isHeld then return false end
-	if now < nextAheadAt then return true end
+	if now < nextAheadAt or halfBuilt then return true end
 	local from = os.clock()
 	while #ahead > 0 and os.clock() - from < AHEAD_TURN_SECONDS do
 		local piece = table.remove(ahead, 1) :: TAhead
 		firstCount = math.max(firstCount - 1, 0)
 		-- One opened meanwhile is built already.
-		if not vide.untrack(piece.IsBuilt) then
-			isBuildingAhead = true
-			piece.IsBuilt(true)
-			isBuildingAhead = false
-		end
+		if not vide.untrack(piece.IsBuilt) and not buildShut(piece) then break end
 	end
 	nextAheadAt = UiClock.Now() + math.max(AHEAD_GAP_SECONDS, (os.clock() - from) * AHEAD_GAP_SHARE)
 
@@ -225,6 +296,7 @@ end)
 function Kept.Hold(isOn: boolean)
 	if isHeld == isOn then return end
 	isHeld = isOn
+	if isOn then finish() end
 	if isOn or #ahead == 0 or not LoadingGate.IsLifted then return end
 	nextAheadAt = UiClock.Now() + AHEAD_SECONDS
 	UiClock.Wake(buildAhead)
@@ -246,8 +318,8 @@ end
 
 -- Puts a piece last in the line of those built once the loading screen has lifted, or (`isFirst`) before all but others
 -- asked for so.
-local function queueAhead(isBuilt: (boolean?) -> boolean, isFirst: boolean?)
-	local piece: TAhead = { IsBuilt = isBuilt }
+function queueAhead(isBuilt: (boolean?) -> boolean, isFirst: boolean?, isSliced: boolean?)
+	local piece: TAhead = { IsBuilt = isBuilt, IsSliced = isSliced }
 	if isFirst then
 		firstCount += 1
 		table.insert(ahead, firstCount, piece)
@@ -256,6 +328,7 @@ local function queueAhead(isBuilt: (boolean?) -> boolean, isFirst: boolean?)
 	end
 	-- Its screen built again before its turn came (the shop's cards, as its prices arrive).
 	vide.cleanup(function()
+		if halfBuilt == piece then finish() end
 		local at = table.find(ahead, piece)
 		if not at then return end
 		table.remove(ahead, at)
@@ -269,22 +342,26 @@ end
 -- Whether a shut screen's piece is due: as it is first wanted, or on its turn once the loading screen has lifted. Never
 -- while it is up: every shut screen built at the join held a phone's loading screen (UI.md, "The loading screen").
 function Kept.Due(isWanted: () -> boolean, isFirst: boolean?): () -> boolean
+	return due(isWanted, isFirst, nil)
+end
+
+function due(isWanted: () -> boolean, isFirst: boolean?, isSliced: boolean?): () -> boolean
 	local isBuilt = Kept.Opened(isWanted)
-	if not vide.untrack(isBuilt) then queueAhead(isBuilt, isFirst) end
+	if not vide.untrack(isBuilt) then queueAhead(isBuilt, isFirst, isSliced) end
 
 	return isBuilt
 end
 
 -- A shut screen's piece, for a frame's children, built when it is due and kept from then on.
 function Kept.Later(build: () -> any, isWanted: () -> boolean): () -> any
-	return vide.show(Kept.Due(isWanted), build)
+	return vide.show(due(isWanted, false, true), build)
 end
 
 -- One of a kept screen's many pieces (the shop's cards), for a frame's children: built on its turn once the loading
 -- screen has lifted, as Later's are, but those wanted before it (in the window as the screen opens) a few a frame.
 function Kept.LaterInTurn(build: () -> any, isWanted: () -> boolean): () -> any
-	local isBuilt = Kept.InTurn(isWanted)
-	queueAhead(isBuilt :: any, true)
+	local isBuilt = inTurn(isWanted, true)
+	queueAhead(isBuilt :: any, true, true)
 
 	return vide.show(isBuilt, build)
 end
@@ -293,7 +370,7 @@ end
 -- to fly Gems to, a payout's layer) is nil until then. `isOnOpen`: only as it is first opened, never on a turn.
 function Kept.Mount(build: () -> any, parent: Instance, isWanted: () -> boolean, isOnOpen: boolean?)
 	vide.root(function()
-		local isDue = if isOnOpen then Kept.Opened(isWanted) else Kept.Due(isWanted)
+		local isDue = if isOnOpen then Kept.Opened(isWanted) else due(isWanted, false, true)
 		vide.effect(function()
 			if not isDue() then return end
 			vide.untrack(function()

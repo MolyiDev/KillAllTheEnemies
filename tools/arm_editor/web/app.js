@@ -102,9 +102,11 @@ async function copy() {
 async function send() {
 	if (!(await save())) return;
 	const [count, more] = [arms, third.store].map((store) => Object.keys(store.saved).length);
+	const told = window.offline?.told(); // the page as one file (page.py) has no saved.json to point at: the changes themselves
+	if (told === null) return say("Nothing is changed since this page was made.");
 	if (!count && !more) return say("You have not changed any arms yet.");
 	const many = (n) => `${n} weapon${n === 1 ? "" : "s"}`;
-	$("line").value = `Use my arms for ${more ? [count && `${many(count)} in first person`, `${many(more)} in third person`].filter(Boolean).join(" and ") : many(count)}: ${home}`;
+	$("line").value = told ?? `Use my arms for ${more ? [count && `${many(count)} in first person`, `${many(more)} in third person`].filter(Boolean).join(" and ") : many(count)}: ${home}`;
 	$("sent").showModal();
 	const isCopied = await copy();
 	$("sentTitle").textContent = isCopied ? "Saved and copied" : "Saved";

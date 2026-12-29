@@ -91,8 +91,9 @@ local stir = UiClock.Motion(state.Now)
 -- The newest State, applied at once unless a claim is waiting on its answer (that State is the claim's own, and is
 -- applied with it).
 local latest: { Day: number, IsClaimable: boolean, SecondsLeft: number, Owned: { number }, Slipped: number }? = nil
--- Day 7's gun as it is drawn on its card (what it is revealed out of), and one to reveal and when.
-local gunPicture: (() -> GuiObject?)? = nil
+-- A gun as it is drawn on its day's card, by the day's place in the week (what it is revealed out of), and one to
+-- reveal and when.
+local gunPicture: ((slot: number) -> GuiObject?)? = nil
 local revealGun: TData.TGun? = nil
 local revealAt = math.huge
 -- A claim's let-go, still to come: its moment, and the impact its stamp makes.
@@ -107,7 +108,7 @@ local turnWeek = 1
 local shownAt = math.huge
 local nextCall = math.huge
 local payout: GemPayout.TPayout? = nil
-local glyphs: { ImageLabel } = {}
+local glyphs: { GuiObject } = {}
 local gemsTarget: GuiObject? = nil
 
 -- Whether today's reward waits to be claimed. Reads a vide source.
@@ -149,6 +150,11 @@ end
 -- Where the Gems fly to: the glyph on the HUD's Gems pill.
 function DailyRewardsController.SetGemsTarget(glyph: GuiObject)
 	gemsTarget = glyph
+end
+
+-- A day's place in its week.
+local function slotOf(day: number): number
+	return (day - 1) % DailyRewardsCore.WEEK + 1
 end
 
 local function stamp(at: Types.Source<number>, moment: number)
@@ -198,14 +204,16 @@ function DailyRewardsController.SetShown(isShown: boolean, delay: number?)
 	local focus = state.FocusDay()
 	local week = if focus > 0 then DailyRewardsCore.WeekOf(focus) else nextWeek()
 	local at = UiClock.Now() + (delay or 0)
-	local gun = DailyRewardsCore.GunOf(week * DailyRewardsCore.WEEK)
-	if gun then weaponReveal.Warm(gun) end
+	for slot = 1, DailyRewardsCore.WEEK do
+		local gun = DailyRewardsCore.GunOf((week - 1) * DailyRewardsCore.WEEK + slot)
+		if gun then weaponReveal.Warm(gun) end
+	end
 	vide.batch(function()
 		state.IsOpen(true)
 		stamp(state.ToggledAt, at)
 		-- Today's card pings once it has been dealt in, and is called once the page has settled.
 		stamp(state.ReadyAt, at)
-		pingAt = at + Screen.PingAfter((state.Day() - 1) % DailyRewardsCore.WEEK + 1)
+		pingAt = at + Screen.PingAfter(slotOf(state.Day()))
 		-- The focused card's second ping comes later than any stamp's motion: the clock is kept going for it.
 		if focus > 0 then stir(at + Tune.FOCUS_SECONDS) end
 		nextCall = at + Tune.CALL_EVERY
@@ -279,7 +287,7 @@ local function release(now: number)
 	releaseAt = math.huge
 	impactAt = now + Screen.IMPACT_SECONDS
 	local gems = state.ClaimedGems()
-	local slot = (state.ClaimedDay() - 1) % DailyRewardsCore.WEEK + 1
+	local slot = slotOf(state.ClaimedDay())
 	-- A gun was heard as it was revealed.
 	if state.ClaimedGun() == 0 then uiSounds.Reward(DAY_RARITIES[slot]) end
 	local glyph = glyphs[slot]
@@ -336,7 +344,7 @@ DailyRewardsController.OnStart = function()
 	RunService.PreRender:Connect(frameLabel("DailyRewardsController", function()
 		local now = UiClock.Now()
 		local gun = revealGun
-		local picture = if gun and gunPicture and now >= revealAt then gunPicture() else nil
+		local picture = if gun and gunPicture and now >= revealAt then gunPicture(slotOf(state.ClaimedDay())) else nil
 		if gun and picture then
 			revealGun = nil
 			state.IsGunOut(true)
@@ -411,7 +419,7 @@ ServerNetworkDailyRewards.Claimed.On(function(day: number, gems: number, gunId: 
 		releaseAt = math.max(now, state.PressedAt() + Screen.WIND_UP_SECONDS)
 		-- A gun is revealed first: its card stays wound until it slams back in, and is let go by it.
 		local gun = DataCore.Weapons.ById[gunId]
-		if gun and gunPicture and gunPicture() and state.IsOpen() then
+		if gun and gunPicture and gunPicture(slotOf(day)) and state.IsOpen() then
 			revealGun, revealAt = gun, releaseAt
 			releaseAt += weaponReveal.Seconds(gun)
 		end

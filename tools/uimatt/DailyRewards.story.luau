@@ -3,14 +3,17 @@
 --   rur-native render --headless --offline --rojo <lobby.project.json without its comments> \
 --     --story tools/uimatt/DailyRewards.story.luau --viewport 1920x1080 --scale 1 --background 40,40,60 --time 2 \
 --     --controls '{"Moment": "Rest"}' --dir <out>
--- Moment: Rest (his state: day 1 claimed, day 2 waiting, week 1), Enter (the screen opening 0.2 s in), Claim (day 2
+-- Moment: Rest (his state: day 1 claimed, day 2 waiting, week 1), Enter (the screen opening 0.2 s in), Claim (day 3
 -- pressed 0.2 s in, answered 0.1 s later: the wind-up, the burst, the Gems flying to where the HUD's pill is, the
 -- stamp, tomorrow's wink), Week (week 2 picked 0.2 s in), Prize (day 7 waiting, claimed 0.2 s in: the gun spins, then
 -- the screen turns to week 2 and day 8 winks), Owned (day 7 waiting
 -- with its gun owned already, so it pays Gems), Refused (day 5 pressed), Locked (week 4 pressed), Focus (opened 0.2 s
--- in from the weapons screen's DAY 7 slab: day 7's card pings twice), for
--- `rur-native sequence`. The group-owned images 403 offline, so they are swapped for the local PNGs they were made
--- from. The guns' meshes are private, so the gun picture comes out empty here: judge it in a playtest.
+-- in from the weapons screen's DAY 7 slab: day 7's card pings twice), Snack (day 5 waiting: its Gems and a BOX SNACK),
+-- SnackClaim (it claimed 0.2 s in), Grand (day 28 waiting: the longest number), Second (day 2's gun claimed 0.2 s in),
+-- SecondOwned (bought already, so Gems), SecondWeek (day 9 waiting: Gems and a spin), Fourth (day 25 waiting: Gems, a
+-- brew and shards, and day 28's boss shards), FourthClaim (day 4 claimed 0.2 s in), for `rur-native sequence`. The
+-- group-owned images 403 offline, so they are swapped for the local PNGs they were made from. The guns' meshes are
+-- private, so the gun picture comes out empty here: judge it in a playtest.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -75,10 +78,14 @@ SWAPS["rbxassetid://131076345923453"] = "file:///home/molyi/Projects/KillAllTheM
 
 local function swapImages(root: Instance)
 	local function swap(instance: Instance)
-		if instance:IsA("ImageLabel") or instance:IsA("ImageButton") then
+		if not (instance:IsA("ImageLabel") or instance:IsA("ImageButton")) then return end
+		local function toLocal()
 			local path = SWAPS[instance.Image]
 			if path then instance.Image = path end
 		end
+		toLocal()
+		-- One that changes its picture (day 7's pack, its gun out) names a page again.
+		instance:GetPropertyChangedSignal("Image"):Connect(toLocal)
 	end
 
 	for _, instance in root:GetDescendants() do
@@ -92,7 +99,25 @@ local function noop() end
 return {
 	vide = vide,
 	controls = {
-		Moment = { "Rest", "Enter", "Claim", "Week", "Prize", "Owned", "Refused", "Locked", "Focus", "Snack" },
+		Moment = {
+			"Rest",
+			"Enter",
+			"Claim",
+			"Week",
+			"Prize",
+			"Owned",
+			"Refused",
+			"Locked",
+			"Focus",
+			"Snack",
+			"SnackClaim",
+			"Grand",
+			"Second",
+			"SecondOwned",
+			"SecondWeek",
+			"Fourth",
+			"FourthClaim",
+		},
 		-- Days away put the streak back a week: the header says it is safe.
 		IsSlipped = false,
 		-- The art behind day 7's prize (Showcase.LOOKS); Game is the look the game draws.
@@ -104,7 +129,21 @@ return {
 		Showcase.Looks.Prize = if look == "Game" then Showcase.GAME_LOOKS.Prize else look
 		local at = os.clock() + MOMENT_AT
 		local isPrize = moment == "Prize" or moment == "Owned"
-		local day = if isPrize then 7 elseif moment == "Snack" then 5 else 2
+		local isSecond = moment == "Second" or moment == "SecondOwned"
+		-- The gun a claim gives, by its day.
+		local gunId = if moment == "Prize"
+			then EWeaponsIds.RocketLauncher
+			elseif moment == "Second" then EWeaponsIds.Spas12
+			else 0
+		local day = if isPrize
+			then 7
+			elseif moment == "Grand" then 28
+			elseif moment == "Claim" then 3
+			elseif moment == "SecondWeek" then 9
+			elseif moment == "Fourth" then 25
+			elseif moment == "FourthClaim" then 4
+			elseif moment == "Snack" or moment == "SnackClaim" then 5
+			else 2
 
 		local state = {
 			Scale = source(1),
@@ -114,11 +153,13 @@ return {
 			ToggledAt = source(if moment == "Enter" or moment == "Focus" then at else -math.huge),
 			Day = source(day),
 			IsClaimable = source(true),
-			OwnedPrizes = source(if moment == "Owned" then { [7] = true } else {}),
+			OwnedPrizes = source(
+				if moment == "Owned" then { [7] = true } elseif moment == "SecondOwned" then { [2] = true } else {}
+			),
 			NextDayAt = source(os.clock() + 13 * 3600 + 24 * 60 + 58),
 			SecondsLeft = source(13 * 3600 + 24 * 60 + 58),
-			Week = source(1),
-			WeekFrom = source(1),
+			Week = source(math.ceil(day / 7)),
+			WeekFrom = source(math.ceil(day / 7)),
 			WeekAt = source(-math.huge),
 			IsPending = source(false),
 			PressedAt = source(-math.huge),
@@ -186,8 +227,13 @@ return {
 			end,
 		}, morph, top, children)
 
-		local isClaim = moment == "Claim" or isPrize
-		local gems = if moment == "Prize" then 0 elseif moment == "Owned" then 750 else 75
+		local isClaim = moment == "Claim" or moment == "SnackClaim" or moment == "FourthClaim" or isPrize or isSecond
+		local gems = if moment == "Prize"
+			then 2500
+			elseif moment == "Owned" then 5000
+			elseif moment == "SnackClaim" or moment == "SecondOwned" then 1000
+			elseif moment == "Second" then 250
+			else 75
 		local isAnswered, isReleased = false, false
 		if moment == "Week" then
 			state.WeekFrom(1)
@@ -215,13 +261,13 @@ return {
 				state.IsClaimable(false)
 				state.ClaimedDay(day)
 				state.ClaimedGems(gems)
-				state.ClaimedGun(if moment == "Prize" then EWeaponsIds.RocketLauncher else 0)
+				state.ClaimedGun(gunId)
 				state.ClaimedAt(math.max(now, at + 0.14))
-				if moment == "Prize" then
-					local gun = DataCore.Weapons.ById[EWeaponsIds.RocketLauncher]
+				if gunId ~= 0 then
+					local gun = DataCore.Weapons.ById[gunId]
 					state.ClaimedAt(state.ClaimedAt() + weaponReveal.Seconds(gun))
 					state.IsGunOut(true)
-					weaponReveal.Play(gun, gunPicture, function()
+					weaponReveal.Play(gun, gunPicture((day - 1) % 7 + 1), function()
 						state.IsGunOut(false)
 					end)
 				end

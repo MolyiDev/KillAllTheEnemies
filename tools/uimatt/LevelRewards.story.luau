@@ -10,8 +10,11 @@
 -- level 24), Unlock (the pass bought 1.8 s in: PREMIUM rings, the locks come off one
 -- after another and their CLAIMs grow in), Premium (the pass owned, both rows claimed to 20 of 23), Far (level 412, to
 -- show the road builds only what is in view), Refused (UNLOCK pressed with no pass made yet: it shakes), Close (shutting
--- 1.8 s in), Waiting (LV 4 while 1,255 XP waits in ORDERS), for `rur-native sequence`. The group-owned images 403 offline, so they are swapped for the local PNGs
--- they were made from.
+-- 1.8 s in), Waiting (LV 4 while 1,255 XP waits in ORDERS), Snack (level 16 with 15's Gems and BOX SNACK waiting, the
+-- premium row shut), SnackPremium (the same with the pass), SnackClaim (CLAIM ALL pressed on it), Slots (level 22: 20's
+-- brew and shards waiting, 24's spin and 25's emote slot to come), SlotsPremium (the same with the pass), PotionSlot
+-- (level 150 reached), for `rur-native sequence`. The group-owned images 403 offline, so they are swapped for the local
+-- PNGs they were made from.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -19,6 +22,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local BakedLooks = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.BakedLooks)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local GemPayout = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GemPayout)
+local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
 local LevelRewardsCore = require(ReplicatedStorage.Shared.Core.LevelRewardsCore)
 local Parts = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.LevelRewardsController.Parts)
 local Screen = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.LevelRewardsController.Screen)
@@ -55,6 +59,10 @@ local SWAPS = {
 for page, image in BakedLooks.Pages do
 	SWAPS[image] = `file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/baked/BakedPage{page}.png`
 end
+for page, image in Icons.PICTURE_PAGES do
+	SWAPS[image] = `file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures{page}.png`
+end
+
 local MOMENT_AT = 0.2
 local LATE_AT = 1.8
 local WIND_UP = 0.3
@@ -96,11 +104,19 @@ return {
 			"Refused",
 			"Close",
 			"Waiting",
+			"Snack",
+			"SnackPremium",
+			"SnackClaim",
+			"Slots",
+			"SlotsPremium",
+			"PotionSlot",
 		},
 	},
 	story = function(props)
 		local moment = props.controls.Moment()
-		local isClaim = moment == "ClaimAll" or moment == "FarClaim"
+		local isClaim = moment == "ClaimAll" or moment == "FarClaim" or moment == "SnackClaim"
+		local isSnack = moment == "Snack" or moment == "SnackPremium" or moment == "SnackClaim"
+		local isSlots = moment == "Slots" or moment == "SlotsPremium"
 		local isLate = isClaim or moment == "Unlock" or moment == "Close"
 		local at = os.clock() + (if isLate then LATE_AT else MOMENT_AT)
 		local opensAt = if moment == "Enter" then os.clock() + MOMENT_AT else os.clock() - 5
@@ -111,6 +127,9 @@ return {
 			elseif moment == "First" then 4
 			elseif moment == "Tenth" then 9
 			elseif moment == "Waiting" then 4
+			elseif isSnack then 16
+			elseif isSlots then 22
+			elseif moment == "PotionSlot" then 150
 			else 23
 		local free = if moment == "Far"
 			then 405
@@ -120,9 +139,16 @@ return {
 			elseif moment == "First" then 3
 			elseif moment == "Tenth" then 8
 			elseif moment == "Waiting" then 1
+			elseif isSnack then 13
+			elseif isSlots then 19
+			elseif moment == "PotionSlot" then 148
 			else 15
-		local premium = if moment == "Premium" then 20 else 1
-		local hasPremium = moment == "Premium"
+		local premium = if moment == "Premium"
+			then 20
+			elseif moment == "SnackPremium" then 13
+			elseif moment == "SlotsPremium" then 19
+			else 1
+		local hasPremium = moment == "Premium" or moment == "SnackPremium" or moment == "SlotsPremium"
 		local roadFrom = Parts.RoadStart(level, free, premium, hasPremium)
 		-- Where the road opens: the first reward waiting (the next level when none does), a row under the window's top.
 		local landing = if free < level then free + 1 else level + 1
@@ -243,13 +269,14 @@ return {
 				local job = table.remove(strikes, 1)
 				local glyph = glyphs.Free[job.Level]
 				local reward = LevelRewardsCore.RewardAt(job.Level, "Free", false)
-				if glyph and window and reward.Kind == "Gems" then
+				local gems = PrizesCore.AmountOf(reward, "Gems")
+				if glyph and window and gems > 0 then
 					nextPayout = nextPayout % #payouts + 1
 					local low = window.AbsolutePosition
 					local high = low + window.AbsoluteWindowSize
 					local middle = glyph.AbsolutePosition + glyph.AbsoluteSize / 2
 					local from = Vector2.new(math.clamp(middle.X, low.X, high.X), math.clamp(middle.Y, low.Y, high.Y))
-					payouts[nextPayout].Burst(from, reward.Amount, now, noop)
+					payouts[nextPayout].Burst(from, gems, now, noop)
 				end
 			end
 			if moment == "Unlock" and now >= at and not isUnlocked then

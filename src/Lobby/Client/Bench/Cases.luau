@@ -2,6 +2,7 @@
 -- up by itself (WELCOME BACK, the toasts, a donation), the visit to the black market, the party made on a pad, the last
 -- run's results, the tutorial's lobby part, and the range with every gun, ability, look and trick. The AFK world runs
 -- the same ones, less what it has not got.
+local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -783,7 +784,8 @@ local function addTutorial(cases: { Types.TCase })
 		}
 	end
 	local phases = Kit.Through(stages, at)
-	table.insert(phases, 1, { Name = "Results", Seconds = 7 })
+	-- Left alone: they go by themselves, to the gift over their button.
+	table.insert(phases, 1, { Name = "Results", Seconds = 12 })
 	table.insert(phases, 2, { Name = "ResultsClose", Seconds = 1, Run = LobbyEnteringController.Close })
 	table.insert(cases, {
 		Name = "tutorial/lobby",
@@ -845,6 +847,241 @@ local function addSquadPhoto(cases: { Types.TCase })
 	})
 end
 
+-- Which lights of the plaza a `turns/lit` case turns off: the big ones, else by whose they are.
+local LIT = table.freeze({
+	{ Name = "PLAY", Range = 80 },
+	{ Name = "blue", Range = 40 },
+	{ Name = "market", Under = "BlackMarket" },
+	{ Name = "plants", Under = "plantbed" },
+	{ Name = "lamps", Under = "lamp" },
+	{ Name = "walls", Under = "Lighting" },
+})
+
+local function litOf(light: Light): string?
+	for _, group in LIT :: { any } do
+		if group.Range and (light :: any).Range >= group.Range then return group.Name end
+		if group.Under and light:FindFirstAncestor(group.Under) then return group.Name end
+	end
+	return nil
+end
+
+-- Every `class` under `root` (that `isOne`, if given) with its `property` at `value`, until what it returns is called.
+local function held(
+	root: Instance,
+	class: string,
+	property: string,
+	value: any,
+	isOne: ((one: any) -> boolean)?
+): () -> ()
+	local was: { [any]: any } = {}
+	for _, one in root:QueryDescendants(class) :: { any } do
+		if one[property] == value or (isOne and not isOne(one)) then continue end
+		was[one] = one[property]
+		one[property] = value
+	end
+	return function()
+		for one, before in was do
+			one[property] = before
+		end
+	end
+end
+
+-- What a part of the plaza's picture costs: off and on by turns while the view goes once round from the spawn, so both halves
+-- see the same (read by tools/bench/turns.py, as the Game's turns/ are).
+local function addTurns(cases: { Types.TCase })
+	local parts: { { Name: string, Off: () -> () -> () } } = {
+		{
+			Name = "shadows",
+			Off = function()
+				Lighting.GlobalShadows = false
+				return function()
+					Lighting.GlobalShadows = true
+				end
+			end,
+		},
+		{
+			Name = "light shadows",
+			Off = function()
+				return held(Workspace, "Light", "Shadows", false)
+			end,
+		},
+		{
+			Name = "lights",
+			Off = function()
+				return held(Workspace, "Light", "Enabled", false)
+			end,
+		},
+		{
+			Name = "post effects",
+			Off = function()
+				return held(Lighting, "PostEffect", "Enabled", false)
+			end,
+		},
+	}
+	-- What a big screen's every pixel pays for: what is laid over the walls, what is seen through, the signs, the HUD, and last
+	-- the whole map gone, which leaves the sky and what the engine asks of an empty frame.
+	local over: { { Name: string, Off: () -> () -> () } } = {
+		{
+			Name = "decals",
+			Off = function()
+				return held(Workspace, "Decal", "Transparency", 1)
+			end,
+		},
+		{
+			-- The studs as pictures over their wall against one map in the wall's own material: only in a place with both
+			-- (the pieces tagged, the material there).
+			Name = "stud pictures",
+			Off = function()
+				local pictures = held(Workspace, "Texture", "Transparency", 1, function(one: Texture)
+					return one.Parent ~= nil and one.Parent:HasTag("StudSwap")
+				end)
+				local walls = held(Workspace, "BasePart", "MaterialVariant", "LobbyStud", function(one: BasePart)
+					return one:HasTag("StudSwap")
+				end)
+				return function()
+					pictures()
+					walls()
+				end
+			end,
+		},
+		{
+			Name = "see-through",
+			Off = function()
+				return held(Workspace, "BasePart", "Transparency", 1, function(part: BasePart)
+					return part.Transparency > 0
+				end)
+			end,
+		},
+		{
+			Name = "signs",
+			Off = function()
+				return held(Workspace, "LayerCollector", "Enabled", false)
+			end,
+		},
+		{
+			Name = "HUD",
+			Off = function()
+				return held(Players.LocalPlayer.PlayerGui, "ScreenGui", "Enabled", false)
+			end,
+		},
+		{
+			Name = "map",
+			Off = function()
+				local lobby = Workspace:FindFirstChild("Lobby")
+				if not lobby then
+					return function() end
+				end
+				local bricks = held(lobby, "BasePart", "LocalTransparencyModifier", 1)
+				local decals = held(lobby, "Decal", "LocalTransparencyModifier", 1)
+				return function()
+					bricks()
+					decals()
+				end
+			end,
+		},
+	}
+	for _, part in over do
+		table.insert(parts, part)
+	end
+	for _, group in LIT do
+		table.insert(parts, {
+			Name = `lit {group.Name}`,
+			Off = function()
+				return held(Workspace, "Light", "Enabled", false, function(light: Light)
+					return litOf(light) == group.Name
+				end)
+			end,
+		})
+	end
+	for _, part in parts do
+		-- The lowest graphics have none to take away.
+		if part.Name == "shadows" and not Lighting.GlobalShadows then continue end
+		local undo: (() -> ())? = nil
+		local phases: { Types.TPhase } = {}
+		for index, isWith in { true, false, false, true, true, false, false, true } do
+			table.insert(phases, {
+				Name = `turn {index}`,
+				Seconds = 0.8,
+				Run = function()
+					if isWith == (undo == nil) then return end
+					if undo then
+						undo()
+						undo = nil
+					else
+						undo = part.Off()
+					end
+				end,
+			})
+			table.insert(phases, {
+				Name = `{if isWith then "with" else "without"} {index}`,
+				Seconds = 3,
+				Each = Kit.Spin(1 / 3),
+			})
+		end
+		table.insert(cases, {
+			Name = `turns/{part.Name}`,
+			Before = function()
+				tidy()
+				Kit.Stand(spawnFrame())
+				task.wait(2)
+				return nil
+			end,
+			Phases = phases,
+			After = function()
+				if undo then undo() end
+				undo = nil
+			end,
+		})
+	end
+end
+
+-- The same view with each of the lights that cost the most taken away, to be photographed (a phase a picture): what a cheaper
+-- one would change. Three places: the plaza towards PLAY, PLAY's mouth and inside its hall.
+local function addLightLooks(cases: { Types.TCase })
+	local ahead = CFrame.Angles(0, math.pi / 2, 0)
+	for name, at in
+		{ plaza = Vector3.new(-50, 6, -12), mouth = Vector3.new(-125, 8, -12), hall = Vector3.new(-215, 14, -12) }
+	do
+		local undo: (() -> ())? = nil
+		local function only(change: (() -> () -> ())?): () -> ()
+			return function()
+				if undo then undo() end
+				undo = if change then change() else nil
+			end
+		end
+		local function without(group: string): () -> () -> ()
+			return function()
+				return held(Workspace, "Light", "Enabled", false, function(light: Light)
+					return litOf(light) == group
+				end)
+			end
+		end
+		table.insert(cases, {
+			Name = `lights/{name}`,
+			Before = function()
+				tidy()
+				Kit.Stand(CFrame.new(at) * ahead)
+				task.wait(3)
+				return nil
+			end,
+			Phases = {
+				{ Name = "now", Seconds = 4, Run = only(nil) },
+				{
+					Name = "no light shadows",
+					Seconds = 4,
+					Run = only(function()
+						return held(Workspace, "Light", "Shadows", false)
+					end),
+				},
+				{ Name = "no PLAY light", Seconds = 4, Run = only(without("PLAY")) },
+				{ Name = "no blue lights", Seconds = 4, Run = only(without("blue")) },
+				{ Name = "now again", Seconds = 4, Run = only(nil) },
+			},
+			After = only(nil),
+		})
+	end
+end
+
 function Cases.Build(): { Types.TCase }
 	hasRange = nil
 	EquipmentController.LetGoLesson()
@@ -886,6 +1123,8 @@ function Cases.Build(): { Types.TCase }
 			Phases = { { Name = "show", Seconds = SHOW_SECONDS } },
 		})
 	end
+	addTurns(cases)
+	if not isAfkWorld then addLightLooks(cases) end
 	local screensFrom = #cases + 1
 	Common.Screens(cases, {
 		Party = true,

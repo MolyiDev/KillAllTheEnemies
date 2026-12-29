@@ -27,6 +27,7 @@ local SquadPrint = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Sq
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Header = require(script.Header)
 local OffBoards = require(script.OffBoards)
+local Gift = require(script.Gift)
 local Photo = require(script.Photo)
 local Squad = require(script.Squad)
 local Stage = require(script.Stage)
@@ -36,6 +37,7 @@ local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local classAvatar = require(script.Parent.Parent.Utils.classAvatar)
 local fitBody = require(ReplicatedStorage.GlobalShared.Utils.Functions.fitBody)
+local TData = require(ReplicatedStorage.Types.TData)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
@@ -59,11 +61,23 @@ local Timing = table.freeze({
 	CUT_CLOSE = 0.35,
 	-- The cut starts lifting.
 	LIFTS = 0.05,
+	-- With a gift waiting: the results go by themselves this long after they came, the gift and the photo each seen for
+	-- STAYS at least (a photo not in by PHOTO_LATEST is not waited for), the button filling over the last CHARGE; and TAKEN
+	-- after the press (the card is struck again, and seen to be). A frame counts for FRAME at most: a phone's lobby freezes
+	-- as it settles, and the time to read them never goes with it.
+	LEADS = 8,
+	STAYS = 4.5,
+	PHOTO_LATEST = 12,
+	CHARGE = 3,
+	TAKEN = 0.22,
+	FRAME = 0.1,
 })
 -- Whether the tutorial's results offer the squad's photo: false, and they are as they were without it.
 local HAS_PHOTO = true
 -- What a friend who joins through a shared photo carries (JoinData).
 local PHOTO_LAUNCH = "SquadPhoto"
+-- Seconds between two tries at the player's figure for it.
+local FIGURE_EVERY = 0.1
 local RENDER_STEP = "LobbyEnteringStage"
 
 local LobbyEnteringController = {}
@@ -82,10 +96,47 @@ local state: Types.TState = {
 	MayShare = source(false),
 	IsPicking = source(false),
 	PickedAt = source(-math.huge),
+	Gift = source(nil :: TData.TGun?),
+	GiftAt = source(math.huge),
+	TakenAt = source(math.huge),
+	Charge = source(0),
 }
 
 -- Whether the results are up, for the lobby's screen to step aside (LobbyController's cover).
 LobbyEnteringController.IsOpen = state.IsOpen
+
+-- `images` held ready, each drawn `width` px wide of the screen's design. By the screen's shorter side: they are asked for
+-- under the loading screen, where a phone still stands upright.
+local function hold(images: { string }, width: number): { ImageLabel }
+	local viewport = Workspace.CurrentCamera.ViewportSize
+	return HeldPictures.Hold(images, math.ceil(width * math.min(viewport.X, viewport.Y) / Theme.DESIGN_HEIGHT))
+end
+
+-- The gift's pictures, held from the lobby's word on it until it is had or the results have gone.
+local giftHeld: { ImageLabel } = {}
+
+-- The gun the lobby gives next, nil for none: the tutorial's results lead to it (LobbyTutorialController's word).
+LobbyEnteringController.LeadTo = function(gun: TData.TGun?)
+	if gun and gun == state.Gift() and #giftHeld > 0 then return end
+	HeldPictures.LetGo(giftHeld)
+	if gun then giftHeld = hold(Gift.PicturesOf(gun), Gift.PAGE) end
+	state.Gift(gun)
+end
+
+LobbyEnteringController.IsLed = function(): boolean
+	return Gift.IsLed(state)
+end
+
+-- Whether the gift has struck its card, was gone for, and has the photo's choice over it.
+LobbyEnteringController.IsGiftDown = function(): boolean
+	return state.Now() - state.ToggledAt() >= state.GiftAt() + Gift.FALL
+end
+
+LobbyEnteringController.IsGiftTaken = function(): boolean
+	return state.TakenAt() < math.huge
+end
+
+LobbyEnteringController.IsPicking = state.IsPicking
 
 -- Counts the records shown: an avatar that loads for one already gone is thrown away.
 local generation = 0
@@ -95,6 +146,12 @@ local isStaged = false
 local held: { ImageLabel } = {}
 local shots: { [SquadPrint.TKind]: photoShare.TShot } = {}
 local isTaking = false
+-- Seconds the results have been up with a gift waiting, and at how many they go by themselves: math.huge until it has come
+-- down, and once the photo was gone for (`hasPicked`). And whether the photo's own time on show is counted in.
+local ledFor = 0
+local leadsAt = math.huge
+local hasPicked = false
+local isPhotoLaid = false
 
 -- The screen's sounds: each piece adds its own beats (the bay's own are its pods', Stage's).
 local score = uiSounds.NewScore()
@@ -239,28 +296,30 @@ local function setPicking(isPicking: boolean)
 	end)
 end
 
--- Lays the squad's old photo down once it is whole: its picture in, and `member`, the player, in it. However late, as
--- long as the results are up: a phone whose lobby is still loading takes over 10 s (the A13, 2026-12-28). Yields.
-local function layPhoto(member: Types.TMember, shownGeneration: number)
-	held = HeldPictures.Hold({ SquadPrint.PICTURE }, Photo.WIDTH)
-	local mayShare = photoShare.MayShareAsync()
-	while member.LoadedAt() == math.huge or not HeldPictures.IsReady(held) do
-		if shownGeneration ~= generation or not state.IsOpen() then return end
-		task.wait()
-	end
-	if shownGeneration ~= generation or not state.IsOpen() then return end
+-- The player as they stand in the photo, nil until there is a body to take them from: their own in the lobby, in long
+-- before `member`'s avatar for the results (on a phone 9 s in the making, 2026-12-29), or that one if it is here first.
+local function figureOf(member: Types.TMember): Model?
+	local avatar = member.Avatar() or (if LocalPlayer:HasAppearanceLoaded() then LocalPlayer.Character else nil)
+	return if avatar then squadFigure.Of(avatar) else nil
+end
 
-	local avatar = member.Avatar()
-	local figure = if avatar then squadFigure.Of(avatar) else nil
-	if not figure then return end
+-- Lays the squad's old photo down once it is whole: its picture in (`prepare` asked for it), and `member`, the player, in
+-- it. However late, as long as the results are up. Yields.
+local function layPhoto(member: Types.TMember, shownGeneration: number)
+	local figure: Model? = nil
+	while not figure do
+		if shownGeneration ~= generation or not state.IsOpen() then return end
+		figure = if HeldPictures.IsReady(held) then figureOf(member) else nil
+		if not figure then task.wait(FIGURE_EVERY) end
+	end
+
 	vide.batch(function()
-		state.MayShare(mayShare)
 		state.PhotoAt(math.max(elapsed(), Photo.LANDS_AT))
 		state.Figure(figure)
 	end)
 	-- Laid down it draws its own picture: now the two to pick from, while the results are read.
 	HeldPictures.LetGo(held)
-	held = HeldPictures.Hold(SquadPrint.SCENE, PhotoPicker.PIECE_WIDTH)
+	held = hold(SquadPrint.SCENE, PhotoPicker.PIECE_WIDTH)
 end
 
 -- Asks Roblox to share the photo as `kind`, or to save it where it does not let them share. Captured the first time,
@@ -284,7 +343,8 @@ local function sharePhotoAsync(kind: SquadPrint.TKind, shownGeneration: number)
 	if not isAsked then warn(`[LobbyEnteringController] the photo cannot be saved: {err}`) end
 end
 
-local function show(record: TProfile.TMatchRecord)
+-- The squad of `record`'s results, each one's avatar on its way, and with the tutorial's what its photo waits for.
+local function prepare(record: TProfile.TMatchRecord): { Types.TMember }
 	generation += 1
 	clearAvatars()
 	clearPhoto()
@@ -308,8 +368,26 @@ local function show(record: TProfile.TMatchRecord)
 		}
 	end
 
+	for _, member in members do
+		task.spawn(loadAvatar, member, generation)
+	end
+	if HAS_PHOTO and record.TutorialGold then
+		held = hold({ SquadPrint.PICTURE }, Photo.WIDTH)
+		task.spawn(function()
+			state.MayShare(photoShare.MayShareAsync())
+		end)
+	end
+
+	return members
+end
+
+local function show(record: TProfile.TMatchRecord, members: { Types.TMember })
 	local now = os.clock()
+	ledFor, leadsAt, hasPicked, isPhotoLaid = 0, math.huge, false, not HAS_PHOTO
 	vide.batch(function()
+		state.GiftAt(math.huge)
+		state.TakenAt(math.huge)
+		state.Charge(0)
 		state.Record(record)
 		state.Members(members)
 		state.TotalGems(ProfileController.Gems)
@@ -320,39 +398,72 @@ local function show(record: TProfile.TMatchRecord)
 	startSounds()
 
 	stage()
-	for _, member in members do
-		task.spawn(loadAvatar, member, generation)
-	end
 	-- The tutorial is played alone: its one member is them.
 	if HAS_PHOTO and record.TutorialGold and members[1] then task.spawn(layPhoto, members[1], generation) end
 end
 
-local actions: Types.TActions = {
-	Close = function()
-		if not state.IsOpen() then return end
-		ClientNetworkResults.Dismiss.Fire()
-		local now = os.clock()
-		vide.batch(function()
-			state.IsOpen(false)
-			state.ToggledAt(now)
-		end)
-		score.Clear()
+local function close()
+	if not state.IsOpen() then return end
+	ClientNetworkResults.Dismiss.Fire()
+	local now = os.clock()
+	vide.batch(function()
+		state.IsOpen(false)
+		state.ToggledAt(now)
+	end)
+	score.Clear()
 
-		-- Once it has gone, the avatars go with it.
-		local closedGeneration = generation
-		task.delay(Timing.CLOSE + Timing.CUT_CLOSE + 0.05, function()
-			if closedGeneration ~= generation or state.IsOpen() then return end
-			clearAvatars()
-			clearPhoto()
-			state.Members({})
+	-- Once it has gone, the avatars go with it.
+	local closedGeneration = generation
+	task.delay(Timing.CLOSE + Timing.CUT_CLOSE + 0.05, function()
+		if closedGeneration ~= generation or state.IsOpen() then return end
+		clearAvatars()
+		clearPhoto()
+		HeldPictures.LetGo(giftHeld)
+		state.Members({})
+	end)
+end
+
+local actions: Types.TActions = {
+	Close = close,
+	-- By the hand or by itself (lead).
+	Take = function()
+		if not state.IsOpen() or state.TakenAt() < math.huge then return end
+		state.TakenAt(os.clock())
+		uiSounds.Play("GunReady")
+		local takenGeneration = generation
+		task.delay(Timing.TAKEN, function()
+			if takenGeneration == generation then close() end
 		end)
 	end,
 	OpenPicker = function()
-		if isTaking or not state.IsOpen() then return end
+		if isTaking or not state.IsOpen() or state.TakenAt() < math.huge then return end
+		leadsAt, hasPicked = math.huge, true
+		state.Charge(0)
 		setPicking(true)
 		uiSounds.Play("Open")
 	end,
 }
+
+-- With a gift waiting: it comes down once its pictures are in. Left alone once it and the photo have been seen, the button
+-- fills with light, and is pressed.
+local function lead(dt: number)
+	if not Gift.IsLed(state) or state.TakenAt() < math.huge then return end
+	ledFor += math.min(dt, Timing.FRAME)
+	local up = elapsed()
+	if state.GiftAt() == math.huge then
+		if up < Gift.COMES or (up < Gift.LATEST and not HeldPictures.IsReady(giftHeld)) then return end
+		state.GiftAt(up)
+		if not hasPicked then leadsAt = math.max(Timing.LEADS, ledFor + Timing.STAYS) end
+	end
+	if leadsAt == math.huge then return end
+	if not isPhotoLaid then
+		if up < state.PhotoAt() and ledFor < Timing.PHOTO_LATEST then return end
+		isPhotoLaid = true
+		leadsAt = math.max(leadsAt, ledFor + Timing.STAYS)
+	end
+	state.Charge(math.clamp((ledFor - leadsAt + Timing.CHARGE) / Timing.CHARGE, 0, 1))
+	if ledFor >= leadsAt then actions.Take() end
+end
 
 local function closePicker()
 	if not state.IsPicking() then return end
@@ -372,7 +483,7 @@ end
 
 LobbyEnteringController.Close = actions.Close
 
-local function update()
+local function update(dt: number)
 	local viewport = Workspace.CurrentCamera.ViewportSize
 	-- LOBBY is placed from the top, down to the design's end: so not held up at MIN_SCALE in a small window.
 	local scale = math.min(viewport.Y / Theme.DESIGN_HEIGHT, Theme.MAX_SCALE)
@@ -385,13 +496,18 @@ local function update()
 		state.Now(os.clock())
 		stepSounds()
 	end
+	if state.IsOpen() then lead(dt) end
 end
 
 -- Sent as the profile loads, while the loading screen still covers the lobby: held until it lifts, so the cut in
--- and the squad's arrival are seen.
+-- and the squad's arrival are seen. The tutorial's is made ready meanwhile: asked for only once it was up, the photo to
+-- share came after they had left (a phone, 2026-12-29).
 ServerNetworkResults.Show.On(function(record: TProfile.TMatchRecord)
+	local members = if record.TutorialGold then prepare(record) else nil
+	local ahead = generation
 	LoadingGate.OnLifted(function()
-		show(record)
+		if members and ahead ~= generation then return end
+		show(record, members or prepare(record))
 	end)
 end)
 
@@ -416,7 +532,7 @@ LobbyEnteringController.OnStart = function()
 		state.TotalGems(ProfileController.Gems)
 	end)
 
-	update()
+	update(0)
 	vide.mount(function()
 		return create("ScreenGui")({
 			Name = "LobbyEntering",
@@ -512,8 +628,10 @@ LobbyEnteringController.OnStart = function()
 		})
 	end, LocalPlayer:WaitForChild("PlayerGui"))
 
-	RunService.Heartbeat:Connect(frameLabel("LobbyEnteringController", function()
-		vide.batch(update)
+	RunService.Heartbeat:Connect(frameLabel("LobbyEnteringController", function(dt: number)
+		vide.batch(function()
+			update(dt)
+		end)
 	end))
 end
 

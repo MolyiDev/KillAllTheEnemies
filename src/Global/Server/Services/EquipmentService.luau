@@ -214,11 +214,11 @@ function EquipmentService.SyncLooks(player: Player)
 	end, function(look)
 		return EquipmentCore.AdjustOf(save, look)
 	end, looks)
-	local slots = EquipmentCore.OutfitSlotsOf(save)
-	local outfits = { slots }
-	for index = 1, slots do
-		local outfit = if save.Outfits then save.Outfits[tostring(index)] else nil
-		table.insert(outfits, if outfit then 1 else 0)
+	local outfits = {}
+	for index = 1, EquipmentCore.OUTFITS do
+		local isOpen = EquipmentCore.IsOutfitOpen(save, index)
+		local outfit = if isOpen and save.Outfits then save.Outfits[tostring(index)] else nil
+		table.insert(outfits, if outfit then 2 elseif isOpen then 1 else 0)
 		if outfit then EquipmentCore.PackDress(EquipmentCore.DressOfOutfit(save, outfit), outfits) end
 	end
 
@@ -633,16 +633,17 @@ function EquipmentService.Reload(player: Player)
 	EquipmentService.SyncLooks(player)
 end
 
--- Opens one more outfit slot in `profile` (a draft being written), empty even over an outfit a save kept there from
--- before. False with every slot open already. The locker hears of it through SyncLooks.
-function EquipmentService.OpenOutfitSlot(profile: TProfile.TProfile): boolean
+-- Opens one more outfit slot in `profile` (a draft being written): the next one sold, or with `isReward` the next one
+-- kept for a level's reward. False with every such slot open already. The locker hears of it through SyncLooks.
+function EquipmentService.OpenOutfitSlot(profile: TProfile.TProfile, isReward: boolean?): boolean
 	local save: TSave = profile.Equipment or DatabaseService.DeepClone(EquipmentCore.EMPTY)
-	local slots = EquipmentCore.OutfitSlotsOf(save)
-	if slots >= EquipmentCore.OUTFITS then return false end
-	save.OutfitSlots = (save.OutfitSlots or 0) + 1
-	if save.Outfits then
-		save.Outfits[tostring(slots + 1)] = nil
-		if not next(save.Outfits) then save.Outfits = nil end
+	if isReward then
+		local opened = save.OutfitRewards or 0
+		if opened >= #EquipmentCore.REWARD_OUTFITS then return false end
+		save.OutfitRewards = opened + 1
+	else
+		if EquipmentCore.OutfitsLeftToBuy(save) == 0 then return false end
+		save.OutfitSlots = (save.OutfitSlots or 0) + 1
 	end
 	profile.Equipment = save
 
@@ -898,7 +899,7 @@ end)
 ClientNetworkEquipment.SaveOutfit.On(function(player: Player, index: number)
 	if index >= 1 and index == math.floor(index) then
 		change(player, function(save)
-			if index > EquipmentCore.OutfitSlotsOf(save) then return false end
+			if not EquipmentCore.IsOutfitOpen(save, index) then return false end
 			local outfits = save.Outfits or {}
 			outfits[tostring(index)] = EquipmentCore.OutfitOf(EquipmentCore.DressOf(save))
 			save.Outfits = outfits

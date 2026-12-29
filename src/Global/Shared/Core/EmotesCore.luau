@@ -10,11 +10,16 @@ local TProfile = require(ReplicatedStorage.Types.TProfile)
 
 local EmotesCore = {}
 
--- The wheel's slots, clockwise from the top: the odd ones (up, right, down, left) are everybody's, the diagonals are
--- bought, each the same developer product (EProducts.EmoteSlot).
+-- The wheel's slots, clockwise from the top: the odd ones (up, right, down, left) are everybody's. Of the diagonals,
+-- the right ones are bought, each the same developer product (EProducts.EmoteSlot), and the left ones only levels give.
 EmotesCore.SLOTS = 8
 EmotesCore.FREE_SLOTS = 4
 EmotesCore.SLOT_ROBUX = 49
+-- The slots no Robux open, and the level whose reward does (LevelRewardsCore), first to last.
+EmotesCore.REWARD_SLOTS = table.freeze({
+	table.freeze({ Slot = 6, Level = 25 }),
+	table.freeze({ Slot = 8, Level = 75 }),
+})
 -- What a layout holds in a slot not bought (0: open and empty). No emote has this Id.
 EmotesCore.CLOSED = 255
 -- Which empty slots a wheel held in a match goes without first: the bought ones, so what is left stands as everybody's.
@@ -95,25 +100,63 @@ function EmotesCore.SlotsOf(save: TProfile.TEmotesSave?): number
 	return count
 end
 
--- Opens slot `asked` of `save`, in place, or the first closed one if that is no closed slot. False with all of them open.
+-- The level whose reward opens `slot`, nil for one that is everybody's or sold.
+function EmotesCore.LevelOf(slot: number): number?
+	for _, reward in EmotesCore.REWARD_SLOTS do
+		if reward.Slot == slot then return reward.Level end
+	end
+
+	return nil
+end
+
+-- How many slots are left to buy.
+function EmotesCore.LeftToBuy(save: TProfile.TEmotesSave?): number
+	local left = 0
+	for slot = 1, EmotesCore.SLOTS do
+		if not EmotesCore.IsOpen(save, slot) and not EmotesCore.LevelOf(slot) then
+			left += 1
+		end
+	end
+
+	return left
+end
+
+local function mark(save: TProfile.TEmotesSave, slot: number)
+	local bought = save.Bought or {}
+	bought[tostring(slot)] = true
+	save.Bought = bought
+end
+
+-- Opens the next of the levels' slots in `save`, in place. False with all of them open.
+function EmotesCore.OpenReward(save: TProfile.TEmotesSave): boolean
+	for _, reward in EmotesCore.REWARD_SLOTS do
+		if EmotesCore.IsOpen(save, reward.Slot) then continue end
+		mark(save, reward.Slot)
+		return true
+	end
+
+	return false
+end
+
+-- Opens slot `asked` of `save`, in place, or the first closed one if that is no closed slot, of those sold. False with
+-- all of them open.
 function EmotesCore.Open(save: TProfile.TEmotesSave, asked: number?): boolean
 	local slot = if asked
 			and asked >= 1
 			and asked <= EmotesCore.SLOTS
 			and not EmotesCore.IsOpen(save, asked)
+			and not EmotesCore.LevelOf(asked)
 		then asked
 		else nil
 	if not slot then
 		for index = 1, EmotesCore.SLOTS do
-			if EmotesCore.IsOpen(save, index) then continue end
+			if EmotesCore.IsOpen(save, index) or EmotesCore.LevelOf(index) then continue end
 			slot = index
 			break
 		end
 	end
 	if not slot then return false end
-	local bought = save.Bought or {}
-	bought[tostring(slot)] = true
-	save.Bought = bought
+	mark(save, slot)
 
 	return true
 end
@@ -175,7 +218,7 @@ function EmotesCore.DropLocked(profile: TProfile.TProfile): boolean
 end
 
 -- How many slots of `layout` are open, filled or not.
-function EmotesCore.OpenIn(layout: { number }): number
+local function openIn(layout: { number }): number
 	local count = 0
 	for _, id in layout do
 		if id ~= EmotesCore.CLOSED then
@@ -189,7 +232,7 @@ end
 -- What the wheel held in a match shares its circle among, clockwise: the open slots of `layout` with an emote in them, and
 -- empty ones only to make up FREE_SLOTS.
 function EmotesCore.WheelOf(layout: { number }): { number }
-	local spare = EmotesCore.OpenIn(layout) - EmotesCore.FREE_SLOTS
+	local spare = openIn(layout) - EmotesCore.FREE_SLOTS
 	local isShed: { [number]: boolean } = {}
 	for _, slot in SHED_ORDER do
 		if spare <= 0 then break end

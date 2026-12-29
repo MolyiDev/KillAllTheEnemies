@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
+local ShardsCore = require(ReplicatedStorage.GlobalShared.Core.ShardsCore)
 
 export type TKind =
 	"Gems"
@@ -21,13 +22,15 @@ export type TKind =
 	| "Equipment"
 	| "Cosmetic"
 	| "Emote"
+	| "Shards"
 	| "OutfitSlots"
 	| "EmoteSlots"
+	| "PotionSlot"
 
--- Amount for a counted kind (Gems, Xp, Spins, Snacks, Brews, OutfitSlots, EmoteSlots); Name for a gun, piece, cosmetic or emote; ClassId for a
--- class. A thing held already pays GemsIfOwned instead (a gun or a class with none set: its price; else nothing).
--- IsEquipped puts a gun given in its tier's slot, as a gun bought is. A piece or a cosmetic is never put on by being given:
--- its receipt's EQUIP does it, or the classes screen.
+-- Amount for a counted kind (Gems, Xp, Spins, Snacks, Brews, Shards, OutfitSlots, EmoteSlots); Name for a gun, piece,
+-- cosmetic or emote, and for the shards' type; ClassId for a class. A thing held already pays GemsIfOwned instead (a
+-- gun or a class with none set: its price; else nothing). IsEquipped puts a gun given in its tier's slot, as a gun
+-- bought is. A piece or a cosmetic is never put on by being given: its receipt's EQUIP does it, or the classes screen.
 export type TPrize = {
 	Kind: TKind,
 	Amount: number?,
@@ -35,6 +38,9 @@ export type TPrize = {
 	ClassId: number?,
 	GemsIfOwned: number?,
 	IsEquipped: boolean?,
+	-- An outfit or emote slot kept for the levels' rewards, which no Robux open (EquipmentCore.REWARD_OUTFITS,
+	-- EmotesCore.REWARD_SLOTS); without it, one of those sold.
+	IsReward: boolean?,
 }
 
 local PrizesCore = {}
@@ -96,12 +102,23 @@ function PrizesCore.Brews(count: number): TPrize
 	return { Kind = "Brews", Amount = count }
 end
 
-function PrizesCore.OutfitSlots(count: number): TPrize
-	return { Kind = "OutfitSlots", Amount = count }
+-- Shards of one type, by its Name (Data/Shards).
+function PrizesCore.Shards(name: string, count: number): TPrize
+	assert(ShardsCore.ByName[name], `PrizesCore: no shards named {name}`)
+	return { Kind = "Shards", Name = name, Amount = count }
 end
 
-function PrizesCore.EmoteSlots(count: number): TPrize
-	return { Kind = "EmoteSlots", Amount = count }
+function PrizesCore.OutfitSlots(count: number, isReward: boolean?): TPrize
+	return { Kind = "OutfitSlots", Amount = count, IsReward = isReward }
+end
+
+function PrizesCore.EmoteSlots(count: number, isReward: boolean?): TPrize
+	return { Kind = "EmoteSlots", Amount = count, IsReward = isReward }
+end
+
+-- The potion slot only a level's reward opens (TMutation.HasGemSlot): there is one, so it is not counted.
+function PrizesCore.PotionSlot(gemsIfOwned: number): TPrize
+	return { Kind = "PotionSlot", Name = "Potion Slot", GemsIfOwned = gemsIfOwned }
 end
 
 function PrizesCore.Gun(name: string, gemsIfOwned: number?, isEquipped: boolean?): TPrize
@@ -147,6 +164,7 @@ function PrizesCore.IsCounted(kind: TKind): boolean
 		or kind == "Spins"
 		or kind == "Snacks"
 		or kind == "Brews"
+		or kind == "Shards"
 		or kind == "OutfitSlots"
 		or kind == "EmoteSlots"
 end
@@ -163,11 +181,12 @@ function PrizesCore.AmountOf(prizes: { TPrize }, kind: TKind): number
 	return amount
 end
 
--- The lists as one: counted kinds added up, in the order each kind first shows; the rest kept as they are.
+-- The lists as one: counted kinds added up (shards by their type), in the order each first shows; the rest kept as they
+-- are.
 function PrizesCore.Merge(lists: { { TPrize } }): { TPrize }
 	local merged: { TPrize } = {}
 	local count = 0
-	local counted: { [TKind]: TPrize } = {}
+	local counted: { [string]: TPrize } = {}
 	for _, list in lists do
 		for _, prize in list do
 			if not PrizesCore.IsCounted(prize.Kind) then
@@ -175,13 +194,14 @@ function PrizesCore.Merge(lists: { { TPrize } }): { TPrize }
 				merged[count] = prize
 				continue
 			end
-			local sum = counted[prize.Kind]
+			local key = prize.Kind .. (prize.Name or "") .. (if prize.IsReward then "+" else "")
+			local sum = counted[key]
 			if sum then
 				sum.Amount = (sum.Amount or 0) + (prize.Amount or 0)
 				continue
 			end
-			sum = { Kind = prize.Kind, Amount = prize.Amount or 0 }
-			counted[prize.Kind] = sum
+			sum = { Kind = prize.Kind, Name = prize.Name, Amount = prize.Amount or 0, IsReward = prize.IsReward }
+			counted[key] = sum
 			count += 1
 			merged[count] = sum
 		end

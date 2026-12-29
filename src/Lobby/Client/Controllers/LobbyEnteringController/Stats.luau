@@ -6,7 +6,8 @@
 --
 -- The cards slide in from the right one after another, each number counting up and landing with a swell as a light
 -- crosses its card; a new best is stamped on after its number lands. LOBBY drops in last and catches the light now and
--- then until it is pressed.
+-- then until it is pressed. With a gift waiting (Gift) the three stand in the first rows, the gift in the last, and the
+-- button says GET IT.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
@@ -19,6 +20,7 @@ local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
+local Gift = require(script.Parent.Gift)
 local Scrim = require(script.Parent.Scrim)
 local Types = require(script.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
@@ -39,6 +41,8 @@ local Layout = table.freeze({
 	RULE_Y = 18 - Heading.Look.PANEL_TITLE / 2 + Heading.Look.PANEL_RULE_GAP,
 	CARD_TOPS = { 278, 428, 578, 728 },
 	CARD_HEIGHT = 132,
+	-- The gift's card, under the three.
+	GIFT_Y = 748,
 	LABEL = Vector2.new(21, 22),
 	LABEL_TEXT = 21,
 	VALUE = Vector2.new(21, 44),
@@ -512,6 +516,10 @@ local function lobbyButton(state: Types.TState, clock: Types.TClock, actions: Ty
 	end
 	local hand = Hand.React("Operate", isLive)
 	local landsAt = Timing.LOBBY_DELAY + ScreenMotion.Timing.IN
+	-- Pressed by the hand or by itself, it answers the same.
+	vide.effect(function()
+		if state.TakenAt() < math.huge then vide.untrack(hand.Commit) end
+	end)
 
 	return Components.Button({
 		Name = "Lobby",
@@ -522,6 +530,10 @@ local function lobbyButton(state: Types.TState, clock: Types.TClock, actions: Ty
 		Active = isLive,
 		Activated = function()
 			if not isLive() then return end
+			if Gift.IsLed(state) then
+				actions.Take()
+				return
+			end
 			hand.Commit()
 			actions.Close()
 		end,
@@ -552,7 +564,9 @@ local function lobbyButton(state: Types.TState, clock: Types.TClock, actions: Ty
 					LayoutOrder = 1,
 					Size = Layout.LOBBY_TEXT,
 					Color = Components.SlabColor("Go"),
-					Text = "LOBBY",
+					Text = function(): string
+						return if Gift.IsLed(state) then "GET IT" else "LOBBY"
+					end,
 					ZIndex = 4,
 				}),
 				Lettered.Picture({
@@ -566,6 +580,7 @@ local function lobbyButton(state: Types.TState, clock: Types.TClock, actions: Ty
 				}),
 			}),
 			Hand.WashLayer(hand, 3, 4),
+			Gift.Charge(state, 3),
 			create("Frame")({
 				Name = "SheenWindow",
 				Size = UDim2.fromScale(1, 1),
@@ -586,10 +601,17 @@ local function lobbyButton(state: Types.TState, clock: Types.TClock, actions: Ty
 	}) :: TextButton
 end
 
+-- The tutorial's as they stand over a gift, three at most: lists of their own, so the column is built again if one comes
+-- late.
+local LED_TUTORIAL_CARDS = table.clone(TUTORIAL_CARDS)
+local LED_COUNTED_CARDS = table.move(COUNTED_CARDS, 1, 3, 1, {})
+
 local function cardsOf(state: Types.TState): { TCard }
 	if not isTutorial(state) then return CARDS end
 	local record = state.Record()
-	return if record and record.Wave > 0 then COUNTED_CARDS else TUTORIAL_CARDS
+	local isCounted = record ~= nil and record.Wave > 0
+	if Gift.IsLed(state) then return if isCounted then LED_COUNTED_CARDS else LED_TUTORIAL_CARDS end
+	return if isCounted then COUNTED_CARDS else TUTORIAL_CARDS
 end
 
 -- The column's sounds: each card coming in and its number landing, NEW BEST stamped on, LOBBY settling.
@@ -608,14 +630,24 @@ function Stats.Score(state: Types.TState, score: uiSounds.TScore)
 			uiSounds.Play("Stamp")
 		end)
 	end
+	if Gift.IsLed(state) then
+		score.Add(function(): number
+			return state.GiftAt() + Gift.FALL
+		end, function()
+			uiSounds.Play("Stamp")
+		end)
+		return
+	end
 	score.Add(Timing.LOBBY_DELAY + Timing.LOBBY_LANDS, function()
 		uiSounds.Play("Deal")
 	end)
 end
 
--- The shadow, MATCH STATS and `specs`' cards. Fewer than the run's four stand down by LOBBY, their title over them.
+-- The shadow, MATCH STATS and `specs`' cards. Fewer than the run's four stand down by LOBBY, their title over them, or up in
+-- the first rows with the gift under them.
 local function column(state: Types.TState, clock: Types.TClock, specs: { TCard }): Frame
-	local first = #Layout.CARD_TOPS - #specs
+	local isLed = specs == LED_TUTORIAL_CARDS or specs == LED_COUNTED_CARDS
+	local first = if isLed then 0 else #Layout.CARD_TOPS - #specs
 	local top = Layout.HEADER_Y + Layout.CARD_TOPS[first + 1] - Layout.CARD_TOPS[1]
 	local cards = table.create(#specs)
 	for index, spec in specs do
@@ -653,6 +685,16 @@ local function column(state: Types.TState, clock: Types.TClock, specs: { TCard }
 		),
 		dealt(state, clock, "Header", top, Layout.RULE_Y + 1, Timing.HEADER_DELAY, header(state, clock), true),
 		cards,
+		if isLed
+			then vide.show(function()
+				return state.GiftAt() < math.huge
+			end, function()
+				return Gift.Build(state, Layout.WIDTH, {
+					Position = UDim2.new(1, -Layout.LEFT, 0, Layout.GIFT_Y),
+					ZIndex = 3,
+				})
+			end)
+			else nil,
 	})
 end
 
@@ -673,6 +715,12 @@ function Stats.Build(state: Types.TState, clock: Types.TClock, actions: Types.TA
 			end,
 			[COUNTED_CARDS] = function()
 				return column(state, clock, COUNTED_CARDS)
+			end,
+			[LED_TUTORIAL_CARDS] = function()
+				return column(state, clock, LED_TUTORIAL_CARDS)
+			end,
+			[LED_COUNTED_CARDS] = function()
+				return column(state, clock, LED_COUNTED_CARDS)
 			end,
 		}),
 		create("CanvasGroup")({

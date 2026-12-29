@@ -101,7 +101,7 @@ what every session needs comes here. This file stays under 40,000 characters.
   the user's yes.
 - **The live game is changed only by the user's own hand:** its key is locked behind their sudo password (`tools/live_key.py`), so
   what publishes, uploads settings, restarts or sells there runs as `ask-terminal '<command>'`, in the background, once they
-  said yes; never look for a way round it. `.env`'s key reaches the test universe and assets. A hook
+  said yes, never behind a `timeout`: its password question waits for them for ever; never look for a way round it. `.env`'s key reaches the test universe and assets. A hook
   (`~/.claude/hooks/ask-before-live.py`) also asks them before live changes, save writes, force pushes and big deletes, and
   refuses a subagent's: refused = left undone and reported.
 - **Configs:** `python3 tools/configs/upload.py [Key ...]` publishes `MainConfig.json` to the universe's Experience

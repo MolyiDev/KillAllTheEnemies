@@ -323,7 +323,11 @@ local function countText(state: Types.TEquipmentState, owns: (EquipmentCore.TLoo
 			for _ in state.Outfits() do
 				saved += 1
 			end
-			return Translate.F("{saved} / {slots} SAVED", { saved = saved, slots = state.OutfitSlots() })
+			local slots = 0
+			for _ in state.OutfitsOpen() do
+				slots += 1
+			end
+			return Translate.F("{saved} / {slots} SAVED", { saved = saved, slots = slots })
 		end
 		if section.Key == "Titles" then
 			local owned = 0

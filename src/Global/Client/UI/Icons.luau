@@ -1410,10 +1410,21 @@ Icons.Pictures = table.freeze({
 	SpiderLegsAlone = table.freeze({ Image = "rbxassetid://73102723160610", Offset = Vector2.new(256, 768) }),
 	WitchHatAlone = table.freeze({ Image = "rbxassetid://73102723160610", Offset = Vector2.new(512, 768) }),
 	GrandCrest = table.freeze({ Image = "rbxassetid://73102723160610", Offset = Vector2.new(768, 768) }),
-	MarkOwner = table.freeze({ Image = "rbxassetid://140576915514359", Offset = Vector2.new(0, 0) }),
-	MarkOwnerWhite = table.freeze({ Image = "rbxassetid://140576915514359", Offset = Vector2.new(256, 0) }),
-	MarkYouTuber = table.freeze({ Image = "rbxassetid://140576915514359", Offset = Vector2.new(512, 0) }),
-	MarkYouTuberWhite = table.freeze({ Image = "rbxassetid://140576915514359", Offset = Vector2.new(768, 0) }),
+	MarkOwner = table.freeze({ Image = "rbxassetid://136573327071506", Offset = Vector2.new(0, 0) }),
+	MarkOwnerWhite = table.freeze({ Image = "rbxassetid://136573327071506", Offset = Vector2.new(256, 0) }),
+	MarkYouTuber = table.freeze({ Image = "rbxassetid://136573327071506", Offset = Vector2.new(512, 0) }),
+	MarkYouTuberWhite = table.freeze({ Image = "rbxassetid://136573327071506", Offset = Vector2.new(768, 0) }),
+	DailyPack = table.freeze({ Image = "rbxassetid://136573327071506", Offset = Vector2.new(0, 256) }),
+	DailyPackOpen = table.freeze({ Image = "rbxassetid://136573327071506", Offset = Vector2.new(256, 256) }),
+	DailyPack2 = table.freeze({ Image = "rbxassetid://136573327071506", Offset = Vector2.new(512, 256) }),
+	DailyPack2Open = table.freeze({ Image = "rbxassetid://136573327071506", Offset = Vector2.new(768, 256) }),
+	BoxSnackUnder80 = table.freeze({ Image = "rbxassetid://136573327071506", Offset = Vector2.new(0, 512) }),
+	ShardBasicUnder80 = table.freeze({ Image = "rbxassetid://136573327071506", Offset = Vector2.new(256, 512) }),
+	ShardFastUnder80 = table.freeze({ Image = "rbxassetid://136573327071506", Offset = Vector2.new(512, 512) }),
+	ShardMagicUnder80 = table.freeze({ Image = "rbxassetid://136573327071506", Offset = Vector2.new(768, 512) }),
+	ShardHeavyUnder80 = table.freeze({ Image = "rbxassetid://136573327071506", Offset = Vector2.new(0, 768) }),
+	ShardArmoredUnder80 = table.freeze({ Image = "rbxassetid://136573327071506", Offset = Vector2.new(256, 768) }),
+	ShardExplosiveUnder80 = table.freeze({ Image = "rbxassetid://136573327071506", Offset = Vector2.new(512, 768) }),
 })
 Icons.PICTURE_PAGES = table.freeze({
 	"rbxassetid://85673167496481",
@@ -1491,7 +1502,7 @@ Icons.PICTURE_PAGES = table.freeze({
 	"rbxassetid://111981773409893",
 	"rbxassetid://102589732094147",
 	"rbxassetid://73102723160610",
-	"rbxassetid://140576915514359",
+	"rbxassetid://136573327071506",
 })
 -- END Pictures
 

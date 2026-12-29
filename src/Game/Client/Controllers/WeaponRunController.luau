@@ -228,12 +228,12 @@ local function stepOf(player: Player, tool: Instance): number?
 end
 
 -- `tool` came into `player`'s hands: a step of their ladder held is the one to fetch past.
-local function held(player: Player, tool: Instance)
+local held = frameLabel("Held.warm", function(player: Player, tool: Instance)
 	local step = stepOf(player, tool)
 	if not step or step == heldSteps[player] then return end
 	heldSteps[player] = step
 	warmLadders()
-end
+end)
 
 WeaponRunController.OnSelfCharacterAdded = function(character)
 	selfCharacter = character
@@ -273,8 +273,9 @@ end :: TPlayerEvents.OnPlayerDisconnected
 
 WeaponRunController.OnStart = function()
 	GraphicsQualityController.OnChanged:Connect(warmLadders)
+	local warmLoan = frameLabel("Loaner.warm", warmLadders)
 	LoanerController.OnChanged:Connect(function(player: Player)
-		if player == Players.LocalPlayer then warmLadders() end
+		if player == Players.LocalPlayer then warmLoan() end
 	end)
 
 	-- The server takes no shot in a stopped match: a trigger held into it draws none either.

@@ -67,7 +67,7 @@ paths:
   **A move of the players' R15 body** (renders only until the user says otherwise; Animations.md 84 and 85, the kit `Assets/models/PlayerBody/r15/`): never a run, walk, idle or jump (each player's own pack plays those). A port of an R6 move keeps
   its CHARACTER first: `bull.py` lays what fists, feet, chest and head range over beside R6's, before the joints are made good. Then `snaps.py` (no joint's speed changes over 12 degrees from one frame to the next; the user goes through it frame by
   frame), `inside.py` (nothing in anything), and a stride of both bodies in one picture. A leg is solved a whole stride at once and blended as joint angles, never a foot chased a frame at a time.
-  **A gun held on the R15 body**: Animations.md 86: `hold.py tell <clip>` (how much of the gun is seen from each side and the player's camera, what is in what, elbows that keep their bend), then looked at close from both sides.
+  **A gun held on the R15 body**: Animations.md 86 (the pose: `hold.py`) and 87 (how it MOVES: `gunlayer.py`, a layer over the player's own run, measured beside people with `motion.py`). A hold is never shown as a still pose alone: standing, firing, running, stopping, sideways.
   **A creature's blow**: look the real move up first (Animations.md 35, "Before authoring a creature's blow"). A
   reference animation the user sends is rendered from every side and above first (`tools/reference/render_motion.py`,
   Animations.md 46).

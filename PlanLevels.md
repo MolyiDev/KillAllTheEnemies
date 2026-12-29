@@ -94,7 +94,8 @@ back-gun displays (`BackGunService`).
 ## 9. What is built (2026-12-04, rendered in rur and played in Studio)
 
 - **The rule** is `LevelRewardsCore.RewardAt` (both sides): from level 2, Gems every level (50 + 10 a level, at most
-  400 from level 35), a daily spin every 5th, a brew every 10th, 1,000 Gems every 25th; the premium row pays twice
+  400 from level 35), a daily spin every 5th, a brew every 10th, 1,000 Gems every 25th (since 2026-12-29 snacks and
+  spins on top of Gems, shards with the brews, slots on three piles: Balance.md section 12); the premium row pays twice
   (2,500 on a 25th); where paid random items are restricted its spins and brews are 150 Gems each. Saved as
   `TProfile.LevelRewards = { Free, Premium }`, the last level claimed on each row.
 - **The pass**: "Premium Rewards", game pass 2108227587 (`EGamePasses.LevelPass`) and its gift product 3739864146

@@ -6,9 +6,10 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
+local PrizeParts = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.PrizeParts)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
-local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
 local LevelRewardsCore = require(ReplicatedStorage.Shared.Core.LevelRewardsCore)
 local panelTop = require(script.Parent.Parent.Parent.Utils.panelTop)
 local Types = require(script.Parent.Types)
@@ -129,33 +130,17 @@ function Parts.RewardOf(state: Types.TLevelsState, level: number, row: Types.TRo
 	return LevelRewardsCore.RewardAt(level, row, state.IsRestricted())
 end
 
--- A reward's picture: its Gems' pile by how many, the snack, the spin, the brew, the outfit slot.
-function Parts.PictureOf(reward: LevelRewardsCore.TReward): string
-	if reward.Kind == "Snacks" then return EIcons.BoxSnack end
-	if reward.Kind == "Spins" then return EIcons.SpinPlus end
-	if reward.Kind == "Brews" then return EIcons.PotionBottle end
-	if reward.Kind == "OutfitSlots" then return EIcons.Hanger end
+-- A prize's picture: its Gems' pile by how many, the spin's and the brew's of the road, else its own (PrizeParts). A
+-- reward's is its first prize's.
+function Parts.PictureOf(prize: PrizesCore.TPrize): string
+	if prize.Kind == "Spins" then return EIcons.SpinPlus end
+	if prize.Kind == "Brews" then return EIcons.PotionBottle end
+	if prize.Kind ~= "Gems" then return PrizeParts.PictureOf(prize) end
 	for _, step in GEM_PICTURES do
-		if reward.Amount < step[1] then return step[2] end
+		if (prize.Amount :: number) < step[1] then return step[2] end
 	end
 
 	return EIcons.GemVault
-end
-
--- A reward's words, how many of what, in the player's language.
-function Parts.TitleOf(reward: LevelRewardsCore.TReward): string
-	local amount = reward.Amount
-	if reward.Kind == "Snacks" then
-		return if amount == 1 then Translate.T("1 BOX SNACK") else Translate.F("{count} BOX SNACKS", { count = amount })
-	end
-	if reward.Kind == "Spins" then
-		return if amount == 1 then Translate.T("1 SPIN") else Translate.F("{count} SPINS", { count = amount })
-	end
-	if reward.Kind == "Brews" then
-		return if amount == 1 then Translate.T("1 BREW") else Translate.F("{count} BREWS", { count = amount })
-	end
-	if reward.Kind == "OutfitSlots" then return Translate.T("1 OUTFIT SLOT") end
-	return Translate.F("{count} GEMS", { count = Components.Commas(amount) })
 end
 
 -- Whether level `level` brings an emote: owned as the level is reached (EmotesCore.Owns), never claimed, so it stands

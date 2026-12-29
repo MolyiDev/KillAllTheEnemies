@@ -23,3 +23,6 @@ wally.lock
 /research/
 tools/localization/out/
 .sweep_*.project.json
+.compare_*.project.json
+__pycache__/
+performance/bench/runs/visits_*.txt

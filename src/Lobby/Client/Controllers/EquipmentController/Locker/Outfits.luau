@@ -7,9 +7,10 @@
 -- click or tap, the pad's A twice) wears its outfit, or saves the look worn into an empty one: never SAVE OVER, which
 -- only the foot does.
 --
--- One slot is everybody's; the rest are sold one at a time (EquipmentCore.OUTFITS, EProducts.OutfitSlot; ForSale has
--- how one is drawn, calls and breaks open): the next is under a padlock with its price, the ones after it dim, and any
--- of them buys the next. A slot bought cools to an empty one, its + growing in, picked.
+-- One slot is everybody's, two only a level's reward opens (EquipmentCore.REWARD_OUTFITS: a padlock with the level),
+-- and the rest are sold one at a time (EquipmentCore.OUTFITS, EProducts.OutfitSlot; ForSale has how one is drawn, calls
+-- and breaks open): the next is under a padlock with its price, the ones after it dim, and any of them buys the next. A
+-- slot bought cools to an empty one, its + growing in, picked.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
@@ -162,9 +163,10 @@ local function card(
 		Now = state.Now,
 		-- The next one is for sale, those after it wait for it.
 		KindOf = function(at: number): ForSale.TKind
-			local slots = state.OutfitSlots()
-			if at <= slots then return "Open" end
-			return if at == slots + 1 then "Buy" else "Locked"
+			local open = state.OutfitsOpen()
+			if open[at] then return "Open" end
+			if EquipmentCore.OutfitLevelOf(at) then return "Reward" end
+			return if at == EquipmentCore.NextOutfitForSale(open) then "Buy" else "Locked"
 		end,
 		OpenedAt = state.OpenedAt,
 		IsBuying = state.IsBuyingSlot,
@@ -297,7 +299,7 @@ local function card(
 			return if outfit() then Translate.F("OUTFIT {number}", { number = index }) else "SAVE HERE"
 		end,
 		Lit = function(): number
-			return if outfit() or kind() == "Buy" then 1 else 0
+			return if outfit() or kind() == "Buy" or kind() == "Reward" then 1 else 0
 		end,
 		IsSelected = isPicked,
 		Grown = function()
@@ -374,7 +376,13 @@ local function card(
 					end,
 				}),
 			}),
-			ForSale.Lock(slot, EquipmentCore.OUTFIT_SLOT_ROBUX, Look.PICTURE, hand.Rise),
+			ForSale.Lock(
+				slot,
+				EquipmentCore.OUTFIT_SLOT_ROBUX,
+				EquipmentCore.OutfitLevelOf(index),
+				Look.PICTURE,
+				hand.Rise
+			),
 		}),
 		Children = {
 			Parts.Badge("Cosmetic", ItemCard.BADGE, {
@@ -407,7 +415,11 @@ local function card(
 				return
 			end
 			slot.Strike()
-			actions.BuyOutfitSlot()
+			if kind() == "Reward" then
+				actions.Refuse()
+			else
+				actions.BuyOutfitSlot()
+			end
 		end,
 	})
 end

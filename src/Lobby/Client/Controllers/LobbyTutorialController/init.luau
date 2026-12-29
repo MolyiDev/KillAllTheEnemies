@@ -18,6 +18,7 @@ local LobbyController = require(script.Parent.LobbyController)
 local LobbyEnteringController = require(script.Parent.LobbyEnteringController)
 local WeaponsController = require(script.Parent.WeaponsController)
 local GooberFace = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GooberFace)
+local HeldPictures = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.HeldPictures)
 local LevelStars = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.LevelStars)
 local LoadingGate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.LoadingGate)
 local PriceStrike = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.PriceStrike)
@@ -58,6 +59,13 @@ local Tune = table.freeze({
 	-- Their run's results, up before it: LOBBY is pointed at this long after they open, their numbers landed for 3 s, if
 	-- it has not been pressed.
 	RESULTS_ARROW = 4.8,
+	-- With the gun shown over it (LobbyEnteringController/Gift), the lobby goes all but black round the button instead, this
+	-- long after the gun has struck (it is seen, and the counts land) and for this long, the arrow by the button and its
+	-- words clear of it; then it opens and the arrow stays.
+	GIFT_LIT = 0.9,
+	GIFT_HOLD = 1.7,
+	GIFT_DIM = 0.1,
+	GIFT_CLEAR = 125,
 	-- On the HUD: its slab comes in this long after the line starts, and is lit as it has landed.
 	SLAB = 0.55,
 	SLAB_LANDS = 0.3,
@@ -187,11 +195,16 @@ local phase: TPhase? = nil
 -- Before the first phase: since when nothing has been over the lobby, and since when the run's results have been up.
 local clearSince = 0
 local resultsSince: number? = nil
+-- The light on their button (lightGift): nil before it, and since when it has been lit, or the gun down.
+local giftLight: ("Lit" | "Done")? = nil
+local giftSince = 0
 -- What the phase still has to do, by UiClock time, soonest first (each phase asks for its beats in order).
 local beats: { { At: number, Run: () -> () } } = {}
 local line: Line.TLine? = nil
 local spotlight: Spotlight.TSpotlight? = nil
 local shield: Shield.TShield? = nil
+-- GOOBER's face, held ready from the step's word: gone for at once, the gift had him speak with none (a phone, 2026-12-29).
+local faceHeld: { ImageLabel } = {}
 -- Takes away what the last gift was worth, while it is up.
 local payoff: (() -> ())? = nil
 -- Takes away the arrow over PLAY, or by the results' LOBBY, while it is up.
@@ -391,6 +404,7 @@ local function finish()
 		task.delay(1, last.Destroy)
 	end
 	line, spotlight, shield = nil, nil, nil
+	HeldPictures.LetGo(faceHeld)
 	lobbyGuide.End(UiClock.Now())
 	lobbyGuide.SetFarewell(false)
 	LobbyController.Stir(2)
@@ -492,20 +506,64 @@ local function begin()
 	lobbyGuide.Begin()
 	line = Line.New(Tune.LINE_ORDER)
 	spotlight = Spotlight.New(Tune.SPOTLIGHT_ORDER)
+	faceHeld = HeldPictures.Hold(GooberFace.Pictures(), HeldPictures.HUD)
 	clearSince = UiClock.Now()
 end
 
--- The results of their run are up: LOBBY is pointed at once they have been read, and nothing else is lit or held.
+-- The results' button lit in the dark for a moment, once the gun over it is down. Returns whether it is time for its arrow.
+local function lightGift(now: number): boolean
+	if not spotlight or LobbyEnteringController.IsGiftTaken() then
+		if giftLight == "Lit" and spotlight then
+			spotlight.Press()
+			spotlight.Clear()
+		end
+		giftLight = "Done"
+		return false
+	end
+	if giftLight == "Done" then return true end
+
+	local isPicking = LobbyEnteringController.IsPicking()
+	if giftLight == "Lit" then
+		if not isPicking and now - giftSince < Tune.GIFT_HOLD then return true end
+		spotlight.Leave()
+		giftLight = "Done"
+		return true
+	end
+
+	if isPicking or not LobbyEnteringController.IsGiftDown() then
+		giftSince = now
+		return false
+	end
+	if now - giftSince < Tune.GIFT_LIT then return false end
+	local button = drawn(RESULTS, "Lobby")
+	if not button then return false end
+	giftLight, giftSince = "Lit", now
+	spotlight.Focus(button, Palette.Green, {
+		Word = Translate.Mark("GET YOUR FREE WEAPON"),
+		PadKey = function(): Enum.KeyCode?
+			return Enum.KeyCode.ButtonA
+		end,
+		Clear = Tune.GIFT_CLEAR,
+	}, nil, Tune.GIFT_DIM)
+	return true
+end
+
+-- The results of their run are up: their button is pointed at once they have been read, and nothing is held.
 local function pointAtLobby(now: number)
 	if not LobbyEnteringController.IsOpen() then
-		resultsSince = nil
+		if giftLight == "Lit" and spotlight then spotlight.Leave() end
+		resultsSince, giftLight, giftSince = nil, nil, now
 		if arrow then arrow() end
 		arrow = nil
 		return
 	end
-	if arrow then return end
 	resultsSince = resultsSince or now
-	if now - (resultsSince :: number) < Tune.RESULTS_ARROW then return end
+	if LobbyEnteringController.IsLed() then
+		if not lightGift(now) then return end
+	elseif now - (resultsSince :: number) < Tune.RESULTS_ARROW then
+		return
+	end
+	if arrow then return end
 	local button = drawn(RESULTS, "Lobby")
 	if button then arrow = Arrow.Beside(Tune.ARROW_ORDER, button, Palette.Green) end
 end
@@ -602,6 +660,7 @@ ServerNetworkLobby.TutorialStep.On(function(next: number)
 		return
 	end
 	step = next
+	LobbyEnteringController.LeadTo(if step == ESteps.Weapon then LobbyTutorialCore.GUN else nil)
 	if step ~= ESteps.None then LoadingGate.OnLifted(tellLifted) end
 	if step == ESteps.None or stepping then return end
 	-- Before the HUD slides in: nothing of it is seen to come and go.

@@ -14,8 +14,8 @@ event Sync {
 
 -- To one player: their looks (the cosmetics locker), once their profile loads and after every request, a refused one
 -- too. (owned cosmetics' look Ids (TLook.Id); what they wear (EquipmentCore.PackDress); how every owned look is
--- painted and moved, the owned looks in EquipmentCore.Looks' order (PackLooks); then the outfit slots open
--- (EquipmentCore.OutfitSlotsOf) and each open one in order, 0 for an empty one, else 1 and its dress (PackDress))
+-- painted and moved, the owned looks in EquipmentCore.Looks' order (PackLooks); then every outfit slot
+-- in order (EquipmentCore.OUTFITS), 0 for a closed one, 1 for an empty one, else 2 and its dress (PackDress))
 event Looks {
 	from: Server,
 	type: Reliable,

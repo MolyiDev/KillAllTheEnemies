@@ -4520,7 +4520,7 @@ over 50 degrees each way, which a spine shares out and one block does not; E's a
 
 ## 86. A rifle held on the R15 body in third person (2026-12-29, in renders; not in the game)
 
-`Assets/models/PlayerBody/r15/hold.py` (the measures and the search), `moves.RIFLE` (the numbers), `fit_gun.py` (the same on the Stampede's leaning chest), `film_hold.sh` and `cut_hold.py`. The user: the hold is the weak part, "look in the web and make it better".
+`Assets/models/PlayerBody/r15/hold.py` (the measures and the search), `moves.RIFLE` (the numbers), `fit_gun.py` (the same on the Stampede's leaning chest), (its film's kit is now section 87's). The user: the hold is the weak part, "look in the web and make it better".
 
 - **What shooting guides say** (ufpro.com/blog/shooting-stance-grip, artofmanliness.com "How to shoot a rifle", letsgoshooting.org's seven tips): the stock high on the chest near the neck, the rifle brought up to the eye and never the head down to the
   rifle, the head upright, both elbows down and close, the front hand about halfway along, the left foot a step ahead, the weight forward, the chest nearly square. None gives an angle in degrees.
@@ -4533,4 +4533,52 @@ over 50 degrees each way, which a spine shares out and one block does not; E's a
 - **An arm that all but reaches snaps straight on every shot and step** (the front elbow went 47 to 16 degrees in two frames). `rig.arm(reach=1.47)`: the shoulder gives softly instead and the elbow stays at 51 to 53. A shot rocks the chest 0.25 of the
   kick, not 0.6: the shoulder was thrown back further than the gun.
 - **The same numbers do not fit a chest that leans**: the Stampede has its own, found over its own frames.
-- Not done: the pistol, the heavy and the launcher holds, and a carry with the gun lowered.
+- **The user: "Good, but it moves really strange"**: a pose found on a still says nothing of its motion. Section 87.
+- Not done: the pistol, the heavy and the launcher holds.
+
+## 87. How a held rifle moves: a layer over any run, made after people measured aiming on the move (2026-12-29, in renders; not in the game)
+
+`PlayerBody/r15/gunlayer.py` (the layer), `carry.py` (the lowered pose), `motion.py` (its numbers beside theirs), `film_motion.sh` and `cut_motion.py`. The player's own pack plays the legs, so this is never a clip: it takes the hips and the legs of
+whatever is playing and sets the chest, the head, the arms and the gun on them. Tried on Ballarc's run (ahead, left, right, back) and on a DevForum sprint.
+
+**The people**: `Assets/animations/R15Reference/lafan.py` reads Ubisoft's LAFAN1 motion capture (github.com/ubisoft/ubisoft-laforge-animation-dataset; CC BY-NC-ND: measured only, never a clip of ours or a retarget) and finds where its five takes of aiming are up at the
+eyes. In our studs, at a walk (2 to 2.7 a second) and fast (5 to 6): hips, chest, head and gun go up and down the SAME, 0.05 to 0.08 and 0.10 to 0.13; the chest swings 1 to 3 degrees off the aim (7 at most), the hips 4 to 10; the gun wanders 2 to 6 degrees; the
+straighter knee is still bent 30 to 60; the hips go round with the chest. A marine firing at a range (Commons, public domain): between shots the rifle hardly leaves its place.
+**Games** (devunallocated.com "Procedural Weapon Animations Condensed", mocaponline.com's third-person guide): a shouldered rifle turns about its STOCK, not its grip; recoil is a spring over the pose; a burst's first shot is sharp and the rest steadier; up from
+lowered to aimed in 0.15 to 0.25 s, over 0.3 is sluggish; breathing fades out with speed; the split is at the spine.
+
+What was strange, and what mends it:
+
+| Strange | Now |
+| --- | --- |
+| Each shot threw the gun 0.33 back and 9 degrees up, eight times a second, about its grip, both arms with it | 0.12 back and 2.6 degrees about the butt, which stays in the shoulder; later shots 0.62 of the first; over that a slow lean into the burst (shoulders 3 degrees, hips 0.07) that lets go after it |
+| The chest bounced 0.3 a step under a gun held level in the air | The waist takes up the hips' bounce on a spring, and chest, head and gun ride it as one: 0.06 to 0.10 |
+| The gun was always up | Lowered across the chest when nothing is shot at (`moves.CARRY`), swinging with the run's own chest; up in a sixth of a second, down in a third |
+| The hips were turned 41 degrees off the run | (then 12 lowered and 30 up, the waist the rest: seen from behind that wrung the body; now three quarters of the chest's turn, see the end); the legs run on as the pack plays them, hung from where the hip joints went |
+| Nothing had weight | The gun comes after the chest on its own spring, in height and in turn |
+
+- **The chest turns before the gun comes round** (`LATE`), and the grip bows out and down, or the gun goes through the chest and the chin on its way up. The front arm runs out half way: the gun is brought in softly (`within_reach`).
+- **A run with level hips gets a small dip on each footfall** (`STEP_DIP`), told by how far its hips are turned; one that bounces has its own.
+- From the player's own camera a lowered gun is behind the body (11 to 16% of it seen over a clip that raises and lowers it).
+
+**The hands are the user's to place (2026-12-29).** `Assets/models/PlayerBody/hands/R15_hands.html` poses 8 weapons on the R15 body and plays the moves with them; `hands/README.md` has how the list they paste is read back (`learn.py`) and used. Learned making it: a posed gun gives way only by what a fist is further from its shoulder than in the pose itself (`within_reach`). With no give, a run and a shot pulled the front elbow straight (38 degrees in one frame); with a fixed limit, the gun left the place it was posed at.
+
+**Third person holds a gun as the user's first person does (2026-12-29).** Not only where the hands are: both forearms run ahead under the gun, 12 degrees (right) and 25 (left) off it, level, their tops flat on its underside, only their ends at the grip and under the handguard, clear of the magazine. The arm coming in from the side with a corner up on the gun is what was sent back. **The front fist touches the gun, and the elbows point down and out, never in** (both sent back too). `PlayerBody/r15/like_first.py` does it for any gun with a first person hold.
+
+**The body comes first, then the arms (2026-12-29; "from the back looks so goofy").** The search above was let turn the chest as far as the arms liked: 79 degrees, leaning 13, with the hips taking under half of it. The hands were right and the body was wrung. What others do, measured on our own body (`R15Reference/holds.py`, `drawn/holds/holds.png`):
+
+| Hold | Hips turned | Chest turned | Chest leans | Front shoulder's joint moved |
+| --- | --- | --- | --- | --- |
+| People aiming (LAFAN1), standing | within 9 of the chest | 1 to 28 | 6 to 7 | |
+| DevForum "R15 Gun Animations", rifle | 0 | 0 | 0 | 0.89 studs |
+| The same, pistol | 0 | 0 | 0 | 0.51 |
+| DevForum Tommy gun, idle | 0 | 23 | 8 | 0.29 |
+| Ballarc's ShotgunIdle | 8 | 8 | 2 | 0.52 |
+| KayKit, blocky, rifle aimed | 46 | 26 | 6 | 0 |
+| Quaternius, pistol | 13 | 39 | 17 | 0 |
+
+- **A Roblox hold reaches a gun by moving the front shoulder's joint across, not by turning the body** (`poses.SLIDE`: 0.8 left, 0.35 right). The joint stays inside the chest's block, or the sleeve floats beside it.
+- **Hips and chest turn together** (`HIPS`, `PELVIS`), 50 degrees at most and as near square as the arms allow; upright (5 ahead), no tilt, head level; feet a shoulder apart, the left a little ahead, knees soft.
+- **The lean goes the way the body aims, never the way the chest is turned** (`poses.chest_at`): leaned about its own turned axis, a runner tips to one side. Plain from behind, invisible from the right.
+- **Both elbows hang below their shoulders**; the front arm may go straighter than the other (`REACH`: 1.54 against 1.47), or the hand slides back onto the magazine.
+- **Look from behind first, standing AND running** (`hands/tests/moving.mjs`): it is the view a player has of the others and of themselves, and every fault here was seen only there. `tests/sheet.mjs` has all weapons from six sides.

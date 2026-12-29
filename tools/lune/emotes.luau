@@ -282,14 +282,18 @@ end
 
 where = "slots bought"
 check(#EmotesCore.LayoutOf(mine) == EmotesCore.SLOTS and EmotesCore.SlotsOf(save) == 4, "not four of eight")
-check(EmotesCore.Open(save, 6), "the lower left is not sold")
+check(EmotesCore.OpenReward(save), "no level opens the lower left")
 check(names(mine) == `{DAP} {GANGNAM} 0 0 0`, `the lower left opened: {names(mine)}`)
 check(EmotesCore.IsOpen(save, 6) and not EmotesCore.IsOpen(save, 2), "another one opened")
 EmotesCore.Place(mine, 6, SEVEN)
 check(names(mine) == `{DAP} {GANGNAM} 0 {SEVEN} 0`, `it is filled: {names(mine)}`)
 check(EmotesCore.Open(save, 6) and EmotesCore.IsOpen(save, 2), "one open already opens no other")
-check(EmotesCore.Open(save, 90) and EmotesCore.IsOpen(save, 4), "a slot there is not opens no other")
-check(EmotesCore.Open(save) and EmotesCore.IsOpen(save, 8), "none asked for opens none")
+check(EmotesCore.LeftToBuy(save) == 1, "one left is not for sale")
+check(EmotesCore.Open(save, 8) and EmotesCore.IsOpen(save, 4), "a level's asked for opens no other")
+check(not EmotesCore.IsOpen(save, 8) and EmotesCore.LeftToBuy(save) == 0, "Robux opened a level's")
+check(not EmotesCore.Open(save) and not EmotesCore.Open(save, 90), "a third was sold")
+check(EmotesCore.OpenReward(save) and EmotesCore.IsOpen(save, 8), "the second level opens none")
+check(not EmotesCore.OpenReward(save), "a third level's slot")
 check(not EmotesCore.Open(save, 2) and EmotesCore.SlotsOf(save) == EmotesCore.SLOTS, "a ninth slot")
 check(not EmotesCore.IsOpen(save, 0) and not EmotesCore.IsOpen(save, 9), "there is a slot 0 or 9")
 

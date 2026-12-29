@@ -98,7 +98,7 @@ function Goal.Build(
 				end,
 			}),
 		})
-		else Components.Picture(PrizeParts.KINDS[reward.Kind].Picture, {
+		else Components.Picture(PrizeParts.KINDS[reward[1].Kind].Picture, {
 			Name = "Reward",
 			AnchorPoint = CENTRE,
 			Position = UDim2.fromOffset(pictureAt.X, pictureAt.Y),

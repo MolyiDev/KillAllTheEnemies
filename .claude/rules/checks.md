@@ -11,7 +11,8 @@ paths:
 - **Headless checks** (`lune run <file> "$PWD"`): `tools/lune/compile.luau src` (the 200-local limit Selene cannot see);
   `tools/lune/sim.luau` (rounds, nav graph and flowfields on a synthetic map, 255 enemies through the real
   `enemiesUpdate`, the packer, the warnings' footprints; it loads the Shared Cores with no engine, so a Core that makes
-  an engine object at load, `RaycastParams.new()`, breaks it: make it on first use); `tools/lune/ragdoll.luau`,
+  an engine object at load, `RaycastParams.new()`, breaks it: make it on first use); `tools/lune/breath.luau` (after
+  touching `UI/Breath` or `UI/Kept`: shut screens built in slices, against the real vide); `tools/lune/ragdoll.luau`,
   `coins.luau`; `tools/lune/guns.luau` after changing a ladder gun (no paid gun may fall under its tier's free one into
   a boss), `one_gun.luau "<Gun>" [Field=a/b ...]` to tune one in seconds, `early.luau` (a last-tier gun runs over waves 1 to 3: a
   pad sells one on wave 1); `tools/lune/loaners.sh` (from the repo root, about 4 min) after changing a gun, its spell, the waves' health, `LoanerCore` or `LoanerService`: what each weapon is worth on loan is still what is measured (`WRITE=1 lune run tools/lune/loaners.luau "$PWD" rows` writes the rows; `WEAPON="<Gun>"` one alone), every one beats every gun twice over, and who gets what, when, and what waits for it on the real services (`... "$PWD" game` alone, a second, after `WeaponService`, `EventsService` or `RoundService`'s holds); `loaners_floor.luau "$PWD" <map.rbxm>` after changing where they land; `economy.luau` after changing anything that pays or costs Gems (Balance.md section 18); `deep.luau "$PWD" 240 free A` after changing what run Gold buys (a run weapon level's or a relic's price: how long late bosses last, the median of ten `PLAY_SEED`s, each with its own `CACHE`; section 9, "The Gold past the ladder"); `relics.luau` after changing a

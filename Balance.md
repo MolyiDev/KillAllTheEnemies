@@ -36,7 +36,7 @@ weapons (PlanWeapons.md). **Every class bundle's weapon is its tier's Mythic** (
 | Tier | Starter (free) | Paid guns (Uncommon) and specials | Gems band |
 | --- | --- | --- | --- |
 | 1 | Pistol | UZI, Revolver; Rare Multi Pistol, Epic Fireball, Legendary Hand Crossbow, Mythic Spatula, Mythic Potion Flask (the Witch Bundle's) | 700-900, specials 1,200-2,100 |
-| 2 | Double Barrel | SMG, Pump Shotgun; Rare Auto Shotgun, Epic Whip, Legendary Boombox, Mythic Dice Cup, Mythic Frog Launcher (the Mandrake's) | 1,800-2,600, specials 3,400-5,000 |
+| 2 | Double Barrel | SMG, Pump Shotgun (the daily rewards' day 2); Rare Auto Shotgun, Epic Whip, Legendary Boombox, Mythic Dice Cup, Mythic Frog Launcher (the Mandrake's) | 1,800-2,600, specials 3,400-5,000 |
 | 3 | Assault Rifle | AK-47, Sniper; Rare SCAR (the free rewards' prize, section 14), Rare Grenade Launcher, and the specials of section 3's table | 4,000-4,700, specials 5,000-9,700 (a third less since 2026-12-25) |
 | 4 | Starter Minigun | Heavy Sniper, Machine Gun, and the specials of section 3's table | 12,000-13,000, specials 25,000-28,000 |
 
@@ -45,7 +45,7 @@ Each gun's price and rarity are in its data file.
 - A starter is `Price = 0` and `Rarity = "Common"`, and only a starter is either. One per tier: `LoadoutCore` takes
   the gun of price 0 as the tier's starter.
 - A new gun's price sits inside its tier's band, and its rarity says how special it is in that tier.
-- **A gun only the daily rewards give** (`TGun.IsDailyPrize`: the Rocket Launcher, week 1's day 7) and **one only a
+- **A gun only the daily rewards give** (`TGun.IsDailyPrize`: week 1's Pump Shotgun on day 2 and Rocket Launcher on day 7) and **one only a
   bundle gives** (`Bundle`) keep a price as their worth (their place in the tier, their upgrades' cost), but no Gems
   buy them and no shop features them (section 10).
 - **Gems buy Uncommon and Rare weapons only** (the user's, 2026-12-15): every Epic, Legendary and Mythic they bought is
@@ -1074,7 +1074,7 @@ four draws of the run's luck (`PLAY_SEED` 1, 2, 3, 7: which relics and cards tur
 | Player, solo | Kit | 30 minute boss | 60 minute boss | Hours to wave 400 |
 | --- | --- | --- | --- | --- |
 | Today's usual | Human level 1, the free ladder at level 1 | 200 | 240 | 38 |
-| The best without Robux | Laser Cannon (black market shards), every ladder gun at level 6, Lich level 6 played well, the Tyrant set and the Bravo Pack, two Mythic Gold Hunters (the free slot and the 100,000 Gem one) | 360 to past 400 | about 400 to 470 | 7 to 9 |
+| The best without Robux | Laser Cannon (black market shards), every ladder gun at level 6, Lich level 6 played well, the Tyrant set and the Bravo Pack, two Mythic Gold Hunters (the free slot and level 150's) | 360 to past 400 | about 400 to 470 | 7 to 9 |
 | The best with Robux before the run (stays on the boards) | the same with the Shark Launcher at level 6 and a third Mythic Gold Hunter (the slot pass) | 380 to 460 | 400 to 500 | 6.5 to 7 |
 | Robux in the run too (off the boards) | the same, a Mythic Chest and a $99,999 pack at every rest, every boss nuked | none | none | 4.5 (about 15,000 Robux to 600) |
 
@@ -1806,9 +1806,22 @@ day 7 of week 2):
 
 - **Every week climbs the same** on days 1 to 6, its climb at our prices, about a tenth of its (its Laser Cannon
   250,000, ours 21,000). Six days pay about twelve solo runs to wave 30 (`RoundCore`: 6 Gems a wave, 60 a boss wave).
-- **Day 5 of each week is a BOX SNACK in place of its 1,000 Gems** (2026-12-26, PlanCosmeticBoxes.md 5b); with 50 held it pays them.
-- **Day 7**: a gun found nowhere else in week 1 (the Rocket Launcher, `TGun.IsDailyPrize`, section 2; its Gems once
-  owned, as the 28 days start again), then growing Gem prizes. Never a gun also sold for Gems.
+- **Day 2 of week 1 is a gun: the Pump Shotgun, with 250 Gems and a daily spin** (the user's, 2026-12-29: a small big prize on the second day, when most new
+  players are lost). Tier 2 was the one tier no gift gave a gun for (tier 1's is the tutorial's Revolver, tier 3's the free rewards' SCAR, tier 4's
+  day 7's Rocket Launcher). Worth 2,600 Gems, Uncommon, so day 7 stays the big one. **It is given nowhere else** (`IsDailyPrize`, 2026-12-29, off sale for its
+  2,600 Gems): its card says DAY 2, as the Rocket Launcher's says DAY 7. The 28 days over again pay 750 more in its place, day 5's 1,000 in all. Its Gems are day 3's, so the climb never steps down after it.
+  **Weeks 2 to 4 pay their 100 Gems and a spin** (a spin is worth about 134 Gems).
+- **Day 4 of each week pays its 500 Gems, a brew and 3 shards** (2026-12-29): Basic, Fast, Heavy, then Magic. **Boss shards only on the last two
+  weeks' ends**: 1 on day 21, 2 on day 28 (what a brew of them takes).
+- **Day 5 of each week pays its 1,000 Gems and a BOX SNACK on top** (the user's, 2026-12-29). From 2026-12-26 the snack stood in the Gems' place:
+  it opens only cosmetics, so for whoever wants weapons and classes the day before the week's biggest prizes paid nothing. **A snack is never
+  a reward by itself on a screen where the rest pay Gems.** With 50 held it pays 1,000 more in its place.
+- **Day 7 of week 1**: a gun found nowhere else (the Rocket Launcher, `TGun.IsDailyPrize`, section 2; never a gun also sold for Gems), **with 2,500
+  Gems and a BOX SNACK** (the user's, 2026-12-29: whoever comes seven days running may hold a better gun by then; a regular has made some 36,000
+  Gems and the Harpoon Gun is 18,500). So the four day 7s climb 2,500, 5,000, 7,500, 10,000. The gun owned already (the 28 days over again) pays
+  2,500 more in its place: 5,000 in all, as before, never past week 2's. A first week pays 5,900 Gems (3,400).
+- **Only week 1's day 7 gives a snack**: a month's free ones go from about 13 to 14, a Legendary by day 30 from 43% to 47% of regulars. One on every
+  day 7 is 18 and 93% (`Assets/models/CosmeticBoxes/AnimalBox/snacks.py`): nobody could brag.
 - **Days missed cost a week, never the streak** (the owner's, 2026-12-22): a gap over 2 days puts it 7 days back, never
   under day 1. Days 9 to 15 again pay 8,400 Gems over 7 claims, but the days skipped pay nothing: slipping is never
   worth more than coming every day.
@@ -1920,8 +1933,21 @@ health.
 waves (6 a wave, 60 a boss wave).
 
 - **Free row**, from level 2: Gems growing a level up to a cap of 250 (400 until 2026-12-16, when it paid more than the runs
-  themselves), a quarter of a level's waves to as much again; a daily spin
-  every 5th level, a Mutation Lab brew every 10th, a big Gem prize every 25th.
+  themselves), a quarter of a level's waves to as much again; a big Gem prize every 25th.
+- **A spin comes on top of a plain level's Gems, one of them however much the level took** (the user's, 2026-12-29; alone and growing with the
+  level until then): on every 5th level that is no snack's, brew's or pile's (5, 35, 55, 65, 85, 95 and on), and at 12, 18, 24 and 28, as from
+  5 to 35 there was none. Two on the premium row.
+- **A brew comes with 3 shards of one type** (the user's, 2026-12-29: 1 to 3): 20, 40, 70, 80, 110 and on, the next horde type each time, the
+  premium row's never the free one's. **Never a Boss shard**: those are won from bosses, and on days 21 and 28 (section 10). Three do not make a
+  brew (one takes 4 to 10 of each of its two types): they are a taste of the lab, not a stand-in for the runs.
+- **The slots a level gives are given in no other way** (the user's, 2026-12-29: "always locked and cannot be unlocked"): outfit slots 2 and 3 at 10
+  and 50 (`EquipmentCore.REWARD_OUTFITS`), the emote wheel's two on the left at 25 and 75 (`EmotesCore.REWARD_SLOTS`), and the lab's level slot at
+  150 (`PotionsCore.SLOT_LEVEL`), some eight weeks of a regular's hour a day away. Each stands closed in its own place under its level, LV 25; the
+  others are sold as they were (six outfit slots and two emote slots at 49 Robux, the potion pass's). The potion slot was 100,000 Gems until then:
+  the lab sells nothing for Gems but the bag.
+- **Emotes** are the level's own, never claimed: ROCK, PAPER, SCISSORS at 5 and FLOSS at 10 (`TEmote.From`).
+- **Every 15th level (never a 75th) gives a BOX SNACK, 2 on the premium row, on top of a plain level's Gems** (2026-12-29; since 2026-12-26 the
+  snack alone, section 10): 200 at 15, 360 at 30, 550 at 45, 740 at 60 and 750 from 90 on, twice that on the premium row.
 - **Premium row** (the `LevelPass` pass, 499 Robux): twice the free row. Against the shop (2,500 Gems for 99 Robux, a
   brew about 22 Robux; a spin was too, 8 to 9 since 2026-12-22, not worked in here) it pays 400 to 550 Robux by level 25 and 1,100 to 1,500 by 50: a player buying it
   near level 25 gets about their money's worth at once, and it pays on after.
@@ -2423,7 +2449,7 @@ EXTINCT (the Crystal one, Uncommon 200 -> Epic 1,000).
 | The six hardest | 6 | 5,000-100,000 | 210,000 | 300-2,000 |
 
 - **The seven added the same day** (the user's yes to the list): MISSION ACCOMPLISHED (a mission done, 100), HOME SAFE (a pod
-  ridden home, 200), MAD SCIENTIST (25 brews, 300), WELL OILED (Guard the Drill and it never breaks down, 400), OLD SCHOOL
+  ridden home, 200), MAD SCIENTIST (25 brews, 300), NOT ONE BOLT LOST (Guard the Drill and it never breaks down, 400), OLD SCHOOL
   (wave 10 alone on the Pistol, 1,500), WEB COLLECTOR (the eleven weapons only the Queen sells, 100,550 Gems' worth, pays a
   tenth as every class does: 10,000) and IN A HURRY (the first boss in 6:00 on Hard or harder, 5,000). **Two numbers to
   play**: OLD SCHOOL (the model's standing player takes 157 s for wave 8 alone on a level 1 Pistol) and the 6:00 (wave 20
@@ -2497,6 +2523,12 @@ model's seconds they take, which also sets when their bosses come: it runs `run.
 changing anything that pays or costs Gems. On 2026-12-17 (the boss at any wave, section 9), solo, Normal, an hour a day,
 after the first month (the runs again on 2026-12-19, with the growing wave Gems of section 9):
 
+**The snacks' Gems (2026-12-29, sections 10 and 12)**: 143 a day from day 5 and 81 to 94 from the levels, so 5,062 / 6,450 / 7,260 Gems a day
+after the first month are 5,285 / 6,687 / 7,497 (+3 to 4%), and everything Gems sell takes 53 / 42 / 37 hours (55 / 43 / 38). No price was moved. Day 7's
+2,500 are the first week's alone: 4,292 / 5,576 / 6,413 a day in it (3,935 / 5,219 / 6,055 without). **Day 2's Gems and spin** then put it at 4,334 /
+5,618 / 6,455 a day in the first week and 5,338 / 6,740 / 7,549 after the first month (+1%; the gun itself is not counted), and **the levels' spins on
+top of their Gems** at 4,472 / 5,756 / 6,593 and 5,388 / 6,797 / 7,607 (+2.5% and +1%; brews, shards and slots are not Gems, so not counted). The tables below are from before both.
+
 | Gems a day | New (wave 12) | Regular (wave 25) | Good (wave 45) |
 | --- | --- | --- | --- |
 | Runs | 1,042 | 1,764 | 2,711 |
@@ -2531,7 +2563,7 @@ after the first month (the runs again on 2026-12-19, with the growing wave Gems 
   level 4 first (825 Gems) and then buys every class never pays for its levels 2 to 4 (375 for the Witch's, 1,425 the
   Mandrake's, 2,400, 3,450 and 4,575 the Lich's). That is 36% of the levels of the classes sold (35,175), 4.5% of everything Gems sell, about
   two days of a regular player's Gems. The tables above are without it. A head start of at most 3 would take 6,675.
-- **The lab's Gem slot** is 100,000 (500,000 before, twice everything else Gems sell).
+- **The lab's second slot is level 150's reward**, never sold (100,000 Gems until 2026-12-29, section 12).
 - **A spin** averages 146 Gems (66 before; bundles count one as 150): 2,500, 400, 200, 100 and 50. **With the cosmetic boxes (2026-12-26) 2% is a BOX SNACK, out of the 50 Gems' 28%**: 165 counting it as its 1,000.
 - **DOUBLE LUCK is a true double** (2026-12-21, `tools/lune/luck.luau`): each lucky spin prize and each potion from Epic up
   comes up twice as often, the rest giving up the room (`Utils/luckyOdds`). Doubling the weights
@@ -2656,8 +2688,8 @@ speed and ability effects not played). Runs to wave 60, starter guns, 51:36 and 
   player never leaves the crowd. Drunk from the start, a Mythic Gold Hunter makes the run 31% shorter and three 57% (24%
   and 49% in the table above, on an older baseline). The table above is from before this.
 - A Common is worth 5%, and one of Boss shards twice that (it has four effects for two): right, at one such brew an hour.
-- Two free brews a day and one drunk a slot keep a stash from being power: one slot is free, the others a pass and 100,000
-  Gems. A Mythic is one brew in a hundred, so three at once is nobody's plan.
+- Two free brews a day and one drunk a slot keep a stash from being power: one slot is free, the others a pass and level
+  150. A Mythic is one brew in a hundred, so three at once is nobody's plan.
 - **The bag holds 24 potions at most** (`PotionsCore.BagSize`, the user's, 2026-12-18: potions never stack for ever): a row
   of 6 free, then three rows of 6 bought a slot at a time for Gems, each 250 dearer than the last (`BagSlotPrice`: 500 to
   4,750, 47,250 for all 18, about eight days of a regular's Gems). A full bag brews nothing and a batch stops at its

@@ -27,7 +27,8 @@ join() { python3 -c "import sys;sys.path.insert(0,'tools/phone');import phone;ph
 # An earlier start still at it would close and join over this one.
 for other in $(pgrep -f "^bash tools/phone/run_bench.sh"); do [ "$other" = $$ ] || kill "$other"; done
 pkill -f "tools/bench/bench.py phone"
-adb shell am force-stop com.roblox.client
+# KEEP=1: joins from the game that is open. Roblox forgets a graphics level set in its menu when the app is closed.
+[ -n "${KEEP:-}" ] || adb shell am force-stop com.roblox.client
 # A hot phone slows its chip: a run at 41 degrees (status 3) is no match for one at 36 (status 1) (2026-12-25).
 # Up to 15 minutes to be under COOL (tenths of a degree, the battery's) and no more than lightly throttled.
 # A run for its dumps alone, compared with nothing, need not wait: STATUS=3.
@@ -48,6 +49,11 @@ touched=$(timeout 6 adb shell getevent -lt 2> /dev/null | grep -ac ABS_MT_POSITI
 [ "$touched" = 0 ] || fail "something touches the screen ($touched moves in 6 s: is it face down, or in use?)"
 adb logcat -c
 nohup python3 -u tools/bench/bench.py phone "$label" "$@" > "$log" 2>&1 &
+# A link opened in a game only leaves it.
+if [ -n "${KEEP:-}" ]; then
+    join
+    sleep 12
+fi
 join
 # A map asked for (@map) is a second join, by itself.
 for i in $(seq 240); do

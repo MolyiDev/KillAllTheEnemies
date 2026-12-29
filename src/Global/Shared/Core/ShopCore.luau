@@ -593,21 +593,44 @@ function ShopCore.HasPass(profile: TProfile.TProfile, name: string): boolean
 	return profile.Entitlements[name] == true
 end
 
--- Whether `offer` can give this profile nothing more: a pass held, a slot of which every one is open, a market weapon
--- owned, or a pack of snacks that would take them past the most they may hold (one paid for all the same is granted).
-function ShopCore.IsOwned(profile: TProfile.TProfile, offer: TOffer): boolean
-	if offer.GamePassId ~= 0 then return ShopCore.HasPass(profile, offer.Name) end
-	if offer.Section == "Snacks" then
-		return BoxesCore.SnacksOf(profile.Snacks, false) + (offer.Contents[1].Amount :: number) > BoxesCore.MAX_SNACKS
+-- Whether there is an end to how many of `offer` a profile takes (IsOwned): never for Gems.
+function ShopCore.IsLimited(offer: TOffer): boolean
+	return offer.GamePassId ~= 0 or offer.HasOwnGrant == true or offer.Section == "Snacks"
+end
+
+-- How many of `kind` the offers `waiting` hold.
+local function amountIn(waiting: { TOffer }?, kind: string): number
+	local amount = 0
+	for _, offer in waiting or {} do
+		for _, content in offer.Contents do
+			if content.Kind == kind then
+				amount += content.Amount or 0
+			end
+		end
 	end
-	if not offer.HasOwnGrant then return false end
+
+	return amount
+end
+
+-- Whether `offer` can give this profile nothing more: a pass held, a slot of which every one sold is open, a market
+-- weapon owned, or a pack of snacks that would take them past the most they may hold (one paid for all the same is
+-- granted). `waiting`: gifts paid for that are not in the profile yet, counted as if they were.
+function ShopCore.IsOwned(profile: TProfile.TProfile, offer: TOffer, waiting: { TOffer }?): boolean
+	if not ShopCore.IsLimited(offer) then return false end
+	local isWaiting = waiting ~= nil and table.find(waiting, offer) ~= nil
+	if offer.GamePassId ~= 0 then return isWaiting or ShopCore.HasPass(profile, offer.Name) end
+
 	local content = offer.Contents[1]
-	if content.Kind == "OutfitSlots" then
-		return EquipmentCore.OutfitSlotsOf(EquipmentCore.SaveOf(profile.Equipment)) >= EquipmentCore.OUTFITS
+	if offer.Section == "Snacks" then
+		local held = BoxesCore.SnacksOf(profile.Snacks, false) + amountIn(waiting, "Snacks")
+		return held + (content.Amount :: number) > BoxesCore.MAX_SNACKS
+	elseif content.Kind == "OutfitSlots" then
+		local left = EquipmentCore.OutfitsLeftToBuy(EquipmentCore.SaveOf(profile.Equipment))
+		return left <= amountIn(waiting, "OutfitSlots")
 	elseif content.Kind == "EmoteSlots" then
-		return EmotesCore.SlotsOf(profile.Emotes) >= EmotesCore.SLOTS
+		return EmotesCore.LeftToBuy(profile.Emotes) <= amountIn(waiting, "EmoteSlots")
 	end
-	return LoadoutCore.LevelOf(profile.Loadout.Owned, LoadoutCore.ByName[content.Name :: string]) ~= nil
+	return isWaiting or LoadoutCore.LevelOf(profile.Loadout.Owned, LoadoutCore.ByName[content.Name :: string]) ~= nil
 end
 
 -- Everything an offer gives, counted in Gems (a gun or a class at its price, a spin or a brew at RANDOM_ITEM_GEMS, an

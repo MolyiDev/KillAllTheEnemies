@@ -160,7 +160,8 @@ gift taken out of the inbox. Never for Gems, drops or a pass (`syncPasses` asks 
   in an AFK playtest, never paid for live): the absent friend's save is only read (is there one, do they hold it:
   `checkPick`), never written, since their own server may hold it open; the inbox is theirs to take. A lobby they stand
   in is told over MessagingService; else they take it as they next load into a lobby. **Never in a match**: nothing there
-  shows a gift, so one would come in silently. Refused: no friend, and never played (it could wait for ever).
+  shows a gift, so one would come in silently. Refused: no friend, never played (it could wait for ever), and what they
+  hold already, the gifts waiting for them counted (`isFilled`: every slot sold open or on its way; the levels' slots are never sold).
   **A pass that is a paid random item is never sold for somebody who may not have it, nor turned into Gems without the
   giver knowing** (the user's, 2026-12-25): PolicyService answers only for players here, so its last word is kept in each save
   (`TProfile.IsRandomRestricted`) and read for a friend who is away; no word yet is a no. Every refusal is an
@@ -2777,10 +2778,21 @@ PlanTutorial.md section 5: the first gun, the first ability level, then an ordin
 - **The run's results come first**: `MatchService`'s `saveTutorial` writes `LastMatch` as the story ends (never for one left half
   way), marked by `TMatchRecord.TutorialGold`, and `ResultsService` shows it as any run's. That mark picks the results'
   three cards (`LobbyEnteringController/Stats`) and hides the Xp header; it sets no record, and the Starter Pack's clock
-  passes over it (`ShopService.startStarterClock`). `open` waits for the screen to go and points at its LOBBY (`Arrow.Beside`).
+  passes over it (`ShopService.startStarterClock`). `open` waits for the screen to go and points at its button (`Arrow.Beside`).
+- **They lead somewhere** (2026-12-29: 24 of 190 new players left on them, half after 11 s, with LOBBY alone to say what came next):
+  while the gun is still to be had (`LobbyEnteringController.LeadTo`, told by `TutorialStep`) the three stats stand in the first
+  rows, the gun slams down on a burst card under them (`LobbyEnteringController/Gift`, `UI/BurstCard`: FREE WEAPON, its name) and
+  the button says GET IT. 0.9 s after the gun has struck the
+  lobby goes all but black round the button for 1.7 s (`lightGift`, `UI/Spotlight` with its `dark`: GET YOUR FREE WEAPON, the
+  arrow by it, TAP on a touch screen), then opens and the arrow stays (the user, 2026-12-29: so no player can miss it); presses
+  go through the dark, and SHARE's choice lets it go. Left alone they go by themselves after 8 s, the button filling with light
+  over the last 3, the gun and the photo each seen for 4.5 s first; never once the photo was gone for. The gun comes down only when its pictures are in (`HeldPictures`, held
+  from the step's word, which a real return gets under the loading screen: ready 2.5 to 3 s in on the A13, the screen up at 6 to 8;
+  the console's `tutorial on` starts them as the results open, so there it can come 6 s late).
 - **The squad's photo on those results** (`LobbyEnteringController/Photo`, over `UI/PhotoOffer`, the print and its button for any results
-  screen): `UI/SquadPrint`'s front drawn flat, the player in it from the avatar the results loaded (`Utils/squadFigure`),
-  laid down once its picture and the avatar are in, or never. SHARE (SAVE where `PolicyService` does not allow sharing) works as
+  screen): `UI/SquadPrint`'s front drawn flat, the player in it from their own body in the lobby (`Utils/squadFigure`; the avatar
+  the results load took 9 s on the A13, and is only the fallback). It is there with the first cards (0.6 s), so there is time to share
+  it (the user, 2026-12-29): the record comes under the loading screen, and `prepare` asks for all of it then. SHARE (SAVE where `PolicyService` does not allow sharing) works as
   often as it is pressed and opens `UI/PhotoPicker`, a ScreenGui of its own over the tutorial's arrow: OLD PHOTO, the print
   with its paper out to the edges, or FULL PICTURE, the moment whole (`SquadPrint.Spread`: one scene in three uploaded
   pieces, `Assets/cinematics/photo/scene_upload.py`, tinted for the old one). Roblox shares screenshots alone, so either is

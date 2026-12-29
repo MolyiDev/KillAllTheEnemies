@@ -4,10 +4,12 @@
 --     --story tools/uimatt/LobbyEntering.story.luau --viewport 1920x1080 --scale 1 --background 40,40,60 --time 1.5 \
 --     --controls '{"Moment": "Rest", "Squad": 2}' --dir <out>
 -- Moment: Rest (everything landed, his numbers), Tutorial (the same of the tutorial's run, for the checks),
--- Picking (SHARE pressed on it: the two pictures; W the screen's width), Open (the
+-- Gift (the same with the first gun waiting behind it), Picking (SHARE pressed on it: the two pictures; W the screen's width), Open (the
 -- screen going up 0.2 s in, for `rur-native sequence`).
 -- Squad: 1 to 4. Bought: true for a run something was bought in with Robux. Tutorial: the tutorial's run (with Squad 1).
 -- Photo: what the button under the squad's photo says, on the tutorial's (landed, or landing with Moment Open).
+-- Gift: the gun waiting behind the tutorial's, with GET IT under it; Charge: how full its button is, about to press itself.
+-- With Moment Open, TakeAt: seconds after it opens its button is pressed; IsAuto: by itself, the light filling it first.
 -- Touch: as a touch screen has it.
 -- Arrow: the tutorial's arrow by LOBBY, landed. The stage behind is a still of the recovery bay
 -- (Assets/models/Lobby/RecoveryBay/preview/stage.png, its film's last frame) with stand-ins for avatars.
@@ -17,9 +19,12 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
+local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local Spotlight = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Spotlight)
 local Arrow = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.LobbyTutorialController.Arrow)
+local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Controller = StarterPlayer.StarterPlayerScripts.Client.Controllers.LobbyEnteringController
 local Header = require(Controller.Header)
@@ -103,6 +108,7 @@ local STAGE = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/Lobb
 local ACTIONS = {
 	Close = function() end,
 	OpenPicker = function() end,
+	Take = function() end,
 }
 
 -- A plain body to stand in for the avatar in the photo, posed as Utils/squadFigure has it (which needs a running game).
@@ -132,13 +138,21 @@ end
 return {
 	vide = vide,
 	controls = {
-		Moment = { "Rest", "Open", "Tutorial", "Picking" },
+		Moment = { "Rest", "Open", "Tutorial", "Gift", "Picking" },
 		Squad = 2,
 		-- Something bought with Robux in the run: OFF THE LEADERBOARDS at the bottom left.
 		Bought = false,
 		Tutorial = false,
 		Arrow = false,
 		Photo = { "Share", "Save" },
+		-- The tutorial's waves counted (TutorialCore.COUNTS_WAVES): a card more.
+		Counted = false,
+		Gift = false,
+		Charge = 0,
+		TakeAt = 0,
+		IsAuto = false,
+		-- With Gift: its button lit in the dark from this many seconds in (LobbyTutorialController.lightGift), 0 for never.
+		LitAt = 0,
 		Touch = false,
 		W = 1920,
 	},
@@ -146,7 +160,7 @@ return {
 		local moment = props.controls.Moment()
 		local size = math.clamp(math.floor(props.controls.Squad()), 1, 4)
 		local isRest = moment ~= "Open"
-		local isTutorial = moment == "Tutorial" or moment == "Picking" or props.controls.Tutorial()
+		local isTutorial = moment == "Tutorial" or moment == "Gift" or moment == "Picking" or props.controls.Tutorial()
 		local photo = if isTutorial then props.controls.Photo() else ""
 
 		local squad = table.create(size)
@@ -182,7 +196,7 @@ return {
 			ToggledAt = source(if isRest then 0 else os.clock() + MOMENT_AT),
 			Record = source({
 				MapName = "Baseplate",
-				Wave = if isTutorial then 20 else 21,
+				Wave = if not isTutorial then 21 elseif props.controls.Counted() then 20 else 0,
 				BestWaveBefore = if isTutorial then 0 else 18,
 				Seconds = if isTutorial then 262 else 820,
 				BestSecondsBefore = 700,
@@ -204,12 +218,30 @@ return {
 			Figure = source(if photo ~= "" then standIn() else nil),
 			PhotoAt = source(if photo == "" then math.huge elseif isRest then Photo.LANDS_AT else MOMENT_AT + 0.1),
 			MayShare = source(photo ~= "Save"),
+			Gift = source(if moment == "Gift" or props.controls.Gift() then LoadoutCore.ByName.Revolver else nil),
+			GiftAt = source(0.95),
+			TakenAt = source(math.huge),
+			Charge = source(props.controls.Charge()),
 		}
 		if props.controls.Touch() then Pad.IsTouch(true) end
 
-		if not isRest then RunService.Heartbeat:Connect(function()
-			state.Now(os.clock())
-		end) end
+		if not isRest then
+			RunService.Heartbeat:Connect(function()
+				local now = os.clock()
+				state.Now(now)
+				local takeAt = props.controls.TakeAt()
+				if takeAt <= 0 then return end
+				if not state.IsOpen() then return end
+				local up = now - state.ToggledAt()
+				if props.controls.IsAuto() then state.Charge(math.clamp((up - takeAt + 3) / 3, 0, 1)) end
+				if up >= takeAt and state.TakenAt() == math.huge then state.TakenAt(now) end
+				if now - state.TakenAt() < 0.22 then return end
+				vide.batch(function()
+					state.IsOpen(false)
+					state.ToggledAt(now)
+				end)
+			end)
+		end
 
 		local elapsed = vide.derive(function(): number
 			return state.Now() - state.ToggledAt()
@@ -217,9 +249,11 @@ return {
 		local clock = {
 			Elapsed = elapsed,
 			Shown = function(): number
+				if not state.IsOpen() then return ScreenMotion.Shown(false, elapsed()) end
 				return Motion.Out(Progress(elapsed(), 0, 0.35))
 			end,
 			Since = function(delay: number, seconds: number): number
+				if not state.IsOpen() then return 1 end
 				return Progress(elapsed(), delay, seconds)
 			end,
 		}
@@ -269,6 +303,35 @@ return {
 				else nil,
 		})
 		swapImages(root)
+		local litAt = props.controls.LitAt()
+		if litAt > 0 then
+			local playerGui = game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui")
+			local light = Spotlight.New(52)
+			local overlay = create("Frame")({
+				Name = "Spotlight",
+				Size = UDim2.fromScale(1, 1),
+				BackgroundTransparency = 1,
+				ZIndex = 50,
+				Parent = root,
+			})
+			for _, child in playerGui:WaitForChild("Spotlight"):GetChildren() do
+				child.Parent = overlay
+			end
+			playerGui.Spotlight.ChildAdded:Connect(function(child)
+				child.Parent = overlay
+			end)
+			task.delay(litAt, function()
+				light.Focus(root:FindFirstChild("Lobby", true) :: GuiObject, Theme.Palette.Green, {
+					Word = "GET YOUR FREE WEAPON",
+					Clear = 125,
+				}, nil, 0.1)
+				Arrow.Beside(53, root:FindFirstChild("Lobby", true), Theme.Palette.Green)
+				local holder = playerGui.TutorialArrow:FindFirstChild("Arrow")
+				holder.ZIndex = 60
+				holder.Parent = root
+			end)
+			task.delay(litAt + 1.7, light.Leave)
+		end
 		if props.controls.Arrow() then
 			task.defer(function()
 				local button = root:FindFirstChild("Lobby", true)

@@ -14,7 +14,7 @@ export type TPotion = {
 	Matches: number,
 }
 
--- A slot as PotionsCore.Slots lists it: 1 free, 2 the pass's, 3 the Gems'.
+-- A slot as PotionsCore.Slots lists it: 1 free, 2 the pass's, 3 the level reward's.
 export type TSlot = {
 	Kind: number,
 	IsOpen: boolean,

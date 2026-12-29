@@ -43,7 +43,7 @@ local args = Conch.args
 local PERMISSION_DEV = "command.dev"
 -- A second past midnight, so a clock a hair behind the server's still reads the new day.
 local ROLLOVER_MARGIN = 1
-local SLOT_KINDS = table.freeze({ Free = 1, Pass = 2, Gems = 3 })
+local SLOT_KINDS = table.freeze({ Free = 1, Pass = 2, Level = 3 })
 
 local MutationService = {}
 
@@ -333,7 +333,7 @@ local function registerPotions()
 					while #mutation.Equipped > slots do
 						table.remove(mutation.Equipped)
 					end
-					summary = if mutation.HasGemSlot then "the Gems slot is open" else "the Gems slot is closed"
+					summary = if mutation.HasGemSlot then "the level's slot is open" else "the level's slot is closed"
 				end
 				return nil
 			end)
@@ -472,21 +472,6 @@ ClientNetworkMutation.Unequip.On(function(player: Player, potionId: number)
 
 	local profile = DatabaseService.Get(player)
 	if not isDone and profile then send(player, profile) end
-end)
-
-ClientNetworkMutation.BuySlot.On(function(player: Player)
-	local isBought = DatabaseService.Update(player, function(profile)
-		local mutation = profile.Mutation or PotionsCore.Empty()
-		if not isOpen() or mutation.HasGemSlot or profile.Gems < PotionsCore.GEM_SLOT_PRICE then return false end
-		profile.Gems -= PotionsCore.GEM_SLOT_PRICE
-		AnalyticsEventsService.SetSource(profile, EEconomySources.PotionSlot)
-		mutation.HasGemSlot = true
-		profile.Mutation = mutation
-		return true
-	end)
-
-	local profile = DatabaseService.Get(player)
-	if not isBought and profile then send(player, profile) end
 end)
 
 -- The bag's next slot, at its price.

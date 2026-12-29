@@ -190,15 +190,13 @@ local function slot(state: Types.TLabState, actions: Types.TLabActions, index: n
 		return Progress(state.Now(), state.SlottedAt(), Timing.SLOTTED)
 	end)
 	local shake = shakeOf(state, `Slot{index}`)
-	local gemsShort = derive(function(): boolean
-		return state.Gems() < PotionsCore.GEM_SLOT_PRICE
-	end)
 
 	-- In the player's language: drawn with AutoLocalize off.
 	local title = derive(function(): string
 		local held = potion()
 		if held then return Translate.T(string.upper(DataCore.Potions.ById[held.Recipe].Name)) end
 		if isOpen() then return Translate.T("EMPTY SLOT") end
+		if kind() == 3 then return Translate.T("LEVEL REWARD") end
 		return Translate.F("UNLOCK {slot}", { slot = Translate.T(SLOT_WORDS[index] or "SLOT") })
 	end)
 	local lines = derive(function(): { string }
@@ -207,7 +205,7 @@ local function slot(state: Types.TLabState, actions: Types.TLabActions, index: n
 		if isOpen() then return { Translate.T("Pick a potion below"), Translate.T("to drink it next match") } end
 		return {
 			if kind() == 3
-				then Translate.T("Bought once, yours for good")
+				then Translate.T("Only the level rewards give it")
 				else Translate.T("With the Extra Potion Slot pass"),
 		}
 	end)
@@ -348,7 +346,7 @@ local function slot(state: Types.TLabState, actions: Types.TLabActions, index: n
 			line(2),
 			line(3),
 			line(4),
-			-- A closed slot's price: Gems, or the pass's Robux.
+			-- What a closed slot asks for: its level, or the pass's Robux.
 			create("Frame")({
 				Name = "Price",
 				Position = UDim2.fromOffset(Layout.SLOT_TEXT_X, 80),
@@ -364,7 +362,7 @@ local function slot(state: Types.TLabState, actions: Types.TLabActions, index: n
 					Padding = UDim.new(0, 8),
 					SortOrder = Enum.SortOrder.LayoutOrder,
 				}),
-				Components.Picture(EIcons.Gem, {
+				Components.Picture(EIcons.Rank, {
 					LayoutOrder = 1,
 					Size = Components.PictureBox(26),
 					Visible = function()
@@ -385,13 +383,12 @@ local function slot(state: Types.TLabState, actions: Types.TLabActions, index: n
 					Size = UDim2.fromOffset(0, 24),
 					TextSize = 24,
 					TextColor3 = function()
-						if kind() == 2 then return Palette.White end
-						return if gemsShort() then Palette.Lavender else Palette.Gold
+						return if kind() == 2 then Palette.White else Palette.Gold
 					end,
 					AutoLocalize = false,
 					Text = function()
 						if kind() == 2 then return Components.Commas(ShopCore.ByName.PotionSlot.Robux) end
-						return Components.Commas(PotionsCore.GEM_SLOT_PRICE)
+						return Translate.F("LV {level}", { level = PotionsCore.SLOT_LEVEL })
 					end,
 				}),
 			}),

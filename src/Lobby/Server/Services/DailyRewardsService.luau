@@ -82,7 +82,7 @@ ClientNetworkDailyRewards.Claim.On(function(player: Player)
 		and DatabaseService.Update(player, function(profile)
 			local day, isClaimable = DailyRewardsCore.Current(profile.Daily, today)
 			if not isClaimable then return false end
-			local paid = prizes.Grant(profile, { DailyRewardsCore.REWARDS[day] })
+			local paid = prizes.Grant(profile, DailyRewardsCore.REWARDS[day])
 			AnalyticsEventsService.SetSource(profile, EEconomySources.DailyReward)
 			gems = paid.Gems
 			gunId = paid.GunIds[1] or 0

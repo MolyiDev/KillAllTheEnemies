@@ -16,8 +16,8 @@ local TProfile = require(ReplicatedStorage.Types.TProfile)
 -- What one potion adds for a match: a run upgrade (an EUpgradesIds value) and how much.
 export type TEffect = { Upgrade: number, Amount: number }
 
--- A potion slot as the screen lists it: the free one, the one the pass opens, the one bought with Gems.
-export type TSlotKind = "Free" | "Pass" | "Gems"
+-- A potion slot as the screen lists it: the free one, the one the pass opens, the one a level's reward opens.
+export type TSlotKind = "Free" | "Pass" | "Level"
 export type TSlot = { Kind: TSlotKind, IsOpen: boolean }
 
 local PotionsCore = {}
@@ -42,8 +42,9 @@ PotionsCore.BREW_PRODUCTS = table.freeze({
 	[5] = EProducts.ExtraBrew5,
 	[10] = EProducts.ExtraBrew10,
 } :: { [number]: number })
--- The second (or third) slot, bought once for good.
-PotionsCore.GEM_SLOT_PRICE = 100000
+-- The second (or third) slot opens with this level's reward (LevelRewardsCore), in no other way: about eight weeks of
+-- an hour a day.
+PotionsCore.SLOT_LEVEL = 150
 -- The bag of potions held, in rows of the POTIONS page's grid (the user's, 2026-12-18: potions never stack for ever):
 -- its first row is everybody's, the other three are bought a slot at a time for Gems, each dearer than the last
 -- (BagSlotPrice: 500, 750 ... 4,750; 47,250 in all, about eight days of a regular's Gems).
@@ -267,16 +268,15 @@ function PotionsCore.Refund(potion: TData.TPotion, rarity: number): { number }
 	return amounts
 end
 
--- The slots in the order the screen shows them: the open ones first (free, then the pass's, then the Gems'), then the
--- closed ones (the Gems' before the pass's). So holding the pass, its slot is the second and the Gems' the third.
+-- The slots in the order the screen shows them: the open ones first (free, then the pass's, then the level's), then the
+-- closed ones (the level's before the pass's). So holding the pass, its slot is the second and the level's the third.
 function PotionsCore.Slots(profile: TProfile.TProfile): { TSlot }
 	local hasPass = ShopCore.HasPass(profile, "PotionSlot")
 	local mutation = profile.Mutation
-	local hasGems = mutation ~= nil and mutation.HasGemSlot == true
+	local hasLevel = mutation ~= nil and mutation.HasGemSlot == true
 	local slots: { TSlot } = { { Kind = "Free", IsOpen = true } }
 	if hasPass then table.insert(slots, { Kind = "Pass", IsOpen = true }) end
-	if hasGems then table.insert(slots, { Kind = "Gems", IsOpen = true }) end
-	if not hasGems then table.insert(slots, { Kind = "Gems", IsOpen = false }) end
+	table.insert(slots, { Kind = "Level", IsOpen = hasLevel })
 	if not hasPass then table.insert(slots, { Kind = "Pass", IsOpen = false }) end
 	return slots
 end

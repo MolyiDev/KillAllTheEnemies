@@ -465,7 +465,8 @@ return {
 			SavedPaints = source(paints),
 			SavedAdjusts = source(adjusts),
 			Outfits = source(outfits),
-			OutfitSlots = source(3),
+			-- Level 10's reached, level 50's not, and one bought.
+			OutfitsOpen = source({ [1] = true, [2] = true, [4] = true } :: { [number]: boolean }),
 			OpenedAt = source({}),
 			IsBuyingSlot = source(false),
 			SlotCallAt = source(-math.huge),
@@ -563,9 +564,9 @@ return {
 				state.IsTurned(true)
 			elseif moment == "Unlock" then
 				vide.batch(function()
-					state.OutfitSlots(4)
-					state.OpenedAt({ [4] = now })
-					state.Outfit(4)
+					state.OutfitsOpen({ [1] = true, [2] = true, [4] = true, [5] = true })
+					state.OpenedAt({ [5] = now })
+					state.Outfit(5)
 				end)
 			elseif moment == "EmoteLocked" then
 				state.RefusedAt(now)

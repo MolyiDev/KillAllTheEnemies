@@ -794,7 +794,10 @@ answer): those are a playtest's.
 - **The Gems climb in pictures** (after SAMM): days 1 to 6 draw gem, trio, pouch, pile, heap, chest (`Cards`'
   PICTURES), a day 7 of Gems the vault; behind each a still sunburst and soft light, dimmed once claimed (still, so a
   waiting screen redraws nothing).
-- **A day 7 that names no gun pays Gems** (`IsGemsPrize`), as one whose gun is owned does.
+- **A day that names no gun pays Gems** (`IsGems`), as one whose gun is owned does. Any day may give one: a small card (week 1's day 2) shows
+  its pack in the Gems' place, its name where the number stands, and PERMANENT as a tag on its plate with DAY n stepped aside (day 7's ribbon
+  covers half a small card). What comes on top of Gems (a snack, a spin, a brew with shards) stands beside them, and a level reward's under
+  its title with its own small picture (`LevelRewardsController/Card`); shards are told short there (+3 SHARDS), their type in the picture.
 - **A gun only the daily rewards give** (`TGun.IsDailyPrize`) wears DAY n in pink with the gift box where the price
   would be; its cost block (`DetailParts.Cost`'s `Gift`) reads DAILY REWARD over FREE ON DAY n; its slab says DAY n.
 
@@ -1887,6 +1890,21 @@ toasts (`ToastParts.Offer`, `TitleToastController/Toast`). Films: `Assets/ui/ann
 - **The party's invite is one of them since 2026-12-23** (`Party/Invitation`, on `ToastParts`' `Portrait`, `Button`,
   `TimeBar` and `Screen`): the inviter falls onto the card and stands out of their frame; an invite waits at most 1 s for
   their face. A wrapped text that is not a `Sentence` is measured with `Utils/drawnHeight` (the classes screen's).
+
+### A screen whose only button is the way on says what is behind it (2026-12-29, rendered in rur, played on the A13)
+
+The tutorial's results (`LobbyEnteringController/Gift`; story `LobbyEntering`, Moments `Gift` and `Open` with `Gift`, `TakeAt`, `IsAuto`;
+films in `Assets/ui/lobby_tutorial/preview/gift_*.mp4`):
+
+- **The prize over the button, the button its verb**: the gun on a `BurstCard` (FREE WEAPON across its edge), GET IT under it.
+- **One slam**: the gun; the button only fades in after it.
+- **A press strikes the card again** (`StrikeAt` moved to the press: flash, ring, chips, pop) and the screen goes 0.22 s later, so
+  the press is seen to have done it. By the hand or by itself, it is the same press.
+- **The one press that matters is lit in the dark once** (`Spotlight.Focus`'s `dark` 0.1): after what it gives has been seen
+  and the counts have landed, never over them; about 1.5 s, the arrow between its words and it (`Clear`), nothing blocked.
+- **A button about to press itself fills with light from its left**, a bright front on it, faint enough (0.2) that it never
+  reads as switched off; at the press the whole face is struck white.
+- **A picture that slams waits for its picture** (`HeldPictures`): on the phone the card came down empty.
 
 ### A surprise offer: the invite gift toast (2026-11-26; its card since 2026-12-23: "Announcements: one family")
 
@@ -7903,6 +7921,10 @@ card over the screen, a Plus gun opening a Plus card. Renders `Assets/ui/offer/p
 - **Each thing acts as what it is** on a call, the hand and a press (`Types.TAct`: the axe spins, the broom flies a loop,
   guns kick one after another), and rests between.
 - **Robux's glyph by lettered words is lettered too** (`Lettered.Picture`), never a bare `Components.Mark` (the user's).
+- **What gives several things is one picture of them all, never a row of icons** (the user, 2026-12-29, on day 7 of the daily rewards:
+  "just pack everything that you get instead of being separated"): `rendered/bundles/daily.py`, drawn whole and without its gun at one
+  framing, so the gun's reveal lifts it out of the heap and lands it back (`DailyRewardsController/Cards`' `PACKS`); how many of each
+  is one line of words under the name.
 - The saving goes on the corner that hides nothing (`Looks`' `Sticker`); under 5% there is none (the Witch's and the
   Mandrake's), as on the shop's card.
 

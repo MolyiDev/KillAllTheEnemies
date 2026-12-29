@@ -76,7 +76,11 @@ H.StubService("Players", {
 })
 H.Stub("ServerScriptService/GlobalServer/NetworkMeta", { Server = net, Client = net })
 H.Stub("ServerScriptService/GlobalServer/Services/DatabaseService", DatabaseService)
-H.Stub("ServerScriptService/GlobalServer/Services/EquipmentService", {})
+H.Stub("ServerScriptService/GlobalServer/Services/EquipmentService", {
+	OpenOutfitSlot = function()
+		return true
+	end,
+})
 H.Stub("ServerScriptService/GlobalServer/Services/ShopService", {
 	IsRandomRestricted = function()
 		return isRestricted
@@ -95,14 +99,16 @@ H.Stub("ServerScriptService/Server/Services/LoadoutService", { Sync = function()
 for _, name in { "ComebackService", "DailyRewardsService" } do
 	H.Replace(`ServerScriptService/Server/Services/{name}`, `{ROOT}/src/Lobby/Server/Services/{name}.luau`)
 end
-for _, name in { "ComebackCore", "DailyRewardsCore", "AfkCore" } do
+for _, name in { "ComebackCore", "DailyRewardsCore", "LevelRewardsCore", "AfkCore" } do
 	H.Replace(`ReplicatedStorage/Shared/Core/{name}`, `{ROOT}/src/Lobby/Shared/Core/{name}.luau`)
 end
 
 local DailyRewardsCore = H.require("ReplicatedStorage/Shared/Core/DailyRewardsCore")
+local PrizesCore = H.require("ReplicatedStorage/GlobalShared/Core/PrizesCore")
 local ComebackCore = H.require("ReplicatedStorage/Shared/Core/ComebackCore")
 local SwitchesCore = H.require("ReplicatedStorage/GlobalShared/Core/SwitchesCore")
 local ShopCore = H.require("ReplicatedStorage/GlobalShared/Core/ShopCore")
+local BoxesCore = H.require("ReplicatedStorage/GlobalShared/Core/BoxesCore")
 local LoadoutCore = H.require("ReplicatedStorage/GlobalShared/Core/LoadoutCore")
 local Comeback = H.require("ServerScriptService/Server/Services/ComebackService")
 H.require("ServerScriptService/Server/Services/DailyRewardsService")
@@ -262,6 +268,184 @@ check(take()[1] == 0 and profiles[player].Gems == 500, "taken twice pays once")
 listeners["DailyRewards.Claim"](player)
 check(profiles[player].Daily.Day == 9, "day 9 claimed")
 check(told["DailyRewards.State"][5] == 0, "claimed, it slipped no more")
+
+-- Day 5 of a week pays its Gems and a BOX SNACK on top; with the most snacks held, the snack's Gems too.
+join(away(1, { Day = 4, LastDay = today - 1 }))
+listeners["DailyRewards.Claim"](player)
+check(profiles[player].Gems == 1000 and BoxesCore.SnacksOf(profiles[player].Snacks, false) == 1, "day 5 pays both")
+check(told["DailyRewards.Claimed"][1] == 5 and told["DailyRewards.Claimed"][2] == 1000, "and its Gems are told")
+join(away(1, { Day = 4, LastDay = today - 1 }))
+profiles[player].Snacks = BoxesCore.NoSnacks()
+BoxesCore.AddSnacks(profiles[player].Snacks, BoxesCore.MAX_SNACKS, false)
+listeners["DailyRewards.Claim"](player)
+check(profiles[player].Gems == 1000 + BoxesCore.SNACK_GEMS, "a snack too many is its Gems")
+for day = 1, DailyRewardsCore.DAYS do
+	check(DailyRewardsCore.GemsOf(day, true) > 0, `day {day} pays Gems, or a gun that pays them once owned`)
+	check(
+		PrizesCore.AmountOf(DailyRewardsCore.REWARDS[day], "Spins") == (if day % 7 == 2 then 1 else 0),
+		`day {day}'s spins`
+	)
+end
+-- Day 4: its Gems, a brew and 3 shards, another type each week, never the bosses'; those only on days 21 and 28.
+for week, name in { "Basic", "Fast", "Heavy", "Magic" } do
+	local day = (week - 1) * 7 + 4
+	join(away(1, { Day = day - 1, LastDay = today - 1 }))
+	listeners["DailyRewards.Claim"](player)
+	local mutation = profiles[player].Mutation
+	check(profiles[player].Gems == 500 and mutation.BrewsBought == 1, `day {day} pays Gems and a brew`)
+	check(mutation.Energy[name] == 3 and mutation.Energy.Boss == nil, `and 3 {name} shards`)
+end
+for day = 1, DailyRewardsCore.DAYS do
+	local bosses = 0
+	for _, prize in DailyRewardsCore.ExtrasOf(day) do
+		if prize.Kind ~= "Shards" then continue end
+		check(prize.Amount >= 1 and prize.Amount <= 3, `day {day} gives 1 to 3 shards`)
+		if prize.Name == "Boss" then
+			bosses += prize.Amount
+		end
+	end
+	check(bosses == (if day == 21 then 1 elseif day == 28 then 2 else 0), `day {day}'s boss shards`)
+end
+join(away(1, { Day = 27, LastDay = today - 1 }))
+listeners["DailyRewards.Claim"](player)
+check(profiles[player].Gems == 10000 and profiles[player].Mutation.Energy.Boss == 2, "day 28 pays 2 boss shards")
+
+-- The level rewards: every level on both rows, restricted or not, and each paid through the real prizes.
+local LevelRewardsCore = H.require("ReplicatedStorage/Shared/Core/LevelRewardsCore")
+local grant = H.require("ServerScriptService/GlobalServer/Utils/prizes").Grant
+local PotionsCore = H.require("ReplicatedStorage/GlobalShared/Core/PotionsCore")
+local EmotesCore = H.require("ReplicatedStorage/GlobalShared/Core/EmotesCore")
+local seenShards = { Free = {}, Premium = {} }
+for level = LevelRewardsCore.FIRST_LEVEL, 600 do
+	for _, row in LevelRewardsCore.ROWS do
+		for _, isHeldBack in { false, true } do
+			local reward = LevelRewardsCore.RewardAt(level, row, isHeldBack)
+			local where = `level {level} {row}{if isHeldBack then " restricted" else ""}`
+			check(#reward >= 1 and #reward <= 2, `{where}: one prize, and at most one on top`)
+			local held = {}
+			for _, prize in reward do
+				held[prize.Kind] = prize
+			end
+			if held.Shards then
+				check(held.Shards.Name ~= "Boss" and held.Shards.Amount <= 3, `{where}: few shards, no boss's`)
+				if level <= 200 then seenShards[row][held.Shards.Name] = true end
+			end
+			if held.Brews then check(held.Shards ~= nil, `{where}: a brew comes with shards`) end
+			if held.Spins then
+				check(held.Gems ~= nil, `{where}: a spin comes with Gems`)
+				check(held.Spins.Amount == (if row == "Premium" then 2 else 1), `{where}: one spin, two on premium`)
+			end
+			if row == "Premium" then
+				check(not (held.EmoteSlots or held.PotionSlot), `{where}: slots are the free row's`)
+				if isHeldBack then check(not (held.Spins or held.Brews or held.Snacks), `{where}: nothing random`) end
+			end
+			local profile = away(0)
+			profile.Gems = 0
+			local paid = grant(profile, reward)
+			check(paid.Gems == (if held.Gems then held.Gems.Amount else 0), `{where}: its Gems and no more`)
+			check(#paid.Prizes == #reward, `{where}: all of it is paid`)
+		end
+	end
+end
+for row, names in seenShards do
+	local count = 0
+	for _ in names do
+		count += 1
+	end
+	check(count == 6, `the {row} row's brews give every horde type in time ({count})`)
+end
+-- The slots: opened; the potion slot held already, its Gems; shards never past the most held.
+local slotted = away(0)
+slotted.Gems = 0
+-- Both sold ones held, and still the levels' open.
+slotted.Emotes = {}
+check(EmotesCore.Open(slotted.Emotes) and EmotesCore.Open(slotted.Emotes), "two are sold")
+grant(slotted, LevelRewardsCore.PrizesOf("Free", 25, 25, false))
+check(EmotesCore.IsOpen(slotted.Emotes, 6) and not EmotesCore.IsOpen(slotted.Emotes, 8), "level 25 opens its own")
+grant(slotted, LevelRewardsCore.PrizesOf("Free", 75, 75, false))
+check(EmotesCore.IsOpen(slotted.Emotes, 8), "level 75 opens its own")
+for _, reward in EmotesCore.REWARD_SLOTS do
+	local prize = LevelRewardsCore.RewardAt(reward.Level, "Free", false)[2]
+	check(prize.Kind == "EmoteSlots" and prize.IsReward, `level {reward.Level} gives the slot that says so`)
+end
+local EquipmentCore = H.require("ReplicatedStorage/GlobalShared/Core/EquipmentCore")
+for _, reward in EquipmentCore.REWARD_OUTFITS do
+	local prize = LevelRewardsCore.RewardAt(reward.Level, "Free", false)[1]
+	check(prize.Kind == "OutfitSlots" and prize.IsReward, `level {reward.Level} gives the outfit slot that says so`)
+end
+for sold = 0, 8 do
+	for levels = 0, 3 do
+		local gear = { OutfitSlots = sold, OutfitRewards = levels }
+		local open = 0
+		for index = 0, EquipmentCore.OUTFITS + 1 do
+			if EquipmentCore.IsOutfitOpen(gear, index) then
+				open += 1
+			end
+		end
+		check(open == EquipmentCore.OutfitSlotsOf(gear), `{sold} bought and {levels} levels: {open} open`)
+		check(EquipmentCore.IsOutfitOpen(gear, 2) == (levels >= 1), "slot 2 is level 10's alone")
+		check(EquipmentCore.IsOutfitOpen(gear, 3) == (levels >= 2), "slot 3 is level 50's alone")
+	end
+end
+slotted.Gems = 0
+local before = PotionsCore.SlotCount(slotted)
+grant(slotted, LevelRewardsCore.PrizesOf("Free", 150, 150, false))
+check(PotionsCore.SlotCount(slotted) == before + 1, "level 150 opens the potion slot")
+slotted.Gems = 0
+grant(slotted, LevelRewardsCore.PrizesOf("Free", 150, 150, false))
+check(slotted.Gems == 3000 + 25000 and PotionsCore.SlotCount(slotted) == before + 1, "held already, it is Gems")
+slotted.Mutation.Energy.Basic = 1999
+check(grant(slotted, { { Kind = "Shards", Name = "Basic", Amount = 3 } }).Prizes[1].Amount == 1, "one shard still fits")
+check(#grant(slotted, { { Kind = "Shards", Name = "Basic", Amount = 3 } }).Prizes == 0, "and then none")
+-- A claim of many levels adds each type up apart.
+local kinds = {}
+for _, prize in LevelRewardsCore.PrizesOf("Free", 2, 45, false) do
+	local key = prize.Kind .. (prize.Name or "")
+	check(not kinds[key], `{key} once in a claim of many`)
+	kinds[key] = prize
+end
+
+-- Day 2 of the first week: its gun, Gems and a spin; the gun bought already, Gems in its place; the other weeks', Gems
+-- and a spin.
+join(away(1, { Day = 1, LastDay = today - 1 }))
+listeners["DailyRewards.Claim"](player)
+check(
+	profiles[player].Loadout.Owned["Pump Shotgun"] == 1 and profiles[player].Gems == 250,
+	"day 2 gives its gun and Gems"
+)
+check(profiles[player].Spins.Bought == 1 and told["DailyRewards.Claimed"][3] > 0, "and a spin, the gun told")
+check(told["DailyRewards.Claimed"][2] == 250, "and its Gems")
+check(next(profiles[player].Loadout.Equipped) == nil, "not put on by itself")
+local bought = away(1, { Day = 1, LastDay = today - 1 })
+bought.Loadout.Owned["Pump Shotgun"] = 2
+join(bought)
+listeners["DailyRewards.Claim"](player)
+check(profiles[player].Gems == 1000 and profiles[player].Loadout.Owned["Pump Shotgun"] == 2, "bought, it is Gems")
+check(profiles[player].Spins.Bought == 1 and told["DailyRewards.Claimed"][3] == 0, "and the spin")
+check(told["DailyRewards.Claimed"][2] == DailyRewardsCore.GemsOf(2, true), "as many as day 2's card says")
+join(away(1, { Day = 8, LastDay = today - 1 }))
+listeners["DailyRewards.Claim"](player)
+check(profiles[player].Gems == 100 and profiles[player].Spins.Bought == 1, "day 9 pays Gems and a spin")
+-- Day 7: the gun, Gems and a snack; the gun owned, more Gems in its place, still under week 2's end.
+join(away(1, { Day = 6, LastDay = today - 1 }))
+listeners["DailyRewards.Claim"](player)
+check(profiles[player].Loadout.Owned["Rocket Launcher"] == 1, "day 7 gives its gun")
+check(
+	profiles[player].Gems == 2500 and BoxesCore.SnacksOf(profiles[player].Snacks, false) == 1,
+	"with Gems and a snack"
+)
+check(told["DailyRewards.Claimed"][2] == 2500 and told["DailyRewards.Claimed"][3] > 0, "and all of it is told")
+local again = away(1, { Day = 6, LastDay = today - 1 })
+again.Loadout.Owned["Rocket Launcher"] = 3
+join(again)
+listeners["DailyRewards.Claim"](player)
+check(profiles[player].Gems == 5000 and profiles[player].Loadout.Owned["Rocket Launcher"] == 3, "owned, it is Gems")
+check(told["DailyRewards.Claimed"][2] == DailyRewardsCore.GemsOf(7, true), "as many as its card says")
+check(told["DailyRewards.Claimed"][3] == 0, "and no gun is shown")
+for week = 2, DailyRewardsCore.WEEKS do
+	local last = DailyRewardsCore.GemsOf(week * DailyRewardsCore.WEEK, true)
+	check(last >= DailyRewardsCore.GemsOf((week - 1) * DailyRewardsCore.WEEK, true), `week {week}'s end pays no less`)
+end
 
 join(away(4, { Day = 5, LastDay = today - 4 }))
 check(told["Comeback.State"][4] == 0, "a first week has no streak to show")

@@ -102,6 +102,7 @@ return {
 			"Leave",
 			"Switch",
 			"HowTo",
+			"SlotsShut",
 		},
 		Rarity = { "Epic", "Common", "Uncommon", "Rare", "Legendary", "Mythic" },
 		Count = { "5", "3", "10" },
@@ -113,7 +114,11 @@ return {
 		local rarity = (ERarities :: any)[props.controls.Rarity()] :: number
 		local count = if moment == "Batch" then tonumber(props.controls.Count()) :: number else 1
 		local at = os.clock() + MOMENT_AT
-		local isPotions = moment == "Potions" or moment == "Full" or moment == "Dissolve" or moment == "BagOpen"
+		local isPotions = moment == "Potions"
+			or moment == "SlotsShut"
+			or moment == "Full"
+			or moment == "Dissolve"
+			or moment == "BagOpen"
 		local isBrewing = moment == "Brew" or moment == "Batch"
 
 		local potions = {
@@ -139,7 +144,13 @@ return {
 		end
 
 		local slots = if moment == "Full"
-			then { { Kind = 1, IsOpen = true }, { Kind = 2, IsOpen = true }, { Kind = 3, IsOpen = true } }
+			then { { Kind = 1, IsOpen = true }, { Kind = 2, IsOpen = true }, { Kind = 3, IsOpen = true } } -- A new player: only the free slot, the level's and the pass's shut.
+
+			elseif moment == "SlotsShut" then {
+				{ Kind = 1, IsOpen = true },
+				{ Kind = 3, IsOpen = false },
+				{ Kind = 2, IsOpen = false },
+			}
 			else { { Kind = 1, IsOpen = true }, { Kind = 3, IsOpen = true }, { Kind = 2, IsOpen = false } }
 		local isBosses = props.controls.Souls() == "Bosses"
 		local picks = if moment == "Empty"

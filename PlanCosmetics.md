@@ -72,7 +72,8 @@ after three rounds:
   section with nothing to paint or adjust); a rule between what is worn and what to pick; the tab's content; **the
   foot, one slab for what the tab does** (ITEMS WEAR / WORN or how a locked thing is got, "GET THE WITCH" in gold
   opening its offer; COLORS RANDOM | RESET; ADJUST RESET ALL; OUTFITS WEAR | SAVE OVER | DELETE, pressed twice).
-- **OUTFITS**: three across, each card the avatar's picture in that look, the next slot for sale gold under a padlock
+- **OUTFITS** (slots 2 and 3 are level 10's and 50's rewards, never sold, pink under a padlock with the level: `EquipmentCore.REWARD_OUTFITS`,
+  2026-12-29): three across, each card the avatar's picture in that look, the next slot for sale gold under a padlock
   that calls every few seconds, the rest dim; a slot bought breaks open once Roblox's dialog has closed.
 
 - **EMOTES** (`Locker/Emotes`, 2026-12-24; PlanEmotes.md): the wheel the player holds (`UI/EmoteWheel`, no words) over

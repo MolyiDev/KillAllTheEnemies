@@ -170,7 +170,7 @@ python3 tools/lobby/range_hordes.py [lobby|afk] | --check         # the back hor
   front planters come out of the old Lobby file through `range_front.luau`, face at x = -23, as far from the ring as
   the SHOP's. Imitating the kit with boxes read as a hole in a wall.
 - **Cohesive means the plaza's own vocabulary, measured** (section 9's table): its stud Texture, greys and neon. Never
-  lean on a `MaterialVariant`: MaterialService is empty in these places (the first hall drew as flat plastic).
+  lean on a `MaterialVariant` but `LobbyStud`: MaterialService holds no other in these places (the first hall drew as flat plastic).
 - **A building's label is the plaza's neon letter meshes, never a SurfaceGui** (a yellow TextLabel on a black plate was
   rejected). One alphabet pack, 0.6 x 0.6 x 0.05 meshes (LEADERBOARDS draws them 6.75 times that, 0.5 deep, 0.6 apart,
   `#5978ce`) on a studded band with a green line under and a thin blue one over. Ids rise as the alphabet falls
@@ -255,7 +255,7 @@ Section 8 took four rounds of "no"; every one was answerable before building, fr
 
 | Piece | Where (old file: `Workspace.Map`, new: `Workspace.Lobby.Map`) | Numbers |
 |---|---|---|
-| Stud | a `Texture` named `Stud` on all six faces | `rbxassetid://7447638591`, 2 studs a tile (1 on small Parts) |
+| Stud | the wall's own material: `MaterialVariant` `LobbyStud` ("Studs in one layer", below); a `Texture` named `Stud` on what has them on some faces, shifted, or 1 a tile | the picture `rbxassetid://7447638591`, 2 studs a tile (1 on small Parts) |
 | Greys | every building | `#3e4048`, `#4b4c56`, `#5b5d69`, `#63667a`, `#767a93` (floor) |
 | Neon | every building | blue `#5978ce`, green `#6db665`, cream `#b0ae92` |
 | Portico | `Buildings.SHOP.Building.Base` (not `Cube`, its body: a closed shell) | 65 wide, 3.8 deep, band y 19 to 32.5, one opening 52 by 16; face 22.6 from the ring |
@@ -267,6 +267,18 @@ Section 8 took four rounds of "no"; every one was answerable before building, fr
 | Floor lines | `Buildings.PLAY.Building.floor` | Parts 0.6 wide, 0.1 high, blue and green neon |
 | Arrow strips | `Floor.Arrows` (four) | Beam 10 wide, texture every 6 studs, a colour per destination |
 | Terraces | `Floor.Part` at z -76.8..-61.2 and 35.1..49.4 (x -35..20) | the 96-wide slot between them is the range's front |
+
+**Studs in one layer** (2026-12-29, the user's yes on a before and after): a stud `Texture` on each face of a wall is a second drawing of
+all of it, lit again. The same pattern as the wall's own material is one: 24.4 -> 20.5 ms a frame on a weak PC (Radeon 610M, 1080p, highest
+graphics), 181 -> 142 on the A13 at level 10. `tools/lobby/lighter.luau` turns the Lobby's and the AFK world's (`python3 tools/studio_mcp.py run
+lobby tools/lobby/lighter.luau --save`), and is **run again after new pieces come in** (the generators still lay Textures: what has all six at 2
+studs a tile, unshifted, is turned). A piece turned has its `Color` 1.1318 times lighter, for its map only darkens: read its look from the
+screen, never its Color from the table above. The map and that number come from `Assets/models/Lobby/studs/make.py`, fitted to Studio's own
+pictures. Its texture pack is made by Studio some
+seconds after its map is set, so the script waits for it before a save (without it a phone reports "Failed to load" at every join).
+Look at `preview/studs_one_layer.jpg` there. The market's closed cave keeps its Textures: they cost the plaza nothing.
+**No sign light of the plaza casts a shadow** (PLAY, SHOP, LEADERBOARDS: 12 to 15 ms on the A13), and PLAY's lamp ends 36 studs short of its
+hall's front, or it lights the walls outside blue through them.
 
 ### Tools, and what each one cost to find out
 

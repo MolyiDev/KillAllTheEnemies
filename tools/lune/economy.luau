@@ -283,18 +283,13 @@ local function simulate(pick: (day: number) -> any)
 			xp -= PrizesCore.XpOf(level)
 			level += 1
 			local reward = LevelRewardsCore.RewardAt(level, "Free", false)
-			if reward.Kind == "Gems" then
-				levelGems += reward.Amount
-			end
-			if reward.Kind == "Spins" then
-				levelGems += reward.Amount * spinGems
-			end
+			levelGems += PrizesCore.AmountOf(reward, "Gems") + PrizesCore.AmountOf(reward, "Spins") * spinGems
 		end
 		row.Level = levelGems
-		row.Login = DailyRewardsCore.GemsOf((day - 1) % DailyRewardsCore.DAYS + 1)
-		if DailyRewardsCore.GunOf((day - 1) % DailyRewardsCore.DAYS + 1) and day <= DailyRewardsCore.DAYS then
-			row.Login = 0
-		end
+		-- The gun is new the first time round, and its Gems instead after.
+		row.Login = DailyRewardsCore.GemsOf((day - 1) % DailyRewardsCore.DAYS + 1, day > DailyRewardsCore.DAYS)
+			+ PrizesCore.AmountOf(DailyRewardsCore.REWARDS[(day - 1) % DailyRewardsCore.DAYS + 1], "Spins")
+				* spinGems
 		row.Free = if day == 2 then freeGems else 0
 		row.Achievement = 0
 		for by, gems in achievementGems do
@@ -536,7 +531,6 @@ for _, class in AbilitiesCore.ClassesByRarity do
 end
 milestone("every weapon and level Gems sell", gemsGuns + gemsLevels)
 milestone("everything (weapons, classes, all levels)", gemsGuns + gemsLevels + classes + classLevels)
-milestone("the Mutation Lab's Gem slot", PotionsCore.GEM_SLOT_PRICE)
 
 print(
 	"\nThe market: hours of runs until every shard type its price asks for is in (nothing brewed), and its Gems' worth"

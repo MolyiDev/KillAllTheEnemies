@@ -15,10 +15,12 @@ local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Co
 local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local PrizeParts = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.PrizeParts)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
+local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
 local LevelRewardsCore = require(ReplicatedStorage.Shared.Core.LevelRewardsCore)
 local Parts = require(script.Parent.Parts)
 local Types = require(script.Parent.Types)
@@ -38,7 +40,9 @@ local Layout = table.freeze({
 	LOCK_AT = Vector2.new(84, 12),
 	TITLE_X = 100,
 	TITLE_TEXT = 30,
-	EMOTE_TEXT = 20,
+	-- The lines under it: what comes on top (a snack, a spin, shards, a slot), and the emote.
+	NOTE_TEXT = 20,
+	NOTE_STEP = 24,
 	BUTTON = Vector2.new(330, 18),
 	BUTTON_SIZE = Vector2.new(174, 59),
 	BUTTON_TEXT = 22,
@@ -478,7 +482,7 @@ local function icon(
 		Lettered.Picture({
 			Name = "Picture",
 			Picture = function(): string
-				return Parts.PictureOf(motion.Reward())
+				return Parts.PictureOf(motion.Reward()[1])
 			end,
 			Longest = CardIcon.Longest(Card.SIZE.Y),
 			LetterSize = Layout.TITLE_TEXT,
@@ -565,6 +569,21 @@ function Card.Build(
 		return not motion.IsShownClaimed()
 	end)
 	local hasEmote = row == "Free" and Parts.HasEmote(level)
+	-- What comes on top of the first prize, nil for nothing.
+	local extra = derive(function(): PrizesCore.TPrize?
+		return motion.Reward()[2]
+	end)
+	-- The title and its lines stand as one block about the card's middle.
+	local lines = derive(function(): number
+		return (if extra() then 1 else 0) + (if hasEmote then 1 else 0)
+	end)
+	local function noteAt(order: number): UDim2
+		local first = Card.SIZE.Y / 2 + Layout.TITLE_TEXT / 2 + 2 - (lines() - 1) * Layout.NOTE_STEP / 2
+		return UDim2.fromOffset(Layout.TITLE_X, first + (order - 1) * Layout.NOTE_STEP)
+	end
+	local isWithin = derive(function(): boolean
+		return motion.IsReached() and not motion.IsLocked()
+	end)
 	local edge = derive(function(): Color3
 		return motion.Accent():Lerp(Color3.new(), 0.15)
 	end)
@@ -656,30 +675,55 @@ function Card.Build(
 			Lettered.Words({
 				Name = "Title",
 				AnchorPoint = Vector2.new(0, 0.5),
-				Position = UDim2.fromOffset(
-					Layout.TITLE_X,
-					Card.SIZE.Y / 2 - (if hasEmote then Layout.EMOTE_TEXT / 2 + 2 else 0)
-				),
+				Position = function(): UDim2
+					return UDim2.fromOffset(Layout.TITLE_X, Card.SIZE.Y / 2 - lines() * Layout.NOTE_STEP / 2)
+				end,
 				Size = Layout.TITLE_TEXT,
 				MaxWidth = Layout.BUTTON.X - Layout.TITLE_X - 12,
 				TextXAlignment = Enum.TextXAlignment.Left,
 				Color = function(): Color3
-					return if motion.IsReached() and not motion.IsLocked() then motion.Accent() else Palette.Lavender
+					return if isWithin() then motion.Accent() else Palette.Lavender
 				end,
 				IsVerbatim = true,
 				Text = function(): string
 					-- A gain: beside a padlock a bare amount reads as a price.
-					return `+{Parts.TitleOf(motion.Reward())}`
+					return `+{PrizeParts.TitleOf(motion.Reward()[1], true)}`
 				end,
 				ZIndex = 4,
 			}),
+			-- What comes on top, under it.
+			vide.show(extra, function()
+				return Lettered.Amount({
+					Name = "Extra",
+					AnchorPoint = Vector2.new(0, 0.5),
+					Position = function(): UDim2
+						return noteAt(1)
+					end,
+					Lead = function(): string
+						local prize = extra()
+						return if prize then Parts.PictureOf(prize) else EIcons.BoxSnack
+					end,
+					Size = Layout.NOTE_TEXT,
+					MaxWidth = Layout.BUTTON.X - Layout.TITLE_X - 40,
+					Color = function(): Color3
+						return if isWithin() then Palette.Gold:Lerp(Parts.CLAIMED, motion.Turn()) else Palette.Lavender
+					end,
+					Text = function(): string
+						local prize = extra()
+						return if prize then `+{PrizeParts.TitleOf(prize, true)}` else ""
+					end,
+					ZIndex = 4,
+				})
+			end),
 			-- The emote that level brings, under what the row pays.
 			if hasEmote
 				then Lettered.Words({
 					Name = "Emote",
 					AnchorPoint = Vector2.new(0, 0.5),
-					Position = UDim2.fromOffset(Layout.TITLE_X, Card.SIZE.Y / 2 + Layout.TITLE_TEXT / 2 + 2),
-					Size = Layout.EMOTE_TEXT,
+					Position = function(): UDim2
+						return noteAt(lines())
+					end,
+					Size = Layout.NOTE_TEXT,
 					MaxWidth = Layout.BUTTON.X - Layout.TITLE_X - 12,
 					TextXAlignment = Enum.TextXAlignment.Left,
 					Color = Palette.Gold,

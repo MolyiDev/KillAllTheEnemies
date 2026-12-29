@@ -125,11 +125,16 @@ never from Wally.
 - **Many alike (a page's cards, a list's rows) are built with `Kept.InTurn`**, a few a frame, never in one loop as the page
   comes up: a turned index page held a phone for a second. Given a test, only those near the window are built, and they
   are `Visible` only there; a scroll built so is lighter than pages, which build a whole page at each turn.
+- **A picture is made ready only by `UI/HeldPictures`**: the engine loads one only while it is drawn on the screen (one off its
+  edge never comes, the A13, 2026-12-29), and as sharp as it is drawn. A size worked out under the loading screen is taken
+  from the shorter side: a phone still stands upright there.
 - **A screen most players open is built before they do**: `Kept.Show(..., true)` for its shell and `Kept.LaterInTurn` for
   its pieces, on their turns once the loading screen has lifted; what it is built for (`version`) must be vide sources, so
   it is built again while shut, never in the frame it opens. A 3D show on a card starts a moment after the card.
   **Whatever is built ahead is given in parts** (`Kept.Later` inside it), each under ~10 ms on a PC: the phone takes 12
-  times that, while its player already walks (the locker whole was a 0.7 s freeze at the join).
+  times that, while its player already walks (the locker whole was a 0.7 s freeze at the join). **A shut screen's build also
+  waits half way** (`UI/Breath`: 5 ms a frame, `Components`' builders ask it), so code run in a build must stand a frame passing
+  in it; vide pauses only in a published place, so check a change with `lune run tools/lune/breath.luau` and on the phone.
 - **A write anywhere in a ScreenGui lays out every visible element in it again**, the same value excepted
   (performance/runui-2026-11-09: ~1.15 us an element on a PC, the phone's biggest UI cost). So the HUD's ScreenGuis
   are split by how often they are written (`HudController`'s `hudRoot`: calm `Hud`; `HudLive` for the wave and Down;

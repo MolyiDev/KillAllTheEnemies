@@ -47,7 +47,6 @@ return table.freeze({
 	AbilityLevel = "AbilityLevel",
 	-- A cosmetic box: its price, less what the pieces already owned paid back.
 	Box = "Box",
-	PotionSlot = "PotionSlot",
 	PotionBag = "PotionBag",
 	Brew = "Brew",
 	Health = "Health",
