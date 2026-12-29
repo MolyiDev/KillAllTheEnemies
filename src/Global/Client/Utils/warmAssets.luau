@@ -701,6 +701,11 @@ local BOSS_EXTRAS = table.freeze({
 			{ "Sounds", "Bosses", "QueenStory" },
 		},
 	},
+	-- What he throws is built in code (Client/Utils/coreGiantFx).
+	CrystalGiant = { Effects = {}, Sounds = { { "Sounds", "Bosses", "CrystalGiant" } } },
+	MoltenGiant = { Effects = {}, Sounds = { { "Sounds", "Bosses", "MoltenGiant" } } },
+	ShatteredGiant = { Effects = {}, Sounds = { { "Sounds", "Bosses", "ShatteredGiant" } } },
+	TheCore = { Effects = {}, Sounds = { { "Sounds", "Bosses", "TheCore" } } },
 } :: { [string]: TBossExtra })
 
 -- What a worn piece's trick plays, by TEquipment.Trick: its folder under Sounds.Equipment, the kits it throws and the
@@ -1606,6 +1611,18 @@ function warmAssets.Boss(enemyId: number)
 	end
 
 	fetch(assets, drawn, group)
+end
+
+-- What the ground says as it changes after wave 20 (coreLava), for the rest of the run.
+function warmAssets.Ground()
+	local group = newGroup("Ground")
+	if not group then return end
+	local assets: { Instance } = {}
+	addOnce(folderAt({ "Sounds", "Deep" }), assets)
+	-- Lava thrown up and gone dark: the first giant's, lent to the ground and to the last two.
+	addOnce(folderAt({ "Sounds", "Bosses", "CrystalGiant", "Well" }), assets)
+	addOnce(folderAt({ "Sounds", "Bosses", "CrystalGiant", "LavaCools" }), assets)
+	fetch(assets, {}, group)
 end
 
 -- Holds exactly the run's events named `names` (EventsService's kinds' Names, EVENTS): fetches each not held yet and

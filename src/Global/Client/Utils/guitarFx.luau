@@ -950,4 +950,19 @@ function guitarFx.Step(now: number, dt: number)
 	kitLayers.EndFrame(kit)
 end
 
+-- How it burns, for whatever else burns with the guitar's fire (the loaners' loanerFlames, VFX.md 143): one set of numbers.
+guitarFx.Blaze = table.freeze({
+	Rates = Tune.BLAZE_RATES,
+	Catch = Tune.BLAZE_CATCH,
+	Roar = Tune.BLAZE_ROAR,
+	Size = Tune.BLAZE_SIZE,
+	SizeHot = Tune.BLAZE_SIZE_HOT,
+	Close = Tune.BLAZE_CLOSE,
+	Stoke = Tune.STOKE,
+	Erupt = Tune.ERUPT,
+	Light = Tune.FIRE_LIGHT,
+	Flicker = Tune.FIRE_FLICKER,
+	FlickerRate = Tune.FIRE_FLICKER_RATE,
+})
+
 return guitarFx

@@ -5,7 +5,8 @@
 --     --controls '{"Moment": "Early"}' --dir <out>
 -- Moments: Early (the run's mission not done: MISSION NOT DONE under the line, a squad of two), Solo (the same alone),
 -- Done (the mission done or none: no warning), Finish (Early, the mission done 0.8 s in: the warning goes), Stay (KEEP
--- GOING at the lever, the mission done: what dying loses).
+-- GOING at the lever, the mission done: what dying loses), Deep and Last (the same after wave 20 and after wave 100:
+-- what staying brings and pays, DeepCore).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 if not ReplicatedStorage:FindFirstChild("JABBY_REMOTES") then
@@ -14,6 +15,7 @@ if not ReplicatedStorage:FindFirstChild("JABBY_REMOTES") then
 	folder.Parent = ReplicatedStorage
 end
 local vide = require(ReplicatedStorage.Packages.vide)
+local escapeWords = require(StarterPlayer.StarterPlayerScripts.Client.Utils.escapeWords)
 local Relics = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.HudController.Relics)
 local RestPanel = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.RestController.Panel)
 local BakedLooks = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.BakedLooks)
@@ -27,15 +29,15 @@ local ROOT = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/"
 local RENDERED = ROOT .. "rendered/"
 local BACKDROP = ROOT .. "stalltip/backdrop/render.png"
 local SWAPS: { [string]: string } = {
-	["rbxassetid://121967489305929"] = RENDERED .. "Pictures1.png",
+	["rbxassetid://85673167496481"] = RENDERED .. "Pictures1.png",
 	["rbxassetid://103977304531430"] = RENDERED .. "Pictures2.png",
-	["rbxassetid://96393459110463"] = RENDERED .. "Pictures3.png",
+	["rbxassetid://81313763264652"] = RENDERED .. "Pictures3.png",
 	["rbxassetid://97937910191948"] = RENDERED .. "Pictures4.png",
 	["rbxassetid://91545896495335"] = RENDERED .. "Pictures5.png",
 	["rbxassetid://124492245905449"] = RENDERED .. "Pictures7.png",
 	["rbxassetid://84093583395783"] = RENDERED .. "Pictures6.png",
 	["rbxassetid://110939464584434"] = RENDERED .. "Pictures8.png",
-	["rbxassetid://136666707796371"] = RENDERED .. "Pictures9.png",
+	["rbxassetid://71967892150721"] = RENDERED .. "Pictures9.png",
 	["rbxassetid://106001678436389"] = RENDERED .. "Pictures10.png",
 	["rbxassetid://94213135048917"] = RENDERED .. "Pictures11.png",
 	["rbxassetid://73715466579800"] = RENDERED .. "Pictures12.png",
@@ -83,7 +85,7 @@ end
 return {
 	vide = vide,
 	controls = {
-		Moment = { "Early", "Solo", "Done", "Finish", "Stay" },
+		Moment = { "Early", "Solo", "Done", "Finish", "Stay", "Deep", "Last", "Escape" },
 	},
 	story = function(props)
 		local moment = props.controls.Moment()
@@ -94,8 +96,10 @@ return {
 		stage.BorderSizePixel = 0
 		swapImages(stage)
 
-		local isEarly = source(moment ~= "Done" and moment ~= "Stay")
-		local isStay = moment == "Stay"
+		local isStay = moment == "Stay" or moment == "Deep" or moment == "Last"
+		local isEarly = source(moment ~= "Done" and moment ~= "Escape" and not isStay)
+		escapeWords.IsOn = moment == "Deep" or moment == "Last" or moment == "Escape"
+		local comes = if moment == "Deep" then 1 elseif moment == "Last" then 5 else 0
 		if moment == "Finish" then task.delay(0.8, isEarly, false) end
 		local bosses = 1
 		local tip = Relics.Tip({
@@ -108,14 +112,15 @@ return {
 			Info = function()
 				local early = isEarly()
 				local choice = if isStay then RestCore.EChoices.Continue else RestCore.EChoices.Extract
-				local title, accent, line = RestPanel.Option(choice, bosses, if early or isStay then 100 else 0)
+				local title, accent, line, danger =
+					RestPanel.Option(choice, bosses, if early or isStay then 100 else 0, comes, 450)
 				return {
 					Title = title,
-					Tag = if isStay then "NEXT BOSS" else "HOME",
+					Tag = if comes == 5 then "NEXT POD" elseif isStay then "NEXT BOSS" else "HOME",
 					Accent = accent,
 					IsInk = false,
 					Line = line,
-					Warning = if early then "MISSION NOT DONE" else nil,
+					Warning = if early then "MISSION NOT DONE" else danger,
 					Foot = if moment == "Solo"
 						then ""
 						else Translate.F("{count} OF {total} CHOSE THIS", { count = 1, total = 2 }),

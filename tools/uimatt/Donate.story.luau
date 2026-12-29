@@ -63,6 +63,7 @@ return {
 			Name = "Molyi",
 			Public = source({ Level = 37, ClassId = 1, Kills = 18240, BestWave = 64, Gems = 0, Title = 0 }),
 			IsVip = source(true),
+			Mark = source(nil),
 		}
 		local isDone = false
 		RunService.Heartbeat:Connect(function()

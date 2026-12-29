@@ -51,6 +51,7 @@ local SCRIPTS = table.freeze({
 	Leave = { { -5, "Arrive" }, { 0.2, "Leave" } },
 	Alone = { { -5, "Arrive" } },
 	Extract = { { -5, "Arrive" } },
+	Escape = { { -5, "Arrive" } },
 	NoBonus = { { -5, "Arrive" } },
 	Chest = { { -5, "Arrive" } },
 	Reroll = { { -5, "Arrive" } },
@@ -61,6 +62,7 @@ local SCRIPTS = table.freeze({
 local WORDS = table.freeze({
 	Alone = { "GET OUT", "" },
 	Extract = { "EXTRACT", "+500  +40%", EIcons.GemChest, EIcons.Gem },
+	Escape = { "ESCAPE", "+500  +40%", EIcons.GemChest, EIcons.Gem },
 	NoBonus = { "EXTRACT", "NO BONUS GEMS", EIcons.GemChest },
 	Chest = { "OPEN", "250", EIcons.TreasureChest, EIcons.GoldCoin },
 	Reroll = { "REROLL", "150", EIcons.Dice, EIcons.GoldCoin },
@@ -86,6 +88,7 @@ return {
 			"Leave",
 			"Alone",
 			"Extract",
+			"Escape",
 			"NoBonus",
 			"Chest",
 			"Reroll",

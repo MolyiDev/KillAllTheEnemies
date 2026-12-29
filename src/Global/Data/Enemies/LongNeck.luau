@@ -105,9 +105,9 @@ local data: TData.TEnemy = {
 	RiseSeconds = 4.4,
 	BurrowSeconds = 1.85,
 	Maps = MapFamilies.TOMB,
-	IntroRound = 10,
+	IntroRound = 28,
 	SpawnWeight = 0,
-	Visits = { From = 10, Every = 5, TwoFrom = 30, Most = 2 },
+	Visits = { From = 28, Every = 5, TwoFrom = 48, Most = 2 },
 	GoldDrop = 30,
 	Shard = { Type = EShardsIds.Heavy, Chance = 0.25 },
 }

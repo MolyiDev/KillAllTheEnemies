@@ -1,6 +1,6 @@
 -- The gun's part of the run, which the lobby's range has none of: buying the next step of the player's ladder (V) and
 -- the step landing in the hands, and the run's rules on the trigger (WeaponController.CanFire / GetFireRateBonus):
--- no shot while picking an upgrade or paused, and the Fire Rate upgrade. WeaponService holds the same rules. The Eye
+-- no shot while picking an upgrade or paused or with a loan run dry, and the Fire Rate upgrade. WeaponService holds the same rules. The Eye
 -- Book, the Spatula and the Potion Flask run on the match's clock (their controllers' GetDeltaTime).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -30,6 +30,7 @@ local StaffController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.C
 local ViewmodelController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.ViewmodelController)
 local WeaponController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.WeaponController)
 local WhipController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.WhipController)
+local LoanerController = require(script.Parent.LoanerController)
 local MatchController = require(script.Parent.MatchController)
 local TweensController = require(script.Parent.TweensController)
 local UpgradePickController = require(script.Parent.UpgradePickController)
@@ -40,6 +41,8 @@ local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
+local lentGuns = require(ReplicatedStorage.GlobalShared.Utils.lentGuns)
+local LoanerCore = require(ReplicatedStorage.Shared.Core.LoanerCore)
 local EUpgradesIds = require(ReplicatedStorage.Types.Enums.Data.EUpgradesIds)
 local EKeybinds = require(ReplicatedStorage.Types.Enums.EKeybinds)
 local ESoundsIds = require(ReplicatedStorage.Types.Enums.Sounds.ESoundsIds)
@@ -177,8 +180,17 @@ local function celebrate()
 	CameraController.AddRecoil(UPGRADE_KICK_IMPULSE, side)
 end
 
--- Holds the guns each player draws next (warmAssets): the step in their hands and the one after it, letting go of the
--- rest. Below High graphics (a phone) a teammate's next step is fetched as they take it up.
+-- Whether this player's loan has just run dry: still in their hands and firing nothing until their own is back
+-- (WeaponService.Empty).
+local function isDry(): boolean
+	local loan = LoanerController.Loans[Players.LocalPlayer]
+	if not loan or not loan.EndedAt or loan.Why ~= LoanerCore.EEnds.Dry then return false end
+	return WeaponController.Gun == loan.Gun and TimeCore.GameClock - loan.EndedAt < LoanerCore.DRY_SECONDS
+end
+
+-- Holds the guns each player draws next (warmAssets): the step in their hands and the one after it, and the one GOOBER has
+-- for this player or has lent them, letting go of the rest. Below High graphics (a phone) a teammate's next step is fetched
+-- as they take it up. All of them here: a gun coming on loan may be somebody's own by then, and is let go of by nobody else.
 local function warmLadders()
 	local wanted: { [string]: TWarmedGun } = {}
 	local isLean = GraphicsQualityController.Tier() < GraphicsQualityController.HIGH
@@ -191,6 +203,12 @@ local function warmLadders()
 			wanted[`{gunId} {look}`] = { Id = gunId, Look = look }
 		end
 	end
+
+	local loan = LoanerController.Loans[Players.LocalPlayer]
+	local lent = if loan and not loan.EndedAt then loan.Gun else nil
+	if lent then wanted[`{lent.Id} 0`] = { Id = lent.Id, Look = 0 } end
+	local coming = LoanerController.Next.Gun
+	if coming then wanted[`{coming.Id} 0`] = { Id = coming.Id, Look = 0 } end
 
 	for key, gun in warmed do
 		if not wanted[key] then warmAssets.ForgetGun(gun.Id, gun.Look) end
@@ -255,13 +273,19 @@ end :: TPlayerEvents.OnPlayerDisconnected
 
 WeaponRunController.OnStart = function()
 	GraphicsQualityController.OnChanged:Connect(warmLadders)
+	LoanerController.OnChanged:Connect(function(player: Player)
+		if player == Players.LocalPlayer then warmLadders() end
+	end)
 
 	-- The server takes no shot in a stopped match: a trigger held into it draws none either.
 	WeaponController.CanFire = function(): boolean
-		return not TimeCore.IsPaused
+		return not TimeCore.IsPaused and not isDry()
 	end
 	WeaponController.GetFireRateBonus = function(): number
-		return UpgradePickController.GetStat(EUpgradesIds.FireRate) + wornEquipment.StatOf("FireRate")
+		local gun = WeaponController.Gun
+		local boost = if gun then lentGuns.BoostOf(Players.LocalPlayer, gun.Id) else nil
+		local lent = if boost then boost.Passives.FireRate or 0 else 0
+		return UpgradePickController.GetStat(EUpgradesIds.FireRate) + wornEquipment.StatOf("FireRate") + lent
 	end
 	-- The book's motion and shots hold with the match.
 	EyeBookController.GetDeltaTime = TimeCore.GetDeltaTime

@@ -19,6 +19,7 @@ local sharkAction = require(script.Parent.Parent.Utils.sharkAction)
 local gunAction = require(script.Parent.Parent.Utils.gunAction)
 local gunSpin = require(script.Parent.Parent.Utils.gunSpin)
 local viewMotion = require(script.Parent.Parent.Utils.viewMotion)
+local wholeTool = require(script.Parent.Parent.Utils.wholeTool)
 local wornLooks = require(script.Parent.Parent.Utils.wornLooks)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local SharkCore = require(ReplicatedStorage.GlobalShared.Core.SharkCore)
@@ -621,6 +622,7 @@ ViewmodelController.Benders = {} :: { [TData.TGunHold]: (tool: Tool, handle: CFr
 
 local view: TView? = nil
 local hiddenTool: Tool? = nil
+local hiddenBody: Model? = nil
 local selfCharacter: Model? = nil
 local selfHumanoid: Humanoid? = nil
 local selfRoot: BasePart? = nil
@@ -1030,9 +1032,10 @@ local function setHidden(character: Model, tool: Tool?, amount: number)
 end
 
 local function release()
-	local tool = hiddenTool
-	if tool and tool.Parent then setHidden(tool.Parent :: Model, tool, 0) end
-	hiddenTool = nil
+	local tool, body = hiddenTool, hiddenBody
+	-- The body's own arms, the gun gone or not: an upgrade destroys the one that was hidden.
+	if tool and body then setHidden(body, tool, 0) end
+	hiddenTool, hiddenBody = nil, nil
 	local current = view
 	view = nil
 	if current then current.Model:Destroy() end
@@ -1372,7 +1375,8 @@ local function step(dt: number)
 	local fromFocus = CameraController.AimCFrame.Position - camera.Focus.Position
 	local isFirstPerson = fromFocus.Magnitude < FIRST_PERSON_DISTANCE
 	local tool = character:FindFirstChildOfClass("Tool")
-	local isArmed = tool ~= nil and tool:FindFirstChild("Handle") ~= nil and humanoid.Health > 0
+	-- Copied once a gun, so only once all of it is here.
+	local isArmed = tool ~= nil and humanoid.Health > 0 and wholeTool(tool) ~= nil
 	ViewmodelController.IsActive = isFirstPerson and isArmed
 	if not ViewmodelController.IsActive then
 		if hiddenTool or view then release() end
@@ -1391,7 +1395,7 @@ local function step(dt: number)
 		local built = view
 		if built then viewMotion.Raise(built.PoseHold, built.Hold.Back, built.Hold.Climb, not isFlourishing) end
 		flourishAt = -math.huge
-		hiddenTool = held
+		hiddenTool, hiddenBody = held, character
 		setHidden(character, held, 1)
 	end
 

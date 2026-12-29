@@ -66,6 +66,12 @@
 -- the last pops it away; with Phase Preparing it stands under the countdown's square), EnemiesLeftBanner (two left, a
 -- banner lands over it and it steps down under it, then a kill) and EnemiesLeftBoss (two left, the boss's way fills and
 -- it goes).
+-- GOOBER's loaners (Loaner), off a scripted loan, his lines said over it, the weapon by the control LoanerGun (any gun's
+-- icon name): LoanerRest (the mystery weapon two waves off), LoanerNear (its wave is the next), LoanerDue (its wave is on
+-- and something holds it back), LoanerSent (sent down: the shape goes up), LoanerHeld (the card slams in and stands whole),
+-- LoanerRun (running, a third gone), LoanerLow (its last seconds), LoanerDry (runs dry and breaks), LoanerBack (the next
+-- shape comes in), LoanerDown (its player falls with it), LoanerNuke (a squadmate's banner under it), LoanerHunt (it slams in under a treasure hunt's panel), LoanerCount (a countdown
+-- under way) and Loaner, the whole cycle in 27 s, for a film.
 -- rur reads the project file as plain JSON, so strip its comments into a copy first. The HUD's group-owned images 403
 -- offline, so they are swapped for the local PNGs they were made from.
 local Players = game:GetService("Players")
@@ -134,6 +140,7 @@ if not ReplicatedStorage:FindFirstChild("JABBY_REMOTES") then
 end
 
 local vide = require(ReplicatedStorage.Packages.vide)
+local escapeWords = require(StarterPlayer.StarterPlayerScripts.Client.Utils.escapeWords)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local RoundCore = require(ReplicatedStorage.Shared.Core.RoundCore)
@@ -163,6 +170,9 @@ local PotatoPanel = require(hud.PotatoPanel)
 local BoulderPanel = require(hud.BoulderPanel)
 local CrusherPanel = require(hud.CrusherPanel)
 local EnemiesLeft = require(hud.EnemiesLeft)
+local Loaner = require(hud.Loaner)
+local GunPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GunPicture)
+local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local Upgrades = require(hud.Upgrades)
 local WeaponUpgrade = require(hud.WeaponUpgrade)
 local HealthUpgrade = require(hud.HealthUpgrade)
@@ -192,66 +202,64 @@ local GooberBench = {
 	Text = "Commander, I'm getting something from the crystals. <font color='#FFC13B'>Scanning.</font>",
 	At = 0.5,
 }
--- GOOBER explaining a button as it comes in, in a player's first run (TeachHealth, TeachSkip): what is on the screen
--- by then, the card, where the arrow stands and what is said, for as long as its voice (teach/voices.py) and a moment to
--- read. `Hurt`: the blow that brings the button.
+-- GOOBER telling of a gun not bought, in a player's first run (TeachWeapon): the card, what is said, and when both come and
+-- go, for as long as its voice (teach/voices.py) and a moment to read.
 local hudLocks = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.hudLocks)
 local Spotlight = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Spotlight)
 local AbilityColumn = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.AbilityColumn)
 local LESSONS = {
-	TeachHealth = {
-		Open = { "Weapon", "Ability1", "Items" },
-		Lock = "Health",
-		Card = "Health",
+	TeachWeapon = {
+		Card = "Weapon",
 		Side = "Right",
-		Round = 1,
-		Hurt = 38,
-		Mood = "Worried",
-		Text = "That hurt! This gives you <font color='#FFC13B'>more health.</font>",
-	},
-	TeachSkip = {
-		Open = { "Weapon", "Ability1", "Ability2", "Health", "Items" },
-		Lock = "Skip",
-		Card = "SkipWave",
-		Side = "Under",
-		Round = 4,
-		Mood = "Wink",
-		Text = "Too easy? This calls the <font color='#FFC13B'>next wave.</font>",
-	},
-	TeachAbility = {
-		Open = { "Weapon", "Ability1", "Health", "Items" },
-		Lock = "Ability2",
-		Card = "Ability2",
-		Side = "Left",
-		Round = 2,
 		Mood = "Glad",
-		Text = "A <font color='#FFC13B'>second ability!</font> It costs Gold too.",
+		Text = "You can buy a <font color='#FFC13B'>better weapon</font> now!",
 	},
-	TeachUltimate = {
-		Open = { "Weapon", "Ability1", "Ability2", "Health", "Skip", "Items" },
-		Lock = "Ultimate",
-		Card = "Ultimate",
-		Side = "Left",
-		Clear = AbilityColumn.CHARGE_LEFT - AbilityColumn.RIGHT,
-		Round = 5,
-		Mood = "Determined",
-		Text = "Kill monsters to charge your <font color='#FFC13B'>ultimate!</font>",
-	},
-	TeachAuto = {
-		Open = { "Weapon", "Ability1", "Ability2", "Health", "Skip", "Ultimate", "Items" },
-		Lock = "AutoSkip",
-		Card = "AutoSkip",
-		Side = "Under",
-		Round = 6,
-		Mood = "Wink",
-		Text = "Turn this on and I'll <font color='#FFC13B'>skip for you.</font>",
-	},
-	-- The blow, the button, its line and arrow, and both gone, in seconds.
-	HurtAt = 0.8,
-	ComesAt = 1.3,
+	-- The line and the arrow, and both gone, in seconds.
 	SaysAt = 1.6,
 	GoesAt = 4.9,
 }
+
+-- GOOBER's loaners: what each moment's scripted loan is, in seconds from the story's start: the run's wave and when the
+-- next begins, the wave the next weapon comes on, when the loan is told of, its weapon in hand, its charge begun and over
+-- (and why), and what comes after it.
+type TLoanScript = {
+	Round: number,
+	RoundAt: { [number]: number }?,
+	Wave: number,
+	Drop: number?,
+	Held: number?,
+	Start: number?,
+	End: number?,
+	Why: number?,
+}
+local LOANS: { [string]: TLoanScript } = {
+	Loaner = {
+		Round = 6,
+		RoundAt = { [7] = 1.5, [8] = 4.5 },
+		Wave = 8,
+		Drop = 6.5,
+		Held = 8.9,
+		Start = 10.6,
+		End = 21.6,
+		Why = 1,
+	},
+	LoanerRest = { Round = 6, Wave = 8 },
+	LoanerNear = { Round = 6, RoundAt = { [7] = 0.5 }, Wave = 8 },
+	LoanerDue = { Round = 7, RoundAt = { [8] = 0.5 }, Wave = 8 },
+	LoanerSent = { Round = 8, Wave = 8, Drop = 0.6, Held = 3 },
+	LoanerHeld = { Round = 8, Wave = 8, Drop = 0, Held = 0.4 },
+	LoanerRun = { Round = 8, Wave = 8, Drop = -5, Held = -4, Start = -3.5, End = 11.5 },
+	LoanerLow = { Round = 8, Wave = 8, Drop = -12, Held = -11, Start = -10, End = 4.7, Why = 1 },
+	LoanerDry = { Round = 8, Wave = 8, Drop = -14, Held = -13, Start = -12, End = 1.8, Why = 1 },
+	LoanerBack = { Round = 8, Wave = 8, Drop = -14, Held = -13, Start = -12, End = 0.4, Why = 1 },
+	LoanerDown = { Round = 8, Wave = 8, Drop = -5, Held = -4, Start = -3.5, End = 1.6, Why = 2 },
+	LoanerNuke = { Round = 8, Wave = 8, Drop = -5, Held = -4, Start = -3.5, End = 11.5 },
+	LoanerHunt = { Round = 8, Wave = 8, Drop = 0, Held = 0.4 },
+	LoanerCount = { Round = 8, Wave = 8, Drop = -5, Held = -4, Start = -3.5, End = 11.5 },
+}
+-- Each gun's scale in the standard box (Assets/ui/rendered/guns/scales.json): its model, which the game measures, cannot be
+-- fetched offline, so a box stands in whose framing comes out the same.
+local GUN_SCALES = { LaserCannon = 1.4417, EyeBook = 0.893, DoubleAxe = 0.9707, Spatula = 1.0931, M107 = 1.8524 }
 
 local source = vide.source
 local create = vide.create
@@ -340,9 +348,11 @@ local TOTEM_LANDS = 1.4
 -- longest name and the most kills.
 local DEEDS = {
 	Nuke = { Kind = "Nuke", Name = "Molyi", Count = 137 },
+	LoanerNuke = { Kind = "Nuke", Name = "Dragonslayer99", Count = 137 },
 	BossNuke = { Kind = "Nuke", Name = "Dragonslayer_99_XxX", Count = 740 },
 	Heal = { Kind = "Heal", Name = "Molyi", Count = 0 },
 	Revive = { Kind = "Revive", Name = "Molyi", Count = 0 },
+	FreeRevive = { Kind = "FreeRevive", Name = "Molyi", Count = 0 },
 	DapSuper = { Kind = "DapSuper", Name = "MOLYI + TEX", Count = 0 },
 	DapMega = { Kind = "DapMega", Name = "MOLYI + TEX", Count = 0 },
 	Joined = { Kind = "Joined", Name = "Dragonslayer99", Count = 0 },
@@ -382,6 +392,106 @@ local function standIns()
 		end
 		model.Parent = starters
 	end
+end
+
+-- The weapon named `icon` (a key of GUN_SCALES), its model a box framed as the gun's own is.
+local function lentGun(icon: string): any
+	local found = nil
+	for _, gun in DataCore.Weapons.All do
+		if gun.Icon == "Weapon" .. icon then found = gun end
+	end
+
+	-- GunPicture's still size of a box 4 long and `height` tall, level in a square against leaned in the standard box.
+	local function scaleOf(height: number): number
+		local lean, room = math.rad(GunPicture.FIT_LEAN), 1 - GunPicture.SHADOW_DROP * 1.2
+		local across = (4 * math.cos(lean) + height * math.sin(lean)) / (GunPicture.FIT.X / GunPicture.FIT.Y)
+		local up = (4 * math.sin(lean) + height * math.cos(lean)) / room
+		return math.max(4, height / room) / math.max(across, up)
+	end
+	local low, high = 0.01, 4
+	for _ = 1, 40 do
+		local height = (low + high) / 2
+		if scaleOf(height) > GUN_SCALES[icon] then
+			low = height
+		else
+			high = height
+		end
+	end
+	local model = Instance.new("Model")
+	local box = Instance.new("Part")
+	box.Size = Vector3.new(4, low, 0.2)
+	box.Parent = model
+	local picture = { Model = model, Origin = Vector3.zero, Barrel = Vector3.xAxis, Up = Vector3.yAxis }
+	local ofGun = GunPicture.OfGun
+	GunPicture.OfGun = function(gun: any): any
+		return if gun == found then picture else ofGun(gun)
+	end
+	return found
+end
+
+-- Steps the loaners' HUD off a scripted loan, as HudController does off LoanerController's.
+local function playLoan(controls: any, hudState: any, loan: TLoanScript, radio: any, face: any, startedAt: number)
+	local held = lentGun(if controls.LoanerGun then controls.LoanerGun() else "LaserCannon")
+	local after = lentGun(if controls.LoanerNext then controls.LoanerNext() else "DoubleAxe")
+	local nextOne = { Gun = held, Wave = loan.Wave }
+	local lent: any = nil
+	local line = 0
+	local isSpeaking = false
+	local function clock(): number
+		return UiClock.Now()
+	end
+	local loaner = Loaner.New(hudState, {
+		Loan = function()
+			return lent
+		end,
+		Next = function()
+			return nextOne
+		end,
+		Charge = function(): number
+			if not lent or lent.EndedAt then return 0 end
+			if not lent.EndsAt then return 1 end
+			return math.clamp((lent.EndsAt - clock()) / (lent.EndsAt - lent.StartedAt), 0, 1)
+		end,
+		GameNow = clock,
+		Stir = function() end,
+		Say = function(text: string, mood: string, hold: number): number
+			line += 1
+			isSpeaking = true
+			radio.Say(text, GooberBench.Face.NAME, GooberBench.Face.COLOR, hold, face, mood)
+			return line
+		end,
+		Hush = function()
+			radio.Leave()
+		end,
+		IsSpeaking = function(): boolean
+			return isSpeaking
+		end,
+		IsHidden = function(): boolean
+			return hudState.IsDown()
+		end,
+	})
+	hudState.Round(loan.Round)
+	local function step()
+		local now = clock()
+		local t = now - startedAt
+		for round, at in loan.RoundAt or {} do
+			if t >= at and hudState.Round() < round then hudState.Round(round) end
+		end
+		if loan.Drop and t >= loan.Drop and not lent then lent = { Gun = held, HeldAt = startedAt + loan.Held } end
+		if lent and loan.Start and t >= loan.Start and not lent.StartedAt then
+			lent.StartedAt = startedAt + loan.Start
+			lent.EndsAt = startedAt + loan.End
+		end
+		if lent and loan.Why and t >= loan.End and not lent.EndedAt then
+			lent.EndedAt = now
+			lent.Why = loan.Why
+			nextOne = { Gun = after, Wave = loan.Wave + 5 }
+		end
+		isSpeaking = radio.Step(os.clock())
+		loaner.Step(now)
+	end
+	step()
+	RunService.Heartbeat:Connect(step)
 end
 
 -- His render's four rows, the first the local player's, and how many relics each holds (the first more than two lines
@@ -527,6 +637,7 @@ local function state(phase: string, moment: string)
 		Countdown = source(3),
 		CountdownAt = source(-math.huge),
 		IsRestOpen = source(false),
+		IsGiantDown = source(false),
 		IsRestPaused = source(false),
 		RestClosedAt = source(-math.huge),
 		Votes = source(0),
@@ -716,6 +827,7 @@ local function state(phase: string, moment: string)
 		},
 		Mission = MissionPanel.NewState(),
 		EnemiesLeft = EnemiesLeft.NewState(),
+		Loaner = Loaner.NewState(),
 		Siege = {
 			At = source(-math.huge),
 			EndedAt = source(-math.huge),
@@ -937,8 +1049,14 @@ return {
 		-- How far the top bar's left icons reach in, in design px, drawn as plain squares (0: none): 781 on a phone,
 		-- with `--topbar-inset 159`. At 1920 wide (16:9) they reach over the boss's bar, which goes under them.
 		Icons = 0,
+		-- The weapon GOOBER lends, and after it (Loaner's moments): a key of GUN_SCALES.
+		LoanerGun = { "LaserCannon", "EyeBook", "DoubleAxe", "Spatula", "M107" },
+		LoanerNext = { "DoubleAxe", "LaserCannon", "EyeBook", "Spatula", "M107" },
+		-- Escape and EscapeFar: a run that goes on past wave 20, its plate counting to the wave its next pods come after.
 		Moment = {
 			"Rest",
+			"Escape",
+			"EscapeFar",
 			"Ready",
 			"GunReady",
 			"UltReady",
@@ -947,16 +1065,13 @@ return {
 			"Maxed",
 			"Market",
 			"Nuke",
-			"TeachHealth",
-			"TeachAbility",
-			"TeachSkip",
-			"TeachUltimate",
-			"TeachAuto",
+			"TeachWeapon",
 			"AskNuke",
 			"AskSwap",
 			"BossNuke",
 			"Heal",
 			"Revive",
+			"FreeRevive",
 			"Joined",
 			"DapSuper",
 			"DapMega",
@@ -1018,6 +1133,20 @@ return {
 			"EnemiesLeft",
 			"EnemiesLeftBanner",
 			"EnemiesLeftBoss",
+			"LoanerRest",
+			"LoanerNear",
+			"LoanerDue",
+			"LoanerSent",
+			"LoanerHeld",
+			"LoanerRun",
+			"LoanerLow",
+			"LoanerDry",
+			"LoanerBack",
+			"LoanerDown",
+			"LoanerNuke",
+			"LoanerHunt",
+			"LoanerCount",
+			"Loaner",
 			"Hurt",
 			"Heal",
 			"Mates",
@@ -1094,28 +1223,20 @@ return {
 		end
 		local lesson = LESSONS[moment]
 		if lesson then
-			hudLocks.LockAll()
-			for _, name in lesson.Open do
-				hudLocks.Open(name, -math.huge)
-			end
-			hudState.Round(lesson.Round)
-			hudState.Abilities[2].Cooling(0)
-			hudState.Abilities[2].Seconds(0)
-			hudState.Ultimate.Charge(0.2)
-			if moment == "TeachUltimate" then
-				-- The squad's kills filling it as it is said.
-				for kill = 1, 8 do
-					task.delay(LESSONS.SaysAt + 0.35 * kill, hudState.Ultimate.Charge, 0.2 + 0.02 * kill)
-				end
-			end
-			task.delay(LESSONS.ComesAt, function()
-				hudLocks.Open(lesson.Lock, os.clock())
-			end)
-			if lesson.Hurt then
-				task.delay(LESSONS.HurtAt, function()
-					hudState.Health(hudState.MaxHealth() - lesson.Hurt)
-				end)
-			end
+			-- What sells Gold is not there yet (Lessons' KEPT).
+			hudLocks.LockAll({
+				"Health",
+				"Weapon",
+				"Items",
+				"ChargeNow",
+				"Ability1",
+				"Ability2",
+				"Ultimate",
+				"Skip",
+				"AutoSkip",
+			})
+			hudState.Round(3)
+			hudState.GoldShown(180)
 		end
 		hudState.IsFirstPerson(props.controls.FirstPerson())
 		if props.controls.FirstPerson() then hudState.Vital.BarAt(Hotbar.HEALTH) end
@@ -1293,7 +1414,7 @@ return {
 			hudState.Announce.Name(DEEDS[moment].Name)
 			hudState.Announce.Count(DEEDS[moment].Count)
 			hudState.Announce.At(at)
-		elseif moment == "Hunt" or moment == "HuntHurry" or moment == "HuntFound" then
+		elseif moment == "Hunt" or moment == "HuntHurry" or moment == "HuntFound" or moment == "LoanerHunt" then
 			-- As HudController's updateHunt and the controller's signals stamp it: three players, 15 piles.
 			local hunt = hudState.Hunt
 			local isLanding = moment == "Hunt"
@@ -2071,6 +2192,9 @@ return {
 					end
 				end)
 			end)
+		elseif moment == "Escape" or moment == "EscapeFar" then
+			escapeWords.IsOn = true
+			hudState.Round(if moment == "Escape" then 27 else 119)
 		elseif moment == "ChargeArrive" then
 			hudState.Round(10)
 			task.delay(MOMENT_AT, hudState.Round, 11)
@@ -2670,7 +2794,7 @@ return {
 		local crusherPanel, crusherBottom = CrusherPanel.Build(hudState, barBottom, clearOfSquare)
 		local siegePanel, siegeBottom = SiegePanel.Build(hudState, barBottom, clearOfSquare)
 		local missionPanel = MissionPanel.Build(hudState)
-		local function middleBottom(): number
+		local function eventBottom(): number
 			return math.max(
 				huntBottom(),
 				meteorBottom(),
@@ -2680,6 +2804,12 @@ return {
 				crusherBottom(),
 				siegeBottom()
 			)
+		end
+		local loaner, loanerBottom = Loaner.Build(hudState, function(): number
+			return math.max(barBottom(), eventBottom())
+		end, clearOfSquare)
+		local function middleBottom(): number
+			return math.max(eventBottom(), loanerBottom())
 		end
 		local items = Items.Build(hudState, ACTIONS, barReach, middleBottom)
 		local announce, bannerBottom = Announce.Build(hudState, eventBarDrop, middleBottom, clearOfSquare)
@@ -2716,7 +2846,17 @@ return {
 			BackgroundTransparency = 1,
 			Size = UDim2.fromScale(1, 1),
 			layer(1, { upgrades, hotbar, healthBar, table.unpack(mateBars) }),
-			layer(2, { wave, items, enemiesLeft, abilities, ultimate, Gold.Build(hudState), table.unpack(bought) }),
+			layer(2, {
+				wave,
+				items,
+				enemiesLeft,
+				loaner[1],
+				loaner[2],
+				abilities,
+				ultimate,
+				Gold.Build(hudState),
+				table.unpack(bought),
+			}),
 			create("Frame")({
 				Name = "Down",
 				BackgroundTransparency = 1,
@@ -2772,7 +2912,8 @@ return {
 			})
 			layer(4, { debugUi }).Parent = root
 		end
-		if props.controls.Goober() or lesson then
+		local loan = LOANS[moment]
+		if props.controls.Goober() or lesson or loan then
 			-- Measured as DialogueController measures it as it starts, so the line is laid out from its letters' widths.
 			GooberBench.Typed.Warm(Theme.Font.Display)
 			local area = create("Frame")({
@@ -2821,16 +2962,15 @@ return {
 			local isSaid = false
 			RunService.Heartbeat:Connect(function()
 				local now = os.clock()
-				if not isSaid and now >= saidAt then
+				if not isSaid and not loan and now >= saidAt then
 					isSaid = true
 					local text = if lesson then lesson.Text else GooberBench.Text
 					local mood = if lesson then lesson.Mood else "Scanning"
 					radio.Say(text, GooberBench.Face.NAME, GooberBench.Face.COLOR, 30, face, mood)
 					if light then
-						-- The ULT card's own name is its column's too.
 						for _, piece in root:GetDescendants() do
 							if piece.Name == lesson.Card and piece:IsA("GuiButton") then
-								light.Point(piece, Theme.Palette.Gold, lesson.Side, lesson.Clear)
+								light.Point(piece, Theme.Palette.Gold, lesson.Side)
 							end
 						end
 						light.SetLineFrom(face.Frame)
@@ -2843,6 +2983,7 @@ return {
 				end
 				radio.Step(now)
 			end)
+			if loan then playLoan(props.controls, hudState, loan, radio, face, startedAt) end
 		end
 		swapImages(root)
 		RunService.Heartbeat:Connect(function()

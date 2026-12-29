@@ -12,6 +12,8 @@ local UserInputService = game:GetService("UserInputService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local vide = require(ReplicatedStorage.Packages.vide)
 -- Through PlayerScripts, the copy that runs: requiring the StarterPlayer one would load a second controller.
+local DonorsController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.DonorsController)
+local NameMarksController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.NameMarksController)
 local VipController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.VipController)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
@@ -26,6 +28,7 @@ local TrialsController = require(script.Parent.TrialsController)
 local Board = require(script.Board)
 local Parts = require(script.Parts)
 local Types = require(script.Types)
+local NameMarksCore = require(ReplicatedStorage.GlobalShared.Core.NameMarksCore)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
 
@@ -39,7 +42,7 @@ local state: Types.TPlayerListState = {
 	Entries = source({} :: { Types.TEntry }),
 	PageScale = LobbyController.PageScale,
 	PageTop = LobbyController.PageTop,
-	TopInset = LobbyController.TopInset,
+	TopReach = LobbyController.TopReach,
 	IsCovered = LobbyController.IsCovered,
 	EnteredAt = LobbyController.EnteredAt,
 	Away = LobbyController.Away,
@@ -291,7 +294,7 @@ local function step()
 	-- In the range the abilities' cards stand where the board does (RangeController's column): it folds out of their
 	-- way, and the column stands under its header and brackets, in screen px.
 	local pageScale = state.PageScale()
-	local bottom = (Parts.Top(state.TopInset(), pageScale) + Parts.Layout.HEADER + Components.BRACKET.OUTSET)
+	local bottom = (Parts.Top(state.TopReach(), pageScale) + Parts.Layout.HEADER + Components.BRACKET.OUTSET)
 		* pageScale
 	if bottom ~= foldedBottom then
 		foldedBottom = bottom
@@ -336,6 +339,12 @@ PlayerListController.OnPlayerConnected = function(player: Player)
 		Slot = source(#entries + 1),
 		IsVip = function(): boolean
 			return VipController.IsVip(userId)
+		end,
+		Mark = function(): NameMarksCore.TMark?
+			return NameMarksController.Of(userId)
+		end,
+		DonorTier = function(): number
+			return DonorsController.TierOf(userId)
 		end,
 		IsFriend = source(false),
 		RequestedAt = source(-math.huge),

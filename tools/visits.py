@@ -12,6 +12,7 @@ import argparse
 import json
 import os
 import sys
+import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from studio_mcp import Studio, lua_string
@@ -30,6 +31,7 @@ local asked = HttpService:JSONDecode(%(names)s)
 local since = (os.time() - %(seconds)d) * 1000
 local now = os.time()
 local found, problems = {}, {}
+local PAUSE = 0.1
 
 local function read(userId, name, isAsked)
 	local ok, value, info = pcall(store.GetAsync, store, `User_{userId}`)
@@ -57,20 +59,29 @@ local function read(userId, name, isAsked)
 	})
 end
 
+_G.VisitsText = nil
+task.spawn(function()
 if #asked > 0 then
 	for _, name in asked do
 		local ok, userId = pcall(Players.GetUserIdFromNameAsync, Players, name)
 		if ok then read(userId, name, true) else table.insert(problems, `nobody on Roblox is called {name}`) end
 	end
 else
+	local ids = {}
 	local pages = store:ListKeysAsync("User_", 100)
 	while true do
 		for _, key in pages:GetCurrentPage() do
 			local userId = tonumber(string.match(key.KeyName, "^User_(%%d+)$"))
-			if userId then read(userId, nil, false) end
+			if userId then table.insert(ids, userId) end
 		end
 		if pages.IsFinished then break end
 		pages:AdvanceToNextPageAsync()
+	end
+	-- The live servers' loads and saves come out of the same allowance: twelve reads at once had 80 a second, and Roblox
+	-- refused some (2026-12-28).
+	for _, userId in ids do
+		read(userId, nil, false)
+		task.wait(PAUSE)
 	end
 end
 table.sort(found, function(a, b)
@@ -85,8 +96,11 @@ if #found == 0 then table.insert(out, "Nobody.") end
 for _, problem in problems do
 	table.insert(out, `! {problem}`)
 end
-return table.concat(out, "\\n\\n")
+_G.VisitsText = table.concat(out, "\\n\\n")
+end)
 """
+# An answer of Studio's is cut past some 100 KB: a busy day is longer.
+PIECE = 40000
 
 
 def main():
@@ -100,12 +114,21 @@ def main():
 
     studio = Studio(LOBBY[game])
     try:
-        print(studio.luau(CODE % {
+        studio.luau(CODE % {
             "universe": UNIVERSE[game],
             "names": lua_string(json.dumps(options.names)),
             "seconds": round(options.hours * 3600),
             "count": max(options.count, 1),
-        }, "Edit"))
+        }, "Edit")
+        # It reads on in Studio by itself: a thousand saves outlast one call.
+        while (size := int(studio.luau("return tostring(if _G.VisitsText then #_G.VisitsText else -1)", "Edit"))) < 0:
+            time.sleep(2)
+        text = b"".join(
+            bytes.fromhex(studio.luau(
+                f'return (string.gsub(string.sub(_G.VisitsText, {at + 1}, {at + PIECE}), ".", '
+                f'function(c) return string.format("%02x", string.byte(c)) end))', "Edit"))
+            for at in range(0, size, PIECE))
+        print(text.decode(errors="replace"))
     finally:
         studio.close()
 

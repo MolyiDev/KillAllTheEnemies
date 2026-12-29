@@ -126,9 +126,9 @@ def names_test_places(content: bytes) -> bool:
     return False
 
 
-def publish(name: str, key: str, is_dry: bool) -> str:
+def publish(name: str, key: str, is_dry: bool, folder: Path | None) -> str:
     live, test = PLACES[name]
-    content = download(live, key)
+    content = (folder / f"{name}.rbxl").read_bytes() if folder else download(live, key)
     if not names_test_places(content):
         raise RuntimeError("the latest save's EPlaceIds has no test ids: save the place in Studio, with Rojo connected")
     if is_dry:
@@ -160,6 +160,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Publish the latest saves to the test universe.")
     parser.add_argument("places", nargs="*", metavar="place", help="lobby, game, afk (default: all)")
     parser.add_argument("--dry-run", action="store_true", help="download and check, send nothing")
+    parser.add_argument("--files", type=Path, default=None, help="send <folder>/<place>.rbxl instead of the last saves")
     parser.add_argument("--under-phone", action="store_true",
                         help="publish though the phone is on a run: for a place it is not on, whose own is the newest")
     args = parser.parse_args()
@@ -175,7 +176,7 @@ def main() -> None:
     key = api_key()
     is_failed = False
     with ThreadPoolExecutor(1 if not args.dry_run else len(names)) as pool:
-        for name, job in [(name, pool.submit(publish, name, key, args.dry_run)) for name in names]:
+        for name, job in [(name, pool.submit(publish, name, key, args.dry_run, args.files)) for name in names]:
             try:
                 print(f"{name}: {job.result()}")
             except Exception as error:

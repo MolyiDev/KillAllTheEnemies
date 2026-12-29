@@ -282,7 +282,7 @@ function armorRoll.Build(spec: TSpec): TRoll
 	if won and wonIndex then
 		local center = spec.Panel / 2
 		local number, words = EquipmentCore.StatText(won.Stats[1])
-		local place, side = PieceCard.PlaceOf(won, Layout.CARD)
+		local place, side = PieceCard.PlaceOf(Layout.CARD)
 		local home = spec.At + middleOf(wonIndex) - Layout.CARD / 2 + place
 		local function atHome(): Vector2
 			return home

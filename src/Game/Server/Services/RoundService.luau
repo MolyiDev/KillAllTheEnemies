@@ -28,6 +28,7 @@ local Foot = require(script.Parent.Parent.Utils.navFoot)
 local crowdFlow = require(script.Parent.Parent.Utils.crowdFlow)
 local director = require(script.Parent.Parent.Utils.director)
 local passives = require(script.Parent.Parent.Utils.passives)
+local newcomers = require(script.Parent.Parent.Utils.newcomers)
 local squadShare = require(script.Parent.Parent.Utils.squadShare)
 local unsavedRun = require(script.Parent.Parent.Utils.unsavedRun)
 local upgradeStats = require(script.Parent.Parent.Utils.upgradeStats)
@@ -39,7 +40,9 @@ local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local ArenaCore = require(ReplicatedStorage.Shared.Core.ArenaCore)
 local BannerCore = require(ReplicatedStorage.Shared.Core.BannerCore)
 local ChestsCore = require(ReplicatedStorage.Shared.Core.ChestsCore)
+local DeepCore = require(ReplicatedStorage.Shared.Core.DeepCore)
 local EnemiesCore = require(ReplicatedStorage.Shared.Core.EnemiesCore)
+local NewcomerCore = require(ReplicatedStorage.Shared.Core.NewcomerCore)
 local RoundCore = require(ReplicatedStorage.Shared.Core.RoundCore)
 local StoryScenesCore = require(ReplicatedStorage.Shared.Core.StoryScenesCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
@@ -98,6 +101,9 @@ local Tune = table.freeze({
 	-- A body taken out for an event's room (MakeRoom) is best this far from every standing player: one just behind a
 	-- player is missed even unseen.
 	RECYCLE_CLEAR_STUDS = 30,
+	-- How often what is over a cap is thinned, and the share of its health under which a body is left to whoever hurt it.
+	THIN_SECONDS = 0.25,
+	THIN_HEALTH = 0.5,
 	-- How often the crowd is looked over for bodies out of the fight (crowdFlow), and how many go under at most each
 	-- time: a stream of them, never the whole back of the crowd at once.
 	FLOW_SECONDS = 0.5,
@@ -122,6 +128,11 @@ local Tune = table.freeze({
 	-- How often who has a part in a teammate's kill is counted, and what they are owed of its Gold paid: one send for
 	-- a volley's thirty kills, not thirty.
 	SHARE_SECONDS = 0.25,
+	-- How a squad's pace is read (sizeForPace): from this wave on, each wave's part kept at the next; and how full a way may
+	-- look before its boss's wave.
+	PACE_FROM = 4,
+	PACE_KEPT = 0.65,
+	WAY_SHORT = 0.99,
 })
 
 -- A flow pass's step of steadyRuns' average.
@@ -148,6 +159,8 @@ type TOpenRound = {
 	Alive: number,
 	HealthScale: number,
 	DamageScale: number,
+	-- Its boss's: a boss's blows are set against his own wave, never by what a stay does to the crowd (DeepCore).
+	BossDamage: number,
 	SpeedScale: number,
 	Pool: { TData.TEnemy },
 	PoolWeight: number,
@@ -177,6 +190,8 @@ RoundService.Difficulty = MapsCore.DIFFICULTIES[1]
 RoundService.MissionName = nil :: string?
 -- Set from the console. The wave being fought stays open, since what it has still to spawn is not cleared.
 RoundService.IsSpawningPaused = false
+-- The last boss's ending plays (SetEnding).
+local isEnding = false
 -- What every kill pays is times this (the admins' disco: MatchAbuseService).
 RoundService.KillGold = 1
 -- A run whose story is told by somebody else (the tutorial: TutorialService): it pays its kills as any run does, but
@@ -194,6 +209,8 @@ RoundService.OnRoundKilled = Signal.new()
 RoundService.OnRoundStarted = Signal.new()
 -- (round), as the rest opens in place of the countdown before `round` (RestService). No body pours in until EndRest.
 RoundService.OnRestStarted = Signal.new()
+-- (round), as the console puts the run in front of `round`: whatever its waves before would have left is so now (DeepService).
+RoundService.OnJumped = Signal.new()
 
 local prepareEndsAt = 0
 -- TimeCore.GameClock the squad's shares are next counted and paid at (stepShares).
@@ -209,6 +226,16 @@ local wavesHeldUntil = 0
 -- Whoever holds a boss whose way is done (HoldBossArrival), by their word.
 local bossHolders: { [string]: true } = {}
 local EVENTS_HOLD = "Events"
+-- The holds that let go at once when nothing is left to fight (IsWaitingForEvent): an event's, and a loaner's (LoanerService).
+local ENDS_EARLY: { [string]: true } = table.freeze({ [EVENTS_HOLD] = true, Loaner = true })
+-- How many of the waves' bodies stand before another pours in (CapPour), nil for as many as fit.
+local pourCap: number? = nil
+-- The seconds between two that pour in under it (0: as fast as ever), and when the next may (TimeCore.GameClock).
+local pourEvery, nextPourAt = 0, 0
+-- Those over it are owed again until this (thinCrowd, TimeCore.GameClock), and who goes under for it by when they are under.
+local thinUntil = 0
+local nextThinAt = 0
+local goingBack: { [jecs.Entity<any>]: number } = {}
 -- The run's mission's data, for its bosses.
 local mission: TData.TMission? = nil
 -- Whether a rest owed waits (HoldRestArrival).
@@ -249,9 +276,13 @@ local steadyRuns: { [number]: vector } = {}
 -- asks), and the surges on their way: the bodies gone under for them and how many of the wave's owed come with them.
 local paces: { [Player]: director.TPlayer } = {}
 local wavePour = 1
+-- What a body's Gold is times in a wave made smaller for newcomers (fight), so the wave pays the same; and the part of a
+-- coin its kills are still owed.
+local bodyWorth, coinOwed = 1, 0
 -- How many times a solo wave's rate the waves spawn at: the newest one's squad's (RoundCore.GetSquadScale).
 local squadPour = 1
--- How many of each type that comes on set rounds (TEnemy.Visits) are owed and not come yet, by data id.
+-- How many of each type that comes on set rounds (TEnemy.Visits), or for the first time (oweVisits), are owed and not come
+-- yet, by data id.
 local visitsOwed: { [number]: number } = {}
 type TSurge = { Player: Player, RiseAt: number, Bodies: { jecs.Entity<any> }, Owed: number }
 local surges: { TSurge } = {}
@@ -283,11 +314,24 @@ type TWay = {
 	Seconds: number,
 	IsDone: boolean,
 	BossRound: number,
+	-- The console filled it (FillWay), whatever wave is on.
+	IsForced: boolean,
 }
-local WAY_STUB: TWay = { Number = 1, StartRound = 0, Needed = 0, Kills = 0, Seconds = 0, IsDone = false, BossRound = 0 }
+local WAY_STUB: TWay = {
+	Number = 1,
+	StartRound = 0,
+	Needed = 0,
+	Kills = 0,
+	Seconds = 0,
+	IsDone = false,
+	BossRound = 0,
+	IsForced = false,
+}
 local way: TWay = table.clone(WAY_STUB)
 -- The game clock the way's seconds were last counted to, moved every frame.
 local wayClockAt = 0
+-- How many of the next countdowns after a clear are done away with (Rush).
+local rushesLeft = 0
 -- The bosses of this run that have fallen, and the rounds one came in (their clears pay its Gems; no event comes in
 -- them).
 local bossesFallen = 0
@@ -298,6 +342,36 @@ local bossGemsPaid: { [number]: boolean } = {}
 local roundSizes: { [number]: number } = {}
 local sentWayNumber, sentWayKills, sentWayNeeded = -1, -1, -1
 local nextWayAt = 0
+-- The run past wave 20 for who stays (DeepCore), told as the run begins: whether it has it, and what makes the waves of a
+-- squad behind the pace smaller. The game seconds of waves fought; those the newest wave opened at, its number and the
+-- share of its bodies that came; the seconds the waves have lately taken and what the model's player takes them in; and
+-- how many times its own Gold a body of the newest wave is worth.
+type TDeep = {
+	IsOn: boolean,
+	Seconds: number,
+	OpenedAt: number,
+	OpenedRound: number,
+	Share: number,
+	Took: number,
+	Model: number,
+	Worth: number,
+	-- The difficulties the crowd hunts by and the fight is paced by, from wave to wave (director.Raised): nil as chosen.
+	Cunning: string?,
+	Pressure: string?,
+}
+local DEEP_STUB: TDeep = {
+	IsOn = false,
+	Seconds = 0,
+	OpenedAt = 0,
+	OpenedRound = 0,
+	Share = 1,
+	Took = 0,
+	Model = 0,
+	Worth = 1,
+	Cunning = nil,
+	Pressure = nil,
+}
+local deep: TDeep = table.clone(DEEP_STUB)
 
 local function isAutoSkip(player: Player): boolean
 	local profile = DatabaseService.Get(player)
@@ -310,9 +384,10 @@ function RoundService.IsBossTime(): boolean
 	return way.IsDone or next(bosses) ~= nil or next(loneBosses) ~= nil
 end
 
--- Whether a boss came in `round` this run: a boss comes in whatever wave is on as its way fills.
+-- Whether a boss came in `round` this run, or is to: a boss comes in whatever wave is on as its way fills, but on a map with
+-- the deep waves on its own wave alone.
 function RoundService.IsBossRound(round: number): boolean
-	return bossRounds[round] == true
+	return bossRounds[round] == true or (deep.IsOn and round == DeepCore.BossWave(way.Number))
 end
 
 -- How many of this run's bosses have fallen.
@@ -377,6 +452,13 @@ local function countVotes(): (number, number)
 	return count, needed
 end
 
+-- The next `count` waves cleared are followed at once, with no countdown: whoever holds a loan (LoanerService) has it for
+-- seconds, and the first waves are gone in less. A wave skipped keeps its countdown, or a squad on auto-skip would have a
+-- pile of waves on it.
+function RoundService.Rush(count: number)
+	rushesLeft = count
+end
+
 -- Bodies still to kill across the open rounds, spawned or still to come, bosses included.
 local function countRemaining(): number
 	local remaining = 0
@@ -385,6 +467,11 @@ local function countRemaining(): number
 	end
 
 	return remaining
+end
+
+-- The waves' bodies still to kill, and how many the newest wave brought.
+function RoundService.WaveLeft(): (number, number)
+	return countRemaining(), roundSizes[RoundService.Round] or 0
 end
 
 local function getBoss(bossNumber: number): TData.TEnemy?
@@ -439,18 +526,49 @@ local function checkVotes()
 	RoundService.Prepare(RoundService.Round + 1)
 end
 
--- The types that come on set rounds (TEnemy.Visits) owed to `round` as it opens, on top of any still held back.
+-- The types owed to `round` as it opens, on top of any still held back: one that comes on set rounds (TEnemy.Visits), and one
+-- of each drawn type whose first wave it is, as a rare one's own draw may leave it unseen for waves (a Nest Walker's first
+-- wave had none half the time).
 local function oweVisits(round: number)
 	for _, enemyData in ALL_ENEMIES do
 		local visits = enemyData.Visits
-		if not visits or round < visits.From or (round - visits.From) % visits.Every ~= 0 then continue end
-		if not RoundCore.IsOnMap(enemyData, RoundService.MapName) or not SwitchesCore.IsEnemyOn(enemyData) then
+		local isDue = if visits
+			then round >= visits.From and (round - visits.From) % visits.Every == 0
+			else round == enemyData.IntroRound and enemyData.SpawnWeight > 0 and not enemyData.IsBoss
+		if not isDue or not RoundCore.IsOnMap(enemyData, RoundService.MapName) then continue end
+		if not SwitchesCore.IsEnemyOn(enemyData) then continue end
+		if not visits then
+			visitsOwed[enemyData.Id] = 1
 			continue
 		end
 		-- Never more than may stand at once: a player who skips waves is not sent a queue of them.
 		visitsOwed[enemyData.Id] =
 			math.min((visitsOwed[enemyData.Id] or 0) + (if round >= visits.TwoFrom then 2 else 1), visits.Most)
 	end
+end
+
+-- How many of the `size` bodies of `round` come, on a map with the deep waves: fewer for a squad behind the pace, each worth
+-- as much more, so that its boss is on its wave and the way there is not long.
+local function sizeForPace(round: number, size: number): number
+	-- The last wave's time, against the model's for as many of its bodies. The first waves are mostly walking.
+	local last = deep.OpenedRound
+	if last >= Tune.PACE_FROM and last == round - 1 and not bossRounds[last] then
+		local took = deep.Seconds - deep.OpenedAt - RoundCore.PREPARE_SECONDS
+		deep.Took = deep.Took * Tune.PACE_KEPT + math.max(took, 0)
+		deep.Model = deep.Model * Tune.PACE_KEPT + DeepCore.ModelSeconds(last) * deep.Share
+	end
+	local share: number = DeepCore.Surge(round)
+	if deep.Model > 0 then
+		local pace = math.max(deep.Took / deep.Model, 0.1)
+		share = DeepCore.WaveShare(round, way.Number, way.Seconds, pace, RoundCore.PREPARE_SECONDS)
+	end
+	local count = math.max(math.floor(size * share + 0.5), 1)
+	deep.OpenedAt = deep.Seconds
+	deep.OpenedRound = round
+	deep.Share = count / size
+	-- The surge's bodies after a stay pay as any other, and a squad brought fewer is paid for those too.
+	deep.Worth = math.max(size * DeepCore.Surge(round) / count, 1)
+	return count
 end
 
 -- Opens the fight for RoundService.Round, beside any round a skip left open.
@@ -461,7 +579,21 @@ local function fight()
 	local pool: { TData.TEnemy } = {}
 	-- Sized for the players who are playing (an idle one brings no bigger wave), and poured in as much faster.
 	local squad = squadShare.Squad(Players:GetPlayers())
-	local toSpawn = RoundCore.GetCount(round, squad)
+	local whole = RoundCore.GetCount(round, squad)
+	local toSpawn = if newcomers.AreAll() then NewcomerCore.Bodies(round, whole) else whole
+	bodyWorth = whole / toSpawn
+	local bossDamage = damageScale
+	if deep.IsOn then
+		toSpawn = sizeForPace(round, toSpawn)
+		local moreHealth, moreDamage = DeepCore.WaveScales(round)
+		healthScale *= moreHealth
+		damageScale *= moreDamage
+		local cunning, pressure = DeepCore.Sharper(round)
+		local hunts = director.Raised(RoundService.Difficulty, cunning)
+		if hunts ~= (deep.Cunning or RoundService.Difficulty) then EnemyMovementService.SetDifficulty(hunts) end
+		deep.Cunning = hunts
+		deep.Pressure = director.Raised(RoundService.Difficulty, pressure)
+	end
 	squadPour = RoundCore.GetSquadScale(squad)
 	uncountedRounds[#uncountedRounds + 1] = { Round = round, Size = toSpawn }
 	roundSizes[round] = toSpawn
@@ -475,6 +607,7 @@ local function fight()
 		Alive = 0,
 		HealthScale = healthScale,
 		DamageScale = damageScale,
+		BossDamage = bossDamage,
 		SpeedScale = speedScale,
 		Pool = pool,
 		PoolWeight = RoundCore.GetPool(round, RoundService.MapName, ALL_ENEMIES, pool),
@@ -564,6 +697,7 @@ end
 -- clears the bodies first (EnemiesService.ClearAll).
 local function resetTo(round: number)
 	RoundService.Stop()
+	deep.IsOn = DeepCore.IsOn(RoundService.MapName)
 	RoundService.LastCleared = round - 1
 	bossesFallen = (round - 1) // RoundCore.BOSS_EVERY
 	way.Number = bossesFallen + 1
@@ -574,6 +708,15 @@ local function resetTo(round: number)
 		roundSizes[skipped] = size
 		way.Kills += size
 	end
+end
+
+-- The console's `deep`: the run stands in front of `round` with nothing open, as at the end of the rest before it, until
+-- whoever asked lets it go on (EndRest). The caller clears the bodies first.
+function RoundService.HoldAt(round: number)
+	resetTo(round)
+	RoundService.Round = round
+	RoundService.State = ERoundState.Resting
+	spawnAccumulator = 0
 end
 
 -- The console's `rest`: the rest after a boss opens now, as if one had just fallen and its wave was cleared, in front
@@ -601,6 +744,16 @@ end
 -- owe one with either about; the waves go on meanwhile.
 function RoundService.HoldRestArrival(isHeld: boolean)
 	isRestHeld = isHeld
+end
+
+-- The last boss's ending plays (DeepService's TheEnd): nothing pours in, what its waves still owed is let go of, and they are not
+-- over, nor the rest open, until it is done.
+function RoundService.SetEnding(isOn: boolean)
+	isEnding = isOn
+	if not isOn then return end
+	for _, open in openRounds do
+		open.ToSpawn = 0
+	end
 end
 
 -- The rest is over: the countdown before the round it opened in front of.
@@ -640,8 +793,21 @@ function RoundService.HoldBossArrival(isHeld: boolean, holder: string?)
 	end
 end
 
--- Whether the wave is fought out and stays open for an event alone: nothing of it stands or is still to pour in, and its boss
--- waits for the event (HoldBossArrival) and for nothing else.
+-- The number in the run of the boss due in the wave being fought and not here yet, and whether anything but the tide (DeepService),
+-- which holds a giant while it tells of him, keeps him away. nil: none is due.
+function RoundService.BossDue(): (number?, boolean)
+	for _, open in openRounds do
+		if not open.IsBossPending then continue end
+		for holder in bossHolders do
+			if holder ~= "Tide" then return open.BossNumber, true end
+		end
+		return open.BossNumber, false
+	end
+	return nil, false
+end
+
+-- Whether the wave is fought out and stays open for an event or a loaner alone: nothing of it stands or is still to pour in,
+-- and its boss waits for them (HoldBossArrival) and for nothing else. Both can be on: each asks this and ends, neither waiting on the other.
 function RoundService.IsWaitingForEvent(): boolean
 	if RoundService.State ~= ERoundState.Fighting or next(loneBosses) ~= nil or countOwed() > 0 then return false end
 	local isHeld = false
@@ -650,8 +816,8 @@ function RoundService.IsWaitingForEvent(): boolean
 		if open.IsBossPending and open.BossAt == math.huge then isHeld = true end
 	end
 	if not isHeld then return false end
-	for holder in bossHolders do
-		if holder ~= EVENTS_HOLD then return false end
+	for each in bossHolders do
+		if not ENDS_EARLY[each] then return false end
 	end
 	return true
 end
@@ -695,6 +861,7 @@ end
 local function openRun()
 	RoundService.LastCleared = 0
 	table.clear(lateJoiners)
+	deep.IsOn = DeepCore.IsOn(RoundService.MapName)
 	RoundService.OnRunBegan:Fire()
 end
 
@@ -711,6 +878,8 @@ function RoundService.Stop()
 	table.clear(roundOf)
 	table.clear(bosses)
 	table.clear(burrowing)
+	table.clear(goingBack)
+	pourCap, pourEvery, nextPourAt, thinUntil = nil, 0, 0, 0
 	flowWatch = crowdFlow.NewWatch()
 	table.clear(reusableFlowCounts)
 	table.clear(steadyRuns)
@@ -724,12 +893,15 @@ function RoundService.Stop()
 	table.clear(uncountedRounds)
 	uncountedKills = 0
 	way = table.clone(WAY_STUB)
+	if deep.Cunning then EnemyMovementService.SetDifficulty(RoundService.Difficulty) end
+	deep = table.clone(DEEP_STUB)
 	bossesFallen = 0
 	table.clear(bossRounds)
 	table.clear(bossGemsPaid)
 	table.clear(roundSizes)
 	sentWayNumber, sentWayKills, sentWayNeeded = -1, -1, -1
 	wavesHeldUntil = 0
+	rushesLeft = 0
 	setRestOwed(false)
 	-- The next run's clock starts over: a time left from this one would keep the boss's way and the bodies left unsent
 	-- until the new run had lasted as long.
@@ -742,6 +914,7 @@ end
 -- The console's `wave`: the run goes on from `round`'s countdown (resetTo).
 function RoundService.JumpTo(round: number)
 	resetTo(round)
+	RoundService.OnJumped:Fire(round)
 	RoundService.Prepare(round)
 end
 
@@ -781,7 +954,7 @@ end
 
 -- The difficulty's director tune.
 local function paceTune(): director.TDirectorTune
-	return director.ByDifficulty[RoundService.Difficulty] or director.ByDifficulty.Normal
+	return director.ByDifficulty[deep.Pressure or RoundService.Difficulty] or director.ByDifficulty.Normal
 end
 
 local function paceOf(player: Player): director.TPlayer
@@ -863,16 +1036,18 @@ function RoundService.PickSpawnPosition(minRadius: number, maxRadius: number): v
 	return pickSpawnPosition(minRadius, maxRadius)
 end
 
--- Room for `count` more bodies now, for an event (PlanEvents.md section 10): past the cap, wave bodies are taken out
--- (no death, no pay, no kill counted) and put back in their wave's queue, to come on again later from its ring. At the
--- cap there are always wave bodies, so it always takes one; never a boss. Best first: one no client holds and far from
--- every player, then one out of every camera and far, then any other, and last one winding up a blow (its warning is
--- on the floor); the farthest first within each. Returns whether `count` bodies fit now (false only with no wave body
--- alive: a console horde).
-function RoundService.MakeRoom(count: number): boolean
-	local missing = EnemiesService.GetCount() + count - EnemiesService.MAX_ALIVE
-	if missing <= 0 then return true end
+-- A wave's body is taken out (no death, no pay, no kill counted) and put back in its wave's queue. Off the round before the
+-- removal, so OnEnemyRemoving counts no kill: the body is owed again, not gone.
+local function putBack(enemyEntity: jecs.Entity<any>)
+	local open = roundOf[enemyEntity]
+	roundOf[enemyEntity] = nil
+	open.Alive -= 1
+	open.ToSpawn += 1
+	EnemiesService.Remove(enemyEntity, true)
+end
 
+-- `missing` of the waves' bodies are put back. Which: MakeRoom.
+local function takeBack(missing: number)
 	table.clear(reusableRootPositions)
 	for _, rootPart in CharactersQuery do
 		reusableRootPositions[#reusableRootPositions + 1] = rootPart.Position
@@ -918,16 +1093,54 @@ function RoundService.MakeRoom(count: number): boolean
 		end
 		-- Taken: under every tier, so the next pick passes it.
 		reusableTiers[best] = -2
-		local enemyEntity = reusableRecycled[best]
-		local open = roundOf[enemyEntity]
-		-- Off the round before the removal, so OnEnemyRemoving counts no kill: the body is owed again, not gone.
-		roundOf[enemyEntity] = nil
-		open.Alive -= 1
-		open.ToSpawn += 1
-		EnemiesService.Remove(enemyEntity, true)
+		putBack(reusableRecycled[best])
 	end
+end
+
+-- Room for `count` more bodies now, for an event (PlanEvents.md section 10): past the cap, wave bodies are taken out
+-- (no death, no pay, no kill counted) and put back in their wave's queue, to come on again later from its ring. At the
+-- cap there are always wave bodies, so it always takes one; never a boss. Best first: one no client holds and far from
+-- every player, then one out of every camera and far, then any other, and last one winding up a blow (its warning is
+-- on the floor); the farthest first within each. Returns whether `count` bodies fit now (false only with no wave body
+-- alive: a console horde).
+function RoundService.MakeRoom(count: number): boolean
+	local missing = EnemiesService.GetCount() + count - EnemiesService.MAX_ALIVE
+	if missing > 0 then takeBack(missing) end
 
 	return EnemiesService.GetCount() + count <= EnemiesService.MAX_ALIVE
+end
+
+-- How many more of the waves' bodies the cap lets come now.
+local function capRoom(): number
+	local most = pourCap
+	if not most then return math.huge end
+	local crowd = 0
+	for _, open in openRounds do
+		crowd += open.Alive
+	end
+	for enemyEntity in bosses do
+		if roundOf[enemyEntity] then
+			crowd -= 1
+		end
+	end
+	return most - crowd
+end
+
+-- Whether the cap lets another in now.
+local function canPour(): boolean
+	return capRoom() > 0 and (pourEvery <= 0 or TimeCore.GameClock >= nextPourAt)
+end
+
+-- No more than `most` of the waves' bodies are let stand at once from now on, nil for as many as fit: what is owed is owed until
+-- there is room (a giant's fight on platforms, where nobody can run from a crowd). `every`: the seconds between two that come meanwhile
+-- (none: as fast as ever). `thinSeconds`: those over it already are owed again within so long (thinCrowd).
+function RoundService.CapPour(most: number?, every: number?, thinSeconds: number?)
+	pourCap, pourEvery = most, every or 0
+	if thinSeconds then
+		thinUntil = TimeCore.GameClock + thinSeconds
+	elseif not most then
+		thinUntil = 0
+	end
 end
 
 local function track(open: TOpenRound, enemyEntity: jecs.Entity<any>?)
@@ -970,12 +1183,12 @@ local function spawnBosses()
 
 		local playerCount = #Players:GetPlayers()
 		local bossHealth = RoundCore.GetBossHealthScale(open.Round, playerCount)
-		local enemyEntity = BossIntroService.Arrive(boss.Id, bossHealth, open.DamageScale)
+		local enemyEntity = BossIntroService.Arrive(boss.Id, bossHealth, open.BossDamage)
 		if not enemyEntity then
 			-- Nowhere to stage it (nobody standing): the old way in, on the spawn ring.
 			local position = pickSpawnPosition()
 			if not position then continue end
-			local _, entity = EnemiesService.Spawn(boss.Id, position, bossHealth, open.DamageScale, 1)
+			local _, entity = EnemiesService.Spawn(boss.Id, position, bossHealth, open.BossDamage, 1)
 			enemyEntity = entity
 		end
 
@@ -1007,8 +1220,8 @@ local function nextBody(open: TOpenRound): TData.TEnemy?
 	if next(visitsOwed) ~= nil and not RoundService.IsBossTime() then
 		for dataId, owed in visitsOwed do
 			local enemyData = ENEMIES[dataId]
-			local visits = enemyData.Visits
-			if not visits or EnemiesService.CountOf(dataId) >= visits.Most then continue end
+			local most = if enemyData.Visits then enemyData.Visits.Most else enemyData.MostAlive
+			if most and EnemiesService.CountOf(dataId) >= most then continue end
 			visitsOwed[dataId] = if owed > 1 then owed - 1 else nil
 			return enemyData
 		end
@@ -1133,7 +1346,7 @@ local function spawnBodies(dt: number)
 
 	spawnAccumulator += TimeCore.GetDeltaTime(dt) * RoundCore.SPAWNS_PER_SECOND * wavePour * squadPour
 	for _, open in openRounds do
-		while spawnAccumulator >= 1 and open.ToSpawn > 0 and EnemiesService.HasRoom() do
+		while spawnAccumulator >= 1 and open.ToSpawn > 0 and EnemiesService.HasRoom() and canPour() do
 			local position = pickSpawnPosition(nil, nil, true)
 			local enemyData = if position then nextBody(open) else nil
 			if not enemyData or not position then break end
@@ -1141,13 +1354,14 @@ local function spawnBodies(dt: number)
 			local _, enemyEntity =
 				EnemiesService.Spawn(enemyData.Id, position, open.HealthScale, open.DamageScale, open.SpeedScale, form)
 			track(open, enemyEntity)
+			nextPourAt = TimeCore.GameClock + pourEvery
 			spawnAccumulator -= 1
 			open.ToSpawn -= 1
 		end
 	end
 
 	-- Held at the cap: no banked burst for the moment room opens.
-	if not EnemiesService.HasRoom() then spawnAccumulator = math.min(spawnAccumulator, 1) end
+	if not EnemiesService.HasRoom() or not canPour() then spawnAccumulator = math.min(spawnAccumulator, 1) end
 end
 
 -- The standing player nearest `position` (an index into the roots gathered, `count` of them) and the flat distance.
@@ -1220,6 +1434,81 @@ local function takeUnder(enemyEntity: jecs.Entity<any>, now: number)
 	end
 end
 
+-- What is up over the cap goes, a few at a time (CapPour): the farthest that nobody sees at once, and the rest under the floor as
+-- the crowd does, evenly over the time there is. Nobody near dead goes: whose kill it is has earned it.
+local function thinCrowd()
+	local now = TimeCore.GameClock
+	local under = 0
+	for enemyEntity, at in goingBack do
+		if now < at then
+			under += 1
+			continue
+		end
+		goingBack[enemyEntity] = nil
+		if roundOf[enemyEntity] then putBack(enemyEntity) end
+	end
+	if now >= thinUntil or now < nextThinAt then return end
+	nextThinAt = now + Tune.THIN_SECONDS
+	local over = -capRoom() - under
+	if over <= 0 then return end
+
+	local count = gatherRoots()
+	local clearSq = Tune.RECYCLE_CLEAR_STUDS * Tune.RECYCLE_CLEAR_STUDS
+	local found = 0
+	for enemyEntity in roundOf do
+		if bosses[enemyEntity] or burrowing[enemyEntity] then continue end
+		local instanceId = EnemyWorld:get(enemyEntity, Components.InstanceId)
+		local position = EnemyWorld:get(enemyEntity, Components.Position)
+		local enemyData = EnemyWorld:get(enemyEntity, Components.Data)
+		if not instanceId or not position or not enemyData then continue end
+		local health = EnemyWorld:get(enemyEntity, Components.CurrentHealth) or 0
+		local full = EnemyWorld:get(enemyEntity, Components.MaxHealth) or 0
+		if health < full * Tune.THIN_HEALTH then continue end
+		local _, distance = nearestRoot(position, count)
+		local view = EnemiesCore.ViewSphere(enemyData)
+		local isUnseen = distance * distance >= clearSq
+			and not (
+				AOIService.IsShown(instanceId)
+				and AOIService.IsSeen(instanceId, position.x, position.y + view.x, position.z, view.y)
+			)
+		if not isUnseen and not isTakeable(enemyEntity) then continue end
+		found += 1
+		reusableRecycled[found] = enemyEntity
+		reusableTiers[found] = if isUnseen then 1 else 0
+		reusableDistancesSq[found] = distance
+	end
+
+	-- Of those seen, as many as keep it even to the end.
+	local passes = math.max(math.ceil((thinUntil - now) / Tune.THIN_SECONDS), 1)
+	local seenLeft: number? = nil
+	for _ = 1, math.min(over, found) do
+		local best, bestTier, bestDistance = 0, -1, -1
+		for i = 1, found do
+			local tier, distance = reusableTiers[i], reusableDistancesSq[i]
+			if tier > bestTier or (tier == bestTier and distance > bestDistance) then
+				best, bestTier, bestDistance = i, tier, distance
+			end
+		end
+		reusableTiers[best] = -2
+		local enemyEntity = reusableRecycled[best]
+		over -= 1
+		if bestTier == 1 then
+			putBack(enemyEntity)
+			continue
+		end
+		local left = seenLeft or math.ceil((over + 1) / passes)
+		if left <= 0 then return end
+		seenLeft = left - 1
+		local enemyData = EnemyWorld:get(enemyEntity, Components.Data) :: TData.TEnemy
+		local seconds = enemyData.BurrowSeconds or EnemiesCore.BURROW_SECONDS
+		crowdFlow.Forget(flowWatch, enemyEntity)
+		EnemiesService.Burrow(enemyEntity, seconds)
+		-- Under for good: it is not brought up again.
+		burrowing[enemyEntity] = math.huge
+		goingBack[enemyEntity] = now + seconds
+	end
+end
+
 local function countNear()
 	nearCount += 1
 end
@@ -1274,7 +1563,10 @@ end
 local function riseSurge(surge: TSurge)
 	gatherRoots()
 	local index = table.find(reusableRootPlayers, surge.Player)
-	local room = EnemiesService.MAX_ALIVE - EnemiesService.GetCount()
+	local room = math.min(
+		EnemiesService.MAX_ALIVE - EnemiesService.GetCount(),
+		if pourEvery > 0 then 0 else math.max(capRoom(), 0)
+	)
 	local owed = if index then math.min(surge.Owed, room) else 0
 	local total = #surge.Bodies + owed
 	table.clear(reusableSpots)
@@ -1345,7 +1637,7 @@ local function stepPaces(count: number, now: number)
 		local phase = pace.Phase
 		local isSurge = director.Step(pace, tune, Tune.FLOW_SECONDS, now, nearCount)
 		if pace.Phase ~= phase then ServerNetworkRounds.Pace.Fire(player, PHASE_CODES[pace.Phase]) end
-		local tactics = director.TacticsOf(pace, tune, RoundService.Difficulty)
+		local tactics = director.TacticsOf(pace, tune, deep.Cunning or RoundService.Difficulty)
 		EnemyMovementService.SetTargetTactics(reusableRootIds[i], tactics)
 		if isSurge and SwitchesCore.IsSystemOn(ESystems.Burrowing) then startSurge(player, at, count) end
 		pour = math.max(pour, director.Pour(pace, tune))
@@ -1455,8 +1747,14 @@ local function tellOpened(player: Player, difficultyIndex: number?)
 end
 
 local function payClear(round: number)
-	local gold, gems, xpPercent =
-		RoundCore.GetClearRewards(round, bossRounds[round] and not bossGemsPaid[round], bossesFallen)
+	local gold, gems, xpPercent = RoundCore.GetClearRewards(round, bossesFallen)
+	if deep.IsOn then
+		gems *= DeepCore.GemsScale(round)
+	end
+	-- A boss that left without a kill still pays, and any other's: a giant's own are for beating him.
+	if bossRounds[round] and not bossGemsPaid[round] then
+		gems += RoundCore.GetBossKillGems()
+	end
 	local key = RoundService.RecordKey
 	local isUnsaved = unsavedRun.IsOn
 
@@ -1503,7 +1801,7 @@ local function payBossGems(round: number, enemyEntity: jecs.Entity<any>)
 	local chest = if position and enemyData
 		then Vector3.new(position.x, position.y + EnemiesCore.AimShape(enemyData).x, position.z)
 		else nil
-	local gems = RoundCore.GetBossKillGems()
+	local gems = RoundCore.GetBossKillGems(if enemyData then enemyData.Id else nil)
 
 	for _, player in Players:GetPlayers() do
 		local paid = EconomyService.AddGameplayGems(player, gems, EEconomySources.Wave)
@@ -1525,7 +1823,14 @@ local function clearFinished()
 	end
 
 	-- A clear's listeners may have ended the run.
-	if RoundService.State == ERoundState.Fighting then RoundService.Prepare(RoundService.Round + 1) end
+	if RoundService.State ~= ERoundState.Fighting then return end
+	if rushesLeft > 0 and not isRestOwed and wavesHeldUntil == 0 then
+		rushesLeft -= 1
+		RoundService.Round += 1
+		fight()
+		return
+	end
+	RoundService.Prepare(RoundService.Round + 1)
 end
 
 -- A boss's `gold` (whole coins), split evenly among everybody who fought it (ChestsCore.FairShare past BOSS_PART, a
@@ -1563,6 +1868,15 @@ EnemiesService.OnEnemyDied:Connect(function(position: vector, enemyData: TData.T
 	local isJackpot = not enemyData.IsBoss and random:NextNumber() < jackpotChance
 	local jackpot = if isJackpot then RoundCore.JACKPOT_GOLD else 1
 	local worth = RoundCore.GetKillGold(enemyData, RoundService.Round) * RoundService.KillGold
+	-- What a smaller wave leaves out is on the bodies that come: never on a boss.
+	if not enemyData.IsBoss then
+		worth *= deep.Worth
+	end
+	if bodyWorth ~= 1 and not enemyData.IsBoss then
+		local exact = worth * bodyWorth + coinOwed
+		worth = math.floor(exact)
+		coinOwed = exact - worth
+	end
 	local whole = math.floor(worth * greed * jackpot + 0.5)
 	-- Only what the body is worth to anybody is shared: what the killer's own passives and luck add is all theirs, so
 	-- nobody's Gold from kills is ever multiplied by a teammate's.
@@ -1586,8 +1900,37 @@ local function wayNeeded(): number
 	return way.Needed
 end
 
--- How full the way is (RoundCore.GetWayShare), and the bodies it takes.
+-- The same on a map with the deep waves: every wave up to the boss's, and half of his own, so he comes in the middle of it.
+-- The waves not opened yet at the share of the newest.
+local function deepNeeded(): number
+	if way.Needed > 0 then return way.Needed end
+	local squad = squadShare.Squad(Players:GetPlayers())
+	local bossRound = DeepCore.BossWave(way.Number)
+	-- The newest's share, without what is its own alone (the surge after a stay).
+	local surge = DeepCore.Surge(math.max(deep.OpenedRound, 1))
+	local function sizeOf(round: number): number
+		local own = DeepCore.Surge(round)
+		return roundSizes[round] or RoundCore.GetCount(round, squad) * deep.Share / surge * own
+	end
+	local needed = sizeOf(bossRound) / 2
+	for round = way.StartRound + 1, bossRound - 1 do
+		needed += sizeOf(round)
+	end
+	way.Needed = math.max(math.ceil(needed), 1)
+	return way.Needed
+end
+
+-- How full the way is (RoundCore.GetWayShare), and the bodies it takes. On a map with the deep waves by its waves alone, and
+-- never full before the boss's own is on.
 local function wayShare(): (number, number)
+	if deep.IsOn then
+		local needed = deepNeeded()
+		local share = way.Kills / needed
+		if RoundService.Round < DeepCore.BossWave(way.Number) and not way.IsForced then
+			share = math.min(share, Tune.WAY_SHORT)
+		end
+		return share, needed
+	end
 	local needed = wayNeeded()
 	return RoundCore.GetWayShare(way.Kills, needed, way.Seconds, way.Number), needed
 end
@@ -1607,7 +1950,8 @@ end
 -- rules, whoever holds him included. Whether it was filled: not with one due or up already, nor with no wave to come in.
 function RoundService.FillWay(): boolean
 	if way.IsDone or RoundService.IsScripted or RoundService.State == ERoundState.Idle then return false end
-	way.Kills = wayNeeded()
+	way.IsForced = true
+	way.Kills = if deep.IsOn then deepNeeded() else wayNeeded()
 	checkWay()
 	return way.IsDone
 end
@@ -1630,6 +1974,7 @@ end
 EnemiesService.OnEnemyRemoving:Connect(function(enemyEntity: jecs.Entity<any>, isKilled: boolean)
 	loneBosses[enemyEntity] = nil
 	burrowing[enemyEntity] = nil
+	goingBack[enemyEntity] = nil
 	crowdFlow.Forget(flowWatch, enemyEntity)
 	local open = roundOf[enemyEntity]
 	if not open then return end
@@ -1753,7 +2098,11 @@ RunService.Heartbeat:Connect(function(dt: number)
 	wayClockAt = now
 	local isWaves = state == ERoundState.Preparing or state == ERoundState.Fighting
 	if isWaves and not way.IsDone and next(loneBosses) == nil and not RoundService.IsScripted then
-		way.Seconds += elapsed
+		-- Not while the waves are held back (a giant's lava running back): no squad is slow for that.
+		if not pourCap then
+			way.Seconds += elapsed
+			deep.Seconds += elapsed
+		end
 		checkWay()
 	end
 	if state ~= ERoundState.Idle and not RoundService.IsScripted then sendWay() end
@@ -1787,7 +2136,8 @@ RunService.Heartbeat:Connect(function(dt: number)
 		return
 	end
 
-	if not RoundService.IsSpawningPaused and next(loneBosses) == nil then
+	if thinUntil > 0 or next(goingBack) ~= nil then thinCrowd() end
+	if not RoundService.IsSpawningPaused and not isEnding and next(loneBosses) == nil then
 		spawnBosses()
 		spawnBodies(dt)
 		flowCrowd(dt)
@@ -1803,7 +2153,7 @@ RunService.Heartbeat:Connect(function(dt: number)
 
 	-- The last few are shown to everyone wherever they are, so the HUD's outline can lead the party to them.
 	if remaining > 0 and remaining <= RoundCore.LAST_SHOWN then EnemiesService.ShowToEveryone() end
-	clearFinished()
+	if not isEnding then clearFinished() end
 end)
 
 return Ignis.Register(RoundService)

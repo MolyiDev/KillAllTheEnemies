@@ -249,6 +249,8 @@ local Tune = table.freeze({
 	-- A body killed into its Death clip: frozen this close to the clip's end (a track that runs out drops its pose),
 	-- lying there this long, then sinking at SINK_SPEED.
 	DEATH_HOLD_MARGIN = 0.05,
+	-- A giant's Death clip this far off the game's clock is put back on it.
+	DEATH_DRIFT = 0.08,
 	DEATH_LINGER = 3,
 	DEATH_CORPSES = 4,
 	-- A creature's (TEnemy.IsCreature): as many as this at once, lying this long.
@@ -332,8 +334,11 @@ EnemiesController.Creatures = {
 	-- Bodies whose clips play however far they stand (KeepPosed).
 	Kept = {} :: { [number]: true },
 }
--- What state each boss in armor is in (EnemiesService.SetState), from when it is shown until it is gone.
+-- What state each boss in armor and each giant is in (EnemiesService.SetState), from when it is shown until it is gone.
 EnemiesController.BossStates = {} :: { [number]: number }
+-- The bodies that are parts of a giant or of what he threw (GiantCore.IsPart: his prisms, his hands), by data id: BossController's to
+-- draw, each with its state above.
+EnemiesController.GiantParts = {} :: { [number]: number }
 -- (instanceId, dataId): a scene has taken a living body's place (TakeBody).
 EnemiesController.OnBodyTaken = require(ReplicatedStorage.Packages.Signal).new()
 -- os.clock() of the local player's last kill, by anything they dealt, for the screen's edge (HudController).
@@ -424,6 +429,7 @@ local Tomb = {
 	-- Each rig's bones by name (mummyMoves' BoneOf), weak so a destroyed rig's go with it.
 	Bones = setmetatable({}, { __mode = "k" }) :: { [Model]: { [string]: Bone } },
 }
+Tomb.IsGiantPart = require(ReplicatedStorage.Shared.Core.GiantCore).IsPart
 -- The crowd's looping clips (idles, walks) started out of step, one table so the main chunk stays under Luau's 200
 -- locals: each one started whose length was not known yet (a clip still loading reports 0) and the share of it it is
 -- owed to start at, and its functions (Of, Play, Step), defined below.
@@ -559,7 +565,7 @@ type TCorpse = {
 	sinkDepth: number,
 	highlight: Highlight?,
 	flashRemaining: number,
-	-- How far the ash has come over it (Tune.CORPSE_ASH_SECONDS); -1 until its flash is spent.
+	-- How far the ash has come over it (Tune.CORPSE_ASH_SECONDS); -1 until its flash is spent, 2 for one it never comes over.
 	ashShare: number,
 	-- A body the Spatula batted falls under the flight's own gravity (SpatulaCore), the one the server bowls along.
 	gravity: number?,
@@ -612,6 +618,8 @@ type TClipCorpse = {
 	white: number?,
 	-- How fast it goes under, when not at SINK_SPEED.
 	sinkSpeed: number?,
+	-- A giant's: the game's clock as it began, which its clip is held to.
+	began: number?,
 	-- One that goes over in one piece (Tomb.Topple): the pose it stood in, held on its bones, and no clip.
 	stiffPose: { [Bone]: CFrame }?,
 }
@@ -883,8 +891,9 @@ local function getTemplate(enemyData: TData.TEnemy, key: number, isAhead: boolea
 	-- The server's position is the FEET; a skinned body deforms about its MeshPart's centre, half a body up.
 	groundLifts[key] = CFrame.new(0, template:GetExtentsSize().Y / 2, 0)
 	-- A creature's Root rests on its floor, which its mesh may hang over or go under (the Web Spinner, the Rock Worm);
-	-- a body in armor's stands under more than itself, its armor's height is none of its own.
-	if enemyData.IsCreature or (enemyData.Boss and enemyData.Boss.Armor) then
+	-- a body in armor's stands under more than itself, its armor's height is none of its own; a giant's Root is at his waist.
+	local kit = enemyData.Boss
+	if enemyData.IsCreature or (kit and (kit.Armor or kit.Giant)) then
 		local mesh = template.PrimaryPart
 		groundLifts[key] = CFrame.new(0, mesh.Position.Y - mesh.Root.WorldPosition.Y, 0)
 	end
@@ -1837,6 +1846,7 @@ local function forgetId(instanceId: number)
 	legRigs[instanceId] = nil
 	EnemiesController.Bosses[instanceId] = nil
 	EnemiesController.BossStates[instanceId] = nil
+	EnemiesController.GiantParts[instanceId] = nil
 	Tomb.Gaits[instanceId] = nil
 	Tomb.Taken[instanceId] = nil
 end
@@ -1982,6 +1992,10 @@ local function stepCorpseHighlight(corpse: TCorpseFlash, dt: number)
 	if remaining > 0 then
 		highlight.FillTransparency = 1 - remaining / Tune.FLASH_TIME
 		return
+	end
+	if corpse.ashShare > 1 then
+		corpse.ashShare = 1
+		highlight.FillTransparency = 1
 	end
 	if corpse.ashShare >= 1 then return end
 	if corpse.ashShare < 0 then highlight.FillColor = corpse.ashColor or Tune.CORPSE_ASH_COLOR end
@@ -2173,6 +2187,11 @@ local function removeEnemy(
 				groundLifts[rigKeyOf(enemyData, instanceId)]
 			)
 			else nil
+		-- A giant's stones, eyes and Heart go out one by one: no ash over them, or they are gone from the first moment.
+		-- Its hands and its ending go by the clock, and the frame of the kill is a long one: so does its clip.
+		if clipCorpse and enemyData.Boss and enemyData.Boss.Giant then
+			clipCorpse.ashShare, clipCorpse.began = 2, TimeCore.GameClock
+		end
 		if clipCorpse and isCreature then
 			clipCorpse.lingers = Tune.CREATURE_LINGER
 			local feet = (cframe :: CFrame).Position
@@ -2445,8 +2464,11 @@ local function addEnemy(instanceId: number, dataId: number, position: Vector3, i
 	-- A creature's form is its state (EnemiesService.SetState), never a standard.
 	if enemyData.IsCreature then
 		EnemiesController.Creatures.Added:Fire(instanceId, enemyData, position, form, isArriving)
-	elseif enemyData.Boss and enemyData.Boss.Armor then
+	elseif enemyData.Boss and (enemyData.Boss.Armor or enemyData.Boss.Giant) then
 		EnemiesController.BossStates[instanceId] = form
+	elseif Tomb.IsGiantPart(dataId) then
+		EnemiesController.BossStates[instanceId] = form
+		EnemiesController.GiantParts[instanceId] = dataId
 	else
 		Tomb.Banners.Add(instanceId, enemyData, form)
 	end
@@ -2897,6 +2919,10 @@ local function update(dt: number)
 			track:AdjustSpeed(timeScale)
 		end
 		if gameDt <= 0 then continue end
+		if corpse.began and not corpse.isHeld and track.Length > 0 then
+			local at = math.min(TimeCore.GameClock - corpse.began, track.Length - Tune.DEATH_HOLD_MARGIN)
+			if math.abs(track.TimePosition - at) > Tune.DEATH_DRIFT then track.TimePosition = at end
+		end
 		if not corpse.isHeld then
 			if track.Length > 0 and track.TimePosition >= track.Length - Tune.DEATH_HOLD_MARGIN then
 				track:AdjustSpeed(0)

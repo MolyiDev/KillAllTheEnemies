@@ -1,4 +1,4 @@
--- A first run's button lessons (HudController/Lessons) played against scripted runs: the real module on stand-ins of the
+-- A first run's one line of GOOBER's (HudController/Lessons) played against scripted runs: the real module on stand-ins of the
 -- Controllers it reads, a HUD step every 0.1 s.
 --   lune run tools/lune/lessons.luau "$PWD"
 -- Run after changing Lessons, what it waits for (init's watch) or hudLocks.
@@ -23,22 +23,12 @@ local function play(seconds: number, script: (t: number, world: any) -> ())
 	local shownAt: { [string]: number } = {}
 	local isLocked = false
 	local world = {
-		Health = { HurtAt = -math.huge, UpgradeAskedAt = -math.huge, UpgradeDeniedAt = -math.huge },
-		-- Alone, a vote skips at once and Votes never says so (seen in a playtest): only the press does.
-		Match = { Round = 1, Votes = 0, VotedAt = -math.huge, VotedRound = 0 },
-		Slots = {
-			{ UsedAt = -math.huge, DeniedAt = -math.huge },
-			{ UsedAt = -math.huge, DeniedAt = -math.huge },
-			{ UsedAt = -math.huge, DeniedAt = -math.huge },
-		},
-		Profile = { IsAutoSkip = false },
-		CanSkip = true,
-		IsReady = false,
-		AskedItem = "",
+		Match = { Round = 1 },
+		Gun = 0,
 		GoldDeniedAt = -math.huge,
 		IsBusy = false,
 		IsHidden = false,
-		-- Another's line said over the lesson's.
+		-- Another's line said over his.
 		Say = nil :: any,
 	}
 	local function note(what: string)
@@ -96,12 +86,8 @@ local function play(seconds: number, script: (t: number, world: any) -> ())
 		Destroy = function() end,
 	}
 	local modules: { [string]: any } = {
-		AbilityController = { Slots = world.Slots },
-		ProfileController = world.Profile,
 		DialogueController = dialogue,
-		HealthController = world.Health,
 		MatchController = world.Match,
-		AbilityColumn = { CHARGE_LEFT = 300, RIGHT = 212 },
 		Spotlight = {
 			New = function()
 				return light
@@ -151,28 +137,18 @@ local function play(seconds: number, script: (t: number, world: any) -> ())
 	local chunk = luau.load(luau.compile(source), { debugName = "Lessons", environment = env, injectGlobals = true })
 	local Lessons = chunk()
 	local lessons = Lessons.New({
-		CanSkip = function()
-			return world.CanSkip
-		end,
-		AskedItem = function()
-			return world.AskedItem
-		end,
 		GoldDeniedAt = function()
 			return world.GoldDeniedAt
 		end,
-		Abilities = { { Slot = 1 }, { Slot = 2 } },
-		Ultimate = {
-			Slot = 3,
-			IsReady = function()
-				return world.IsReady
-			end,
-		},
 	}, {
 		IsBusy = function()
 			return world.IsBusy
 		end,
 		IsHidden = function()
 			return world.IsHidden
+		end,
+		GunToBuy = function()
+			return world.Gun
 		end,
 	})
 	lessons.Begin(clock)
@@ -206,102 +182,70 @@ local function count(log: { string }, what: string): number
 	return total
 end
 
--- A run as a new player plays it: a wave every 20 s, hurt at 6 s, a skip in wave 5.
-local plain = play(160, function(t, world)
+-- Never the Gold for it: he says nothing, and only the Gold packs come in, at their wave.
+local poor = play(140, function(t, world)
 	world.Match.Round = 1 + t // 20
-	if t >= 6 and world.Health.HurtAt < 0 then world.Health.HurtAt = 106 end
-	if t >= 95 and world.Match.VotedRound == 0 then
-		world.Match.VotedAt, world.Match.VotedRound = 195, 5
-	end
 end)
-print("    " .. table.concat(plain, "\n    "))
-check(count(plain, "say") == 5, "each of the five said once")
-check(at(plain, "open Health") :: number >= 6, "HEALTH waits for the first blow")
-check(math.floor((at(plain, "open Ability2") :: number) / 20) == 1, "the second ability in wave 2")
-check(math.floor((at(plain, "open Skip") :: number) / 20) == 3, "SKIP WAVE in wave 4")
-check(math.floor((at(plain, "open Ultimate") :: number) / 20) == 4, "the ultimate in wave 5")
-check(at(plain, "open AutoSkip") :: number > 98, "AUTO-SKIP after a skip")
-check(math.floor((at(plain, "open GoldPacks") :: number) / 20) == 5, "the Gold packs in wave 6")
-check(count(plain, "say") == count(plain, "leave") + count(plain, "taken"), "every arrow leaves")
-check(count(plain, "say") == count(plain, "hush"), "every line ends")
+check(#poor == 1 and (at(poor, "open GoldPacks") :: number) >= 100, "no Gold for a gun: only the packs, in wave 6")
 
--- All due at once (somebody who comes in late): one at a time, never two within the gap.
-local late = play(90, function(_, world)
-	world.Match.Round = 12
-	world.Health.HurtAt = 101
+-- The Gold covers it at 20 s and it is never bought: said 10 s later, once more 40 s after that, then no more.
+local slow = play(200, function(t, world)
+	world.Gun = if t >= 20 then 7 else 0
 end)
-local says: { number } = {}
-for _, line in late do
-	local time = string.match(line, "^(%S+) say")
-	if time then table.insert(says, tonumber(time) :: number) end
-end
-local least = math.huge
-for index = 2, #says do
-	least = math.min(least, says[index] - says[index - 1])
-end
-check(#says == 4 and least > 11, `late: one after another, {least} s apart at the least`)
+print("    " .. table.concat(slow, "\n    "))
+check(math.abs((at(slow, "say") :: number) - 30) < 0.3, "10 s after the Gold covers it")
+check(count(slow, "say") == 2, "twice a gun, no more")
+check(count(slow, "leave") == 2 and count(slow, "hush") == 2, "the arrow and the line leave each time")
 
--- Pressed before its turn: in at once and unsaid.
-local eager = play(60, function(t, world)
-	world.Match.Round = 1 + t // 20
-	if t >= 3 then world.Slots[2].UsedAt = 103 end
+-- Bought before he speaks: nothing. The next one covered is a gun of its own, its id lower or not.
+local quick = play(100, function(t, world)
+	world.Gun = if t < 10 then 0 elseif t < 18 then 7 elseif t < 60 then 0 else 3
 end)
-check((at(eager, "open Ability2") :: number) < 3.3 and at(eager, "say A second") == nil, "used by its key: in, unsaid")
+check(count(quick, "say") == 1 and math.abs((at(quick, "say") :: number) - 70) < 0.3, "bought in time: only the next")
+local both = play(200, function(t, world)
+	world.Gun = if t < 80 then 7 else 3
+end)
+check(count(both, "say") == 4, "two guns let be: twice each")
 
--- Pressed while it is explained: taken at once.
-local pressed = play(30, function(t, world)
-	if t >= 2 then world.Health.HurtAt = 102 end
-	if t >= 4 then world.Health.UpgradeAskedAt = 104 end
+-- Bought while he says it, or the Gold gone on something else and back: the line goes at once, and he waits again.
+local bought = play(40, function(t, world)
+	world.Gun = if t < 11 then 7 else 0
 end)
-check((at(pressed, "taken") :: number) < 4.3, "pressed while explained: it goes")
+check((at(bought, "taken") :: number) < 11.3 and count(bought, "hush") == 1, "bought while he says it: it goes")
+local spent = play(200, function(t, world)
+	world.Gun = if t >= 5 and t < 9 then 0 else 7
+end)
+check(math.abs((at(spent, "say") :: number) - 19) < 0.3 and count(spent, "say") == 2, "Gold spent and back: 10 s anew")
 
--- A squadmate votes in wave 1 of a squad: the button is there at once, its line in its turn.
-local squad = play(30, function(t, world)
-	world.Match.Votes = if t >= 1 then 1 else 0
-	world.IsBusy = t < 10
+-- Something else told of, a scene over his line, another's line over it.
+local busy = play(60, function(t, world)
+	world.Gun = 7
+	world.IsBusy = t < 40
 end)
-check(
-	(at(squad, "open Skip") :: number) < 1.3 and (at(squad, "say Too easy") :: number) > 11,
-	"a squadmate's vote: in at once, said later"
-)
-
--- Something else told of all along: nothing is said (HEALTH, never needed by wave 5, comes in by itself). Then a scene over a lesson, and another's line over one.
-local busy = play(60, function(_, world)
-	world.Match.Round = 6
-	world.IsBusy = true
+check((at(busy, "say") :: number) > 41.3, "busy: he waits for a quiet moment")
+local scene = play(80, function(t, world)
+	world.Gun = 7
+	world.IsHidden = t >= 11 and t < 20
 end)
-check(#busy == 1 and at(busy, "open Health") ~= nil, "busy: nothing is said")
-local scene = play(20, function(t, world)
-	world.Match.Round = 2
-	world.IsHidden = t >= 3
-end)
-check((at(scene, "leave") :: number) < 3.3 and count(scene, "hush") == 1, "a scene: the arrow and the line go")
+check((at(scene, "leave") :: number) < 11.3 and count(scene, "say") == 3, "a scene over it, unread: it does not count")
 local isSaid = false
-local over = play(8, function(t, world)
-	world.Match.Round = 2
-	if t >= 3 and not isSaid then
+local over = play(16, function(t, world)
+	world.Gun = 7
+	if t >= 12.5 and not isSaid then
 		isSaid = true
 		world.Say(3)
 	end
 end)
 check(
-	(at(over, "leave") :: number) < 3.3 and count(over, "hush") == 0,
+	(at(over, "leave") :: number) < 12.8 and count(over, "hush") == 0,
 	"another's line: the arrow goes, the line stays"
 )
 
--- HEAL ALL stands where the arrow would: a lesson waits for it to go, one it comes over goes and is said again, and
--- HEALTH, on the other side, minds neither.
-local heal = play(40, function(t, world)
-	world.Match.Round = 2
-	world.Health.HurtAt = 101
-	world.AskedItem = if t < 18 or (t >= 19 and t < 22) then "Heal" else ""
+-- A buy refused brings the Gold packs in at once.
+local refused = play(10, function(t, world)
+	if t >= 3 then world.GoldDeniedAt = 103 end
 end)
-check((at(heal, "say That hurt") :: number) < 3, "HEAL ALL up: HEALTH is said")
-check(
-	(at(heal, "say A second") :: number) > 18 and count(heal, "say A second") == 2,
-	"HEAL ALL up: the rest wait, and one cut short is said again"
-)
-check(count(heal, "say") == count(heal, "leave"), "and every arrow leaves")
+check((at(refused, "open GoldPacks") :: number) < 3.3, "a buy refused: the packs are there")
 
 print(if failed == 0 then "All right." else `{failed} failed`)
 process.exit(if failed == 0 then 0 else 1)

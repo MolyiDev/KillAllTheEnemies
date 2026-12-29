@@ -23,6 +23,7 @@ local bodyFit = require(script.Parent.Parent.Utils.bodyFit)
 local jointWrites = require(script.Parent.Parent.Utils.jointWrites)
 local gunGrips = require(script.Parent.Parent.Utils.gunGrips)
 local kitLayers = require(script.Parent.Parent.Utils.kitLayers)
+local wholeTool = require(script.Parent.Parent.Utils.wholeTool)
 local wornEquipment = require(script.Parent.Parent.Utils.wornEquipment)
 local wornLooks = require(script.Parent.Parent.Utils.wornLooks)
 local targetHits = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.targetHits)
@@ -129,8 +130,8 @@ local function pieceOf(handle: BasePart, name: string, outAxis: Vector3, unit: n
 end
 
 local function newHeld(character: Model, tool: Tool, gun: TData.TGun): THeld?
-	local handle = tool:FindFirstChild("Handle")
-	if not handle or not handle:IsA("BasePart") then return nil end
+	local handle = wholeTool(tool)
+	if not handle then return nil end
 	local torso = character:FindFirstChild("Torso") :: BasePart?
 	local surfaces = {}
 	local cells: { { BasePart } } = { {}, {}, {} }

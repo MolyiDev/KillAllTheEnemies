@@ -343,6 +343,7 @@ for _, name in
 		"EquipmentDropsService",
 		"EventsService",
 		"FeatsService",
+		"LoanerService",
 		"MutationService",
 		"RelicsService",
 		"RunAnalyticsService",
@@ -577,6 +578,17 @@ local function down(player: any)
 	CharacterService.OnCharacterDied:Fire(bodies[player], player, nil)
 end
 H.Stub(SERVICES .. "CharacterService", CharacterService)
+-- Nothing of what comes after wave 20: its ground and its giants have checks of their own (deepfloor.luau, giant.luau).
+H.Stub(SERVICES .. "DeepService", {
+	FallSeconds = function()
+		return 0
+	end,
+	Stay = function()
+		return false
+	end,
+	Reset = function() end,
+})
+H.Stub("ServerScriptService/Server/Utils/coreGiant", {})
 
 -- ============================== The services themselves ==============================
 
@@ -707,6 +719,7 @@ local function bossUp(): any
 end
 
 -- A run from its start, `size` players: the screens lifted, the opening (if any) not yet played.
+local newcomers = H.require("ServerScriptService/Server/Utils/newcomers")
 local function newRun(name: string, size: number, mission: string?)
 	where = name
 	while players[1] do
@@ -716,6 +729,7 @@ local function newRun(name: string, size: number, mission: string?)
 	RoundService.Stop()
 	RestService.Reset()
 	EnemiesService.ClearAll()
+	newcomers.Clear()
 	MatchService.State = MatchService.EMatchState.Waiting
 	TimeCore.SetTimeScale(1)
 	TimeCore.Reset()
@@ -778,6 +792,8 @@ function CharacterService.Revive(player: any)
 	World:delete(bodies[player])
 	standBody(player, vector.create(0, ArenaCore.FlatY + 3, 0))
 	CharacterService.OnCharacterReady:Fire(nil, player)
+	-- Where it stands, as the game's says.
+	return vector.create(0, ArenaCore.FlatY + 3, 0)
 end
 local function load(player: any)
 	heard["Game.GameLoaded"](player)
@@ -940,9 +956,58 @@ check(
 )
 down(players[1])
 down(players[2])
+run(4)
+check(MatchService.State == MatchService.EMatchState.Running, "new players: no free revive with both down")
+down(players[1])
+down(players[2])
 run(1)
-check(MatchService.State == MatchService.EMatchState.Ended, "no wipe with both down")
+check(MatchService.State == MatchService.EMatchState.Ended, "no wipe with both down again")
 MatchService.SupposedPlayers = 0
+
+-- A new player's free revive (NewcomerCore): the squad's, once nobody stands, once a run.
+local function fought(name: string, runsBegun: { number })
+	newRun(name, #runsBegun)
+	for index, begun in runsBegun do
+		profiles[players[index]].EarlyRuns = begun
+	end
+	startRun()
+	run(PodCore.ARRIVAL_SECONDS + 10)
+	check(RoundService.State == RoundService.ERoundState.Fighting, "no first wave")
+end
+local function areUp(): boolean
+	return CharacterService.CountAlive() == #players and MatchService.State == MatchService.EMatchState.Running
+end
+for _, squad in { { 0 }, { 2 }, { 0, 0 }, { 3, 1 }, { 3, 3, 3, 2 } } do
+	fought(`free revive of {table.concat(squad, ", ")}`, squad)
+	for index = 1, #players - 1 do
+		down(players[index])
+	end
+	run(3)
+	check(#squad == 1 or CharacterService.CountAlive() == 1, "up again with one still standing")
+	down(players[#players])
+	run(0.5)
+	check(
+		CharacterService.CountAlive() == 0 and MatchService.State == MatchService.EMatchState.Running,
+		"up too soon, or over"
+	)
+	run(3)
+	check(areUp(), "not everybody up")
+	check(count("Game.ReviveBlast") == #players, "not a blast each")
+	check(count("Game.MatchEnded") == 0 and count("Game.MatchResumed") == 0, "the results were shown")
+	for _, player in players do
+		down(player)
+	end
+	run(3)
+	check(MatchService.State == MatchService.EMatchState.Ended, "a second free revive")
+end
+for _, squad in { { 3 }, { 3, 3 } } do
+	fought(`no free revive of {table.concat(squad, ", ")}`, squad)
+	for _, player in players do
+		down(player)
+	end
+	run(1)
+	check(MatchService.State == MatchService.EMatchState.Ended, "a free revive for nobody new")
+end
 
 newRun("no mission", 2)
 startRun()

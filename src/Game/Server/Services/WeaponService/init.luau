@@ -2,7 +2,8 @@
 -- A shot is re-cast here from the character's own head with this side's seed and spread, against the arena and the
 -- enemies' aim shapes (EnemiesCore), and pays out as one DamageMultiple per damage figure. The client only says where
 -- it aimed. Each player climbs their own ladder through the run (GunsCore.Ladder, from their lobby loadout), one bought
--- step at a time. A spell (TGun.Spell: the Eye Book's eyes, the Spatula's swing) is no bullet: its module in Spells/
+-- step at a time. One on loan (Lend: GOOBER's, LoanerService) is in hand over the ladder, which goes on underneath and is
+-- what comes back. A spell (TGun.Spell: the Eye Book's eyes, the Spatula's swing) is no bullet: its module in Spells/
 -- deals its shots. A gun
 -- whose shot flies (TGun.ProjectileSpeed, a rocket, or a grenade on its arc: TGun.Lob) is dealt where it stops when it
 -- gets there, so its blast lands on the beat every client draws it. A bolt that jumps (TGun.Chain) goes on from the
@@ -37,6 +38,7 @@ local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local EnemiesCore = require(ReplicatedStorage.Shared.Core.EnemiesCore)
+local LoanerCore = require(ReplicatedStorage.Shared.Core.LoanerCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local domes = require(ReplicatedStorage.GlobalShared.Utils.domes)
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
@@ -45,6 +47,7 @@ local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
 local EnemyWorld = require(ReplicatedStorage.GlobalShared.ECS.Worlds.EnemyWorld)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
 local isRealPoint = require(ReplicatedStorage.GlobalShared.Utils.isRealPoint)
+local lentGuns = require(ReplicatedStorage.GlobalShared.Utils.lentGuns)
 local getCharacterEntityFromPlayer =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterEntityFromPlayer)
 local EEconomySources = require(ReplicatedStorage.Types.Enums.EEconomySources)
@@ -191,6 +194,8 @@ type TArmed = {
 	ShotAt: number,
 	Interval: number,
 	IsPressSpent: boolean,
+	-- A loan run dry: still in the hands, firing nothing (Empty).
+	IsEmpty: boolean?,
 }
 
 type TLoadout = typeof((({} :: any) :: TProfile.TProfile).Loadout)
@@ -212,6 +217,8 @@ local templates: { [string]: Tool | false } = {}
 local loadouts: { [Player]: TLoadout } = {}
 -- The weapon each player (by UserId, so it waits for one who left) bought for this run alone (GiveForRun).
 local runGuns: { [number]: TData.TGun } = {}
+-- The gun each player has on loan (Lend), in their hands over the one their ladder has them on.
+local lent: { [Player]: TData.TGun } = {}
 -- Players holding the aim button (Weapons.Focus), as last relayed. Every client forgets it with the character.
 local focused: { [Player]: true } = {}
 -- The players whose shot is charging (Weapons.Charge), as last told.
@@ -303,6 +310,8 @@ end
 -- What `player`'s loadout level makes of every blow of `gun`, times their run weapon levels; a weapon bought for this
 -- run comes at the top loadout level.
 local function levelScaleOf(player: Player, gun: TData.TGun): number
+	-- A loan's strength is its lender's, whole (lentGuns).
+	if lent[player] == gun then return 1 end
 	local run = GunsCore.RunLevelScale(runLevels[player] or 0)
 	if runGuns[player.UserId] == gun then return LoadoutCore.DamageScale(LoadoutCore.MAX_LEVEL) * run end
 	local loadout = loadouts[player]
@@ -310,24 +319,114 @@ local function levelScaleOf(player: Player, gun: TData.TGun): number
 	return LoadoutCore.DamageScale(level or 1) * run
 end
 
--- The gun `player` holds as they hold it (its level, their passives and marks laid on: PassivesCore.Shape), nil with
--- none: what a piece's trick deals a share of.
-function WeaponService.HeldGun(player: Player): TData.TGun?
-	local entry = armed[player]
-	return if entry then passives.Shape(player, entry.Gun, levelScaleOf(player, entry.Gun)) else nil
+local function ladderOf(player: Player): { GunsCore.TLadderStep }
+	return ladders[player] or GunsCore.STARTER_LADDER
 end
 
--- Hands `player` gun `gunId`, replacing what they held. False when they have no character or the gun has no model.
+-- The gun `player` is on by their own climb, whatever is in their hands: nil before their first (Disarm).
+local function ownGun(player: Player): TData.TGun?
+	if steps[player] == 0 and not chosen[player] then return nil end
+	return GUNS[chosen[player] or ladderOf(player)[steps[player] or 1].Gun]
+end
+
+-- The gun of `player`'s own as they hold it (its level, their passives and marks laid on: PassivesCore.Shape), nil with
+-- none: what a piece's trick deals a share of. Never a loan, whose damage is set for its own way of firing.
+function WeaponService.HeldGun(player: Player): TData.TGun?
+	local entry = armed[player]
+	local gun = if entry and lent[player] then ownGun(player) elseif entry then entry.Gun else nil
+	return if gun then passives.Shape(player, gun, levelScaleOf(player, gun)) else nil
+end
+
+-- Whether `gun` is `player`'s in this run, climbed to yet or not: a step of their ladder (a pad's weapon is its last), or one
+-- the console gave.
+function WeaponService.IsOwn(player: Player, gun: TData.TGun): boolean
+	if chosen[player] == gun.Id then return true end
+	for _, step in ladderOf(player) do
+		if step.Gun == gun.Id then return true end
+	end
+	return false
+end
+
+-- What a loan stands in for: `player`'s own gun and what its level and the run's make of its every blow. nil with none.
+function WeaponService.OwnGun(player: Player): (TData.TGun?, number)
+	local gun = ownGun(player)
+	return gun, if gun then levelScaleOf(player, gun) else 1
+end
+
+-- `gun` is the one on loan to `player` with every blow `damage` times its own, from their next shot.
+local function strengthen(player: Player, gun: TData.TGun, damage: number)
+	lentGuns.Set(player, gun.Id, { Damage = damage, Passives = LoanerCore.PassivesOf(gun) })
+	passives.Reshape(player)
+end
+
+-- `gun` is in `player`'s hands on loan (LoanerService), every blow `damage` times its own, until TakeBack: their ladder,
+-- a pad's weapon and the run's levels go on being bought underneath. False with no standing body, or no model.
+function WeaponService.Lend(player: Player, gun: TData.TGun, damage: number): boolean
+	local entry = armed[player]
+	local characterEntity = if entry then entry.CharacterEntity else getCharacterEntityFromPlayer(player)
+	if not characterEntity or not World:contains(characterEntity) then return false end
+	if not World:has(characterEntity, Tags.Alive) or not getTemplate(gun) then return false end
+
+	lent[player] = gun
+	strengthen(player, gun, damage)
+	return equip(player, characterEntity, gun)
+end
+
+-- The loan in `player`'s hands deals `damage` times its own from here: what it is measured against moved.
+function WeaponService.Relend(player: Player, damage: number)
+	local gun = lent[player]
+	if gun then strengthen(player, gun, damage) end
+end
+
+-- Whether `player` has one on loan.
+function WeaponService.IsLent(player: Player): boolean
+	return lent[player] ~= nil
+end
+
+-- `player`'s loan has run dry: it stays in their hands and fires nothing until TakeBack.
+function WeaponService.Empty(player: Player)
+	local entry = armed[player]
+	if entry and lent[player] then entry.IsEmpty = true end
+end
+
+-- `player`'s loan is over: their own is in their hands again, wherever their climb has it by now. What it fired lands all
+-- the same (a shot keeps the record it was fired with).
+function WeaponService.TakeBack(player: Player)
+	if not lent[player] then return end
+	lent[player] = nil
+	lentGuns.Clear(player)
+	passives.Reshape(player)
+
+	local entry = armed[player]
+	local gun = ownGun(player)
+	if not entry or not gun or not World:contains(entry.CharacterEntity) then return end
+	if World:has(entry.CharacterEntity, Tags.Alive) then equip(player, entry.CharacterEntity, gun) end
+end
+
+-- Hands `player` gun `gunId`, replacing what they held (a loan too, which is over). False when they have no character or
+-- the gun has no model.
 function WeaponService.Equip(player: Player, gunId: number): boolean
 	local gun = GUNS[gunId]
 	if not gun then return false end
 	chosen[player] = gunId
+	if lent[player] then
+		lent[player] = nil
+		lentGuns.Clear(player)
+		passives.Reshape(player)
+	end
 	local characterEntity = getCharacterEntityFromPlayer(player)
 	return characterEntity ~= nil and equip(player, characterEntity, gun)
 end
 
-local function ladderOf(player: Player): { GunsCore.TLadderStep }
-	return ladders[player] or GunsCore.STARTER_LADDER
+-- `gun`, just reached by `player`, is in their hands: at once, or under a loan as it is taken back. Their client is told
+-- of the step either way, and celebrates it.
+local function handOver(player: Player, characterEntity: jecs.Entity<any>, gun: TData.TGun)
+	local loan = lent[player]
+	if not loan then
+		equip(player, characterEntity, gun)
+		return
+	end
+	ServerNetworkWeapons.Equipped.Fire(player, loan.Id, steps[player] or 1)
 end
 
 -- The wire's ladder of `player`: each step's gun and the look they hold it in.
@@ -441,7 +540,7 @@ function WeaponService.Upgrade(player: Player): boolean
 
 	steps[player] = step
 	chosen[player] = gun.Id
-	equip(player, characterEntity, gun)
+	handOver(player, characterEntity, gun)
 	return true
 end
 
@@ -464,7 +563,7 @@ function WeaponService.GiveForRun(player: Player, gun: TData.TGun)
 	chosen[player] = gun.Id
 
 	local characterEntity = getCharacterEntityFromPlayer(player)
-	if characterEntity and World:has(characterEntity, Tags.Alive) then equip(player, characterEntity, gun) end
+	if characterEntity and World:has(characterEntity, Tags.Alive) then handOver(player, characterEntity, gun) end
 end
 
 -- A new run: everyone back on the first step, the first step's gun in hand, with no run weapon level.
@@ -475,6 +574,11 @@ function WeaponService.ResetRun()
 	end
 	table.clear(steps)
 	table.clear(chosen)
+	for player in lent do
+		lentGuns.Clear(player)
+		passives.Reshape(player)
+	end
+	table.clear(lent)
 	for player in runLevels do
 		passives.Reshape(player)
 		ServerNetworkWeapons.Leveled.Fire(player, 0)
@@ -1140,7 +1244,7 @@ end
 -- narrow the shot's cone.
 ClientNetworkWeapons.Fire.On(function(player: Player, aimPoint: Vector3, isFocused: boolean)
 	local entry = armed[player]
-	if not entry or TimeCore.IsPaused then return end
+	if not entry or entry.IsEmpty or TimeCore.IsPaused then return end
 	if not isRealPoint(aimPoint) then return end
 	local characterEntity = entry.CharacterEntity
 	if not World:contains(characterEntity) or not World:has(characterEntity, Tags.Alive) then return end
@@ -1177,7 +1281,8 @@ ClientNetworkWeapons.Fire.On(function(player: Player, aimPoint: Vector3, isFocus
 	end
 	local toAim = aimPoint - origin
 	if toAim.Magnitude < 0.5 then return end
-	local rate = 1 + passives.Get(player, "FireRate")
+	local boost = lentGuns.BoostOf(player, entry.Gun.Id)
+	local rate = 1 + passives.Get(player, "FireRate") + (if boost then boost.Passives.FireRate or 0 else 0)
 	entry.Interval = entry.Gun.FireInterval / rate
 	entry.ShotAt = now
 	entry.IsPressSpent = false
@@ -1243,8 +1348,7 @@ end)
 
 -- A character is armed once every client knows its id, so the gun's shots can name it.
 CharacterService.OnCharacterReady:Connect(function(characterEntity: jecs.Entity<any>, player: Player)
-	if steps[player] == 0 and not chosen[player] then return end
-	local gun = GUNS[chosen[player] or ladderOf(player)[steps[player] or 1].Gun]
+	local gun = ownGun(player)
 	if gun then equip(player, characterEntity, gun) end
 end)
 
@@ -1267,7 +1371,7 @@ WeaponService.OnDataLoaded = function(player: Player)
 	local entry = armed[player]
 	-- Back in the run they bought a weapon for: it is theirs still.
 	if runGuns[player.UserId] then steps[player] = #ladder end
-	if not entry or chosen[player] or steps[player] == 0 then return end
+	if not entry or lent[player] or chosen[player] or steps[player] == 0 then return end
 	local gun = GUNS[ladder[steps[player] or 1].Gun]
 	if entry.Gun ~= gun or lookOf(player, gun) ~= 0 then equip(player, entry.CharacterEntity, gun) end
 end :: TPlayerEvents.OnDataLoaded
@@ -1290,6 +1394,8 @@ end
 
 WeaponService.OnPlayerDisconnected = function(player: Player)
 	armed[player] = nil
+	lent[player] = nil
+	lentGuns.Clear(player)
 	focused[player] = nil
 	charging[player] = nil
 	chosen[player] = nil

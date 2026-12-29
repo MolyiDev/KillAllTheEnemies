@@ -2,7 +2,7 @@
 
     python3 tools/oldplaces/fetch.py <outdir> <assetId> [assetId ...]
 
-Reads the key from the repo's .env (ROBLOX_CONFIGS_API_KEY_PROD, else ROBLOX_ASSET_DELIVERY_API_KEY) and never prints
+Reads the key from the repo's .env (ROBLOX_OPEN_CLOUD_KEY, else ROBLOX_ASSET_DELIVERY_API_KEY) and never prints
 it. A clothing or decal id comes back as an XML wrapper naming its image id; fetch that id too.
 """
 import gzip
@@ -22,7 +22,7 @@ def env():
             if line and not line.startswith("#") and "=" in line:
                 key, value = line.split("=", 1)
                 values[key.strip()] = value.strip().strip('"').strip("'")
-    for key in ("ROBLOX_CONFIGS_API_KEY_PROD", "ROBLOX_ASSET_DELIVERY_API_KEY"):
+    for key in ("ROBLOX_OPEN_CLOUD_KEY", "ROBLOX_ASSET_DELIVERY_API_KEY"):
         if values.get(key):
             return values[key]
     sys.exit("no asset delivery key in .env")

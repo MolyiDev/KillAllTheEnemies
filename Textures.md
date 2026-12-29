@@ -48,9 +48,9 @@ a dark one shines.
 
 **Measured before EVERY upload** (a new model, a repaint, a skin), from the repo's root:
 
-    python3 tools/models/margins.py <model.fbx> <colour.png> [glow.png]     or   <model.bbmodel>
+    python3 tools/models/margins.py <model.fbx> <colour.png> [glow.png]     or   <model.bbmodel> [map.png ...]
 
-It prints how much of the edges lies beside another colour and fails over 2%. A packed map without margins is at 8 to 25%; it is seen in the game from about 5%. To mend one,
+It prints how much of the edges lies beside another colour, a line for the picture inside a `.bbmodel` and one for each map named after it (named or it is not checked), and fails over 2%. A packed map without margins is at 8 to 25%; it is seen in the game from about 5%. To mend one,
 `--mend <folder>` writes the same FBX and all its maps with margins, with no pixel of the look changed. **A model built again from its kit loses them: this runs last**, on the files that are
 uploaded. Keep the FBX and the maps it wrote: they go up together, one without the other shows the wrong pixels. How it works and what is mended already: Models.md 136.
 

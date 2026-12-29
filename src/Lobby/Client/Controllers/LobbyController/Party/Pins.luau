@@ -530,7 +530,8 @@ function Pins.Build(state: Types.TLobbyState, actions: Types.TLobbyActions): Scr
 		return if isMade() then math.min(state.Now() - state.ChoosingAt(), 2) else 0
 	end)
 	local chosen = derive(function(): number
-		return if isMade() then state.Pads[state.CurrentPad()].Mission() else state.PickMission()
+		local pad = if isMade() then state.Pads[state.CurrentPad()] else nil
+		return if pad then pad.Mission() else state.PickMission()
 	end)
 	-- Everybody but the host is on one badge.
 	local isAgreed = derive(function(): boolean

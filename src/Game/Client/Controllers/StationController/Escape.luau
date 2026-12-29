@@ -59,7 +59,7 @@ export type TArgs = {
 	Run: Boarding.TRun?,
 	Name: string,
 	Say: (text: string, hold: number?) -> (),
-	-- Lift, Clear and Results.
+	-- Shut (its door), Lift, Clear, Dig (scene 13's cut, the station's light just off) and Results.
 	OnBeat: (name: string) -> (),
 	-- The pod's dome, up since it landed (the run went into it): the scene's to burst. Nil: raised at T.DOME.
 	Dome: domeFx.TDome?,
@@ -1396,6 +1396,7 @@ function Escape.Step(escape: TEscape, dt: number): (CFrame, number)
 	-- The commander's last strides in and up, then riding in it: the copy goes with the pod until the cut inside.
 	local rider = escape.Rider
 	if rider and pod and not escape.IsInside then Boarding.StepRider(rider, t, pod.Frame) end
+	if once(escape, "shutBeat", T.SHUT) then args.OnBeat("Shut") end
 	if t >= T.BLAST and t < T.CUT_SPACE then escape.Shake = math.max(escape.Shake, 0.5) end
 
 	-- The planet stood ready under scene 11: made and fetched at the cut, it froze it and came in as a blur.
@@ -1477,7 +1478,10 @@ function Escape.Step(escape: TEscape, dt: number): (CFrame, number)
 		local heap = BossesCore.FindHeap()
 		escape.Dead = if heap then Skull.New(heap) else nil
 	end
-	if once(escape, "dig", T.CUT_DIG) then goOut(escape) end
+	if once(escape, "dig", T.CUT_DIG) then
+		goOut(escape)
+		args.OnBeat("Dig")
+	end
 	-- Cut to black at the height of his heave.
 	if once(escape, "black", T.BLACK) then Overlay.Black(escape.Overlay, 1) end
 	if once(escape, "results", T.RESULTS) then args.OnBeat("Results") end

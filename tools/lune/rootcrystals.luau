@@ -72,6 +72,8 @@ local isBossHeld = false
 local bodies: { [any]: any } = {}
 local held, walls, walled = {}, 0, {}
 local removing, hitting, sent = {}, {}, {}
+-- Every CrystalBroken as it was told.
+local words = {}
 local roots = {}
 
 local function signal(list)
@@ -174,8 +176,9 @@ local modules: { [string]: any } = {
 			Missions = setmetatable({}, {
 				__index = function(_, event)
 					return {
-						FireAll = function()
+						FireAll = function(...)
 							sent[event] = (sent[event] or 0) + 1
+							if event == "CrystalBroken" then table.insert(words, { ... }) end
 						end,
 						Fire = function() end,
 					}
@@ -447,6 +450,48 @@ for run = 1, RUNS do
 		check(next(walled) == nil, "a pit is walled for good")
 		check(Crystals.Done() == stage * 2, `{Crystals.Done()} done after stage {stage}`)
 	end
+	Crystals.Reset()
+	table.clear(bodies)
+	table.clear(walled)
+end
+
+-- The ground goes under a pair (DeepService, a stage coming): both are gone with nothing broken, nothing walled or held for good,
+-- the last pair's no more the mission's end than the first's, and the pair comes again whole.
+for stage = 1, 3 do
+	local function comes(): boolean
+		for _ = 1, 40 do
+			local key = floors[math.random(#floors)]
+			local column = math.round(key / 1000)
+			roots.p1 = { Position = { X = column * CELL, Y = heights[key] + 3, Z = (key - column * 1000) * CELL } }
+			if Crystals.Start(stage) then return true end
+		end
+		return false
+	end
+	check(comes(), `leaving, stage {stage}: no pair came`)
+	for _ = 1, 45 do
+		clock += 0.1
+		Crystals.Step(clock, 0.1)
+	end
+	local before, told = Crystals.Done(), #words
+	Crystals.Leave()
+	check(not Crystals.IsOn(), `leaving, stage {stage}: the pair is still on`)
+	check(Crystals.Done() == before, `leaving, stage {stage}: {Crystals.Done()} done, {before} before`)
+	check(next(held) == nil, `leaving, stage {stage}: floor still held`)
+	for index = told + 1, #words do
+		local word = words[index]
+		check(#word[3] == 0 and #word[4] == 0, `leaving, stage {stage}: somebody is paid`)
+		check(word[5] == false, `leaving, stage {stage}: told as the mission's end`)
+	end
+	check(#words == told + 2, `leaving, stage {stage}: told of {#words - told}`)
+	for _, body in bodies do
+		check(body.Data.Id ~= 21, `leaving, stage {stage}: a crystal's body stands`)
+	end
+	for _ = 1, 80 do
+		clock += 0.1
+		Crystals.Step(clock, 0.1)
+	end
+	check(next(walled) == nil, `leaving, stage {stage}: a pit is walled for good`)
+	check(comes(), `leaving, stage {stage}: the pair never comes again`)
 	Crystals.Reset()
 	table.clear(bodies)
 	table.clear(walled)

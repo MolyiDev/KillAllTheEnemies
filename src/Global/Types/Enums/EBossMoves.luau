@@ -66,6 +66,7 @@
 --   SprayOver   it gives up the Web Storm it is in (nobody is before it, or its shield is owed): no more of it is aimed, and its
 --               clip goes on from its last heave (BossesCore.STORM_OVER), `tempo` times as long as authored.
 --   Wake        the Red Queen, lying dazed, gets up now, over value seconds.
+-- The giants' (GiantUnder and on): Game/Shared/Core/GiantCore says what each one's fields are.
 return table.freeze({
 	Attack = 1,
 	ChargeRun = 2,
@@ -106,4 +107,24 @@ return table.freeze({
 	BreakOff = 37,
 	Wake = 38,
 	SprayOver = 39,
+	GiantUnder = 40,
+	GiantThrow = 41,
+	GiantWell = 42,
+	LavaLies = 43,
+	LavaCools = 44,
+	PoolRises = 45,
+	PoolFalls = 46,
+	HandOff = 47,
+	HeartBare = 48,
+	LightLeg = 49,
+	LightTurns = 50,
+	LavaRing = 51,
+	HandClip = 52,
+	HandCarry = 53,
+	GapRing = 54,
+	PullIn = 55,
+	SlabGone = 56,
+	LightRound = 57,
+	SlabsOver = 58,
+	HammerLine = 59,
 })

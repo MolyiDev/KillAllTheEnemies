@@ -223,7 +223,8 @@ python3 tools/configs/upload.py --names Weapons              how the names are s
 - A wrong name, or one that can never be off, is refused before anything is sent, with the right spelling.
 - **It worked** when the command ends with `verified 1 keys live` and `--live` lists the name. To see it in a live server,
   open its console (backquote) and type `switch`: it prints what that server has off.
-- It needs `lune` on the PATH and the Configs key in `.env` (the tool says which).
+- It asks for the live key's password (`tools/live_key.py`): run it in a terminal of your own. A Claude session runs it through
+  `ask-terminal`. It needs `lune` on the PATH.
 - **The tool will not run** (no lune, or `src` is broken halfway through an edit: it never sends a name it could not
   check): do it by hand in the Creator Hub, Configs, the `Disabled` key: add the name to its kind's list and publish. A
   name spelled wrong there does nothing, and the server's log says so.
@@ -272,6 +273,7 @@ once. A player whose class or weapon is off is told so once a visit, in the line
 | `HostPause` | the host's Roblox menu holds nothing |
 | `BodyWatch` | a body flying or too fast is neither put back nor kept off the boards |
 | `Burrowing` | no monster goes under to come up nearer, and no surges |
+| `Deep` | nothing comes after wave 20: the map stays as it is, bosses come by kills and time as before (a run already going keeps what it began with) |
 | `Tutorial` | new players start in the lobby instead of being sent to the tutorial's run; one already in it plays it out |
 
 **What can never be off:** Human, each tier's starter weapon, the last map and the last difficulty. With every boss of a
@@ -333,7 +335,7 @@ spawns or takes an id from a client asks `SwitchesCore.IsOn` beside `Enabled`.**
   way allows `WAY_TIME_GROWTH`, 1.5, times the one before's seconds). Time runs in countdowns and fights, never in a
   rest or under a console boss. Full, its boss comes in the wave being fought, or in the one a countdown was for
   (`attachBoss`, the countdown cut short as ever), and that wave is a boss round for this run
-  (`RoundService.IsBossRound`: its clear pays `BOSS_ROUND_GEMS`, no event or chest for sale comes in it). Its fall
+  (`RoundService.IsBossRound`: his kill pays `RoundCore.GetBossKillGems`, a giant's his own, no event or chest for sale comes in it). Its fall
   starts the next way after the wave it came in (`endWay`) and owes the rest. **Nothing pours in from the boss's
   coming to the end of that rest** (the user's, 2026-12-17: skipped waves poured into the fight, and before that into
   the extraction): as it arrives `cutOwed` drops what every open wave still owes and shrinks their kill counts to
@@ -341,7 +343,7 @@ spawns or takes an id from a client asks `SwitchesCore.IsOn` beside `Enabled`.**
   and pays before the rest, and the waves go on from the countdown after it. Kills made while a boss is coming or up
   count for no way. **Anything keyed to the boss asks RoundService, never the wave number**: which boss is the run's
   count (`RoundCore.GetBoss(number)`, `RoundService.BossesBeaten`), its health its wave's
-  (`RoundCore.GetBossHealthScale`: a line of its own to wave 40, `BOSS_HEALTH`, then `LATER_BOSS_HEALTH` for every 20 waves past the 20th, never for the bosses before:
+  (`RoundCore.GetBossHealthScale`, its numbers in `GlobalShared`'s `WaveHealthCore`, by which the index shows a giant's health on his wave too: a line of its own to wave 40, `BOSS_HEALTH`, then `LATER_BOSS_HEALTH` for every 20 waves past the 20th, never for the bosses before:
   a squad meeting its bosses early meets more, never tougher ones), and a difficulty opens on its kill
   (`MapsCore.BossBest`: the boss's number times 20 into `TProfile.DifficultyBest`, which saves from before read the
   same; a clear writes nothing there now), **of the run's mission alone** (2026-12-22: `RoundService.MissionName`, set by
@@ -414,7 +416,8 @@ the console gives one (`mission crystals`). A run with none is survival as befor
   the run goes on, the Crystal T-Rex too (the user's: the Spider Queen after him "does not have any sense"), his armor whole again. The one
   answer to "which boss comes next" is `RoundService.NextBoss()` on the server and `Client/Utils/nextBoss.Of()` on the client. A boss with `TEnemy.VersionOf` (the Broken and the Crystal T-Rex) is the T-Rex to
   the orders, the drops and the titles (`DataCore.KindOf`). **The index lists each as itself** (the user's, 2026-12-25): the bosses its missions bring, with a card, kills and
-  a prize of their own (`IndexCore`), and the plain T-Rex, the tutorial's alone, his. Two more things tell them apart:
+  a prize of their own (`IndexCore`), and the plain T-Rex, the tutorial's alone, his. **The four giants past wave 20 have theirs, last, only where `MapsCore.HasDeep()`**:
+  elsewhere they are in no page, total, prize or message to the lobby, whatever a save holds (`IndexCore.ENEMIES`). Two more things tell them apart:
   **each version has an achievement of its own**, BONE TO PICK for the Broken one (he gets away) and EXTINCT for the Crystal one's death (`TProfile.BossFights` counts a version under its own name
   beside the boss's, and every total passes those by), so each waits, out of 100% and off the index's page, until a mission has that version; and the
   analytics log each by its own name, so their fight times never mix.
@@ -987,6 +990,29 @@ user's pick of the new events; its boulder the uploaded model since the same day
   `BoulderRev` at the wake (built to peak on the launch), `BoulderLaunch` at the launch; a cue missing from the bank
   falls back to its stand-in (the bump under the hit, the roar, the skid).
 
+**GOOBER's loaners** (`LoanerService`, `Shared/Core/LoanerCore`, `GlobalShared/Utils/lentGuns`, `LoanerController`; PlanLoaner.md,
+2026-12-28): on wave 3 and every 5 after, every standing player has a capsule come down by them with a weapon that is not theirs,
+about three times theirs for 15 seconds.
+
+- **In hand over the ladder** (`WeaponService.Lend` / `TakeBack`): the ladder goes on underneath. A step, a pad's weapon or a run level
+  bought meanwhile goes through at once (`handOver` tells the client of the step with the loan still the gun, so it is celebrated),
+  the loan is set against it (`Relend`) and it is what comes back. `HeldGun` and `OwnGun` are always the player's own. Dry, it is in
+  hand for `DRY_SECONDS` firing nothing (`Empty`). A fall ends it, a revive arms their own, the console's `Equip` ends it.
+- **What a loan makes of its weapon** is `lentGuns` on both sides: its passives shape it with the worn ones (`passives.Shape`,
+  `wornEquipment.Shape`), its Fire Rate is added where the rate is read (WeaponService's `Fire`, `WeaponController.GetFireRateBonus`), its
+  damage is the server's alone and holds the level of the gun it stands in for. A swing's aim looks as far as the loan makes it reach
+  (`WeaponController`'s `reachOf`).
+- **What comes is picked ahead** and told (`Loaners.Next`): never one of their ladder, one had this run (kept by UserId for who comes back)
+  or a squad mate's; Epic and up only (`LoanerCore.IsLent`), one they do not own in the lobby first, all of them had: from the start again. Looked at again four times a second: bought since, it is picked again.
+- **When**: 1 s after their wave opened with half of it left (`openedWave`, `RoundService.WaveLeft`: a skipped wave counts while its monsters stand),
+  else the next wave; not on a boss's wave, 3 s after a boss, a rest or a scene. An event and the pod come beside it, neither waiting; a Siege's gunner gets
+  theirs off the turret (`late`). While any is out the boss waits (`HoldBossArrival(isHeld, "Loaner")`), and a rest (`EventsService.HoldForLoaner`). With
+  nobody left to shoot and the boss waiting for them alone they run dry at once. The next two waves cleared are followed with no countdown
+  (`RoundService.Rush`, `LoanerCore.RUSHED_WAVES`): wave 3 is 8 monsters, and a charge over an empty map is no gift.
+- **Where**: 7 to 9 studs ahead of where they look, else round them, on level walked floor with room and in sight
+  (`tools/lune/loaners_floor.luau` on a real map). The landing throws the crowd back `PUSH_REACH` studs, unhurt.
+- `Loaner: <weapon>` is noted in the player's visit (VisitsService), to see later whether they keep players.
+
 **The weapon pads** (`WeaponPadService`, `Shared/Core/WeaponPadCore`, `WeaponPadController` and
 `Client/Utils/weaponPadShow`; built 2026-12-15, PlanMonetization.md section 6): a plate on the floor that sells a player a
 last-tier weapon for this run alone, for Robux.
@@ -1309,6 +1335,83 @@ playtest from the server, not yet played through by a person):
   and the PRIZE step punched in its colour; closing banners `SiegeDone`, `SiegeBroken`, `SiegeGone`. Its cues are
   borrowed (`siegeShow`'s `Cue`) until a sound round.
 
+#### DeepService (the map after wave 20; 2026-12-28, headless only: not yet played)
+
+What a squad gets for staying (PlanDeep.md is the plan, `DeepCore` its numbers): after the bosses of waves 20, 40, 60, 80 and 100
+the map comes to its next stage. Lava breaks out of a great pool, ground sinks, rises and topples, the waves get tougher and pay
+more Gems, and from wave 40 the bosses are giants standing in that pool. Only the Spider Cave and the Fossil Dig have it (a map has it
+when it has field files).
+
+- **The gate** is `DeepCore.IsOn(mapName)`: `MapsCore.DEEP.IsLive` (false: on in Studio and the test places alone, `MapsCore.HasDeep`) and the `Deep` switch. RoundService
+  asks it as a run begins and keeps the answer (`deep.IsOn`). Off, every number of a run is as before (run, sim and economy.luau give
+  the same output). A headless tool reads as Studio: `DeepCore.Forced` answers for it.
+- **The ground is data**: `Shared/Fields/<Map>_<stage>.luau`, written by `Assets/effects/core/field/to_luau.py --all` (never by hand),
+  each file the WHOLE of its stage, what stood before it marked `old`. `Shared/Utils/coreField` reads it the same on both sides: where
+  the lava is, when its front gets there, where the ground stands at a time. A later stage's times start at `coreField.LATER`. What the
+  rows mean to the server: `Assets/effects/core/field/SERVER.md`.
+- **A stay**: `RestService.goOn` hands the run to `DeepService.Stay`, which begins the stage and calls back once the grid is baked on it (7.8 s);
+  RoundService stays `Resting` meanwhile, so no pod, event or body comes. `Ground` takes rows away by making them unsolid
+  (never moved or destroyed: the clients find the map's parts by where they stand; Ledges and Posts leave the tree, the bake reads
+  those solid or not) and lays unseen boxes in `Arena.Deep`. All of it is given back by `Reset`, with the grid.
+- **Bodies on ground that moves are their own client's**: `DeepController/Body` lifts this player's with the ground (`GroundAt`) and flies the
+  throw the server asks for (`EDeepActs.Throw`: whoever stands where lava or something heavy is about to come, with no dry
+  floor a step away). The server stands whoever did not move where they were to be. The body is lifted until the last plate lies still
+  (`coreField.StillAt`). A later stage's lava breaks out within a second, so its first look comes at 0.3 s (`DeepCore.Coming.THROWS`).
+- **The burn** (`Lava`): players only, 10% of full health a half second, from the same boxes that are drawn and from the front's own time;
+  a jump over it and dark crust do not burn. The crowd walks on lava, so floods and torn strips change no grid.
+  A giant's own lava burns on the same clock (`DeepService.Burn`), handed to `coreGiant` by `BindField` with `Flood`, `Tear` and `DryFor`.
+- **Whoever sets something down on the map is told**: `mapRoom` refuses spots by lava (`SetLava`), `arenaMap.GiveUp` drops places, map chests
+  sink and stand again elsewhere, weapon pads move, `MapCrystalsService.Drain` keeps drunk crystals from growing back. What keeps nodes over a bake: `navFoot`
+  walls itself again on `ArenaCore.OnBaked`; anything new that keeps a node has to do the same.
+  A mission's drill or crystals still standing leave first (`MissionsService.LeaveGround`, `TMissionKind.Leave`): paying nobody and counted as nothing, they come again.
+- **The later grounds' own rows** (`Ground`): `Plates` (the floor in blocks that come up, solid once they are at their rest; whoever is still inside one is stood on it), `Clear`
+  (floor that slides away: whoever is on it is thrown clear), `Lifted`, `Cut`, and `Shade` (stones up with a level of the flood, gone with `EndFlood`). The Core's flood is
+  `DeepCore.FLOODS` levels and one past them, which is all floor whatever the rows say. The strips a giant tears out are one list for the run (`DeepCore.Tears`).
+- **The tide of a giant's fight** (`DeepService/Tide`, `DeepController/Tide`; `Shared/Utils/coreTide` answers both sides and coreLava the same: platforms, front, curves). It follows the giant himself, whoever
+  brought or took him. **Told** (5 s: `RoundService.BossDue` says one is due, the tide holds him by `HoldBossArrival`): the platforms of the ground's `Course` come up, solid from 2.5 s, whoever
+  is still far is thrown to one. **Rise** (his entrance, on real time, which the match's clocks are not on): the front leaves the pool as his hands come down (`RISES_AT`), over at once with a skip.
+  Everybody is stood on a platform as he comes and again as the match is let go; the downed are moved there too (`CharacterService.FellAt`), what is left of
+  them thrown with them on every client (`EDeepActs.Pile`, `reviveFx.Throw`), and later whoever joins or is stood up. Places 3.5 studs in from a platform's edge go first. **Up**: every
+  floor of the grid burns but a platform. A `sinks` platform stood on for 5 s shakes 1.5 s and is under for 6, never beside another that is, and none while a giant asks (`Hold`).
+  **Fall** (from his last hit, nobody burns): the front runs back out from his fall's blow in 6 s, each platform goes 2.5 s after it has passed, and whoever is on one over lava that stays is thrown to dry floor first.
+  RestService opens the rest after it (`FallSeconds`). The Core's `level` platforms go with his flood; his others stand until his ending is over.
+- **The crowd is kept as small as the platforms bear** (`DeepCore.TideAlive`: how many by giant and players, and the seconds between two that come, `RoundService.CapPour`): his whole wave has poured in by the time he comes, so what is up over it is owed
+  again while he is told of (`thinCrowd`: the far and unseen at once, the rest by the crowd's burrow, nobody under half health; `DeepCore.TIDE_TAKES_BACK`). Another comes for each that dies; nothing from his last hit
+  until his lava has run back, and that time is no slowness of the squad's. The Core's owed are let go of with his ending (`SetEnding`). Checked by `deepwaves.luau` (PLAYERS=1 to 4).
+- **The tide bakes nothing**: a platform's top is within a step of the floor under it, so its nodes are lifted (`coreTide.Restand`: only those of the platforms that changed) and given back to the last number; every node
+  id a chest, a pad, the stall or a crystal keeps stays good. Whatever stands for many waves keeps off `Course` rows (`mapRoom.CanStay`).
+- **The great plates of stages 3 and 4 are let through while his lava lies over them** (`Ground.MovePlates`): a body there is on the floor under the plate, in the lava as it is drawn, and burnt. They
+  stand again 0.7 s after the front has run back past each, as they are drawn, and whoever is in one is stood on it. The crowd's grid keeps their tops.
+- **Whoever stands dry off the platforms while he is up** (a wall top, a rock, a counter) gets a warned burst (`DeepCore.Burst`) under them after `OUT_SECONDS`, and again; one that lands throws them to the nearest platform.
+  In the last of The Core's flood the next is told of as soon as one has landed: nowhere is safe.
+  `DeepService.OutFor` is that time (0 on a platform, in the lava or hopping through it), and the giants aim at them first. All three checked by `deepfloor.luau`.
+- **The last of the flood**: `coreTide.FloodClimb` is how far his lava rises over where it lay (by map, `FLOOD_CLIMBS`: the cave's covers the rock pillar by his ring), what burns on the server and what coreLava draws alike.
+  As it runs back (`Ebb`), the platforms only it took stand again on both sides, those of a lower level stay under. A client's `Tide.Reset` with every stage leaves nothing of the one before.
+- **One bake at a time**: a stage begun or given back drops the bake still going (`dropBake`), and `ArenaCore.Bake` puts out its grid and posts together at its end, so the last ground's grid is always the one that is out.
+  A restart's is spread over frames too (the squad is there); the old grid answers until then.
+- **The stones between two tides** (`Course` rows marked `after` or `waves`) stand over lava that stays: `waves` from when their ground is baked, both again as a tide has fallen back.
+- **One event for all of it** (`Deep.Told`, the game network's last id): what comes later is an act in `EDeepActs`, never an event.
+- **The waves** (RoundService's `deep`): the boss is on his wave exactly, in the middle of it, never by time; a squad slower than the model gets
+  smaller waves for the same Gold (`DeepCore.WaveShare`); each stay raises the bodies' health and damage (never a boss's), how the crowd hunts and how the
+  fight is paced (`director.Raised`), and pays its Gems `DeepCore.GEMS` times over (never a giant's own, `RoundCore`'s `GIANT_GEMS`). Past wave 100 there is no boss, every wave is tougher than the last, and pods come every 20
+  waves with a quiet of 45 s. Balance.md section 9, "After wave 20".
+- **The first five waves after a stay hit hardest** (`DeepCore.Surge`: more bodies, tougher, fading), and the HUD counts to the next way out (`escapeWords`: WAVE 27/40, ESCAPE).
+- **Stage 5 has no ground of its own** (after The Core): `DeepCore.Raw` hands the fourth's, `Field` reads it as lying there for long, and `begin` treats the
+  stage as one asked for at once: nothing moves, throws or stops burning.
+- **What is drawn** is `Client/Utils/coreLava`. Its working copy is `Assets/effects/core/lava/next` (its films run on it): take what `src` has over first (`from_src.py`, by hand where both changed), then
+  `put.sh` writes only the files that differ, what is required first. Pictures' ids by `images.py` from `lava/ids.json`.
+  A stage is built and the one before it cleared a share of a frame at a time (`Pace`, `coreField.Read`'s `wait`, coreLava's `goOn` and `sweep`): a module's `Clear` throws its parts away through `Bin.Throw`, never
+  `Destroy`, and a new loop of a build calls `Pace.Wait`. Done in one frame it held a phone for 145 to 174 ms.
+- **How the tide is drawn** (`coreLava/Engine/Tide` and `Platforms`, by `coreTide`'s curves alone, so any second of it stands by itself). `Lakes/<Map>_<stage>` (written by `lava/tide/lakes.py` from the grid's dump of that
+  ground) has the great lava as it lies (some 40 to 130 slabs, 22.3 on the dig and 3.6 in the cave round him, every other height of floor its own), the 400 pieces its front breaks it in, and the flights of steps
+  it runs down as one slope (a slab a step was a bar of red a step). **Told, nothing that does not burn looks hot**: the floor keeps its own colour, with amber light in its joints and bricks that tremble. The pieces run, the slabs lie
+  in their place in the same frame and colours; what the stage has under them is out of the world meanwhile. A new ground, or another `Sheet`, needs `lakes.py` again. Films: `lava/tide/film.sh`.
+- **The Core's flood over his tide**: what is drawn asks `DeepCore.FLOODS` which level is the last and never the field's rows (they may have some of it): past it every platform goes and the lava climbs
+  (`coreTide.FloodClimb`, by map: the server burns as high; the cave's is high enough to cover its rock pillar). `Engine.Flood` only writes the level down; `stepLevels` hands it on in the frame, with the tide's own word in, for who comes in late is told of the floods first. As it runs back, what only the last one
+  took stands again and what a level of its own took stays under, as the server's do. Check: `tools/lune/deepdrawn.luau`, which plays the server's `Tide`, the client's and the drawing together.
+- **From stage 3 on a rest's boss chests stand where the floor is dry**, up to 60 studs from the shop and not in their row: lava takes a quarter of the floor.
+- Console: `deep <stage>`, `wave`, `boss due` (Commands.md). Check: `tools/lune/deepfloor.luau`, and `STAGE=<n>` before `bosschests.luau` for the chests on a stage's ground.
+
 #### UpgradesService (the run upgrades and the upgrade pod)
 
 PlanEvents.md section 3, built 2026-12-11. **The game never stops for an upgrade**: no pause, no held countdown, no
@@ -1582,6 +1685,90 @@ frame (`Step`); it keeps its state in `TBoss.Rex`. The design is PlanMissions.md
   beside it: whatever means "the round's boss is up" skips that tag. `EnemiesService` never lets one die, and keeps who shot it (`AmbushDamage`).
 - `tools/lune/bossfight.luau` plays the real thing against made up players: `check` for the order of events, a boss's name for how long it
   lasts and what it costs them.
+
+#### coreGiant (the giants of the great pool, `Server/Utils/coreGiant`; 2026-12-28, headless only: not yet played)
+
+The bosses of waves 40, 60, 80 and 100 for a squad that stays (PlanDeep.md section 2; `DeepCore` says which and when, and nothing
+else can bring one: their data is `Enabled = false`). Each design is `Assets/models/Bosses/<Giant>/moves/FIGHT.md`, its rule
+`pick.py`, its beats `clips.json`.
+
+- **`GiantCore`'s header is the contract** with the clients (`BossController/Giant`): every move told, what its fields mean, the
+  state byte, the bodies that stand. Beats and reaches are its tables, one a giant; both sides hit and draw by its functions
+  (`SweepTurn`, `LightTurn`, `CoreLightTurn`, `IsShaded`, `IsBehind`), so change a number there and nowhere else.
+- **`BossService` keeps the body and lends its tools** (`coreGiant.Bind`), as for `redQueen` and `crystalRex`. `TEnemyBoss.Giant` names his
+  kind; one that has it is stepped by `coreGiant.Step` and by no other boss code: no walk, shield, dive, execution or slow.
+  `TEnemy.IsFixed` keeps the crowd's update off him and whatever of his stands.
+- **A kind** (`Kinds/Crystal`, `Molten`, `Shattered`, which is The Core too) is `Types.TKind`: what he keeps, a step a frame, how he
+  chooses, what answers each line in his health, what a broken body of his does, what a late player is told, what goes with him.
+- **Shared**: `Watch` (where each player is and will be, and how long since a blow was laid or landed at them: that wait, not the
+  landed one alone, is what moves are picked by, or whoever dodges all is owed for good), `Pick` (a move's worth), `Blows` (warned
+  shapes), `Lava` (what lies after a blow), `Ways` (**lava never closes the only way out**: the oldest patch cools first, a new one stays
+  out if that is not enough), `Wall` (his body and a prism are gone round by the crowd through `navFoot`, nothing is baked, and
+  stop players by a part no ray finds).
+- **Blows are `EnemyAttacksService` warnings**, a share of the player's own health (`TEnemyAttack.HealthShare`), but for those no warning
+  shape has: the Sweep's band, the Molten Giant's light and rings, the Lock's gaps, The Core's light. The server strikes those itself and
+  the client draws them from the move.
+- **Parts** (`coreGiant.StandPart`) are bodies of their own with a share of his health: grips, prisms, hands, fingers, slabs. NUKE ALL and
+  a mega dap leave them, and only wound him (25% of what he has, twice a super's share).
+- **His health lines** hold him by `Components.HealthStop` until his answer to one is over; `HitShare` is 2 while his Heart is bare.
+- **The Shattered Giant's hands act each by itself**: `think` picks for them, whatever his body does; whatever a hand has still to do
+  hangs on its `Turn` number (`later`), so breaking it undoes all of it. A blow of 55% spares whoever one struck in the last 1.6 s
+  (`graceful`).
+- **A strip is torn where the map has one** (`DeepCore.Tears`, 67 to 142 studs out), the free one nearest whoever's turn it is: its slabs are
+  what is thrown at anybody. The hand flies there and home at `Rip.Speed`, so a far one's `Rip` is told with less than 0 seconds into it.
+- **The field is lent** (`coreGiant.BindField`, from `DeepService`): `Burn`, `Flood`, `EndFlood`, `DryFor`, `Tear`. Without it (a harness, a
+  map with none) his lava burns on its own clock and no floor is torn.
+- **What he costs** (`COST=1` on `giant.luau`: BossService's frame, 600 monsters, four players, lune's native code): 0.007 to 0.025 ms a
+  frame, 2 ms at the worst, when the Molten Giant chooses; the Crystal T-Rex 0.003 and 0.06. Rays are not in it.
+- **The Core's ending** (`DeepService/TheEnd`, 23.6 s of the game from his last hit): nobody is hurt, nothing pours in
+  (`RoundService.SetEnding`, which also holds his wave open), the squad is stood 40 out before him, what is left of the crowd breaks at
+  8.8, the flood runs back at 11, and then his wave is over and the rest owed. One taken off by the console has none.
+- **`Gaps`**: a ring of the Molten Giant's Meltdown has two gaps 90 degrees or more apart, no longer opposite: the middle of each is
+  dry floor from 20 to 70 studs by `DeepService.DryFor`, looked at once as he stands (4 turns a step), and everybody it would strike
+  has 0.4 s to spare to one. With no such pair the ring is not told and does not come. Real floors: `giant.luau` with
+  `FIELD=.../field/<Map>_2.json`.
+- **Whatever of his stands between the eye and the player is seen through** (`coreLava/Engine/Sight`'s limbs, stepped by `Giant`): his arms are meshes of
+  their own (`BoneArmL`, `CrystalArmR`..., split by `rig_fbx.py`), so an arm goes alone, his trunk alone, a loose hand alone, each found by the boxes of its
+  bones (`GiantBoxes`, written by `boxes.py`: run both again for a new shape). A write rebuilds his whole cluster (0.5 ms an arm, 1.0 ms all of him on
+  this PC), so it is one step to `Sight.CLEAR`, held 0.3 s at least; a hand that cages somebody only to `Sight.COVER`: its fingers are shot at.
+- **His sounds** (`Client/Utils/giantSounds`) are a table a giant (`giantCues`): clip, second, name, place, on his effects' clock, with each cue's build
+  taken off; what no clip has (his crystal landing, lava out of the floor) is `giantSounds.At`. The Shattered Giant's and The Core's hands are in clips of
+  their own, so each has a lane beside his body's (`giantSounds.Hand`); what a lane holds (`IsHeld`, the wake's loop) is let go of as its next clip begins,
+  and by a broken-off move, his death and `Clear`. The ground's are `coreLava/Engine/Heard`, on the engine's clock: the eruption, the later stages, the
+  tide with its platforms, the floods, and two that have no end of their own (the loose bricks, the lava on the steps), which `Heard.TideEnd` and
+  `Heard.Clear` end. A late joiner hears only what is still to come, and the rest of the loose bricks. Their bank is fetched by `warmAssets.Ground`
+  as the next ground is made ready. No row, or no line in the bank: silent.
+- **Six lamps** with a giant on the map: `Client/Utils/deepLamps` counts his (`coreGiantFx`, `shatteredCore`, `shatteredWake`) and the
+  landings beside them, and `coreLava`'s `Air` puts out its farthest for as many in the same frame, then `Glow` its own; the places
+  stay free 2 s. A new lamp of a giant's goes on and off by `deepLamps.Turn`.
+- **On platforms** (PlanDeep.md section 8: the tide leaves a ring of them round him, `DeepService.Platforms`, lent with `Hold`) every blow is asked
+  of `Escape` before it is made: can everybody it finds be on dry floor outside it in time, 0.3 s to see it, 22 studs a second on foot and by jump
+  (8.5 studs at most, three quarters of a plain one), 0.6 s to spare by its cells, which is 0.45 by a finer one's. It is asked again as the mark is
+  laid, for they have run on since; what then leaves somebody no way goes elsewhere (a crystal into the lava beside them, a
+  circle or a leg less) or he waits, and whoever a crystal, a Dive or a Lock's ring would find shut in all the same it leaves alone (`Stuck`). On
+  the client the green safe ground (`coreSafe`) lies on the platforms only, and a monster's knock throws straight up, both read from
+  `DeepController.Platforms()`. `Escape` cuts the platforms in cells of 2 studs once for each set of them, and walks them from each player (`IsFair`), against a
+  light that turns (`IsOutrun`), under his pull (`IsOutPulled`) or to a gap round him (`Gaps`). With no platforms all of it is off and he
+  fights as on open floor. What else differs there: his pool drinks up only as far as leaves 45% of the floor (`PoolRises`' `attack` says how
+  far, and the client lays it over the tops); one prism a platform, dry floor behind it for its shade, and a Lighthouse only when everybody can be
+  in one; a Collapse pulls at 8, 6 or 4.5, the hardest they all get clear of, a Lock at 6 or 4 with its gaps where there is floor in reach; a small
+  fist where the big one leaves no way; slabs out of strips already under the lava, none left standing; a Cage opens to dry floor. The
+  last two leave holes of lava under their fists and slabs (`wellUp`), which go dark before a Collapse or a Lock (`Lava.CoolAll`). **Whoever
+  stands dry off the platforms for `DeepCore.Burst.OUT_SECONDS`** (`DeepService.OutFor`, `Watch.Outs`; within 6 of his floor's height) is aimed at
+  first and is left no way out; whoever is in the lava still is, and a ring leaves alone who can reach no floor (`Escape.Lost`).
+  **More of them is more of him**: beside a blow at one, lava comes up under others in the same breath (`GiantWell`: `Geysers.Lay` for the first two,
+  `geysers` in `Kinds/Shattered`, each asked of `Escape` together with the blow it is beside), slabs drop two or four at once, and his health past
+  what every boss gets from a squad is `Kind.Heads` (put on in `coreGiant.Arrive`, by who is on the server then: `TGiant.Party`). The first two send
+  lava up again once a blow has struck, while he rests (`Geysers.After`). Two of these never overlap within 1.6 s of each other. A slab nobody could get
+  out of comes down beside them or in the lava (`slabSpot`), and nothing of the last two lands within 2 of a hole of theirs. The Core has no Cage in the cave (`CAGELESS`).
+- **`LightPlaces`** (by map and by the flood's level, and the islands' own) is written by `ShatteredGiant/client/light_places.py` out of
+  `moves/light.json`, which `ways.py` makes off the map's floor: after a change to either map's floor run both.
+- **The last two on the client** (`BossController/GiantShattered`, one code for both kinds; it also holds this client's own player's pull and
+  the Lock's warning): his hands are rigs of their own (`GiantHands`), no enemy's; the server's `GiantHand` is only what a shot hits.
+  Their clips' roots jump from place to place, so a hand is carried over in the world, after the Animator: the palm goes from where
+  it was seen to where the new clip has it, over the ground or down through it. `GiantEnd` is THE END's camera; the HUD, the dark
+  and the bars are its own, the seconds `DeepService/TheEnd`'s.
+- **From the console**: `wave 40`, `boss due`, then `bossmove <clip>` (the hands': `hunt`, `cage`, `clap`, `rip`, `ray`).
 
 #### BossService (executions)
 
@@ -2468,6 +2655,17 @@ films' mounts (`mounts.sh`), so a change here is filmed as it is.
   camera only after 3 s with no frame, counted in looks while the client runs (`watchLost`: on the clock, a phone back
   from the background lost its intro), stepped at most 0.25 s a frame. Its end pays nothing (its results show no Gems), marks `Tutorial.Step`, turns
   the tutorial off and sends the squad home (`TutorialService.OnFinished`, MatchService).
+- **The story told by its waves** (`TutorialCore.COUNTS_WAVES`, PlanTutorial.md 3a; Studio and the test places, off live until the user has seen it, and with it off nothing below runs).
+  The count is `Utils/storyRun` (`SetWave`: up only, 0 for none, its own `Now` on `UiClock`), drawn by the HUD's own plate (`HudController/Wave`, `Story`). `HudLive` is a kept root
+  (`UiFade.SetKept`), so the plate comes in over the landing, under the letterbox's bar, and stands over the Cannon's prompt; whatever else is in that root and must not show through a kept
+  scene hides itself (`Views`). Waves 1 to 3 are the phases `Wave`, `More` and `Third` (`WAVE_SIZES`; the scan and the funnel's second wave go with the last, `LAST_WAVE`); the stand's are its pours:
+  `planCount` starts a crystal a wave on `TutorialCore.StandWaves`, `hurryCount` brings the next up to 0.4 s sooner by the kills, and `ESteps.Pour`'s second vector carries the wave its burst starts
+  (the network has no id left for an event). The boss's is the client's own, 1.5 s before he comes. `Dusk.Deepen` moves the dusk's light toward violet a wave at a time, only with no scene up:
+  a scene's light puts back what it found, so it is put back on scene 13's cut (`Escape`'s `Dig` beat). `TutorialController/Unrest` is the ground giving way: planned from the field's own crystals,
+  round the pod's dome, clear of Bravo, of the T-Rex's remains and of the commander's way, one length and three bricks a frame. Its bricks are `coreBlocks` (the map's own floor in loose
+  cells, `Warm`ed while the pod is called, stepped by it alone: no giant is ever up here), its light soft Beams laid flat under them, a sheet standing in the air and at most 6 lamps; a stretch
+  with no bricks is only cracked (`SHUT`), as light with none beside it is a line. A cut of the lens puts down what stands before it (`clearView`). About 37 lengths, 156 beams and 70 bricks on
+  High, 120 beams and 60 bricks on Medium, 47 bricks and no lamp on Low; nothing is written between breaths. Out by `Clear`. Filmed by `Assets/cinematics/boarding/film.sh` (`DIG=1`).
 - **`TutorialService/Field`** lays the crystal field from one seed: the meteor shower's own crystal (Models.md 78) at
   sizes of its own, Bravo's four back to back between the pit and the landing, Reyes's the nearest the pit (the
   commander holds in front of them facing the heap, so the T-Rex's charge comes at them over open ground: 2026-12-20),
@@ -2636,6 +2834,9 @@ the design; Models.md 100 the model; Animations.md 57 the clips.
   `PlayAgainVotes` fired to it alone) and goes to a fresh run of the same map, difficulty and mission on a reserved
   server of its own (`launchRun`: a token through `JoinData`, as a lobby pad's). Out of time, voters go on to a fresh
   run and the rest to the lobby (UI.md, "The trip home").
+- **After a giant the whole rest waits for his death's clip** (`TEnemyBoss.DeathLength`, on the game clock; `RestService.stepFall`): pods, stall, chests, PAUSE
+  and the timer open whole at its end, and on the client `RestController.IsFalling` keeps NEXT BOSS, SKIP WAVE and the missions' arrows away. The Core's own
+  ending is longer than his clip, so nothing waits twice. Every other boss's rest opens as it did.
 - **`RestService`**: `Rest.Choose` is now made at the pod. Extract needs the body at its door; None gets it out again;
   Continue sends the pod back and cannot be taken back. With everybody chosen the timer is cut to
   `RestCore.CHOSEN_SECONDS` (a choice taken back puts it where it was). A player with no pod (down as it opened) is
@@ -2832,8 +3033,10 @@ The rules are in CLAUDE.md; this is the detail behind them.
     the air straight down in `pteroTune.FALL` seconds (`corpseToss`, isFlier).
   - **The Long Neck** (id 6): three moves of its own (attack Kind `Own`), each holding it to its clip's end; one throws at a time; while its head is
     stuck its aim pieces are `longNeckTune.STUCK` on both sides.
-  - **It comes on set rounds** (`TEnemy.Visits`, RoundService's `oweVisits` and `nextBody`): rounds 10, 15, 20 and on, one, two from 30, in the place of
+  - **It comes on set rounds** (`TEnemy.Visits`, RoundService's `oweVisits` and `nextBody`): rounds 28, 33, 38 and on, one, two from 48, in the place of
     a wave's body, never with 2 of them alive nor with a boss coming or up. `SpawnWeight` is 0.
+  - **A type's first wave always shows it**: `oweVisits` owes one of each drawn type as the wave of its `IntroRound` opens, first out of the floor
+    (a rare one's own draw left it unseen half the time); with a boss coming or up it waits for him. `tools/lune/deepwaves.luau` checks it.
   - **The T-Rex raises it as his guard**: as many as make `Count` (4) stand, at `TEnemyAttack.Raised`'s share of its health, damage and Gold and with
     no shards (`BossService`'s `raisedOf`: a record of its own on the body), so the shield asks what the Fossil Guards did (90 health each).
 - **What the crowd sounds like**: each type has its bank (`Sounds.Enemies.<Type>`). One body in view groans every 1.6 to
@@ -3001,7 +3204,7 @@ The rules are in CLAUDE.md; this is the detail behind them.
 ### What a client draws (graphics quality)
 
 - **Hands with fingers** (`GlobalClient/Utils/fingerHands`, Models.md 130) are worn for signs only (rock, paper, scissors, a
-  point, a V, a thumbs up), one or two on screen, and removed after; never everyday hands, never on a gun or a prop (the user's).
+  point, a V), one or two on screen, and removed after: four fingers and a thumb out of the arm's own square end, no wrist (a sign is turned by rolling the arm, `RollOf`); never everyday hands, never on a gun or a prop (the user's).
 - **Worn pieces, class marks and the lobby's back gun are drawn outside the character** (`GlobalClient/Utils/wornLooks`:
   welded to the body, in `Workspace.WornLooks`), and so is a held Tool's model (`wornLooks.Hold`, in
   `Workspace.HeldLooks`, on the Handle's Welds; the Tool and Handle stay in the hand).
@@ -3106,6 +3309,13 @@ The rules are in CLAUDE.md; this is the detail behind them.
     particles), every motion a function of the caller's clock, so it moves only where somebody writes the clock: the
     head tag while near and drawn (`HeadTagController`, not on the Low tier), the locker while TITLES is up (only the
     rows in the window), the toast while it is up. A blackletter face is written in title case (`IsTitleCase`).
+  - **An owner's and a YouTuber's mark** (the user, 2026-12-28: "should work the same as the vip"): the hammer and the red play button, by the
+    player's role in group 34796361 (`NameMarksCore.OfRoles`: rank 254, Admin, and over is an owner; a role named YouTuber, whatever its
+    rank). Each client asks Roblox for everybody's roles as they come in (`NameMarksController`, `GetRolesInGroupAsync`, public roles only:
+    a hidden role shows nothing); no network event, no setting, nothing allowed by it. Drawn after the name on the head tag, before VIP; in
+    the player list in the place of VIP's crown and a friend's busts (a donor's bill stands beside them, and in the place of the busts); and `[OWNER]` or `[YOUTUBER]` in chat (`VipController`). A role given
+    while its player is in the server shows from their next join. **The YouTuber role's rank stays under 100**: from there up it is the
+    console's moderator (`GlobalCommandsService`).
   - **Shown in three places**: the head tag (`HeadTagController/Tag`, the user's pick of four mock-ups,
     `Assets/ui/titles/preview/headtag-ideas.png` B: nothing behind it, the title on top, the class's shield (on no plate since
     2026-12-25, `Lettered.Picture`; its flash, light and echo are its white twin's), the name

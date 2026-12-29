@@ -10,12 +10,12 @@ local data: TData.TCosmetic = {
 	Enabled = true,
 	Place = "Aura",
 	Rarity = "Mythic",
-	Description = "Swells rising round the body in sets, each set throwing a splash up round it, bubbles and spray off it. Only the player who reached the highest wave wears it.",
+	Description = "Squares of light rise around you three at a time, wave after wave, and small ones float off them. Only the player who reached the highest wave wears it.",
 	Aura = "Wave",
 	Picture = EIcons.AuraWave,
 	Leaderboard = "Wave",
-	-- auraPaint's Wave families: the spray and foam, then the deep sea and its smoke.
-	Colors = { "Spray", "Sea" },
+	-- auraPaint's Wave families: the bright squares, then the deep blue glow behind the body.
+	Colors = { "Squares", "Glow" },
 }
 
 return table.freeze(data)

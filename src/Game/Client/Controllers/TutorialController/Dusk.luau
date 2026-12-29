@@ -39,6 +39,23 @@ local EFFECTS: { [string]: { [string]: any } } = table.freeze({
 	SunRays = table.freeze({ Intensity = 0.14, Spread = 0.9 }),
 })
 
+-- The same light as the crystals' anger has it (Deepen, the stand's waves counted up to the boss's): the air gone
+-- to their violet, the floor less so (what is lit violet on it has to show) and nothing darker, so the crowd reads as it
+-- did.
+local ANGER: { [string]: { [string]: any } } = table.freeze({
+	Lighting = table.freeze({
+		Ambient = Color3.fromRGB(117, 96, 132),
+		OutdoorAmbient = Color3.fromRGB(148, 116, 146),
+		ColorShift_Top = Color3.fromRGB(240, 134, 108),
+	}),
+	Atmosphere = table.freeze({
+		Color = Color3.fromRGB(206, 96, 158),
+		Decay = Color3.fromRGB(168, 56, 126),
+	}),
+	ColorCorrection = table.freeze({ TintColor = Color3.fromRGB(250, 211, 220) }),
+})
+local deepened = 0
+
 local function set(instance: any, props: { [string]: any }, undo: { () -> () })
 	for key, value in props do
 		local was = instance[key]
@@ -61,8 +78,24 @@ function Dusk.On(): { () -> () }
 	return undo
 end
 
+-- `share` of the way from the dusk to the anger's light (0: the dusk's own again), over the dusk laid and with no scene's
+-- light over it: that puts back what it found under it.
+function Dusk.Deepen(share: number)
+	if share == deepened then return end
+	deepened = share
+	for name, wanted in ANGER do
+		local instance: any = if name == "Lighting" then Lighting else Lighting:FindFirstChild(name)
+		if not instance then continue end
+		local calm: { [string]: any } = if name == "Lighting" then LIGHTING :: any else EFFECTS[name]
+		for key, color in wanted do
+			instance[key] = calm[key]:Lerp(color, share)
+		end
+	end
+end
+
 -- Puts the place's own light back.
 function Dusk.Off(undo: { () -> () })
+	deepened = 0
 	for i = #undo, 1, -1 do
 		undo[i]()
 	end

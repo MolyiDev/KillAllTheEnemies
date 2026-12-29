@@ -29,6 +29,7 @@ local TitleText = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Tit
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local DonationsCore = require(ReplicatedStorage.GlobalShared.Core.DonationsCore)
 local LeaderboardsCore = require(ReplicatedStorage.GlobalShared.Core.LeaderboardsCore)
+local NameMarksCore = require(ReplicatedStorage.GlobalShared.Core.NameMarksCore)
 local TitlesCore = require(ReplicatedStorage.GlobalShared.Core.TitlesCore)
 local Tag = require(script.Parent.Parent.HeadTagController.Tag)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
@@ -62,6 +63,7 @@ export type TState = {
 	Name: string,
 	Public: () -> Tag.TPublic?,
 	IsVip: () -> boolean,
+	Mark: () -> NameMarksCore.TMark?,
 }
 
 export type TActions = {
@@ -118,11 +120,11 @@ local Layout = table.freeze({
 	CAPTION_Y = 26,
 	TAG_SCALE = 0.52,
 	TAG_Y = 128,
-	-- A reward card: its picture over its name (each its own longest side: the shades are wide and thin), its name over
+	-- A reward card: its picture over its name (each its own longest side: the gun is wide and thin), its name over
 	-- the band holding its tag.
-	SHADES_PICTURE = 180,
+	SHADES_PICTURE = 118,
 	GOLD_PICTURE = 180,
-	AURA_PICTURE = 136,
+	AURA_PICTURE = 118,
 	REWARD_BAND = 52,
 	REWARD_NAME_TEXT = 20,
 	REWARD_TAG = 34,
@@ -472,7 +474,7 @@ local function tagPlate(state: TState, preview: () -> number, size: Vector2): Fr
 		shown.Title = if entry then entry.Id else 0
 		return shown
 	end)
-	local tag = Tag.Build(state.Name, public, state.IsVip, preview, state.Now, state.IsOpen)
+	local tag = Tag.Build(state.Name, public, state.IsVip, state.Mark, preview, state.Now, state.IsOpen)
 	-- Dealt in each time the screen opens.
 	vide.effect(function()
 		if not state.IsOpen() then return end

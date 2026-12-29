@@ -16,18 +16,34 @@
 		<h1 id="name"></h1>
 		<span id="tag" class="tag" hidden>NEW MODEL</span>
 	</div>
-	<div class="switch" role="group">
+	<div class="switch person" role="group">
+		<button id="first-person" title="How you see it in your own hands (T)">FIRST PERSON</button><button id="third-person" title="How it is held on a body (T)">THIRD PERSON</button>
+	</div>
+	<kbd title="Press T to change between first person and third person">T</kbd>
+	<div class="switch" role="group" id="aim">
 		<button id="held">HELD</button><button id="aimed">AIMED</button>
 	</div>
-	<button id="before" title="Shows the arms as they were (B)">SHOW BEFORE</button>
+	<button id="before" title="Shows it as it was (B)">SHOW BEFORE</button>
 	<span class="gap"></span>
 	<button id="undo" title="Ctrl+Z">Undo</button>
 	<button id="redo" title="Ctrl+Shift+Z">Redo</button>
-	<button id="reset" title="Puts this weapon's arms back to what they were. Undo brings yours back.">Reset weapon</button>
+	<button id="reset" title="Puts this weapon back to what it was in this view. Undo brings yours back.">Reset weapon</button>
 	<button id="save" title="Ctrl+S">Save</button>
 	<button id="send" class="main">SEND TO CLAUDE</button>
 </header>
 <aside id="list">
+	<div id="copying">
+		<div><button id="copy-arms" title="Copies the settings of this weapon, for Paste (Ctrl+C)">Copy arms</button><button id="paste" title="Puts what is copied on this weapon (Ctrl+V)">Paste</button></div>
+		<details id="what" open>
+			<summary>What to paste: <b id="what-count"></b></summary>
+			<div id="what-rows"></div>
+			<label id="same-place" title="The hands go exactly where the copied weapon's are on the screen, and this weapon moves with them (with Weapon place ticked)"><input type="checkbox" id="same"> Same spot on screen</label>
+			<p><button id="what-all">Tick all</button><button id="what-none">Tick none</button></p>
+		</details>
+		<button id="paste-to" title="Puts what is copied on many weapons at once">Paste to...</button>
+		<p id="copied"></p>
+		<p id="pasted" hidden></p>
+	</div>
 	<input id="search" type="search" placeholder="Search" autocomplete="off" spellcheck="false">
 	<nav id="weapons"></nav>
 	<footer><button id="refresh" title="Reads the weapons again, after a model or a hold has changed">Reload the models</button><p id="out"></p></footer>
@@ -40,15 +56,41 @@
 	<section id="panel">
 		<div class="card arm" data-side="Left"></div>
 		<div class="card arm" data-side="Right"></div>
-		<div class="card" id="checks">
+		<div class="card Weapon" id="gun-card" title="Moves the weapon, and both hands with it">
+			<div class="numbers"><span></span><small>right</small><small>up</small><small>forward</small><label>Weapon</label><input type="text" inputmode="decimal" data-axis="0" aria-label="Weapon right"><input type="text" inputmode="decimal" data-axis="1" aria-label="Weapon up"><input type="text" inputmode="decimal" data-axis="2" aria-label="Weapon forward"></div>
+			<p class="help" id="gun-note" hidden></p>
+		</div>
+		<div class="card checks">
 			<h3>Checks</h3>
 			<ul id="warnings"></ul>
 			<p class="help tall">Drag the round points in any view: a <b>hand</b> moves the arm, a <b>shoulder</b> turns it round its hand. Drag beside them in the two outside views to look round, and zoom with the wheel.</p>
-			<p class="help"><b>Arrows</b> move the chosen point, <b>Page Up</b> and <b>Page Down</b> push and pull it. <b>Shift</b> bigger, <b>Ctrl</b> finer.</p>
+			<p class="help" title="Page Up and Page Down push and pull it"><b>Arrows</b>, <b>Page Up/Down</b> move the chosen point. <b>Shift</b> bigger, <b>Ctrl</b> finer.</p>
+		</div>
+	</section>
+	<section class="view body" id="body-main"><h2>Third person</h2><div id="body-views" class="bar"></div>
+		<div id="body-aim" class="bar"><span>Aim</span><button id="aim-up">Up</button><button id="aim-level">Level</button><button id="aim-down">Down</button><input id="aim-pitch" type="range" min="-70" max="80" step="1" aria-label="Aim up or down"><output id="aim-degrees"></output></div>
+	</section>
+	<section class="view body" id="body-game"><h2>In the game</h2></section>
+	<section class="view body" id="body-above"><h2>From above</h2><button class="home">Reset view</button></section>
+	<section id="body-panel" class="body">
+		<div class="card arm Left" data-place="Left"></div>
+		<div class="card arm Right" data-place="Right"></div>
+		<div class="card arm Weapon" data-place="Weapon"></div>
+		<div class="card checks">
+			<h3>Checks</h3>
+			<ul id="body-warnings"></ul>
+			<p class="help"><b>Only this weapon, only in third person.</b> First person and the other weapons stay as they are.</p>
 		</div>
 	</section>
 </main>
 <div id="message" role="status"></div>
+<dialog id="paste-dialog">
+	<h3 id="paste-title"></h3>
+	<p><b id="paste-words"></b></p>
+	<p>Tick the weapons. Each one keeps its own size, its own arm thickness and its own sights. Nothing is saved until you press Save, and Undo takes it back on each weapon.</p>
+	<div id="targets"></div>
+	<div class="buttons"><button id="paste-cancel">Cancel</button><button id="paste-go" class="main">Paste</button></div>
+</dialog>
 <dialog id="sent">
 	<h3 id="sentTitle"></h3>
 	<p id="sentText"></p>

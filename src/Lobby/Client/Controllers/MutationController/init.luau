@@ -691,7 +691,7 @@ local function startGuide(hasGift: boolean, isBench: boolean?)
 		end,
 		AskSkip = function(run: () -> ())
 			LessonSkipController.Ask(
-				EIcons.LookMiniGoober,
+				EIcons.GooberPortrait,
 				Translate.Mark("You will never see it again.\nA short version stays in the ? on this screen."),
 				run
 			)

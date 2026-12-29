@@ -209,8 +209,17 @@
                 },
                 // The old Game place's gun models, exported as they were (tools/oldplaces/export.luau). Rojo's, so a
                 // change made in Studio is lost: change the .rbxm instead.
+                // Each rarity by name, never the whole folder: Rojo walks all of a mapped folder before it starts, what it
+                // ignores too, and preview/ beside them is hundreds of folders on the hard disk (rsv and rmap hung on it).
                 "Guns": {
-                    "$path": "Assets/models/Guns"
+                    "$className": "Folder",
+                    "$ignoreUnknownInstances": false,
+                    "Common": { "$path": "Assets/models/Guns/Common" },
+                    "Uncommon": { "$path": "Assets/models/Guns/Uncommon" },
+                    "Rare": { "$path": "Assets/models/Guns/Rare" },
+                    "Epic": { "$path": "Assets/models/Guns/Epic" },
+                    "Legendary": { "$path": "Assets/models/Guns/Legendary" },
+                    "Mythic": { "$path": "Assets/models/Guns/Mythic" }
                 },
                 // The abilities' models for their cards (Assets/models/Abilities/make_ability_models.py). Rojo's too.
                 "Abilities": {

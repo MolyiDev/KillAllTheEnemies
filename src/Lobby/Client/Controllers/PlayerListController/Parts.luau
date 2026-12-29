@@ -37,14 +37,17 @@ Parts.Layout = table.freeze({
 	ROW_HEIGHT = 38,
 	ROW_PITCH = 42,
 	DRAWER = 54,
-	-- From a row's left: the head's left and side, the badge (VIP's crown or a friend's busts) and the name's left, the
-	-- level column's middle and the Gems column's right edge, the words' sizes. No place numbers (the user,
+	-- From a row's left: the head's left and side, the badge (a mark, VIP's crown or a friend's busts) and the name's left,
+	-- the level column's middle and the Gems column's right edge, the words' sizes. No place numbers (the user,
 	-- 2026-11-30): the order says it.
 	HEAD_X = 8,
 	HEAD_SIZE = 30,
 	NAME_X = 46,
 	BADGE = 20,
 	BADGE_GAP = 5,
+	-- A donor's bill after it, closer than the name: a little longer, as the notes lie wide.
+	DONOR = 24,
+	DONOR_GAP = 3,
 	-- Between the name's end and the level column.
 	NAME_GAP = 6,
 	NAME_TEXT = 20,
@@ -141,9 +144,10 @@ local function short(value: number, unit: number, letter: string): string
 	return `{tenths // 10}.{tenths % 10}{letter}`
 end
 
--- The board's top on the page: TOP_GAP under Roblox's top bar (`topInset`, screen px), never over TOP_MIN.
-function Parts.Top(topInset: number, pageScale: number): number
-	return math.max(Parts.Layout.TOP_MIN, math.ceil(topInset / math.max(pageScale, 0.01) + Parts.Layout.TOP_GAP))
+-- The board's top on the page: TOP_GAP under whichever reaches lower, Roblox's top bar or the lobby's top row
+-- (`topReach`, screen px: a tablet's row runs over to the board), never over TOP_MIN.
+function Parts.Top(topReach: number, pageScale: number): number
+	return math.max(Parts.Layout.TOP_MIN, math.ceil(topReach / math.max(pageScale, 0.01) + Parts.Layout.TOP_GAP))
 end
 
 function Parts.Gems(value: number): string

@@ -55,10 +55,10 @@ local data: TData.TEnemy = {
 	HitStunTime = nil,
 	RiseSeconds = 1.7,
 	Maps = MapFamilies.TOMB,
-	IntroRound = 4,
-	SpawnWeight = 2,
+	IntroRound = 5,
+	SpawnWeight = 2.6,
 	GoldDrop = 5,
-	Shard = { Type = EShardsIds.Explosive, Chance = 0.05 },
+	Shard = { Type = EShardsIds.Explosive, Chance = 0.04 },
 }
 
 return table.freeze(data)

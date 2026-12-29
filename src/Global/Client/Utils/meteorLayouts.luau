@@ -11,6 +11,8 @@ meteorLayouts.STEPS = 5
 -- A colourway: its main colour, its second and its third (the names of the template folders).
 meteorLayouts.PALETTES = table.freeze({
 	Amethyst = table.freeze({ "violet", "pink", "cyan" }),
+	-- The living crystal's (coreLava): no blue in it.
+	Living = table.freeze({ "violet", "violet", "pink" }),
 	Frost = table.freeze({ "cyan", "violet", "pink" }),
 	Rose = table.freeze({ "pink", "violet", "cyan" }),
 	Venom = table.freeze({ "green", "green", "green" }),

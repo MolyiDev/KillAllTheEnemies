@@ -59,8 +59,6 @@ local Timing = table.freeze({
 	CUT_CLOSE = 0.35,
 	-- The cut starts lifting.
 	LIFTS = 0.05,
-	-- The longest the photo's picture and their avatar are waited for: past it there is none.
-	PHOTO_WAIT = 10,
 })
 -- Whether the tutorial's results offer the squad's photo: false, and they are as they were without it.
 local HAS_PHOTO = true
@@ -241,13 +239,13 @@ local function setPicking(isPicking: boolean)
 	end)
 end
 
--- Lays the squad's old photo down once it is whole: its picture in, and `member`, the player, in it. Yields.
+-- Lays the squad's old photo down once it is whole: its picture in, and `member`, the player, in it. However late, as
+-- long as the results are up: a phone whose lobby is still loading takes over 10 s (the A13, 2026-12-28). Yields.
 local function layPhoto(member: Types.TMember, shownGeneration: number)
 	held = HeldPictures.Hold({ SquadPrint.PICTURE }, Photo.WIDTH)
-	local waitUntil = os.clock() + Timing.PHOTO_WAIT
 	local mayShare = photoShare.MayShareAsync()
 	while member.LoadedAt() == math.huge or not HeldPictures.IsReady(held) do
-		if shownGeneration ~= generation or os.clock() > waitUntil then return end
+		if shownGeneration ~= generation or not state.IsOpen() then return end
 		task.wait()
 	end
 	if shownGeneration ~= generation or not state.IsOpen() then return end

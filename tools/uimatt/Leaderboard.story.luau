@@ -23,15 +23,15 @@ local create = vide.create
 
 local ROOT = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/"
 local ATLASES = {
-	"rbxassetid://121967489305929",
+	"rbxassetid://85673167496481",
 	"rbxassetid://96140807370315",
-	"rbxassetid://96393459110463",
+	"rbxassetid://81313763264652",
 	"rbxassetid://97937910191948",
 	"rbxassetid://136796484204697",
 	"rbxassetid://84093583395783",
 	"rbxassetid://124492245905449",
 	"rbxassetid://110939464584434",
-	"rbxassetid://136666707796371",
+	"rbxassetid://71967892150721",
 	"rbxassetid://106001678436389",
 	"rbxassetid://94213135048917",
 	"rbxassetid://73715466579800",

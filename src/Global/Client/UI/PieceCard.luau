@@ -25,16 +25,9 @@ local Look = table.freeze({
 	WASH = 0.85,
 })
 
--- Where each piece's drawing stands in its picture (left, top, right, bottom, as shares of it, measured off
--- Assets/ui/rendered/look_<piece>.png): it is fitted in the face by what is drawn, never by its box, or a tall one stood
--- on the band. One with no line is fitted by its whole box.
-local DRAWN: { [string]: { number } } = table.freeze({
-	BravoHelmet = { 0.146, 0.231, 0.808, 0.772 },
-	BravoVest = { 0.1, 0.185, 0.892, 0.853 },
-	BravoBoots = { 0.17, 0.203, 0.878, 0.846 },
-	BravoPack = { 0.2, 0.092, 0.796, 0.89 },
-})
-local WHOLE = table.freeze({ 0, 0, 1, 1 })
+-- Where the drawing stands in every piece's picture (left, top, right, bottom, as shares of it): all are drawn to one size
+-- (Assets/ui/rendered/looks), and fitted in the face by what is drawn, never by the box.
+local DRAWN = table.freeze({ 0.04, 0.02, 0.96, 0.98 })
 
 export type TSpec = {
 	Piece: TData.TEquipment,
@@ -60,10 +53,9 @@ function PieceCard.WhiteOf(piece: TData.TEquipment): string?
 	return (EIcons :: { [string]: string })[`{piece.Icon}White`]
 end
 
--- Where `piece`'s picture stands on a card of `size`: its box's middle from the card's corner, and the box's side.
-function PieceCard.PlaceOf(piece: TData.TEquipment, size: Vector2): (Vector2, number)
-	local drawn = DRAWN[piece.ModelName] or WHOLE
-	local left, top, right, bottom = drawn[1], drawn[2], drawn[3], drawn[4]
+-- Where a piece's picture stands on a card of `size`: its box's middle from the card's corner, and the box's side.
+function PieceCard.PlaceOf(size: Vector2): (Vector2, number)
+	local left, top, right, bottom = DRAWN[1], DRAWN[2], DRAWN[3], DRAWN[4]
 	local face = Vector2.new(size.X, size.Y - Look.BAND)
 	local room = face - 2 * Look.ROOM
 	local side = math.floor(math.min(room.X / (right - left), room.Y / (bottom - top)))
@@ -89,7 +81,7 @@ function PieceCard.Build(spec: TSpec, props: { [any]: any }): Frame
 	local isDrawn = function(): boolean
 		return not (spec.IsEmpty and spec.IsEmpty())
 	end
-	local middle, box = PieceCard.PlaceOf(piece, size)
+	local middle, box = PieceCard.PlaceOf(size)
 	local place = {
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),

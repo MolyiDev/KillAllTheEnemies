@@ -102,10 +102,10 @@ FireButton.LONGEST = math.max(Timing.LOCK, Timing.OFFER)
 FireButton.HIDE = Timing.HIDE
 
 local INK_OPACITY = 0.85
--- The shackle's long leg's foot, from the picture's middle as a share of its side (split_lock.py's lock.png pixels
--- 305, 453 of 1024). It swings open on that foot, the leg staying in its socket: lifted straight up, both feet left
+-- The shackle's far leg's foot, from the picture's middle as a share of its side (lock.png's pixels 337, 380 of 1024:
+-- icon_lock.py; padlock has the same). It swings open on that foot, the leg staying in its socket: lifted straight up, both feet left
 -- their sockets and the shackle floated off the body.
-local SHACKLE_PIVOT = Vector2.new(305 / 1024 - 0.5, 453 / 1024 - 0.5)
+local SHACKLE_PIVOT = Vector2.new(337 / 1024 - 0.5, 380 / 1024 - 0.5)
 
 -- Where the lock's middle stands for a button at `center` `size` across, and how far from it a finger counts as on
 -- it: the controller tests the touch against the same numbers the lock is drawn at.

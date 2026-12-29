@@ -306,6 +306,7 @@ local function fullest(times: number, codes: number): { [string]: any }
 		AchievementsSeen = named(AchievementsCore.LIST, times, always(LONG)),
 		Feats = named(EFeats, times, always(LONG)),
 		Records = records,
+		EarlyRuns = LONG,
 		BossKills = named(MapsCore.LIST, times, always(LONG)),
 		BossFights = named(enemies, times, always(LONG)),
 		BossDry = named(enemies, times, always(LONG)),

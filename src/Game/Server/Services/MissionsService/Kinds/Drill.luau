@@ -698,6 +698,15 @@ function Drill.Sink()
 	if drill then finish(drill, TimeCore.GameClock, EOutcome.Recalled) end
 end
 
+-- The ground goes under it: it leaves with its site not done, and comes again for it on other floor.
+function Drill.Leave()
+	local drill = active
+	if not drill then return end
+	local before = sitesDone
+	finish(drill, TimeCore.GameClock, EOutcome.Recalled)
+	sitesDone = before
+end
+
 function Drill.Reset()
 	local drill = active
 	active = nil

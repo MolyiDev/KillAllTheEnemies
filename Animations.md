@@ -4436,3 +4436,101 @@ say of a punch, `Assets/cinematics/emotes_new/src/.../Dances.luau`:
   under all of it at once (`stepShares`), 0.33 s in all. In the game for 67, Gangnam Style and the Dab too. **Measured**: `Assets/cinematics/emotes_new/r6/ends.sh` lets every emote go at several moments and prints what each part turns over the straight way back
   (HUSS's arms 370 degrees too much, COPY ME's 368, FLOSS's 137, Gangnam Style's 85; now under 40, but for a handstand caught in its flip). Run it after any new dance.
 - **The same legs in the other three**: FLOSS's knee gives on the side the hips have swung off, AURA gathers over one leg and goes up off it with the other trailing, COPY ME throws in a lunge. Its poses stay the Decoy's.
+
+## 83. A hand with fingers is acted too: the rock paper scissors, the V, the point (2026-12-28, liked: "I Like it a lot more")
+
+The hands are Models.md 130's. What made the same arm motion satisfying:
+
+- **The fingers have beats of their own, on the body's** (second, shape, rate, twist, bend, damping): clenched INTO each blow a few hundredths before it lands (rate 34), let `Loose` over it (rate 20). A fist held shut is a prop.
+- **A sign is thrown**: wound the other way first (twist +0.4), then open past and home (rate 30 to 34, damping 0.5 to 0.55).
+- **A sign is used**: scissors snip (shut at 44, open at 34, a tenth apart), an open hand ripples, the winner's rock comes down and the loser's scissors fold under it from where they stand.
+- **Which way it is rolled is the lens's**: side on, no roll and a V is seen spread; before it, the palm to the lens (twist -1.55, the arm rolled whole).
+- **For a photo work it out from the lens**: the hand leans TOWARD it and the fingers tip back upright. An arm raised past upright hides its own fingers behind the sleeve (the hug: 2.75 to 2.2).
+- A fist is seen from its knuckles, never along the arm.
+
+
+## 84. How an R15 body moves: Ballarc's clips and three free packs on our blocky body (2026-12-29, a study in renders; nothing of it in the game)
+
+For the players' move to one blocky R15 body (`Assets/models/PlayerBody/README.md`). Fifty clips put on that body, drawn and measured: `Assets/animations/R15Reference/README.md` (its commands, licences, and the film
+`preview/r15_references.mp4`). Ballarc's are its live player set; C is DevForum's "R15 Animation Pack", D Quaternius, E KayKit. **A clip made for a human is read for its timing and its knees, never copied whole**: D's chest turns
+over 50 degrees each way, which a spine shares out and one block does not; E's arms stand off a big head.
+
+| A run | Our test | Ballarc | C sprint | D jog | E run A |
+| --- | --- | --- | --- | --- | --- |
+| Seconds a cycle | 0.67 | 0.67 | 0.65 | 0.93 | 0.80 |
+| Lean: hips, chest | 10, 14 to 18 | 26, 28 | 7 to 11, the same | 6, 37 to 51 | 11 to 17, 9 to 19 |
+| Hips up and down | 0.30 | 0 | 0.15 | 0.53 | 0.40 |
+| Hips turn, chest turn (each way) | 7, 19 together | 18, 26 AGAINST each other | 8, 18 together | 0, 59 | 0, 0 |
+| Knee as the foot lands, most bent | 6, 135 | 68, 111 | 0, 136 | 7, 126 | 13, 137 |
+| Toe up as the foot lands | 4 | -12 | 37 | 34 | 44 |
+| Elbow | 46 to 98 | 39 to 99 | 28 to 107 | 79 to 104 | 60 to 81 |
+
+- **Two kinds of run.** Ballarc's: low, deep in its lean, the knees never straight, the hips level, all of the life in hips and chest turning against each other. The others': upright, a straight leg reaching out heel first, the hips
+  bobbing twice a cycle. Pick one and keep to it; half of each is neither.
+- **The heel lands first** (toe 34 to 44 up) in every run whose front leg is straight. Ours put the foot down flat: the plainest thing it lacked.
+- **Backwards and sideways are clips of their own on an R15 body**, not the forward walk turned or played in reverse: Ballarc's side runs lean 19 to 23 ahead with the chest rolled into the way they go, the legs passing each other
+  with bent knees; its back run sits 13 BACK, takes half the stride and lifts its feet half as high.
+- **A stand has bent knees**: 28 to 31 in both R15 idles (ours 10 and 19), elbows 25 to 33, a breath of 5 to 8 s with the chest nodding 5 to 7 degrees and the hips going 0.04 to 0.07. Ours (3 degrees, 0.03) reads stiff.
+- **A landing**: deepest 0.08 s after the feet touch when it goes 0.6 studs down, 0.12 to 0.20 s when it goes 1; up again in 0.4 to 0.5 s; the chest is lowest after the hips (0.2 to 0.4 s). Ours went 1 stud down in 0.08: too fast.
+- **In the air** one knee is up ahead and the other shin back, held, with the arms up; the fall is the same pose barely moving.
+- **A two-handed blow**: the strike is 0.12 to 0.18 s of 1.1 to 2.5, wound up for 0.3 (0.6 a chop), and at least 0.65 s after it. The hips lead the chest by 0 to 0.1 s. The hips fall 0.6 to 0.8 or step 0.5 to 1.1 ahead. Our Double Axe's timing is
+  inside all of that; its elbows are not (0 at moments, against 67 to 73 in E's two-handed stand).
+- **How Ballarc plays them** (`MovementController`): one clip a direction, a diagonal is two at full weight at once, 0.3 s fades, each clip's speed the body's speed over the one it was made for (26 studs/s running, 14 walking), and the
+  next clip taken up at the last one's time, so a change of direction keeps its step. Take that last one as a SHARE of the cycle: its `LIMIT` of 1.32 s belongs to no clip it plays (0.67 and 1 s).
+- Its four dashes, `Revived` and `WeaponIdle` are R6 clips: nothing to learn there for elbows and knees.
+- **We make no run, walk, idle or jump for the players** (the user, the same day): those come from each player's own animation pack, as on R6. Ours are only the moves that take the body over. This table is for those.
+
+## 85. An R6 move in code carried to R15: the Stampede (2026-12-29, in renders beside today's; the user on round 3: "a pretty good animation", but less of a bull than R6; rounds 4 and 5, the bull back and on the seamless body: "I really like it"; not in the game)
+
+`Assets/models/PlayerBody/r15/stampede.py`, today's side from the game's own `Motion` and `Stampede` run headless (`stampede_dump.luau`), the film `PlayerBody/preview/stampede_r6_r15.mp4`.
+
+- **Kept as it is: the state.** The clock, the cycle, the springs, the paw, the cues. Only the pose is new, so in the game it is `poseLegs` and `poseBody` for another body, and every stamp still lands on its sound.
+- **What R6 slid, a joint now bends.** The leg pushed up into the torso is the knee; the torso's one lean is shared, half the hips' and half the waist's (the waist a tenth of a step later); the arm's slide is the elbow.
+- **R6's reach is not a leg's.** Its foot landed 1.6 ahead and left 2.1 behind by sliding off the hip; a leg of 1.75 studs under sinking hips has 0.8 and 1.3. Asked for more it locks straight, and snaps as it comes free.
+- **A planted foot turns on its toe's edge, and that edge goes back at the floor's speed** (0.007 studs of slip a frame). The ankle is worked out from it, never keyed.
+- **In the air the foot hangs off its shin** (a droop of 20 to 38 degrees), never keyed in the world: a world tilt meets the shin the wrong way round and flips.
+- **The knee points ahead of the line from hip to ankle** (`cross(right, line)`), never at "ahead": with the foot up behind the hip that line IS ahead, and the knee turns over in a frame.
+- **Hips that sink have a floor** (0.8 down here), and a foot never comes nearer its hip than a folded knee is thick (0.62).
+- **Round 2, the user: the chest inside the hips, feet that "do something strange", the gun too far in the body.** All three were the pose; Roblox's own blocky R15 put in the same poses stood 0.20 in itself too (`inside.py`
+  counts all of it; run it on every R15 move before it is shown):
+  - **Hips and chest are never turned or rolled against each other** (ours were, 26 to 34 degrees). They go round as one, the arms and legs carry the opposition; only a forward lean is shared, 21 at most, and
+    the chest is slid up until it rolls on its own front edge (`rig.seat_chest`; in the game the waist joint's position). Side on to a gun the lean is across that hinge, so the hips take all of it.
+  - **An ankle only hinges.** A foot turned or rolled off its shin (17 degrees) puts its corners out of the boot. The knee's direction turns the foot, and feet stand under the hips (0.09 out, not 0.24), or the sole tilts.
+  - **A gun is held off the chest, not into it because elbows can bend.** Found by search (`fit_gun.py`: out of chest and head, near today's grip, elbows 35 to 100, fists apart): the chest 68 off the aim, the grip where R6's is,
+    the left hand 0.5 further back on the handguard. 2% of the gun is in the chest (R6 4%, the first take 18%).
+- **Round 3, the user, frame by frame in Blender: "the leg snaps straight".** A knee went 65 to 6 degrees in one frame. The cause was inverse kinematics a frame at a time: a foot's point just past the leg's reach was
+  chased, and a leg all but straight turns a hair of distance into 50 degrees of knee. `snaps.py` counts it (how much a joint's speed changes from one frame to the next, degrees); the fastest turn a frame, which the first two takes
+  were checked by, says nothing of it. The bar is the user's own Ballarc run: 4 at the 95th percentile, 6 at most. Ours was 51, now under 10 in the charge and 12 where he lands.
+  - **A leg's move is solved whole, never a frame at a time** (`rig.smooth_path`): the thigh, knee and ankle over the whole stride or paw at once, the foot held while it is on the floor, every change of a joint's speed costing. What
+    comes out is three curves by phase, a set for each of five speeds: the game only plays them, no solver in the stride. The knee stays bent 16 at least.
+  - **Moves are blended as joint angles**, never as foot points put through a solver after.
+  - **The shake of a landing or a stamp is a change on top of the curves** (the solver's answer with it less its answer without), eased by a spring of its own, for a foot near the floor alone. A foot in the air goes with the hips.
+  - **The module's own values step** (`air` 1 to 0.67 in the frame of a landing): stiff legs hid it. They are eased, about 3 frames (`eased`). Giving the joints weight instead (each frame held to its last speed) swings past straight: tried, worse.
+- **Round 4, the user: "I don't think it gives much the vibes of 'bull' that gave me the r6 version".** Smooth and solid is not the character. `bull.py` measures it: what each part of both bodies ranges over in one stride (fists,
+  feet, chest, head). Run it as the FIRST step of a port, before the joints are made good: the R15 had R6's timing and lean, and a runner's everything else.
+  - **What had been lost**: the fists. R6's hang low and wide (1.7 to 2.3 high, 1.2 to 2.3 out) and swing from 1.5 behind to 1.8 ahead, as front legs; ours were bent 84 degrees at the chest, up to the chin (3.4), crossing it, never
+    behind the body. **An elbow is not a reason to bend it**: bend it as much as the character's arm would (a runner 85, a bull's front leg 14 to 60, lifted on the way and straightened as it hammers down with the other side's foot).
+  - Its weight: R6's chest rocks 0.82 from side to side and sinks 0.51 a step, ours 0.49 and 0.38. Now 0.86 and 0.62, the hips sat back over the legs, the chest hunched over them (most of the lean is the waist's) and the head low,
+    so the horns lead.
+  - Its legs: a knee that always folds reads as crouched and small. Flung long: the body rises between steps so the leg can straighten, the foot flat out behind and thrown flat ahead (3.27 from end to end, was 2.89, R6 4.09).
+  - Standing: fists wide at the thighs, hunched deeper; in the paw all of its weight goes over the other leg, and the scrape is longer.
+  - It is looked at in one picture: a stride of R6, the last take and this one, a row each, from the front quarter and from the side.
+- **Round 5, the user: the boot's corner in the first second, and a seamless body.** The same moves on a skinned body (Models.md 145). The corner was the shin's block coming through the boot, not the pose. An ankle that turns about its middle
+  shortens the leg's reach, so the stand's back knee bent 30 degrees more until the body stood 0.1 taller with the feet further apart: after a change of body, lay the joints beside the last take's.
+
+## 86. A rifle held on the R15 body in third person (2026-12-29, in renders; not in the game)
+
+`Assets/models/PlayerBody/r15/hold.py` (the measures and the search), `moves.RIFLE` (the numbers), `fit_gun.py` (the same on the Stampede's leaning chest), `film_hold.sh` and `cut_hold.py`. The user: the hold is the weak part, "look in the web and make it better".
+
+- **What shooting guides say** (ufpro.com/blog/shooting-stance-grip, artofmanliness.com "How to shoot a rifle", letsgoshooting.org's seven tips): the stock high on the chest near the neck, the rifle brought up to the eye and never the head down to the
+  rifle, the head upright, both elbows down and close, the front hand about halfway along, the left foot a step ahead, the weight forward, the chest nearly square. None gives an angle in degrees.
+- **What a blocky body can and cannot take of it**: a fist is a 1-stud block and the SCAR is 3.9 studs long with its grip 1.2 ahead of the butt, and an arm reaches 1.6. A square chest cannot get the left hand to the gun and puts the stock inside the
+  chest. So the chest stays turned (66 degrees) and the rest is taken: **the stock on TOP of the right shoulder beside the cheek**, the sights 0.15 to 0.2 under the eyes, the head 4 degrees over, both elbows under the gun.
+- **What was wrong before** (the hold carried over from R6's rigid arms): 14% of the gun in the chest and 12% in the head, the stock out through the back, the elbows out like wings, the fists over the gun, and 2% of it to be seen from the player's own
+  camera. Now 0%, 0%, and 26 to 32%.
+- **A hold is judged by what is SEEN of the gun** from the front, both sides and the player's camera, then by what is inside what. A search on those numbers finds a pose; the eye picks among six. What was not measured went wrong each time and was
+  added: the magazine's tip out of the front fist (the fist covers it whole: this arm cannot reach past it), the grip out of the side of the right fist, the stock inside the right arm.
+- **An arm that all but reaches snaps straight on every shot and step** (the front elbow went 47 to 16 degrees in two frames). `rig.arm(reach=1.47)`: the shoulder gives softly instead and the elbow stays at 51 to 53. A shot rocks the chest 0.25 of the
+  kick, not 0.6: the shoulder was thrown back further than the gun.
+- **The same numbers do not fit a chest that leans**: the Stampede has its own, found over its own frames.
+- Not done: the pistol, the heavy and the launcher holds, and a carry with the gun lowered.

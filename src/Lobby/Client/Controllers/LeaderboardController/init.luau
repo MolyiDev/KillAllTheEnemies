@@ -23,6 +23,7 @@ local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Netw
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
 local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GamepadController)
 local PromptController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.PromptController)
+local NameMarksController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.NameMarksController)
 local VipController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.VipController)
 local HeadTagController = require(script.Parent.HeadTagController)
 local LobbyController = require(script.Parent.LobbyController)
@@ -36,6 +37,7 @@ local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Tra
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local DonationsCore = require(ReplicatedStorage.GlobalShared.Core.DonationsCore)
 local LeaderboardsCore = require(ReplicatedStorage.GlobalShared.Core.LeaderboardsCore)
+local NameMarksCore = require(ReplicatedStorage.GlobalShared.Core.NameMarksCore)
 local Board = require(script.Board)
 local Donate = require(script.Donate)
 local Show = require(script.Show)
@@ -197,6 +199,9 @@ local donate: Donate.TState = {
 	Public = HeadTagController.Public(LocalPlayer),
 	IsVip = function(): boolean
 		return VipController.IsVip(LocalPlayer.UserId)
+	end,
+	Mark = function(): NameMarksCore.TMark?
+		return NameMarksController.Of(LocalPlayer.UserId)
 	end,
 }
 local stirDonate = UiClock.Motion(donate.Now)

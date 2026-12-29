@@ -21,6 +21,7 @@ local HOLD_WORDS: { [string]: string } = table.freeze({
 	["TAKE"] = Translate.Mark("HOLD TO TAKE"),
 	["REROLL"] = Translate.Mark("HOLD TO REROLL"),
 	["EXTRACT"] = Translate.Mark("HOLD TO EXTRACT"),
+	["ESCAPE"] = Translate.Mark("HOLD TO ESCAPE"),
 	["GET OUT"] = Translate.Mark("HOLD TO GET OUT"),
 	["SEND IT BACK"] = Translate.Mark("HOLD TO SEND IT BACK"),
 	["USE TURRET"] = Translate.Mark("HOLD TO USE"),

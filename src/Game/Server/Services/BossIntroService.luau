@@ -26,6 +26,7 @@ local CutsceneService = require(script.Parent.CutsceneService)
 local EnemiesService = require(script.Parent.EnemiesService)
 local Foot = require(ServerScriptService.Server.Utils.navFoot)
 local arenaMap = require(ServerScriptService.Server.Utils.arenaMap)
+local coreGiant = require(ServerScriptService.Server.Utils.coreGiant)
 local watching = require(ServerScriptService.Server.Utils.watching)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
@@ -385,6 +386,9 @@ function BossIntroService.Arrive(dataId: number, healthScale: number?, damageSca
 		position = stand.Position :: any
 		-- A body faces +Z at yaw 0.
 		yaw = math.atan2(stand.ZVector.X, stand.ZVector.Z)
+	elseif kit and kit.Giant then
+		-- Out of the great pool, wherever the party stands.
+		position, yaw = coreGiant.StageOf()
 	elseif heap then
 		local stage
 		stage, yaw = BossesCore.HeapStage(heap)
@@ -397,6 +401,7 @@ function BossIntroService.Arrive(dataId: number, healthScale: number?, damageSca
 	if not instanceId or not entity then return nil end
 	hasCome[dataId] = true
 	EnemyWorld:set(entity, Components.Yaw, yaw)
+	if kit and kit.Giant then coreGiant.Arrive(entity, position) end
 	BossIntroService.OnArriving:Fire(entity, enemyData)
 	EnemiesService.ShowBodyToEveryone(instanceId)
 

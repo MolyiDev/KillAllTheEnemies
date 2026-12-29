@@ -402,6 +402,7 @@ Queue.Reliable[251] = table.create(256)
 Queue.Reliable[252] = table.create(256)
 Queue.Reliable[253] = table.create(256)
 Queue.Reliable[254] = table.create(256)
+Queue.Reliable[255] = table.create(256)
 export type Client_Characters_CharacterInstanceId_Type = number
 export type Client_Weapons_Vec_Type = Vector3
 export type Client_Abilities_Vec_Type = Vector3
@@ -465,6 +466,7 @@ export type Server_Events_Player_Type = Player
 export type Server_Events_Vec_Type = Vector3
 export type Server_Chests_Player_Type = Player
 export type Server_Chests_Vec_Type = Vector3
+export type Server_Deep_Vec_Type = Vector3
 -- Added by blink/postprocess.py: the event just read names a player who is not here (see there).
 local IsAbsent = false
 
@@ -4990,6 +4992,19 @@ function SerdesFunctions.Server_Chests_ReadEVENT_ChestWarded(): (Vector3, number
 	return Value1, Value2, Value3, Value4, Value5
 end
 
+function SerdesFunctions.Server_Deep_ReadEVENT_Told(): (number, number, Vector3, number)
+	-- Read BLOCK: 19 bytes
+	local BLOCK_START = Read(19)
+	local Value1 = buffer.readu8(RecieveBuffer, BLOCK_START + 0)
+	local Value2 = buffer.readu16(RecieveBuffer, BLOCK_START + 1)
+	local X = buffer.readf32(RecieveBuffer, BLOCK_START + 3)
+	local Y = buffer.readf32(RecieveBuffer, BLOCK_START + 7)
+	local Z = buffer.readf32(RecieveBuffer, BLOCK_START + 11)
+	local Value3 = Vector3.new(X, Y, Z)
+	local Value4 = buffer.readf32(RecieveBuffer, BLOCK_START + 15)
+	return Value1, Value2, Value3, Value4
+end
+
 if not RunService:IsRunning() then
 	local NOOP = function() end
 	local Returns = table.freeze({
@@ -5996,6 +6011,13 @@ if not RunService:IsRunning() then
 				On = NOOP
 			},
 		},
+		Deep = {
+			Vec = {
+			},
+			Told = {
+				On = NOOP
+			},
+		},
 	},
 	})
 	return Returns :: BLINK_EVENTS_SYMBOL
@@ -6027,7 +6049,7 @@ RunService.Heartbeat:Connect(StepReplication)
 -- Added by blink/postprocess.py: what each event costs while a benchmark runs (see there).
 local Costs = {
 	Frame = require(ReplicatedStorage.GlobalShared.Utils.frameCosts),
-	Reliable = { [32] = "Net.MatchStarted", [33] = "Net.MatchEnded", [34] = "Net.MatchResumed", [35] = "Net.ReviveBlast", [36] = "Net.PlayAgainVotes", [37] = "Net.ReturnTimer", [38] = "Net.GemsDoubled", [39] = "Net.NukedAll", [40] = "Net.HealedAll", [41] = "Net.GoldBought", [42] = "Net.Score", [43] = "Net.TimeScale", [44] = "Net.MenuPaused", [45] = "Net.Preparing", [46] = "Net.Started", [47] = "Net.Remaining", [48] = "Net.Cleared", [49] = "Net.Votes", [50] = "Net.Rewards", [51] = "Net.BossWay", [52] = "Net.RestOwed", [53] = "Net.Pace", [54] = "Net.Surge", [55] = "Net.Added", [56] = "Net.Removed", [57] = "Net.Health", [58] = "Net.Healed", [59] = "Net.HealthLevel", [60] = "Net.Revived", [61] = "Net.Added", [62] = "Net.Removed", [63] = "Net.Acted", [64] = "Net.Killed", [65] = "Net.KilledMultiple", [66] = "Net.Damaged", [67] = "Net.DamagedMultiple", [68] = "Net.AttackStarted", [69] = "Net.Telegraph", [70] = "Net.TelegraphEnded", [71] = "Net.BossHealth", [72] = "Net.Positions", [73] = "Net.TypesForMatch", [74] = "Net.Intro", [75] = "Net.ThrownClear", [76] = "Net.Move", [77] = "Net.Shield", [78] = "Net.Knocked", [79] = "Net.Webbed", [80] = "Net.Execution", [81] = "Net.Gold", [82] = "Net.Coins", [83] = "Net.BossGems", [84] = "Net.Equipped", [85] = "Net.Leveled", [86] = "Net.Ladder", [87] = "Net.Chained", [88] = "Net.Harpooned", [89] = "Net.Sharked", [90] = "Net.Skulled", [91] = "Net.DeathsHead", [92] = "Net.Chomped", [93] = "Net.Frogged", [94] = "Net.Focused", [95] = "Net.Charging", [96] = "Net.State", [97] = "Net.Cooling", [98] = "Net.UltimateBought", [99] = "Net.DecoyThrown", [100] = "Net.DecoyPopped", [101] = "Net.Foamed", [102] = "Net.OrbitalCalled", [103] = "Net.OrbitalEnded", [104] = "Net.BullRushStarted", [105] = "Net.BullRushCaught", [106] = "Net.BullRushBraking", [107] = "Net.BullRushEnded", [108] = "Net.GhostAxeRaised", [109] = "Net.GhostAxeSlammed", [110] = "Net.GhostAxeDropped", [111] = "Net.FrenzyLeapt", [112] = "Net.FrenzyLanded", [113] = "Net.FrenzyEnded", [114] = "Net.DoomMoved", [115] = "Net.DoomedLine", [116] = "Net.BonePilesLaid", [117] = "Net.BonePilesGone", [118] = "Net.CorpseLanced", [119] = "Net.GraspBurst", [120] = "Net.GraspSlammed", [121] = "Net.GraspGone", [122] = "Net.DoomsdayCalled", [123] = "Net.DoomsdayRay", [124] = "Net.DoomsdayStruck", [125] = "Net.DoomsdayEnded", [126] = "Net.DoomsdayGuardDied", [127] = "Net.PotionThrown", [128] = "Net.PotionThrownAtBody", [129] = "Net.PotionBurned", [130] = "Net.PotionThrownAtSpot", [131] = "Net.PotionMended", [132] = "Net.PotionHealed", [133] = "Net.CauldronPlanted", [134] = "Net.CauldronBoiled", [135] = "Net.CauldronHealed", [136] = "Net.CauldronGone", [137] = "Net.RideStarted", [138] = "Net.RideHealed", [139] = "Net.RideMended", [140] = "Net.RideEnded", [141] = "Net.StatueDropped", [142] = "Net.StatueCrumbled", [143] = "Net.StatueBitten", [144] = "Net.StatueWorn", [145] = "Net.StatuesShatter", [146] = "Net.ShardsThrown", [147] = "Net.StatuesWoke", [148] = "Net.StatueFlew", [149] = "Net.StatueSwooped", [150] = "Net.StatueSettled", [151] = "Net.PodSprouted", [152] = "Net.PodGrown", [153] = "Net.PodWorn", [154] = "Net.PodWithered", [155] = "Net.PodGlobbed", [156] = "Net.BiteCast", [157] = "Net.OvergrowthStarted", [158] = "Net.OvergrowthEnded", [159] = "Net.PodCalled", [160] = "Net.PodGone", [161] = "Net.Offer", [162] = "Net.Picked", [163] = "Net.Reset", [164] = "Net.Passive", [165] = "Net.Stat", [166] = "Net.Held", [167] = "Net.Lost", [168] = "Net.Reset", [169] = "Net.Boost", [170] = "Net.Dropped", [171] = "Net.Taken", [172] = "Net.Offer", [173] = "Net.Hit", [174] = "Net.Struck", [175] = "Net.Swing", [176] = "Net.Debuffed", [177] = "Net.DebuffBurst", [178] = "Net.SkipVotes", [179] = "Net.Skipped", [180] = "Net.Arrival", [181] = "Net.Extraction", [182] = "Net.Extracted", [183] = "Net.TutorialIntro", [184] = "Net.TutorialStep", [185] = "Net.TutorialCount", [186] = "Net.TutorialField", [187] = "Net.TutorialShard", [188] = "Net.Started", [189] = "Net.Timer", [190] = "Net.Pods", [191] = "Net.Choice", [192] = "Net.Ended", [193] = "Net.Fired", [194] = "Net.Charged", [195] = "Net.InPlay", [196] = "Net.TreasureStarted", [197] = "Net.TreasureSpill", [198] = "Net.TreasureDigging", [199] = "Net.TreasureEnded", [200] = "Net.TreasureShares", [201] = "Net.TotemFalling", [202] = "Net.TotemLanded", [203] = "Net.TotemRaised", [204] = "Net.TotemShares", [205] = "Net.TotemEnded", [206] = "Net.HuntStarted", [207] = "Net.HuntMound", [208] = "Net.HuntStep", [209] = "Net.HuntDug", [210] = "Net.HuntCoins", [211] = "Net.HuntOpened", [212] = "Net.HuntTooFar", [213] = "Net.HuntEnded", [214] = "Net.MeteorStarted", [215] = "Net.MeteorFalling", [216] = "Net.MeteorCrystal", [217] = "Net.MeteorStep", [218] = "Net.MeteorMined", [219] = "Net.MeteorBurst", [220] = "Net.MeteorTooFar", [221] = "Net.MeteorEnded", [222] = "Net.DrillFalling", [223] = "Net.DrillLanded", [224] = "Net.DrillProgress", [225] = "Net.DrillVein", [226] = "Net.DrillEnded", [227] = "Net.PotatoStarted", [228] = "Net.PotatoPassed", [229] = "Net.PotatoBlast", [230] = "Net.PotatoEnded", [231] = "Net.SiegeFalling", [232] = "Net.SiegeLanded", [233] = "Net.SiegeGunners", [234] = "Net.SiegeSouls", [235] = "Net.SiegeProgress", [236] = "Net.SiegeEnded", [237] = "Net.BoulderRise", [238] = "Net.BoulderTarget", [239] = "Net.BoulderSquash", [240] = "Net.BoulderHit", [241] = "Net.BoulderBump", [242] = "Net.BoulderSlam", [243] = "Net.BoulderCrack", [244] = "Net.BoulderEnded", [245] = "Net.CrusherFalling", [246] = "Net.CrusherCycle", [247] = "Net.CrusherCount", [248] = "Net.CrusherTrigger", [249] = "Net.CrusherImpact", [250] = "Net.CrusherEnded", [251] = "Net.ChestPlaced", [252] = "Net.ChestOpened", [253] = "Net.ChestGone", [254] = "Net.ChestWarded" } :: { [number]: string },
+	Reliable = { [32] = "Net.MatchStarted", [33] = "Net.MatchEnded", [34] = "Net.MatchResumed", [35] = "Net.ReviveBlast", [36] = "Net.PlayAgainVotes", [37] = "Net.ReturnTimer", [38] = "Net.GemsDoubled", [39] = "Net.NukedAll", [40] = "Net.HealedAll", [41] = "Net.GoldBought", [42] = "Net.Score", [43] = "Net.TimeScale", [44] = "Net.MenuPaused", [45] = "Net.Preparing", [46] = "Net.Started", [47] = "Net.Remaining", [48] = "Net.Cleared", [49] = "Net.Votes", [50] = "Net.Rewards", [51] = "Net.BossWay", [52] = "Net.RestOwed", [53] = "Net.Pace", [54] = "Net.Surge", [55] = "Net.Added", [56] = "Net.Removed", [57] = "Net.Health", [58] = "Net.Healed", [59] = "Net.HealthLevel", [60] = "Net.Revived", [61] = "Net.Added", [62] = "Net.Removed", [63] = "Net.Acted", [64] = "Net.Killed", [65] = "Net.KilledMultiple", [66] = "Net.Damaged", [67] = "Net.DamagedMultiple", [68] = "Net.AttackStarted", [69] = "Net.Telegraph", [70] = "Net.TelegraphEnded", [71] = "Net.BossHealth", [72] = "Net.Positions", [73] = "Net.TypesForMatch", [74] = "Net.Intro", [75] = "Net.ThrownClear", [76] = "Net.Move", [77] = "Net.Shield", [78] = "Net.Knocked", [79] = "Net.Webbed", [80] = "Net.Execution", [81] = "Net.Gold", [82] = "Net.Coins", [83] = "Net.BossGems", [84] = "Net.Equipped", [85] = "Net.Leveled", [86] = "Net.Ladder", [87] = "Net.Chained", [88] = "Net.Harpooned", [89] = "Net.Sharked", [90] = "Net.Skulled", [91] = "Net.DeathsHead", [92] = "Net.Chomped", [93] = "Net.Frogged", [94] = "Net.Focused", [95] = "Net.Charging", [96] = "Net.State", [97] = "Net.Cooling", [98] = "Net.UltimateBought", [99] = "Net.DecoyThrown", [100] = "Net.DecoyPopped", [101] = "Net.Foamed", [102] = "Net.OrbitalCalled", [103] = "Net.OrbitalEnded", [104] = "Net.BullRushStarted", [105] = "Net.BullRushCaught", [106] = "Net.BullRushBraking", [107] = "Net.BullRushEnded", [108] = "Net.GhostAxeRaised", [109] = "Net.GhostAxeSlammed", [110] = "Net.GhostAxeDropped", [111] = "Net.FrenzyLeapt", [112] = "Net.FrenzyLanded", [113] = "Net.FrenzyEnded", [114] = "Net.DoomMoved", [115] = "Net.DoomedLine", [116] = "Net.BonePilesLaid", [117] = "Net.BonePilesGone", [118] = "Net.CorpseLanced", [119] = "Net.GraspBurst", [120] = "Net.GraspSlammed", [121] = "Net.GraspGone", [122] = "Net.DoomsdayCalled", [123] = "Net.DoomsdayRay", [124] = "Net.DoomsdayStruck", [125] = "Net.DoomsdayEnded", [126] = "Net.DoomsdayGuardDied", [127] = "Net.PotionThrown", [128] = "Net.PotionThrownAtBody", [129] = "Net.PotionBurned", [130] = "Net.PotionThrownAtSpot", [131] = "Net.PotionMended", [132] = "Net.PotionHealed", [133] = "Net.CauldronPlanted", [134] = "Net.CauldronBoiled", [135] = "Net.CauldronHealed", [136] = "Net.CauldronGone", [137] = "Net.RideStarted", [138] = "Net.RideHealed", [139] = "Net.RideMended", [140] = "Net.RideEnded", [141] = "Net.StatueDropped", [142] = "Net.StatueCrumbled", [143] = "Net.StatueBitten", [144] = "Net.StatueWorn", [145] = "Net.StatuesShatter", [146] = "Net.ShardsThrown", [147] = "Net.StatuesWoke", [148] = "Net.StatueFlew", [149] = "Net.StatueSwooped", [150] = "Net.StatueSettled", [151] = "Net.PodSprouted", [152] = "Net.PodGrown", [153] = "Net.PodWorn", [154] = "Net.PodWithered", [155] = "Net.PodGlobbed", [156] = "Net.BiteCast", [157] = "Net.OvergrowthStarted", [158] = "Net.OvergrowthEnded", [159] = "Net.PodCalled", [160] = "Net.PodGone", [161] = "Net.Offer", [162] = "Net.Picked", [163] = "Net.Reset", [164] = "Net.Passive", [165] = "Net.Stat", [166] = "Net.Held", [167] = "Net.Lost", [168] = "Net.Reset", [169] = "Net.Boost", [170] = "Net.Dropped", [171] = "Net.Taken", [172] = "Net.Offer", [173] = "Net.Hit", [174] = "Net.Struck", [175] = "Net.Swing", [176] = "Net.Debuffed", [177] = "Net.DebuffBurst", [178] = "Net.SkipVotes", [179] = "Net.Skipped", [180] = "Net.Arrival", [181] = "Net.Extraction", [182] = "Net.Extracted", [183] = "Net.TutorialIntro", [184] = "Net.TutorialStep", [185] = "Net.TutorialCount", [186] = "Net.TutorialField", [187] = "Net.TutorialShard", [188] = "Net.Started", [189] = "Net.Timer", [190] = "Net.Pods", [191] = "Net.Choice", [192] = "Net.Ended", [193] = "Net.Fired", [194] = "Net.Charged", [195] = "Net.InPlay", [196] = "Net.TreasureStarted", [197] = "Net.TreasureSpill", [198] = "Net.TreasureDigging", [199] = "Net.TreasureEnded", [200] = "Net.TreasureShares", [201] = "Net.TotemFalling", [202] = "Net.TotemLanded", [203] = "Net.TotemRaised", [204] = "Net.TotemShares", [205] = "Net.TotemEnded", [206] = "Net.HuntStarted", [207] = "Net.HuntMound", [208] = "Net.HuntStep", [209] = "Net.HuntDug", [210] = "Net.HuntCoins", [211] = "Net.HuntOpened", [212] = "Net.HuntTooFar", [213] = "Net.HuntEnded", [214] = "Net.MeteorStarted", [215] = "Net.MeteorFalling", [216] = "Net.MeteorCrystal", [217] = "Net.MeteorStep", [218] = "Net.MeteorMined", [219] = "Net.MeteorBurst", [220] = "Net.MeteorTooFar", [221] = "Net.MeteorEnded", [222] = "Net.DrillFalling", [223] = "Net.DrillLanded", [224] = "Net.DrillProgress", [225] = "Net.DrillVein", [226] = "Net.DrillEnded", [227] = "Net.PotatoStarted", [228] = "Net.PotatoPassed", [229] = "Net.PotatoBlast", [230] = "Net.PotatoEnded", [231] = "Net.SiegeFalling", [232] = "Net.SiegeLanded", [233] = "Net.SiegeGunners", [234] = "Net.SiegeSouls", [235] = "Net.SiegeProgress", [236] = "Net.SiegeEnded", [237] = "Net.BoulderRise", [238] = "Net.BoulderTarget", [239] = "Net.BoulderSquash", [240] = "Net.BoulderHit", [241] = "Net.BoulderBump", [242] = "Net.BoulderSlam", [243] = "Net.BoulderCrack", [244] = "Net.BoulderEnded", [245] = "Net.CrusherFalling", [246] = "Net.CrusherCycle", [247] = "Net.CrusherCount", [248] = "Net.CrusherTrigger", [249] = "Net.CrusherImpact", [250] = "Net.CrusherEnded", [251] = "Net.ChestPlaced", [252] = "Net.ChestOpened", [253] = "Net.ChestGone", [254] = "Net.ChestWarded", [255] = "Net.Told" } :: { [number]: string },
 	Unreliable = { [2] = "Net.Debuffed", [3] = "Net.DebuffBurst", [4] = "Net.ShieldHit", [5] = "Net.Shot", [6] = "Net.Aims", [7] = "Net.DecoySeen", [8] = "Net.DecoyHit", [9] = "Net.FoamSprayed", [10] = "Net.OrbitalMoved", [11] = "Net.HornsShoved", [12] = "Net.GraspMoved", [13] = "Net.DoomsdayRaySteered", [14] = "Net.DoomsdayGuardsMoved", [15] = "Net.GargoyleBitten", [16] = "Net.PodsSpat", [17] = "Net.Proc", [18] = "Net.SiegeAims", [19] = "Net.SiegeShots", [20] = "Net.BoulderMove" } :: { [number]: string },
 	Name = nil :: string?,
 	At = 0,
@@ -8393,6 +8415,16 @@ Reliable.OnClientEvent:Connect(function(Buffer: buffer, Instances: {Instance})
 					warn("[Blink]: Event queue of \"ChestWarded\" exceeded 256, did you forget to implement a listener?")
 				end
 				table.insert(Queue.Reliable[254], {Value1, Value2, Value3, Value4, Value5} :: {any})
+			end
+		elseif Index == 255 then
+			local Value1: number, Value2: number, Value3: Vector3, Value4: number = SerdesFunctions.Server_Deep_ReadEVENT_Told()
+			if Events.Reliable[255] ~= nil then
+				task.spawn(Events.Reliable[255], Value1, Value2, Value3, Value4)
+			else
+				if #Queue.Reliable[255] > 256 then
+					warn("[Blink]: Event queue of \"Told\" exceeded 256, did you forget to implement a listener?")
+				end
+				table.insert(Queue.Reliable[255], {Value1, Value2, Value3, Value4} :: {any})
 			end
 		end
 	end
@@ -12186,6 +12218,24 @@ local Returns = table.freeze({
 					return function (): ()
 						if Events.Reliable[254] == Listener then
 							Events.Reliable[254] = nil
+						end
+					end
+				end
+			},
+		},
+		Deep = {
+			Vec = {
+			},
+			Told = {
+				On = function(Listener: (Value1: number, Value2: number, Value3: Vector3, Value4: number) -> ()): () -> ()
+					Events.Reliable[255] = Listener
+					for Index, Arguments in Queue.Reliable[255] do
+						task.spawn(Listener, table.unpack(Arguments))
+					end
+					Queue.Reliable[255] = {}
+					return function (): ()
+						if Events.Reliable[255] == Listener then
+							Events.Reliable[255] = nil
 						end
 					end
 				end

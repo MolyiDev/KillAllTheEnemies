@@ -5,6 +5,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
+local DeepController = require(script.Parent.Parent.Parent.DeepController)
 local EnemiesController = require(script.Parent.Parent.Parent.EnemiesController)
 local characterFrame = require(script.Parent.Parent.Parent.Parent.Utils.characterFrame)
 local creatureFx = require(script.Parent.Parent.Parent.Parent.Utils.creatureFx)
@@ -13,6 +14,7 @@ local fovPunch = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fo
 local motorParts = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.motorParts)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
+local coreTide = require(ReplicatedStorage.Shared.Utils.coreTide)
 local Types = require(script.Parent.Parent.Types)
 local ECreatureActs = require(ReplicatedStorage.Types.Enums.ECreatureActs)
 local TData = require(ReplicatedStorage.Types.TData)
@@ -56,6 +58,8 @@ local Tune = table.freeze({
 	WEIGHT = 0.45,
 	NEAR = 4.2,
 	-- A wall this near ahead of whoever is hauled stops the haul.
+	-- And this far inside a platform's edge.
+	EDGE = 1.5,
 	WALL = 1.7,
 	-- Nobody told of it for this long: the server's word is lost or late, let it go.
 	SILENT = 1.6,
@@ -423,6 +427,12 @@ local function haul(silk: TSilk, root: BasePart, dt: number)
 	if move <= 1e-4 or root.Anchored then return end
 	local _, room = sightCast(root.Position, unit * (Tune.WALL + move))
 	move = math.min(move, room - Tune.WALL, distance - Tune.NEAR)
+	-- With a giant's tide up it is lava past the platform's edge: never over it.
+	local platforms = DeepController.Platforms()
+	if platforms then
+		local to = root.Position + unit * move
+		if not coreTide.SlabAt(platforms, to.X, to.Z, -Tune.EDGE) then return end
+	end
 	if move > 0 then
 		root.CFrame += unit * move
 	end

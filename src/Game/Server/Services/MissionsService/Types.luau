@@ -29,6 +29,9 @@ export type TMissionKind = {
 	Step: (now: number, dt: number) -> (),
 	-- The console's `mission next`: the stage on ends as done, paying nobody.
 	Sink: () -> (),
+	-- The ground is about to change under it (DeepService): what stands leaves as it does when it is done, paying nobody and
+	-- counted as nothing, so its stage comes again on ground that lasts. nil: nothing of it can be in the way.
+	Leave: (() -> ())?,
 	-- Stands what is on the map from the mission's start, once (asked again it does nothing): for its opening scene, before the
 	-- run begins, and as it begins, after Reset. nil: nothing is.
 	Lay: (() -> ())?,

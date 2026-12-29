@@ -12,6 +12,8 @@
 --   crowd fight's), PLAY_SEED (7: the run's own draws of relics, hands and chests: another seed is another run of the
 --   same player), MAP (SpiderCave; Baseplate adds the T-Rex), PLAYERS (1: a squad built alike);
 --   BOSS_PER_PLAYER, COUNT_PER_PLAYER (trying a squad's boss and bodies: below);
+--   DEEP (1, on SpiderCave or FossilDig: the run after wave 20 as DeepCore has it for who stays, deepway.luau);
+--   WAVES (1: each wave's own fight printed, in seconds at pace 1);
 --   the kit: GUN4 (the tier 4 gun by name; best: Shark Launcher), LOADOUT_LEVEL (every ladder gun's, 1 to 6), POTIONS
 --   ("Gold Hunter:Mythic,..."), SET (Tyrant or Brood, played by worn.luau), EQUIP (pieces by name: KillGold, kind damage,
 --   MaxHealth, Armor);
@@ -641,6 +643,7 @@ local function play(config: string)
 		return gain / price >= levelGain / levelPrice(levels + 1)
 	end
 
+	local Deep = require("./deepway")(H, MAP)
 	for round = 1, LAST_WAVE do
 		for _ = 1, owedHands do
 			pickHand()
@@ -654,9 +657,12 @@ local function play(config: string)
 		local kindScale = kindScaleOf(gun)
 		local multiplier = (1 + sums.Damage) * (1 + sums.FireRate) * critRelative * faster * kindScale
 		-- The squad's wave, each player's share of it.
-		local count = squadCount(round)
+		local whole = squadCount(round)
+		local count = Deep.Size(round, whole, wayNumber, waySeconds)
 		local perPlayer = count / PLAYERS
+		local moreHealth, _, moreGems = Deep.Scales(round)
 		local killGold, bodyHealth = mixOf(round)
+		killGold *= math.max(whole / count, 1)
 		local health = bodyHealth * perPlayer
 
 		-- The class's casts this wave, paid one by one while the Gold lasts (Discount off the price).
@@ -686,13 +692,14 @@ local function play(config: string)
 				castShare = if wanted > 0 then paid / wanted else 1
 			end
 		else
-			local gunThroughput = throughput(gun, round, multiplier)
+			local gunThroughput = throughput(gun, round, multiplier / moreHealth)
 			local classThroughput, castRates = 0, {}
 			if CLASS then
 				classThroughput, castRates = classNear(gun, round)
+				classThroughput /= moreHealth
 			end
 			-- First as if every cast were paid, then as many as the Gold pays for over those seconds.
-			local setThroughput = setNear(gun, round) * multiplier
+			local setThroughput = setNear(gun, round) * multiplier / moreHealth
 			local guess = health / (gunThroughput + classThroughput * (1 + sums.Damage) + setThroughput)
 			if CLASS then
 				local wanted, paid = 0, 0
@@ -718,7 +725,7 @@ local function play(config: string)
 
 		-- No quicker than the bodies can come (RoundService meters them), whatever the pace.
 		-- A squad's wave spawns as many times faster as it has more bodies than a solo one (RoundService's squadPour).
-		local spawnRate = RoundCore.SPAWNS_PER_SECOND * count / RoundCore.GetCount(round, 1)
+		local spawnRate = RoundCore.SPAWNS_PER_SECOND * whole / RoundCore.GetCount(round, 1)
 		local fight = math.max(fightSeconds * PACE, count / spawnRate)
 		local countdown = RoundCore.PREPARE_SECONDS
 		if IS_SKIP then countdown = math.max(countdown + RoundCore.GetSkipAfterSeconds(round) - fight, 0) end
@@ -730,14 +737,16 @@ local function play(config: string)
 			return RoundCore.GetWayShare(wayKills + count * fraction, wayNeeded, waySeconds + took * share, wayNumber)
 				>= 1
 		end
-		local isBoss = isFullAt(1)
+		local isBoss = if Deep.IsOn then Deep.IsBossWave(round, wayNumber) else isFullAt(1)
+		Deep.Took(round, fight, isBoss)
 		if not isBoss then
 			wayKills += count
 			waySeconds += took
 		end
 
 		-- Gold and Gems of the wave.
-		local clearGold, waveGems = RoundCore.GetClearRewards(round, isBoss, bossesBeaten)
+		local clearGold, waveGems = RoundCore.GetClearRewards(round, bossesBeaten)
+		waveGems *= moreGems
 		local greed = cardSums[EUpgradesIds.Greed] or 0
 		-- Kill Gold takes every KillGold (the cards' and potions' Greed, the pieces'); a clear's, Greed alone.
 		local earned = killGold * perPlayer * (1 + greed + (EQUIP_STATS.KillGold or 0)) + clearGold * (1 + greed)
@@ -855,8 +864,9 @@ local function play(config: string)
 					* pay
 				gold += chestGold
 				earnedGold += chestGold
-				gems += chestGems
-				bossGemsTotal += chestGems
+				local bossGems = chestGems + RoundCore.GetBossKillGems(boss.Id)
+				gems += bossGems
+				bossGemsTotal += bossGems
 				addRelic(rollRelic(RelicsCore.CHEST_ODDS[4], random))
 				-- Robux at the rest: the Mythic Chest (its first good a relic of at least Epic, each other a one-use
 				-- ability ABILITY_SHARE of the time, not played here, else a relic) and the Gold packs.
@@ -935,9 +945,12 @@ local function play(config: string)
 		if not hourMarks[hour] then hourMarks[hour] = { Round = round, Gems = gems } end
 		local basicSeconds = basic.BaseMaxHealth
 			* RoundCore.GetScales(round)
+			* moreHealth
 			/ (gun.Damage / gun.FireInterval * Crowd.CritFactor(gun) * multiplier)
 		rows[round] = {
 			Took = took,
+			Fight = fight,
+			Count = count,
 			Boss = bossSeconds,
 			Basic = basicSeconds,
 			Earned = earned,
@@ -1094,10 +1107,16 @@ for _, config in CONFIGS do
 	for name, count in result.Casts do
 		table.insert(castCells, string.format("%s %d", name, count))
 	end
+	if process.env.WAVES == "1" then
+		-- Every wave's own fight, at pace 1.
+		for round, row in rows do
+			print(string.format("WAVE %d %.1f %d", round, row.Fight / PACE, row.Count))
+		end
+	end
 	print("casts paid: " .. table.concat(castCells, ", "))
 	print(
 		string.format(
-			"Gems (Normal): waves %.0f, events %.0f, boss chests %.0f",
+			"Gems (Normal): waves %.0f, events %.0f, bosses and their chests %.0f",
 			result.WaveGems,
 			result.EventGems,
 			result.BossGems

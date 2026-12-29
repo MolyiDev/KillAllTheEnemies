@@ -45,6 +45,7 @@ local EventsService = require(script.Parent.EventsService)
 local FeatsService = require(script.Parent.FeatsService)
 local PodService = require(script.Parent.PodService)
 local StoryScenesService = require(script.Parent.StoryScenesService)
+local LoanerService = require(script.Parent.LoanerService)
 local MissionsService = require(script.Parent.MissionsService)
 local MutationService = require(script.Parent.MutationService)
 local RelicsService = require(script.Parent.RelicsService)
@@ -61,6 +62,7 @@ local arenaMap = require(ServerScriptService.Server.Utils.arenaMap)
 local abilitiesArena = require(ServerScriptService.Server.Utils.abilitiesArena)
 local tricksArena = require(ServerScriptService.Server.Utils.tricksArena)
 local emotesArena = require(ServerScriptService.Server.Utils.emotesArena)
+local newcomers = require(ServerScriptService.Server.Utils.newcomers)
 local unsavedRun = require(ServerScriptService.Server.Utils.unsavedRun)
 local arrivalTimes = require(ServerScriptService.Server.Utils.arrivalTimes)
 local watching = require(ServerScriptService.Server.Utils.watching)
@@ -78,11 +80,13 @@ local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local ArenaCore = require(ReplicatedStorage.Shared.Core.ArenaCore)
 local EnemiesCore = require(ReplicatedStorage.Shared.Core.EnemiesCore)
+local NewcomerCore = require(ReplicatedStorage.Shared.Core.NewcomerCore)
 local WeaponPadCore = require(ReplicatedStorage.Shared.Core.WeaponPadCore)
 local PodCore = require(ReplicatedStorage.Shared.Core.PodCore)
 local RestCore = require(ReplicatedStorage.Shared.Core.RestCore)
 local RoundCore = require(ReplicatedStorage.Shared.Core.RoundCore)
 local StallCore = require(ReplicatedStorage.Shared.Core.StallCore)
+local TutorialCore = require(ReplicatedStorage.Shared.Core.TutorialCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local playerPresence = require(ReplicatedStorage.GlobalShared.Utils.playerPresence)
 local doubleGems = require(ReplicatedStorage.Shared.Utils.doubleGems)
@@ -346,6 +350,8 @@ local function readRecord(player: Player, run: typeof(RUN_STUB))
 end
 
 local function beginRun(player: Player, isLate: boolean)
+	-- Before the funnel is told of this one: an older save's first runs are counted by it.
+	if not TutorialService.IsOn then newcomers.Begin(player, isLate) end
 	local profile = DatabaseService.Get(player)
 	local run = table.clone(RUN_STUB)
 	readRecord(player, run)
@@ -382,6 +388,7 @@ local function sendRun(player: Player)
 	RoundService.SendState(player)
 	MissionsService.SendState(player)
 	EventsService.SendState(player)
+	LoanerService.SendState(player)
 end
 
 -- `player` is in after the run began, or waited for no more: their body is theirs. One whose save has yet to open is told
@@ -522,6 +529,7 @@ local function startMatch()
 	EquipmentTricksService.ResetRun()
 	UpgradesService.ResetRun()
 	WeaponPadService.ResetRun()
+	LoanerService.ResetRun()
 	-- After the run upgrades are cleared: a potion adds to their sums.
 	MutationService.DrinkAll(players)
 	-- The game clock starts over with the run, and so does everybody's line.
@@ -643,6 +651,7 @@ local function resetRun()
 	table.clear(blastsDue)
 	releaseLeft = 0
 	revivesBought = 0
+	newcomers.Clear()
 	table.clear(missionBy)
 	table.clear(missionPaid)
 	-- Before the bodies go: a boss whose ending plays is not to be killed by the scene's end.
@@ -1002,7 +1011,8 @@ local function saveRun(player: Player, wave: number, seconds: number)
 end
 
 -- Writes the tutorial's run, seen through, for the lobby to show: what `player` did in it. No record or trophy comes of it,
--- and what it does not have (a wave, Gems, Xp, a best) is 0: the lobby shows none of those (TutorialGold).
+-- and what it does not have (Gems, Xp, a best, and a wave where it counts none: TutorialCore.COUNTS_WAVES) is 0: the
+-- lobby shows none of those (TutorialGold).
 local function saveTutorial(player: Player)
 	local run = runs[player]
 	local score = scores[player]
@@ -1013,7 +1023,7 @@ local function saveTutorial(player: Player)
 	DatabaseService.Update(player, function(profile)
 		profile.LastMatch = {
 			MapName = MatchService.MapName,
-			Wave = 0,
+			Wave = if TutorialCore.COUNTS_WAVES then TutorialCore.WAVES else 0,
 			BestWaveBefore = 0,
 			Seconds = seconds,
 			BestSecondsBefore = 0,
@@ -1086,14 +1096,22 @@ local function endMatch()
 	ServerNetworkGame.PlayAgainVotes.FireAll(0, #players)
 end
 
+local giveFreeRevive: () -> ()
+
 local function checkWiped()
 	if MatchService.State ~= EMatchState.Running or next(reviving) ~= nil or next(testDowns) ~= nil then return end
 	-- Nothing has come yet: a fall is stood up again (OnCharacterDied).
 	if isBeginOwed then return end
 	-- Down as its boss fell: they have won, and its kill, after the scene, stands them back up.
 	if StoryScenesService.IsEnding() then return end
+	if CharacterService.CountAlive() > 0 then return end
+	-- With somebody in one of their first runs, the first time nobody stands is not the end (NewcomerCore).
+	if newcomers.TakeChance() then
+		giveFreeRevive()
+		return
+	end
 	-- A body a boss is finishing is not down for good yet: a revive bought in time breaks them out.
-	if CharacterService.CountAlive() > 0 or CharacterService.HasClaims() then return end
+	if CharacterService.HasClaims() then return end
 	endMatch()
 end
 
@@ -1137,11 +1155,26 @@ local function awaitBody(player: Player)
 	end)
 end
 
--- A body of the squad being revived on the results comes back where it fell; once it stands, its blast is due.
+-- A body of the squad being revived on the results, or a free revive's, comes back where it fell; once it stands, its
+-- blast is due.
 local function reviveWithBlast(player: Player)
 	local standing = CharacterService.Revive(player)
 	if not standing or MatchService.State ~= EMatchState.Running or not player.Parent then return end
 	blastsDue[player] = { At = standing, Left = EnemiesCore.REVIVE_BLAST_AFTER }
+end
+
+-- New players' own (NewcomerCore): the whole squad back up where each fell once the last fall is seen, each with their
+-- blast, the match going on all the while. One a boss is finishing breaks out, as by any revive.
+function giveFreeRevive()
+	for _, player in Players:GetPlayers() do
+		if not runs[player] or not CharacterService.CanRevive(player) then continue end
+		VisitsService.Note(player, "Free revive")
+		awaitBody(player)
+		task.delay(NewcomerCore.CHANCE_AFTER, function()
+			-- Stood up already by something else, or the run is another.
+			if reviving[player] then reviveWithBlast(player) end
+		end)
+	end
 end
 
 -- The results' revive, bought by `buyer` (or the console's under the results): the whole squad comes back up where each
@@ -1460,6 +1493,11 @@ CharacterService.OnCharacterDied:Connect(function(_, player: Player?)
 end)
 
 CharacterService.OnUnclaimed:Connect(checkWiped)
+
+-- The soft waves' blows, on whoever is in one of their first runs, whoever else is in it.
+CharacterService.AddGuard(function(_, player: Player, amount: number): number
+	return if newcomers.Is(player) then amount * NewcomerCore.BlowShare(RoundService.Round) else amount
+end)
 
 EnemiesService.OnEnemyKilled:Connect(function(killerPlayer: Player?, count: number)
 	local score = if killerPlayer then scores[killerPlayer] else nil

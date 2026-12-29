@@ -17,9 +17,11 @@ local Kit = require(GlobalBench.Kit)
 local Parts = require(script.Parent.Parts)
 local Types = require(GlobalBench.Types)
 local CutsceneController = require(script.Parent.Parent.Controllers.CutsceneController)
+local DialogueController = require(script.Parent.Parent.Controllers.DialogueController)
 local DownedController = require(script.Parent.Parent.Controllers.DownedController)
 local EnemiesController = require(script.Parent.Parent.Controllers.EnemiesController)
 local EventsController = require(script.Parent.Parent.Controllers.EventsController)
+local LoanerController = require(script.Parent.Parent.Controllers.LoanerController)
 local MatchController = require(script.Parent.Parent.Controllers.MatchController)
 local MissionsController = require(script.Parent.Parent.Controllers.MissionsController)
 local PodController = require(script.Parent.Parent.Controllers.PodController)
@@ -38,14 +40,17 @@ local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
 local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local DeepCore = require(ReplicatedStorage.Shared.Core.DeepCore)
 local EnemiesCore = require(ReplicatedStorage.Shared.Core.EnemiesCore)
+local GiantCore = require(ReplicatedStorage.Shared.Core.GiantCore)
+local LoanerCore = require(ReplicatedStorage.Shared.Core.LoanerCore)
 local RestCore = require(ReplicatedStorage.Shared.Core.RestCore)
 local MapCrystalsCore = require(ReplicatedStorage.Shared.Core.MapCrystalsCore)
 local StoryScenesCore = require(ReplicatedStorage.Shared.Core.StoryScenesCore)
 local StallCore = require(ReplicatedStorage.Shared.Core.StallCore)
+local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local TutorialCore = require(ReplicatedStorage.Shared.Core.TutorialCore)
 local PodCore = require(ReplicatedStorage.Shared.Core.PodCore)
-local hudLocks = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.hudLocks)
 local bravoHug = require(ReplicatedStorage.Shared.Utils.bravoHug)
 local bravoOut = require(ReplicatedStorage.Shared.Utils.bravoOut)
 local breakerTune = require(ReplicatedStorage.Shared.Utils.breakerTune)
@@ -110,6 +115,11 @@ local Tune = table.freeze({
 	-- A boss in armor shot from its whole plates, with this gun: long enough for a piece to crack and fly apart.
 	SHOT_SECONDS = 15,
 	SHOT_GUN = "lasercannon",
+	-- GOOBER's loaners measured: a ray, a blade and a spell, each in a phase of its own, and how far round the player the rest
+	-- of a squad's come down.
+	LOANERS = table.freeze({ "lasercannon", "spatula", "eyebook" }),
+	SQUAD_LOANERS = table.freeze({ "LaserCannon", "DoubleAxe", "EyeBook", "SharkLauncher" }),
+	SQUAD_LOANERS_AWAY = 14,
 	-- Between two of the console's asks in one step.
 	ASK_EVERY = 0.7,
 	CRACK_TRIES = 6,
@@ -139,9 +149,9 @@ local Tune = table.freeze({
 	BOTTLE_AWAY = 4,
 	TABLE_AWAY = 4,
 	PAY_SECONDS = 4,
-	-- A new player's buttons, one at a time from this wave (all but the last are due by it), and how long they are given.
-	LESSONS_WAVE = 6,
-	LESSONS_SECONDS = 45,
+	-- A new player's run with the Gold for the next gun and no buy: GOOBER speaks 10 s on (Lessons), and is gone by then.
+	LESSONS_WAVE = 4,
+	LESSONS_SECONDS = 18,
 	-- Under what NUKE ALL asks at: no line comes while it does.
 	LESSONS_CROWD = 15,
 	-- More bodies than NUKE ALL asks to be bought over.
@@ -158,7 +168,53 @@ local Tune = table.freeze({
 	-- What an event's card counts up.
 	CARD_GOLD = 5000,
 	CARD_GEMS = 25,
+	-- After wave 20 (DeepCore): the wave of a stage its ground is stood on at, past its first; how long that is given to lie and
+	-- its field to be read; a stage's coming; and the crowd that climbs out on it.
+	DEEP_WAVE = 3,
+	DEEP_LIES = 4,
+	DEEP_COMES = 14,
+	DEEP_CROWD = 255,
+	-- The crowd a giant's heaviest move is measured in, and how long it takes to climb out.
+	GIANT_CROWD = 150,
+	CLIMB_SECONDS = 7,
+	GIANT_FALLS = 8,
+	-- The Core's flood: a level under every so often, told this long ahead at most, its last one all the ground there is.
+	FLOOD_EVERY = GiantCore.Core.FloodEvery,
+	FLOOD_TOLD = 8,
+	FLOOD_ASK = 9,
+	-- From his last hit until the rest opens (DeepService's TheEnd).
+	THE_END = 25,
 })
+
+-- What each giant is seen doing (his clips' names, and seconds with the wait for the move he is in), the heaviest last: it is
+-- done once more in a crowd.
+local GIANT_MOVES: { [string]: { { Move: string, Seconds: number } } } = table.freeze({
+	CrystalGiant = table.freeze({
+		table.freeze({ Move = "spear", Seconds = 8 }),
+		table.freeze({ Move = "sweep", Seconds = 8 }),
+		table.freeze({ Move = "under", Seconds = 9 }),
+		table.freeze({ Move = "drink", Seconds = 12 }),
+		table.freeze({ Move = "slam", Seconds = 9 }),
+	}),
+	MoltenGiant = table.freeze({
+		table.freeze({ Move = "prisms5", Seconds = 7 }),
+		table.freeze({ Move = "ray", Seconds = 10 }),
+		table.freeze({ Move = "meltdown", Seconds = 11 }),
+		table.freeze({ Move = "lighthousel", Seconds = 16 }),
+		table.freeze({ Move = "overload", Seconds = 18 }),
+	}),
+	ShatteredGiant = table.freeze({
+		table.freeze({ Move = "hunt", Seconds = 8 }),
+		table.freeze({ Move = "clap", Seconds = 8 }),
+		table.freeze({ Move = "cage", Seconds = 9 }),
+		table.freeze({ Move = "rip", Seconds = 8 }),
+		table.freeze({ Move = "bare", Seconds = 10 }),
+		table.freeze({ Move = "collapse", Seconds = 10 }),
+		table.freeze({ Move = "lock", Seconds = 15 }),
+	}),
+})
+-- The Core's, asked for in turn all through his flood: his hands broken off and his rise after it are the heaviest.
+local CORE_MOVES = table.freeze({ "bare", "ray", "collapse", "clap", "rip" })
 
 -- The guns' crowd stays up from one case to the next: only what fell is sent again.
 local isReady = false
@@ -236,6 +292,14 @@ local function emptied(): string?
 	goHome()
 	task.wait(1)
 	return nil
+end
+
+-- The map as it was before wave 20's boss, past the wave that would start the run's own mission over.
+local function dryGround()
+	Kit.Command(`wave {Tune.MISSION_WAVE}`)
+	Kit.Command("pause reset")
+	Kit.Command("pause spawns")
+	task.wait(1)
 end
 
 -- At least `count` bodies round the player, sent again as they fall.
@@ -409,6 +473,8 @@ local function addWaves(cases: { Types.TCase })
 			Kit.Command("enemy clear")
 			Kit.Command("event clear")
 			Kit.Command("pod clear")
+			-- Past wave 20 the ground is another: whatever comes next is measured on the map's own.
+			if DeepCore.StageOf(wave) > 0 then dryGround() end
 		end)
 	end
 	add(cases, "crowd/first person", function()
@@ -713,38 +779,31 @@ local function addUltimate(cases: { Types.TCase })
 	end)
 end
 
--- The HUD's own words to a player in a fight: a first run's buttons coming in one at a time with GOOBER's line on each
--- (Lessons), the next gun told of under the crosshair as the Gold covers it (ReadyTag), and NUKE ALL asking to be bought
--- over a crowd and leaving with it.
+-- The HUD's own words to a player in a fight: GOOBER telling a new player of a gun they could buy and have not (Lessons),
+-- the next gun told of under the crosshair as the Gold covers it (ReadyTag), and NUKE ALL asking to be bought over a crowd
+-- and leaving with it.
 local function addAsks(cases: { Types.TCase })
-	local BUTTONS: { hudLocks.TName } = { "Health", "Ability2", "Skip", "Ultimate", "AutoSkip", "GoldPacks" }
-	local came, fewest = 0, #BUTTONS
-	local function countCame(): number
-		local count = 0
-		for _, name in BUTTONS do
-			if hudLocks.Shown(name) then
-				count += 1
-			end
-		end
-		return count
-	end
+	local spoke = false
 	add(cases, "hud/first run", function()
-		came, fewest = 0, #BUTTONS
+		spoke = false
 		local why = emptied()
 		if why then return why end
+		if not WeaponRunController.Offer() then return "no gun left to buy" end
 		Kit.Command(`wave {Tune.LESSONS_WAVE}`)
 		Kit.Command("nextwave")
 		task.wait(1)
 		return crowded(Tune.LESSONS_CROWD)
 	end, {
 		{ Name = "before", Seconds = 5 },
-		{ Name = "all but its own hidden", Seconds = 1.5, Run = command("lessons") },
 		{
-			Name = "one at a time",
+			Name = "the gun told of",
 			Seconds = Tune.LESSONS_SECONDS,
+			Run = function()
+				Kit.Command(`gold {Tune.GOLD}`)
+				Kit.Command("lessons")
+			end,
 			Each = function()
-				came = countCame()
-				fewest = math.min(fewest, came)
+				spoke = spoke or DialogueController.IsSpeaking()
 			end,
 		},
 	}, function()
@@ -752,10 +811,7 @@ local function addAsks(cases: { Types.TCase })
 		Kit.Command("enemy clear")
 	end)
 	cases[#cases].IsUp = function(): boolean
-		return fewest < #BUTTONS
-	end
-	cases[#cases].Note = function()
-		return { Fewest = fewest, ButtonsCame = came }
+		return spoke
 	end
 
 	-- Bought, the next one is offered, and is told of as soon as its card has dealt it in.
@@ -903,6 +959,141 @@ local function addBosses(cases: { Types.TCase })
 		if not hasScene then continue end
 		cases[#cases].Note = function()
 			return { ScenesPlayed = table.clone(played) }
+		end
+	end
+end
+
+-- The camera on the great pool, where all of it happens.
+local function atPool()
+	local pool = DeepCore.PoolOf(MatchController.MapName)
+	if pool then CameraController.LookAt(pool.Center + Vector3.new(0, 10, 0)) end
+end
+
+-- Stood on the ground wave `wave` is fought on, as if it had long come: a body on ground that is lava is put on dry floor by the
+-- server, so home is not gone back to.
+local function onGroundOf(wave: number): string?
+	local why = emptied()
+	if why then return why end
+	Kit.Command(`wave {wave}`)
+	task.wait(Tune.DEEP_LIES)
+	return nil
+end
+
+local function afterDeep()
+	rest()
+	guard()
+	dryGround()
+end
+
+-- After wave 20, for who stays (DeepCore): every stage's ground as it comes, and stood on empty and with a crowd beside the map's
+-- own (stage 0), each giant through his moves on his own ground, and The Core with all his flood and his end.
+local function addDeep(cases: { Types.TCase })
+	if not DeepCore.IsOn(MatchController.MapName) then return end
+	for stage = 0, DeepCore.STAGES do
+		-- The map's own at the last wave it is fought on: bodies as hard to kill as they get there.
+		local wave = if stage == 0 then DeepCore.STAGE_WAVES else stage * DeepCore.STAGE_WAVES + Tune.DEEP_WAVE
+		local note: { [string]: any } = {}
+		add(cases, `deep/stage {stage}`, function()
+			return onGroundOf(wave)
+		end, {
+			{ Name = "stand", Seconds = 5, Each = atPool },
+			{
+				Name = "crowd climbs out",
+				Seconds = Tune.CLIMB_SECONDS,
+				Run = command(`horde {Tune.DEEP_CROWD}`),
+				Each = atPool,
+			},
+			{
+				Name = "stand in it",
+				Seconds = 4,
+				Run = function()
+					local root = Kit.Root()
+					local at = if root then root.Position else Vector3.zero
+					-- A stage leaves less floor, so the same crowd stands closer: where from it was seen, and how many.
+					note.Bodies, note.X, note.Z = EnemiesController.Count, at.X, at.Z
+				end,
+				Each = atPool,
+			},
+			{ Name = "fight", Seconds = Tune.FIGHT_SECONDS, Run = fight },
+		}, afterDeep)
+		cases[#cases].Note = function()
+			return note
+		end
+		-- The last has no coming: its ground dies before the players' eyes (deep/TheCore), and only the console lays it at once.
+		if stage == 0 or stage == DeepCore.STAGES then continue end
+		add(cases, `deep/stage {stage} comes`, function()
+			-- Near enough to it that what a run has ready by then is (DeepController).
+			return onGroundOf(stage * DeepCore.STAGE_WAVES - Tune.DEEP_WAVE)
+		end, {
+			{ Name = "comes", Seconds = Tune.DEEP_COMES, Run = command(`deep {stage}`), Each = atPool },
+			{ Name = "lies", Seconds = 4, Each = atPool },
+		}, afterDeep)
+	end
+
+	for key, id in EEnemiesIds :: { [string]: number } do
+		if not DeepCore.IsGiant(id) then continue end
+		local phases: { Types.TPhase } = {
+			{ Name = "intro", Seconds = Tune.INTRO_SECONDS, Run = command(`boss {string.lower(key)}`) },
+		}
+		local moves = GIANT_MOVES[key]
+		if moves then
+			for _, each in moves do
+				table.insert(phases, {
+					Name = each.Move,
+					Seconds = each.Seconds,
+					Run = command(`bossmove {each.Move}`),
+					Each = atPool,
+				})
+			end
+			local heaviest = moves[#moves]
+			table.insert(phases, {
+				Name = "crowd climbs out",
+				Seconds = Tune.CLIMB_SECONDS,
+				Run = command(`horde {Tune.GIANT_CROWD}`),
+				Each = atPool,
+			})
+			table.insert(phases, {
+				Name = `{heaviest.Move} in a crowd`,
+				Seconds = heaviest.Seconds,
+				Run = command(`bossmove {heaviest.Move}`),
+				Each = atPool,
+			})
+			table.insert(phases, {
+				Name = "falls",
+				Seconds = Tune.GIANT_FALLS,
+				Run = command("boss fall"),
+				Each = atPool,
+			})
+		else
+			local asked, turn = 0, 0
+			local function askInTurn()
+				atPool()
+				if os.clock() - asked < Tune.FLOOD_ASK then return end
+				asked = os.clock()
+				turn = turn % #CORE_MOVES + 1
+				task.spawn(Kit.Command, `bossmove {CORE_MOVES[turn]}`)
+			end
+			table.insert(phases, {
+				Name = "before the flood",
+				Seconds = Tune.FLOOD_EVERY - Tune.FLOOD_TOLD - Tune.INTRO_SECONDS,
+				Each = askInTurn,
+			})
+			for level = 1, DeepCore.FLOODS + 1 do
+				table.insert(phases, { Name = `flood {level}`, Seconds = Tune.FLOOD_EVERY, Each = askInTurn })
+			end
+			-- The camera is his ending's own.
+			table.insert(phases, { Name = "the end", Seconds = Tune.THE_END, Run = command("boss fall") })
+		end
+		add(cases, `deep/{key}`, function()
+			local why = onGroundOf(DeepCore.WaveOf(id))
+			if why then return why end
+			-- In a wave being fought: his ending is told only in one.
+			Kit.Command("nextwave")
+			task.wait(1)
+			return nil
+		end, phases, afterDeep)
+		cases[#cases].IsUp = function()
+			return next(EnemiesController.Bosses) ~= nil
 		end
 	end
 end
@@ -1677,6 +1868,94 @@ local function addDrinks(cases: { Types.TCase })
 	case("drink/first person", DataCore.Potions.All[1], true)
 end
 
+-- How long a loaner takes from its call to the hands.
+local LOANER_COMING = LoanerCore.FALL_SECONDS + LoanerCore.OPEN_SECONDS + LoanerCore.FLY_SECONDS
+
+-- A squad's four come down at once, each with a weapon of its own: the bench plays alone, so the other three are this
+-- player's body under other names, told of as the server's word would be (LoanerController).
+local function squadLoaners()
+	local character = Players.LocalPlayer.Character
+	local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
+	if not root then return end
+
+	local floor = (root :: BasePart).Position - Vector3.yAxis * Tune.STAND
+	local landAt = TimeCore.GameClock + LoanerCore.FALL_SECONDS
+	local mates: { any } = {}
+	for index, name in Tune.SQUAD_LOANERS do
+		local gun = nil
+		for _, data in DataCore.Weapons.All do
+			if data.ModelName == name then gun = data end
+		end
+		if not gun then continue end
+		local turn = CFrame.Angles(0, index * math.pi / 2, 0)
+		local mate: any = if index == 1
+			then Players.LocalPlayer
+			else { Name = `Mate{index}`, DisplayName = `Mate{index}`, UserId = -index, Character = character }
+		LoanerController.Loans[mate] = {
+			Gun = gun,
+			At = floor + turn.LookVector * Tune.SQUAD_LOANERS_AWAY,
+			LandAt = landAt,
+			HeldAt = landAt + LoanerCore.OPEN_SECONDS + LoanerCore.FLY_SECONDS,
+		}
+		table.insert(mates, mate)
+	end
+	for _, mate in mates do
+		LoanerController.OnChanged:Fire(mate, "Dropped")
+	end
+
+	local function tell(change: "Started" | "Ended")
+		for _, mate in mates do
+			local loan = LoanerController.Loans[mate]
+			if not loan then continue end
+			if change == "Started" then
+				loan.StartedAt = TimeCore.GameClock
+				loan.EndsAt = TimeCore.GameClock + LoanerCore.LOW_SECONDS + 1
+			else
+				loan.EndedAt = TimeCore.GameClock
+				loan.Why = LoanerCore.EEnds.Dry
+			end
+			LoanerController.OnChanged:Fire(mate, change)
+		end
+	end
+	task.delay(LOANER_COMING + 1, function()
+		tell("Started")
+	end)
+	task.delay(LOANER_COMING + LoanerCore.LOW_SECONDS + 2, function()
+		tell("Ended")
+	end)
+end
+
+-- GOOBER's loaners from the call to the next one's shape, in a crowd: coming, in hand and shot, its last seconds, dry.
+local function addLoaners(cases: { Types.TCase })
+	for _, gun in Tune.LOANERS do
+		add(cases, `run/loaner {gun}`, atCrowd, {
+			{ Name = "coming", Seconds = LOANER_COMING + 0.6, Run = command(`loaner {gun}`) },
+			{ Name = "in hand", Seconds = LoanerCore.CHARGE_SECONDS - LoanerCore.LOW_SECONDS, Run = fight },
+			{ Name = "running out", Seconds = LoanerCore.LOW_SECONDS },
+			{ Name = "dry", Seconds = 4 },
+		}, rest)
+	end
+	-- A loaner by an event: neither waits for the other, and the loaner's charge stands under the event's panel.
+	add(cases, "run/loaner by an event", atCrowd, {
+		{ Name = "the event comes", Seconds = 5, Run = command("event hunt") },
+		{ Name = "loaner coming", Seconds = LOANER_COMING + 0.6, Run = command("loaner lasercannon") },
+		{ Name = "loaner in hand", Seconds = LoanerCore.CHARGE_SECONDS - LoanerCore.LOW_SECONDS, Run = fight },
+		{ Name = "loaner running out", Seconds = LoanerCore.LOW_SECONDS + 1 },
+	}, function()
+		Kit.Command("event clear")
+		rest()
+	end)
+	add(cases, "run/loaners of a squad", atCrowd, {
+		{ Name = "four coming", Seconds = LOANER_COMING + 0.6, Run = squadLoaners },
+		{ Name = "four in hand", Seconds = LoanerCore.LOW_SECONDS + 1.4 },
+		{ Name = "four dry", Seconds = 4 },
+	}, function()
+		for mate in LoanerController.Loans do
+			if mate ~= Players.LocalPlayer then LoanerController.Loans[mate] = nil end
+		end
+	end)
+end
+
 local function addRun(cases: { Types.TCase })
 	add(cases, "run/upgrade pod", emptied, {
 		{ Name = "fall", Seconds = 8, Run = command(`upgrade {SELF} 2`) },
@@ -1713,6 +1992,7 @@ local function addRun(cases: { Types.TCase })
 		{ Name = "climb", Seconds = 4, Run = command("pad climb") },
 		{ Name = "bought", Seconds = 5, Run = command("pad buy") },
 	})
+	addLoaners(cases)
 	add(cases, "run/shards", emptied, { { Name = "fly in", Seconds = 4, Run = Kit.Show("Shards") } })
 	add(cases, "run/potions drunk", emptied, { { Name = "banner", Seconds = 9, Run = Kit.Show("PotionsDrunk") } })
 	add(cases, "run/equipment won", emptied, { { Name = "reveal", Seconds = 8, Run = Kit.Show("EquipmentDrop") } })
@@ -1756,6 +2036,48 @@ local function addRun(cases: { Types.TCase })
 		Kit.Command("revive")
 		Kit.Command(`god {SELF} on`)
 	end)
+	-- A new player's fall alone, in a crowd and to a boss, which leaves the body alone: up again by itself with its blast (NewcomerCore), or the
+	-- run would end here.
+	local fellAt = 0
+	local function falls(name: string, ready: () -> string?, phases: { Types.TPhase })
+		add(
+			cases,
+			name,
+			function()
+				Kit.Command("newcomer")
+				fellAt = os.clock()
+				return ready()
+			end,
+			phases,
+			function()
+				Kit.Command("newcomer off")
+				Kit.Command("nuke")
+				guard()
+			end
+		)
+		cases[#cases].IsUp = function(): boolean
+			return DownedController.StoodAt > fellAt
+		end
+		cases[#cases].Note = function()
+			return { GoesOn = MatchController.IsRunning }
+		end
+	end
+	falls("run/free revive", atCrowd, {
+		{ Name = "down, back up", Seconds = 5, Run = command(`kill {SELF}`) },
+		{ Name = "goes on", Seconds = 3 },
+	})
+	local map = MapsCore.MAPS[MatchController.MapName]
+	for key, id in EEnemiesIds :: { [string]: number } do
+		if not map or id ~= map.Bosses[1] then continue end
+		local kit = DataCore.Enemies.ById[id].Boss
+		local entrance =
+			sceneSeconds(StoryScenesCore.EntranceOf(kit, MatchController.MapName, false), Tune.INTRO_SECONDS)
+		falls("run/free revive, boss", emptied, {
+			{ Name = "intro", Seconds = entrance, Run = command(`boss {string.lower(key)}`) },
+			{ Name = "down, back up", Seconds = 5, Run = command("execute") },
+			{ Name = "goes on", Seconds = 3 },
+		})
+	end
 	add(cases, "run/rest", emptied, {
 		{ Name = "pods", Seconds = 12, Run = command("rest") },
 		{ Name = "stall", Seconds = 8, Each = Kit.Spin(0.125) },
@@ -1835,6 +2157,19 @@ local TUTORIAL: { TStage } = {
 	{ Name = "scene 12 the photo", Seconds = 40, Scene = 12 },
 	{ Name = "scene 13 the dig and results", Seconds = 40, Scene = 13 },
 }
+-- With the waves counted the scan is the third's (TutorialCore.COUNTS_WAVES).
+if TutorialCore.COUNTS_WAVES then
+	for index, stage in TUTORIAL do
+		if stage.Step ~= ESteps.More then continue end
+		stage.Name = "second wave"
+		table.insert(
+			TUTORIAL,
+			index + 1,
+			{ Name = "third wave and scan", Seconds = 60, Step = ESteps.Third, IsFight = true }
+		)
+		break
+	end
+end
 
 -- The run over again as an ordinary one, its pods coming down.
 local function addArrival(cases: { Types.TCase })
@@ -1980,6 +2315,7 @@ local OF_MAP = table.freeze({
 	"start/",
 	"story/",
 	"boss/",
+	"deep/",
 	"tutorial/",
 	"run/upgrade pod",
 	"run/rest",
@@ -2020,6 +2356,7 @@ function Cases.Build(): { Types.TCase }
 	addStarts(cases)
 	addStory(cases)
 	addBosses(cases)
+	addDeep(cases)
 	addDrinks(cases)
 	addRun(cases)
 	addTutorial(cases)

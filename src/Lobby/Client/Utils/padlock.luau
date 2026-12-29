@@ -34,9 +34,9 @@ local Open = table.freeze({
 	LEAVE_GROW = 0.35,
 	LEAVE_DEGREES = -8,
 })
--- The shackle's long leg's foot, which it swings on, from the box's middle as a share of its side (split_lock.py's
--- lock.png pixels 305, 453 of 1024), and the shackle's middle from that foot.
-local SHACKLE_PIVOT = Vector2.new(305 / 1024 - 0.5, 453 / 1024 - 0.5)
+-- The shackle's far leg's foot, which it swings on, from the box's middle as a share of its side (lock.png's pixels
+-- 337, 380 of 1024: icon_lock.py), and the shackle's middle from that foot. FireButton has the same.
+local SHACKLE_PIVOT = Vector2.new(337 / 1024 - 0.5, 380 / 1024 - 0.5)
 local SHACKLE_FROM_PIVOT = -SHACKLE_PIVOT
 
 local padlock = {}

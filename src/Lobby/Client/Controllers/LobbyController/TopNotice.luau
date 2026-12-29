@@ -8,11 +8,16 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local CardIcon = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.CardIcon)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
+local HudScreen = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.HudScreen)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local Pad = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Pad)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
+local Hud = require(script.Parent.Hud)
 local Types = require(script.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
+local screenTop = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.screenTop)
 
 local action = vide.action
 local create = vide.create
@@ -22,9 +27,17 @@ local Palette = Theme.Palette
 local Font = Theme.Font
 local Progress = Motion.Progress
 
--- Px at 1080, from under Roblox's top bar. The card is as wide as its words.
+-- Px at 1080. The card is as wide as its words.
 local Layout = table.freeze({
+	-- Under Roblox's top bar, and ROW_GAP (both sets of brackets in it) under the row the Gems counter stands in: the bar
+	-- keeps its px on every screen while the row grows with it, so on a PC the row reaches lower. The same gap under the
+	-- AFK world's panel, and off the rail and the emotes' hand on a tablet.
 	TOP = 22,
+	ROW_GAP = 26,
+	-- From the screen's top while the counter is away (a party being picked, whose panel starts right under a phone's top
+	-- bar): in the counter's own place, between Roblox's buttons and ours, with SIDE off each.
+	ALONE_TOP = 10,
+	SIDE = 16,
 	HEIGHT = 92,
 	LEAST = 360,
 	-- Between the picture and the words.
@@ -58,13 +71,17 @@ local KINDS: { [Types.TNoticeKind]: { Word: string, Icon: string, Accent: Color3
 	},
 })
 
+-- As what stands over it comes and goes.
+local FOLLOW = 0.3
+
 local TopNotice = {}
 
 -- How long it moves as it comes in or is asked for again, and as it goes.
 TopNotice.IN_SECONDS = Timing.LAND + math.max(Timing.FLASH, Timing.SHAKE)
 TopNotice.OUT_SECONDS = Timing.OUT
 
-function TopNotice.Build(state: Types.TLobbyState): Frame
+-- `under`: how far down the AFK world's panel reaches, in the HUD's px from the screen's top (0 with none).
+function TopNotice.Build(state: Types.TLobbyState, under: () -> number): Frame
 	local kind = derive(function()
 		return KINDS[state.Notice().Kind]
 	end)
@@ -112,11 +129,55 @@ function TopNotice.Build(state: Types.TLobbyState): Frame
 		return math.max(wordsX + math.max(widths[1](), widths[2]()) + Layout.RIGHT, Layout.LEAST)
 	end)
 
+	-- Where the card stands: its middle off the screen's, and its top on the HUD's page.
+	local isAlone = derive(function(): boolean
+		local room = math.min(state.TopbarRoom(), state.TopbarRoomRight())
+		return state.IsBare() and width() / 2 + Layout.SIDE <= room
+	end)
+	local hasRail = derive(function(): boolean
+		return Pad.IsTouch() and not state.IsCovered() and not isAlone()
+	end)
+	local leftEdge = derive(function(): number
+		return (HudScreen.Size().X - width()) / 2
+	end)
+	local aside = derive(function(): number
+		return if hasRail() then math.max(0, math.round(Hud.RAIL_RIGHT + Layout.ROW_GAP - leftEdge())) else 0
+	end)
+	local top = derive(function(): number
+		local bar = Hud.TopBar(state)
+		if isAlone() then return math.round(Layout.ALONE_TOP - bar) end
+		local over = math.max(Hud.TOP_ROW_BOTTOM, under()) - bar
+		if hasRail() and leftEdge() < Hud.HAND_RIGHT + Layout.ROW_GAP then
+			over = math.max(over, Hud.HandBottom(state))
+		end
+
+		return math.round(math.max(Layout.TOP, over + Layout.ROW_GAP))
+	end)
+	-- Put there at once while it is away or coming in, eased after.
+	local followed = Hand.Spring(top, FOLLOW)
+	vide.effect(function()
+		local to = top()
+		state.NoticeAt()
+		vide.untrack(function()
+			local isSettled = if isUp() then landed() >= 1 else left() < 1
+			if not isSettled then followed(to) end
+		end)
+	end)
+	-- Derived in whole px, so the spring's steps under one write nothing.
+	local drawnTop = derive(function(): number
+		return math.round(followed()) + lift()
+	end)
+	-- The admin banner stands under what is in the middle at the top, as it does under the match's HUD.
+	screenTop.Follow(function(): number
+		local bottom = if isUp() then Hud.TopBar(state) + top() + Layout.HEIGHT else 0
+		return state.Scale() * math.max(Hud.TOP_ROW_BOTTOM, under(), bottom)
+	end)
+
 	return create("CanvasGroup")({
 		Name = "Notice",
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = function()
-			return UDim2.new(0.5, 0, 0, Layout.TOP - Layout.MARGIN + lift())
+			return UDim2.new(0.5, aside(), 0, drawnTop() - Layout.MARGIN)
 		end,
 		Size = function()
 			return UDim2.fromOffset(width() + 2 * Layout.MARGIN, Layout.HEIGHT + 2 * Layout.MARGIN)

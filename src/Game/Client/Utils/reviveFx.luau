@@ -60,6 +60,12 @@ local Tune = table.freeze({
 	-- A brick's two bounces carry it on about this many seconds of the speed it came down across the floor with, so
 	-- it is thrown that much short of its spot (measured: 2.4 studs past the pile's middle on average without).
 	SPILL_CARRY = 0.18,
+	-- The flight of a pile that was told where to go before it was here.
+	OWED_SECONDS = 0.7,
+	-- A pile thrown a long way (Throw) comes in fast: it keeps this share of its speed along the floor at a touch, which carries it
+	-- on about this many seconds of it. With a fall's FRICTION a third of the bricks slid off a platform 12 studs wide.
+	THROW_FRICTION = 0.08,
+	THROW_CARRY = 0.007,
 	BOUNCE = 0.42,
 	FRICTION = 0.55,
 	BOUNCES = 2,
@@ -169,6 +175,8 @@ type TBrick = {
 	Floor: number?,
 	LookedAt: Vector3,
 	Bounces: number,
+	-- The share of its speed along the floor it keeps at a touch.
+	Friction: number,
 	Rest: CFrame?,
 	RestX: Vector3,
 	RestZ: Vector3,
@@ -243,6 +251,8 @@ type TCut = {
 local random = Random.new()
 local piles: { [Player]: TPile } = {}
 local cuts: { [Player]: TCut } = {}
+-- Where a pile that is not here yet is thrown as it comes (Throw).
+local owedTo: { [Player]: Vector3 } = {}
 -- Where a brick waits for its burst: under any map.
 local CUT_PARK = CFrame.new(0, -420, 0)
 -- The match's clock as Step's seconds run it, every beat timed on it, and every copy's particles at its scale: a
@@ -778,6 +788,7 @@ local function brickOf(cell: TCell, cframe: CFrame, wear: { [BasePart]: { TLayer
 		Floor = nil,
 		LookedAt = cframe.Position,
 		Bounces = 0,
+		Friction = Tune.FRICTION,
 		Rest = nil,
 		RestX = Vector3.xAxis,
 		RestZ = Vector3.zAxis,
@@ -907,6 +918,18 @@ function reviveFx.Crumble(player: Player, character: Model, body: Color3?)
 	burst("Break", Vector3.new(center.X, floorY + 0.05, center.Z), BREAK_FLOOR, body, lights[1])
 	burst("Break", center, BREAK_BODY, body, lights[2])
 	SoundsCore.PlayWorldRandom("Revive", "Spill", center)
+	local onto = owedTo[player]
+	if onto then reviveFx.Throw(player, onto, Tune.OWED_SECONDS) end
+end
+
+-- `brick` thrown from `start` to come to rest about `aim`, on the floor at `floorY`, `seconds` in the air.
+local function aimAt(brick: TBrick, start: Vector3, aim: Vector3, floorY: number, seconds: number, slides: number)
+	local carry = slides / seconds
+	local touch = (aim + start * FLAT * carry) / (1 + carry)
+	touch = Vector3.new(touch.X, floorY, touch.Z)
+	brick.Velocity = (touch - start) / seconds + UP * (Tune.GRAVITY * seconds / 2)
+	brick.Axis = random:NextUnitVector()
+	brick.Spin = random:NextNumber(Tune.SPIN.Min, Tune.SPIN.Max)
 end
 
 -- `player`'s body, eaten by a boss, comes back out as its bricks: thrown out of its mouth at `from` to fall into the
@@ -935,12 +958,7 @@ function reviveFx.Spill(player: Player, character: Model, from: Vector3, onto: V
 		local aim = Vector3.new(onto.X + math.cos(turn) * spread, floorY, onto.Z + math.sin(turn) * spread)
 			+ random:NextUnitVector() * FLAT * Tune.SPILL_JITTER
 		local seconds = random:NextNumber(Tune.SPILL_SECONDS.Min, Tune.SPILL_SECONDS.Max)
-		local carry = Tune.SPILL_CARRY / seconds
-		local touch = (aim + start * FLAT * carry) / (1 + carry)
-		touch = Vector3.new(touch.X, floorY, touch.Z)
-		brick.Velocity = (touch - start) / seconds + UP * (Tune.GRAVITY * seconds / 2)
-		brick.Axis = random:NextUnitVector()
-		brick.Spin = random:NextNumber(Tune.SPIN.Min, Tune.SPIN.Max)
+		aimAt(brick, start, aim, floorY, seconds, Tune.SPILL_CARRY)
 		table.insert(bricks, brick)
 	end
 
@@ -955,6 +973,37 @@ function reviveFx.Spill(player: Player, character: Model, from: Vector3, onto: V
 	}
 	-- `isQuiet`: the caller voices it (a boss spitting the bricks out has its own sound).
 	if not isQuiet then SoundsCore.PlayWorldRandom("Revive", "Spill", center) end
+	local owed = owedTo[player]
+	if owed then reviveFx.Throw(player, owed, Tune.OWED_SECONDS) end
+end
+
+-- `player`'s pile, as it lies, is thrown to the floor at `onto`, about `seconds` in the air: its bricks fall into a pile there as a
+-- body's do, and a revive builds them out of it. With none yet (a late joiner told before the body is here, a boss's scene still
+-- holding it) it goes there as it comes; nothing with a body being built from it already.
+function reviveFx.Throw(player: Player, onto: Vector3, seconds: number)
+	local pile = piles[player]
+	if not pile then
+		owedTo[player] = onto
+		return
+	end
+	if pile.Rebuild then return end
+	owedTo[player] = nil
+	local firstTurn = random:NextNumber(0, math.pi * 2)
+	local reach = math.sqrt(#pile.Bricks * Tune.SPILL_ROOM / math.pi)
+	for index, brick in pile.Bricks do
+		local start = brick.Part.Position
+		local turn = firstTurn + index * Tune.SPILL_TURN
+		local spread = math.sqrt((index - 0.5) / #pile.Bricks) * reach
+		local aim = Vector3.new(onto.X + math.cos(turn) * spread, onto.Y, onto.Z + math.sin(turn) * spread)
+		aimAt(brick, start, aim, onto.Y, seconds + random:NextNumber(-0.08, 0.08), Tune.THROW_CARRY)
+		brick.Friction = Tune.THROW_FRICTION
+		brick.Position, brick.LookedAt, brick.Pose = start, start, brick.Part.CFrame.Rotation
+		brick.Angle, brick.Bounces, brick.Floor = 0, 0, nil
+		brick.Rest, brick.SettleFrom, brick.IsSettled = nil, nil, false
+	end
+	table.clear(pile.Rested)
+	pile.Falling = #pile.Bricks
+	pile.Center, pile.FloorY = Vector3.new(onto.X, onto.Y + Tune.ROOT_HEIGHT, onto.Z), onto.Y
 end
 
 -- A player coming back with no pile to stand out of (a body a boss holds, breaking out of it): the stand's light, on
@@ -979,6 +1028,7 @@ function reviveFx.Rebuild(
 	onStand: (() -> ())?,
 	isCharged: boolean?
 ): boolean
+	owedTo[player] = nil
 	local pile = piles[player]
 	if not pile or pile.Rebuild then return false end
 
@@ -1097,6 +1147,7 @@ end
 
 -- The pile of a player who left, or a run that ended: gone.
 function reviveFx.Clear(player: Player)
+	owedTo[player] = nil
 	dropCut(player)
 	local pile = piles[player]
 	if not pile then return end
@@ -1267,7 +1318,7 @@ local function stepFalling(pile: TPile, brick: TBrick, dt: number, now: number):
 		position = Vector3.new(position.X, floor + reach, position.Z)
 		brick.Bounces += 1
 		local rebound = -velocity.Y * Tune.BOUNCE
-		velocity = Vector3.new(velocity.X * Tune.FRICTION, rebound, velocity.Z * Tune.FRICTION)
+		velocity = Vector3.new(velocity.X * brick.Friction, rebound, velocity.Z * brick.Friction)
 		brick.Spin *= 0.5
 		if brick.Bounces >= Tune.BOUNCES or rebound < Tune.REST_SPEED then
 			-- What it still slides along the floor, carried into where it settles.

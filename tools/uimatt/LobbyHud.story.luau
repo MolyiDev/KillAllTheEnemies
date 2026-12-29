@@ -11,7 +11,9 @@
 -- (the light crossing PLAY), Play (PLAY pressed: the launch), PlayRefused (no pad free: PLAY shakes), Waiting (every
 -- button's Notice up: 2 orders, 6 discoveries, a gun and an ability to pay for; the call every 1.2 s from 0.3 s),
 -- NoticesArrive (all four popping in at 0.2 s), CountUp (the index's count 5 to 6 at 0.2 s: its "!" holds), NoticesClear (all four
--- going at 0.2 s), for `rur-native sequence`.
+-- going at 0.2 s), Notice (the notice at the top, TopNotice, up under the row at rest; the user's PC is
+-- --viewport 2400x1350 --scale 0.8 with "Desk"; without it, a TV or a 4K screen; "Tablet" with "Touch" at 1441x1080 a big
+-- iPad; "Bare" the counter away; "Afk" under the AFK world's panel, not drawn), for `rur-native sequence`.
 -- The HUD's root starts under Roblox's top bar strip, as in the game: the strip is drawn (Studio's 58 px, the taller one,
 -- and the unibar's 208 x 58 corner, UI.md "The top-left corner is the PLATFORM'S"), since the top row stands in it.
 -- rur reads the project file as plain JSON, so strip its comments into a copy first. The group-owned images 403
@@ -24,6 +26,7 @@ local BakedLooks = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Ba
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local Pad = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Pad)
 local Hud = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.LobbyController.Hud)
+local TopNotice = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.LobbyController.TopNotice)
 
 local source = vide.source
 local create = vide.create
@@ -100,6 +103,14 @@ end
 local MOMENT_AT = 0.2
 local TOP_BAR = 58
 local UNIBAR = 208
+-- The strip keeps its 58 px whatever the HUD's scale: in design px on a desk's 1080 (0.8) and on a 1366 x 1024 tablet
+-- (0.948), with Roblox's buttons and our icons there.
+local DESK_TOP_BAR = 72.5
+local TABLET_TOP_BAR = 61
+local TABLET_UNIBAR = 249
+local TABLET_ICONS = 193
+-- How far down the AFK world's panel reaches (AfkController/Panel: 90 + 26 + 140).
+local AFK_BOTTOM = 256
 -- Phone: the user's Android (880 x 394 points, the HUD at 394 / 1080) in the HUD's design px: Roblox's bar is 58
 -- points tall and its buttons end 236 in, and our three icons (Daily, Codes, Settings) start 183 points from the right.
 local PHONE_TOP_BAR = 159
@@ -144,6 +155,10 @@ return {
 		-- Covered: a screen up, so the rail and the row have stepped aside.
 		Phone = false,
 		Covered = false,
+		Desk = false,
+		Tablet = false,
+		Bare = false,
+		Afk = false,
 		Moment = {
 			"Rest",
 			"Enter",
@@ -162,6 +177,7 @@ return {
 			"NoticesArrive",
 			"CountUp",
 			"NoticesClear",
+			"Notice",
 		},
 	},
 	story = function(props)
@@ -169,11 +185,18 @@ return {
 		Pad.IsActive(props.controls.Pad())
 		local moment = props.controls.Moment()
 		local isPhone = props.controls.Phone()
+		local isTablet = props.controls.Tablet()
+		local isBare = props.controls.Bare()
+		local isAfk = props.controls.Afk()
 		local isCovered = props.controls.Covered()
-		local topBar = if isPhone then PHONE_TOP_BAR else TOP_BAR
-		local unibar = if isPhone then PHONE_UNIBAR else UNIBAR
+		local topBar = if isPhone
+			then PHONE_TOP_BAR
+			elseif props.controls.Desk() then DESK_TOP_BAR
+			elseif isTablet then TABLET_TOP_BAR
+			else TOP_BAR
+		local unibar = if isPhone then PHONE_UNIBAR elseif isTablet then TABLET_UNIBAR else UNIBAR
 		-- The classes and weapons pages hide our icons (LobbyController's isTopbarShown); Dock is their counter.
-		local icons = if isPhone and moment ~= "Dock" then PHONE_ICONS else 0
+		local icons = if moment == "Dock" then 0 elseif isPhone then PHONE_ICONS elseif isTablet then TABLET_ICONS else 0
 		local at = os.clock() + MOMENT_AT
 		local shown = LEVEL + XP / 100
 		local isMoving = moment ~= "Rest"
@@ -238,8 +261,8 @@ return {
 			CoveredAt = source(if isCovered then -100 else -math.huge),
 			IsPlateCovered = source(isCovered),
 			PlateCoveredAt = source(if isCovered then -100 else -math.huge),
-			IsBare = source(false),
-			BareAt = source(-math.huge),
+			IsBare = source(isBare),
+			BareAt = source(if isBare then -100 else -math.huge),
 			TopInset = source(topBar),
 			TopbarRoom = source(0),
 			TopbarRoomRight = source(0),
@@ -250,6 +273,10 @@ return {
 			PageSpread = source(if isPhone then 245 else 0),
 			Scale = source(1),
 			PageScale = source(1),
+			Notice = source({ Kind = "Note", Text = "Someone is setting up this party." }),
+			NoticeAt = source(if moment == "Notice" then at else -math.huge),
+			NoticeAskedAt = source(-math.huge),
+			NoticeGoneAt = source(if moment == "Notice" then -math.huge else 0),
 		}
 
 		local landed = 0
@@ -332,6 +359,9 @@ return {
 				Position = UDim2.fromOffset(0, topBar),
 				Size = UDim2.new(1, 0, 1, -topBar),
 				Hud.Build(state, { InviteFriends = noop, MarkGemsGlyph = noop, Play = noop }),
+				TopNotice.Build(state, function(): number
+					return if isAfk then AFK_BOTTOM else 0
+				end),
 			}),
 			Hud.BuildTop(state, { InviteFriends = noop, MarkGemsGlyph = noop, MarkXpBar = noop, OpenLevels = noop }),
 		})

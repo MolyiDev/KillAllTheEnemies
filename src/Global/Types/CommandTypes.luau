@@ -369,7 +369,7 @@ return {
 
 	enemyName = choice("enemy_name", enemies),
 	-- Any enemy can be staged as a boss: only the bosses are suggested.
-	bossName = choice("boss_name", joined(wordsOf({ "broken", "crystal", "due" }), bosses), enemies),
+	bossName = choice("boss_name", joined(wordsOf({ "broken", "crystal", "due", "fall" }), bosses), enemies),
 	bossMove = choice("boss_move", bossMoves, bossMoveKinds),
 	indexTarget = choice(
 		"index_target",

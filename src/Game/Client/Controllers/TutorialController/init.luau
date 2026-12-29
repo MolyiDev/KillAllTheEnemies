@@ -25,6 +25,7 @@ local Remains = require(script.Remains)
 local Scan = require(script.Scan)
 local Screens = require(script.Screens)
 local Shoot = require(script.Shoot)
+local Unrest = require(script.Unrest)
 local Wreck = require(script.Wreck)
 local dropPodShow = require(script.Parent.Parent.Utils.dropPodShow)
 local fossilHeap = require(script.Parent.Parent.Utils.fossilHeap)
@@ -143,6 +144,31 @@ local Tune = table.freeze({
 	-- The stand swells this far in (between GOOBER's lines, the crowd at its thickest from here): the anger again, out of
 	-- the crystal nearest them.
 	SWELL_AFTER = 9,
+	-- With the waves counted (TutorialCore.COUNTS_WAVES) it swells at these instead, 10 and 15 of them, and each of the
+	-- stand's (STAND_WAVE to the boss's) is felt a little more than the last: a nudge of the view and a shake, the light
+	-- so much further from the dusk to the crystals' violet (Dusk.Deepen), the music up. The one before the boss's draws
+	-- the music down for his steps, and his is struck hardest.
+	SWELLS = table.freeze({ [10] = true, [15] = true }),
+	COUNT_FOV = table.freeze({ 0.8, 2.4 }),
+	COUNT_FOV_SECONDS = 0.35,
+	COUNT_SHAKE = table.freeze({ 0.25, 1 }),
+	COUNT_SHAKE_SECONDS = 0.25,
+	COUNT_MUSIC = table.freeze({ 0.6, 1 }),
+	COUNT_MUSIC_FADE = 0.5,
+	COUNT_HUSH = 0.4,
+	COUNT_HUSH_FADE = 1,
+	BOSS_WAVE_FOV = 6,
+	BOSS_WAVE_SHAKE = 3.4,
+	BOSS_WAVE_SECONDS = 0.7,
+	-- The third wave's number comes in once the second is seen won (CLEARED), and its music.
+	THIRD_MUSIC = 0.65,
+	-- Counted, GOOBER's last lines on the dig, from the one pod's call: why they go, and that nobody stays.
+	WORSE_LINE = 2.9,
+	CALM_LINE = 5.6,
+	-- The ground gives way (Unrest) in three breaths: as the pod's place is settled, as it lands, as its door shuts. Each
+	-- shakes the view harder.
+	UNREST_SHAKE = table.freeze({ 0.8, 1.4, 2 }),
+	UNREST_SHAKE_SECONDS = 1.3,
 	SWELL_SHAKE = 2.2,
 	STAND_NEAR = 0.7,
 	-- A countdown's last seconds are struck, each a tick higher.
@@ -208,6 +234,9 @@ local INSIDE = table.freeze({
 	[ESteps.PodLock] = true,
 	[ESteps.Help] = true,
 })
+
+-- The steps that are a wave counted on the goal.
+local WAVES = table.freeze({ [ESteps.Wave] = true, [ESteps.More] = true, [ESteps.Third] = true })
 
 type TLater = { At: number, Run: () -> () }
 
@@ -283,6 +312,8 @@ type TStory = {
 	PodShown: number,
 	-- Its dome, up from its landing until the escape takes it over.
 	PodDome: domeFx.TDome?,
+	-- The ground giving way from the pod's call until they are gone.
+	Unrest: Unrest.TUnrest?,
 	CloseResults: (() -> ())?,
 	-- The ray from the sky until it is gone (the scan's, or GOOBER's ending a wave) and what its landing does, and the
 	-- scan's wave while it runs out.
@@ -334,6 +365,10 @@ local function countDown(run: TStory, words: string, left: number, isHeard: bool
 	local isHot = left > 0 and left <= Tune.HOT_SECONDS
 	run.Goal.Note(words, isHot)
 	if isHot and isHeard then uiSounds.Tick(1 + Tune.HOT_TICK * (Tune.HOT_SECONDS - left)) end
+end
+
+local function between(range: { number }, u: number): number
+	return range[1] + (range[2] - range[1]) * u
 end
 
 local function ultimateSlot(): number
@@ -460,15 +495,31 @@ local function clearBuy(run: TStory)
 	task.delay(0.4, prompt.Destroy)
 end
 
+-- Wave `number` of the story on the HUD's plate (TutorialCore.COUNTS_WAVES), told by its stamp. False where none are
+-- counted or it is up already.
+local function countWave(number: number): boolean
+	if not TutorialCore.COUNTS_WAVES or not storyRun.SetWave(number) then return false end
+	if number < TutorialCore.STAND_WAVE or number == TutorialCore.WAVES then uiSounds.Play("Stamp") end
+	return true
+end
+
 -- Out of the pod, the gun they landed with in hand: a few of the dead come at them (TutorialCount counts them on the
 -- goal), and the Foam Cannon is theirs, in its slot under the Decoy's (untaught: it is pressed to be found out).
 local function onWave(run: TStory)
 	hudLocks.Open("Ability2", UiClock.Now())
 	uiSounds.Unlock()
 	music(Tune.MUSIC.Wave)
+	-- Up since the landing (StationController's Wave), unless that was cut short.
+	countWave(1)
 	run.Goal.Set(Translate.F("CLEAR THE WAVE {dead}/{total}", { dead = 0, total = TutorialCore.WAVE }))
 	run.Goal.Fill(0, TutorialCore.WAVE)
-	say(Translate.Mark("Here they come. <font color='#FFC13B'>Clear them out.</font>"), 2, "Alarmed")
+	say(
+		if TutorialCore.COUNTS_WAVES
+			then Translate.Mark("Wave 1 of 20. <font color='#FFC13B'>Clear them out.</font>")
+			else Translate.Mark("Here they come. <font color='#FFC13B'>Clear them out.</font>"),
+		2,
+		"Alarmed"
+	)
 	run.UnshotFor, run.UnshotSince = 0, os.clock()
 end
 
@@ -517,6 +568,9 @@ local function onHelp(run: TStory, at: Vector3)
 	say(
 		if run.Step == ESteps.Wave
 			then Translate.Mark("I'll cover you this once. <font color='#FFC13B'>Shoot them, Commander!</font>")
+			elseif run.Step == ESteps.Third then Translate.Mark(
+				"Okay, one more. <font color='#FFC13B'>But I need you shooting!</font>"
+			)
 			else Translate.Mark("That was my last shot! <font color='#FFC13B'>Keep shooting, Commander!</font>"),
 		2.2,
 		"Worried"
@@ -553,6 +607,18 @@ local function onMore(run: TStory)
 	run.Goal.Set(Translate.F("CLEAR THE WAVE {dead}/{total}", { dead = 0, total = TutorialCore.MORE }))
 	run.Goal.Fill(0, TutorialCore.MORE)
 	say(Translate.Mark("More of them. <font color='#FFC13B'>Try it out.</font>"), 1.8, "Determined")
+	countWave(2)
+end
+
+-- The last slow wave, at once on the second's end (COUNTS_WAVES): its number once that is seen won. GOOBER's words in it
+-- are the scan's, called under it.
+local function onThird(run: TStory)
+	music(Tune.THIRD_MUSIC)
+	run.Goal.Set(Translate.F("CLEAR THE WAVE {dead}/{total}", { dead = 0, total = TutorialCore.THIRD }))
+	run.Goal.Fill(0, TutorialCore.THIRD)
+	later(run, Tune.CLEARED, function()
+		countWave(TutorialCore.STAND_WAVE - 1)
+	end)
 end
 
 -- The scan's ray has landed at `at` (its burst is the ray's): the wave thrown out over the field from it, lighting
@@ -612,10 +678,6 @@ local function onShoot(run: TStory)
 		math.huge,
 		"Glad"
 	)
-end
-
-local function between(range: { number }, u: number): number
-	return range[1] + (range[2] - range[1]) * u
 end
 
 -- A blow counted on crystal `index` at `at` (ESteps.Shoot): it says it did nothing in its damage's place, stings the
@@ -693,6 +755,33 @@ local function swell(run: TStory, from: Vector3)
 	SoundsCore.PlayFlatNamed("Station.Field", "Anger")
 end
 
+-- One of the stand's waves starts: the count up, felt harder the nearer the boss's, whose own comes a moment before he
+-- does. `from` as swell's.
+local function onStandWave(run: TStory, number: number, from: Vector3)
+	if not countWave(number) then return end
+	local first, last = TutorialCore.STAND_WAVE, TutorialCore.WAVES
+	local u = (number - first) / (last - first)
+	if not StationController.IsSceneUp() then Dusk.Deepen(u) end
+	if number == last then
+		music(Tune.COUNT_MUSIC[2], Tune.COUNT_MUSIC_FADE)
+		swell(run, from)
+		TweensController.PunchFov(Tune.BOSS_WAVE_FOV, Tune.BOSS_WAVE_SECONDS)
+		CameraController.Shake(Tune.BOSS_WAVE_SHAKE, Tune.SHAKE_ROUGHNESS, Tune.BOSS_WAVE_SECONDS)
+		return
+	end
+	if number == last - 1 then
+		music(Tune.COUNT_HUSH, Tune.COUNT_HUSH_FADE)
+	else
+		music(between(Tune.COUNT_MUSIC, u), Tune.COUNT_MUSIC_FADE)
+	end
+	uiSounds.Count(number - first, last - first)
+	-- The first has the field's whole anger with it.
+	if number == first then return end
+	TweensController.PunchFov(between(Tune.COUNT_FOV, u), Tune.COUNT_FOV_SECONDS)
+	CameraController.Shake(between(Tune.COUNT_SHAKE, u), Tune.SHAKE_ROUGHNESS, Tune.COUNT_SHAKE_SECONDS)
+	if Tune.SWELLS[number] then swell(run, from) end
+end
+
 -- Not a scratch on it, and the crystals answer: the anger of the one they shot (`from`) runs out over the field, the
 -- minigun is theirs, and GOOBER says what it needs and why they hold (the user's, 2026-12-21): a sample only the Cannon
 -- can break off, and the time it takes to charge, counted under the goal. The ULT card stays out of sight until the
@@ -719,9 +808,20 @@ local function onStand(run: TStory, from: Vector3)
 	run.StandUntil = untilAt
 	run.StandShown = -1
 	run.RexStepAt = untilAt - Tune.REX_STEPS
-	later(run, Tune.SWELL_AFTER, function()
-		if run.Step == ESteps.Stand then swell(run, from) end
-	end)
+	if TutorialCore.COUNTS_WAVES then
+		onStandWave(run, TutorialCore.STAND_WAVE, from)
+		-- Every wave between is its crystal's to start (onPour); the boss's is the story's.
+		later(run, TutorialCore.StandWaves[TutorialCore.WAVES], function()
+			if run.Step == ESteps.Stand then onStandWave(run, TutorialCore.WAVES, from) end
+		end)
+		-- What the ground is heard with as they leave, long before it is.
+		local quake = SoundsCore.FindNamed("Station.Dig", "Quake")
+		if quake then warmAssets.Set("TutorialUnrest", {}, {}, {}, nil, { quake :: Instance }) end
+	else
+		later(run, Tune.SWELL_AFTER, function()
+			if run.Step == ESteps.Stand then swell(run, from) end
+		end)
+	end
 	later(run, TutorialCore.STAND - Tune.REX_STEPS, function()
 		say(Translate.Mark("All this noise... <font color='#FFC13B'>something big</font> heard it."), 2.4, "Worried")
 	end)
@@ -750,13 +850,15 @@ end
 
 -- A crystal near the commander pours its dead (a wave, the stand): it shines quicker and whiter for POUR_CHARGE (Field.Raise),
 -- then lets go with a burst, its shards flying into the sand beside it (TutorialShard) as the dead climb out there.
-local function onPour(run: TStory, at: Vector3)
+-- `wave`: the stand's wave its burst starts (0 for none).
+local function onPour(run: TStory, at: Vector3, wave: number)
 	local field = run.Field
 	if not field then return end
 	Field.Raise(field, at, 1, TutorialCore.POUR_CHARGE)
 	local middle = (at + (Field.TopAt(field, at) or at)) / 2
 	later(run, TutorialCore.POUR_CHARGE, function()
 		meteorFx.Burst(at, middle, Tune.POUR_BURST)
+		if wave > TutorialCore.STAND_WAVE and run.Step == ESteps.Stand then onStandWave(run, wave, at) end
 	end)
 end
 
@@ -825,6 +927,8 @@ end
 local function onCharge(run: TStory, rex: Vector3)
 	run.Rex = rex
 	readyWreck(run)
+	-- Up already, but where the stand never was (`tutorial scene`) or its last second was a freeze.
+	if TutorialCore.COUNTS_WAVES then storyRun.SetWave(TutorialCore.WAVES) end
 	run.Goal.Set(nil)
 	run.StandUntil = nil
 	run.Goal.Note(nil)
@@ -894,7 +998,13 @@ local function onShard(run: TStory)
 	run.Goal.Set(nil)
 	later(run, Tune.POD_WARM, StationController.WarmBoard)
 	later(run, 0.4, function()
-		say(Translate.Mark("It <font color='#FFC13B'>broke!</font> That's the sample we need."), 2, "Glad")
+		say(
+			if TutorialCore.COUNTS_WAVES
+				then Translate.Mark("It <font color='#FFC13B'>broke!</font> The lab can free Bravo with it.")
+				else Translate.Mark("It <font color='#FFC13B'>broke!</font> That's the sample we need."),
+			2,
+			"Glad"
+		)
 	end)
 end
 
@@ -903,6 +1013,33 @@ local function dropPod(run: TStory)
 	run.Pod = nil
 	if run.PodMark then upgradePodFx.FreeWarning(run.PodMark) end
 	run.PodMark = nil
+end
+
+-- One breath of the ground giving way (Unrest), 1 to 3.
+local function breathe(run: TStory, number: number)
+	local unrest = run.Unrest
+	if not unrest then return end
+	local root = selfRoot
+	Unrest.Breathe(unrest, number, if root then root.Position else nil)
+	CameraController.Shake(Tune.UNREST_SHAKE[number], Tune.SHAKE_ROUGHNESS, Tune.UNREST_SHAKE_SECONDS)
+	-- The rock's own quake, and as the pod lands the crystals' anger with it.
+	SoundsCore.PlayFlatNamed("Station.Dig", "Quake")
+	if number ~= 2 then return end
+	Field.Anger(unrest.Field, unrest.Crystals[1] or unrest.Pod)
+	SoundsCore.PlayFlatNamed("Station.Field", "Anger")
+end
+
+-- The pod's place settled at `at`: the ground begins to give round it, more as it lands and as its door shuts (onEscape),
+-- and goes quiet as they are gone.
+local function startUnrest(run: TStory, at: Vector3, landsIn: number)
+	local field = run.Field
+	if not TutorialCore.COUNTS_WAVES or run.Unrest or not field then return end
+	local rex = run.RexFrame
+	run.Unrest = Unrest.New(field, at, if rex then rex.Position else nil)
+	breathe(run, 1)
+	later(run, landsIn, function()
+		breathe(run, 2)
+	end)
 end
 
 -- The escape (StationController.Escape) from the one pod at `at`, its door toward `door`: told by the server as it
@@ -930,13 +1067,20 @@ local function onEscape(run: TStory, at: Vector3, door: Vector3)
 			-- Its fire bursts the dome and throws off the crowd clawing at it (the server's shove): a wave out over them.
 			ClientNetworkCutscenes.TutorialBeat.Fire(EBeats.Lift)
 			siegeFx.Wave(frame.Position, 45, 0.5, Color3.fromRGB(255, 196, 120), 3, true)
+		elseif beat == "Shut" then
+			breathe(run, 3)
 		elseif beat == "Clear" then
 			ClientNetworkCutscenes.TutorialBeat.Fire(EBeats.Clear)
+			-- They left, so it calms down: out by the time the dig is seen again, and the dusk its own.
+			if run.Unrest then Unrest.Calm(run.Unrest) end
+		elseif beat == "Dig" then
+			Dusk.Deepen(0)
 		elseif beat == "Results" then
 			run.CloseResults = Screens.Results()
 		end
 	end, run.PodDome, pod)
 	if run.IsSkipped then
+		if run.Unrest then Unrest.Calm(run.Unrest) end
 		-- Neither his fall, his bones landing nor any shard still in the air plays on under the results.
 		BossController.Hush()
 		thrownPieces.ClearAll()
@@ -969,11 +1113,35 @@ local function onOnePod(run: TStory, at: Vector3, door: Vector3)
 	run.PodFrame = frame
 	run.PodUntil = TimeCore.GameClock + wait
 	run.PodShown = -1
-	say(
-		Translate.Mark("Take it home, so the lab can free Bravo. <font color='#FFC13B'>Your pod</font> is coming down!"),
-		3,
-		"Determined"
-	)
+	if TutorialCore.COUNTS_WAVES then
+		say(
+			Translate.Mark("The crystals are getting angry. <font color='#FFC13B'>Your pod is coming!</font>"),
+			1.4,
+			"Alarmed"
+		)
+		later(run, Tune.WORSE_LINE, function()
+			say(
+				Translate.Mark("If we stay, it gets <font color='#FFC13B'>a lot worse</font> for your squad."),
+				1.3,
+				"Worried"
+			)
+		end)
+		later(run, Tune.CALM_LINE, function()
+			say(
+				Translate.Mark("Let them calm down. <font color='#FFC13B'>Nobody stays past wave 20.</font>"),
+				2.4,
+				"Determined"
+			)
+		end)
+	else
+		say(
+			Translate.Mark(
+				"Take it home, so the lab can free Bravo. <font color='#FFC13B'>Your pod</font> is coming down!"
+			),
+			3,
+			"Determined"
+		)
+	end
 	music(Tune.MUSIC.OnePod)
 	if not StationController.IsSceneUp() then run.Goal.Set(Translate.Mark("YOUR POD IS COMING")) end
 	local pod = dropPodShow.New(frame, os.clock() + wait, LocalPlayer.DisplayName)
@@ -1018,6 +1186,7 @@ local function onPodAim(run: TStory, at: Vector3, door: Vector3, isLocked: boole
 	run.PodUntil = nil
 	run.Goal.Note(nil)
 	run.Goal.Set(nil)
+	startUnrest(run, frame.Position, landsIn)
 	StationController.Board(frame, landsIn, function(): Vector3
 		local mine = run.Pod
 		return if mine then mine.Frame.Position else frame.Position
@@ -1249,6 +1418,11 @@ local function step(dt: number)
 		meteorFx.Step(TimeCore.TimeScale)
 	end
 	if run.PodDome then domeFx.Step(TimeCore.TimeScale) end
+	if run.Unrest then
+		Unrest.Step(run.Unrest, dt)
+	elseif TutorialCore.COUNTS_WAVES and run.Step == ESteps.OnePod then
+		Unrest.Warm()
+	end
 end
 
 local function stop()
@@ -1274,6 +1448,8 @@ local function stop()
 	if run.CloseResults then run.CloseResults() end
 	if run.Ray then Ray.Destroy(run.Ray) end
 	if run.Scan then Scan.Destroy(run.Scan) end
+	if run.Unrest then Unrest.Destroy(run.Unrest) end
+	storyRun.SetWave(0)
 	for _, key in Marks do
 		EdgeMarkController.End(key, "Gone")
 	end
@@ -1358,6 +1534,7 @@ ServerNetworkCutscenes.TutorialField.On(function(crystals, scene: number)
 		PodUntil = nil,
 		PodShown = -1,
 		PodDome = nil,
+		Unrest = nil,
 		CloseResults = nil,
 		Ray = nil,
 		RayLands = function() end,
@@ -1423,6 +1600,9 @@ ServerNetworkCutscenes.TutorialField.On(function(crystals, scene: number)
 	-- wherever he is.
 	fossilHeap.Hold(true)
 	if scene >= SCENES.SCAN then fossilHeap.Gone() end
+	if TutorialCore.COUNTS_WAVES and scene >= SCENES.SCAN then
+		storyRun.SetWave(if scene >= SCENES.CHARGE then TutorialCore.WAVES else TutorialCore.STAND_WAVE - 1)
+	end
 	-- Now, before the intro's station (sent next) lays its own light over it, so the landing comes down at dusk.
 	isDuskWanted = true
 	stepDusk()
@@ -1473,7 +1653,7 @@ ServerNetworkCutscenes.TutorialStep.On(function(number: number, at: Vector3, to:
 	if not INSIDE[number] then
 		run.Step = number
 		run.IsHelped = false
-		if number ~= ESteps.Wave and number ~= ESteps.More then EnemiesController.MarkLast(false) end
+		if not WAVES[number] then EnemiesController.MarkLast(false) end
 	end
 	if number == ESteps.Help then run.IsHelped = true end
 	-- The story has gone on without this client's intro (it was away a while): what is left of it is not waited for.
@@ -1485,7 +1665,7 @@ ServerNetworkCutscenes.TutorialStep.On(function(number: number, at: Vector3, to:
 	elseif number == ESteps.Stand then
 		onStand(run, at)
 	elseif number == ESteps.Pour then
-		onPour(run, at)
+		onPour(run, at, to.X)
 	elseif number == ESteps.Charge then
 		onCharge(run, at)
 	elseif number == ESteps.Cannon then
@@ -1510,6 +1690,8 @@ ServerNetworkCutscenes.TutorialStep.On(function(number: number, at: Vector3, to:
 		onUpgrade(run)
 	elseif number == ESteps.More then
 		onMore(run)
+	elseif number == ESteps.Third then
+		onThird(run)
 	end
 end)
 
@@ -1521,7 +1703,7 @@ end)
 
 ServerNetworkCutscenes.TutorialCount.On(function(dead: number, total: number)
 	local run = story
-	if not run or (run.Step ~= ESteps.Wave and run.Step ~= ESteps.More) then return end
+	if not run or not WAVES[run.Step] then return end
 	if dead >= total then
 		-- The house's answer to a clear field (the green edge, its cue), the goal stamped done over it, the view drawn out
 		-- through the server's slow beat on the last of them.

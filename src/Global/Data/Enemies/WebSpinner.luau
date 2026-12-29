@@ -55,7 +55,7 @@ local data: TData.TEnemy = {
 		},
 	},
 	Maps = MapFamilies.CAVE,
-	IntroRound = 10,
+	IntroRound = 41,
 	SpawnWeight = 0.7,
 	MostAlive = 5,
 	GoldDrop = 6,

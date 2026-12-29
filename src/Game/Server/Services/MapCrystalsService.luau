@@ -97,6 +97,8 @@ local bursts: { TBurst } = {}
 local lastHitter: { [number]: jecs.Entity<any>? } = {}
 -- Crystals a burst reached, each let go at its own game clock.
 local chained: { [number]: { At: number, By: jecs.Entity<any>? } } = {}
+-- The slots that never grow back this run: the living crystal has drunk them (Drain).
+local drained: { [number]: true } = {}
 local reusableBodies: { jecs.Entity<any> } = {}
 local reusableOne: { jecs.Entity<any> } = table.create(1)
 
@@ -273,11 +275,26 @@ function MapCrystalsService.GrowAll()
 		count += 1
 	end
 	local from = if count > 0 then sum / count else Vector3.zero
-	for _, crystal in crystals do
-		if crystal.Entity or crystal.DueAt then continue end
+	for slot, crystal in crystals do
+		if crystal.Entity or crystal.DueAt or drained[slot] then continue end
 		local away = (crystal.Spot.Middle - from).Magnitude
 		crystal.DueAt = now + Tune.GROW_AFTER + away / Tune.WAVE_SPEED
 		crystal.IsGrowing = true
+	end
+end
+
+-- The crystals of these slots are gone for the run (DeepService: every client breaks them as the ground comes up), with no
+-- burst and no word: nothing of them stands or grows back. All others may again.
+function MapCrystalsService.Drain(slots: { [number]: true })
+	drained = slots
+	for slot in slots do
+		local crystal = crystals[slot]
+		if not crystal then continue end
+		crystal.DueAt = nil
+		local entity = crystal.Entity
+		if not entity then continue end
+		clear(crystal)
+		EnemiesService.Remove(entity, true)
 	end
 end
 
@@ -388,7 +405,7 @@ EnemiesService.OnEnemyRemoving:Connect(function(enemyEntity: jecs.Entity<any>, i
 	-- Swept off with the monsters (a run over, the console): it stands again as it was.
 	-- Due at once: a run over sets the game clock back to nothing.
 	clear(crystal)
-	crystal.DueAt = 0
+	crystal.DueAt = if drained[slot :: number] then nil else 0
 	crystal.IsGrowing = false
 end)
 

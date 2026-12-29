@@ -244,8 +244,8 @@ local function contentRows(offer: ShopCore.TOffer, context: TContext): { Types.T
 		elseif content.Kind == "Cosmetic" then
 			local look = EquipmentCore.LookByName[content.Name :: string]
 			local rarity = Parts.RARITIES[look.Rarity]
-			-- An aura has no model: its picture stands in it. A look with neither picture nor render (Wing Flight, whose
-			-- wings are a line of their own) is its place's mark: its render drew an empty box.
+			-- An aura has no model: its picture stands in it. A look with neither picture nor render is its place's
+			-- mark: its render drew an empty box.
 			local icon = EquipmentParts.IconOf(look.Id)
 			table.insert(rows, {
 				Text = string.upper(look.Name),

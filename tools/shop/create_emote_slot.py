@@ -30,7 +30,7 @@ def main():
     if not image.exists():
         raise SystemExit(f"no picture {image}: python3 Assets/ui/store/make.py emote_slot")
     print("EProducts.EmoteSlot is", shop.enum_id(shop.PRODUCTS, "EmoteSlot"))
-    key = shop.api_key()
+    key = shop.api_key(not args.dry)
     products = shop.listed(shop.PRODUCT_API, "developerProducts", key)
     made = shop.ensure("product", "Emote Slot", robux, "One more slot on your emote wheel, forever.", image, products, key, args)
     if made and args.create:

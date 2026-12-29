@@ -5,34 +5,17 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
+local WaveHealthCore = require(ReplicatedStorage.GlobalShared.Core.WaveHealthCore)
+local DeepCore = require(ReplicatedStorage.Shared.Core.DeepCore)
+local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local TData = require(ReplicatedStorage.Types.TData)
 
 local RoundCore = {}
-
--- A body's health by wave, in straight lines between these: slow until the second gun, then steeper on each gun's
--- stretch of the run, so every gun step is a jump in power that the waves then wear down until the next one. The waves
--- are the ones the steps are bought after (GunsCore.LADDER_PRICES), so move them together (Balance.md section 9).
-local HEALTH = table.freeze({
-	{ Round = 1, Scale = 1 },
-	{ Round = 4, Scale = 1.45 },
-	{ Round = 10, Scale = 3.3 },
-	{ Round = 23, Scale = 12.5 },
-	{ Round = 60, Scale = 64 },
-})
 
 -- The bodies of a solo player's first waves, one entry a wave: fewer than Tune's line, which takes over after them. On that
 -- line from wave 1 a player on the first gun who skips (auto-skip) had 40 to 50 alive by wave 6, before the second gun
 -- could be bought (Balance.md section 9, "Fewer, slower monsters to start").
 local OPENING_COUNTS = table.freeze({ 5, 7, 8, 10, 13, 17, 21, 26, 31, 36, 41, 46, 52 })
-
--- How many times its wave's health a boss of the first two ways has, by wave, in straight lines between these: up to the
--- last gun's coming (GunsCore.LADDER_PRICES: about wave 17) nothing more, then enough that the first boss lasts against it;
--- past the last of these LATER_BOSS_HEALTH alone (Balance.md section 9).
-local BOSS_HEALTH = table.freeze({
-	{ Round = 16, Scale = 1 },
-	{ Round = 20, Scale = 1.6 },
-	{ Round = 40, Scale = 1.36 },
-})
 
 -- How many times faster than in wave 10 a player's kills come, by wave, in straight lines between these: a kill's charge
 -- is divided by it (GetUltimateCharge), so an ultimate takes as long to fill in wave 60 as in wave 10. The jump is the
@@ -44,6 +27,16 @@ local KILL_PACE = table.freeze({
 	{ Round = 22, Scale = 2.6 },
 	{ Round = 60, Scale = 3 },
 })
+
+-- What a giant (DeepCore) pays at his kill instead of a boss's Gems: more a minute of his fight than the waves round it, and
+-- more of it the harder he is to beat (Balance.md section 9, "What a giant pays"). Never times DeepCore's GEMS, which are the
+-- waves'.
+local GIANT_GEMS = table.freeze({
+	[EEnemiesIds.CrystalGiant] = 450,
+	[EEnemiesIds.MoltenGiant] = 550,
+	[EEnemiesIds.ShatteredGiant] = 750,
+	[EEnemiesIds.TheCore] = 1000,
+} :: { [number]: number })
 
 local Tune = table.freeze({
 	-- Past OPENING_COUNTS.
@@ -58,11 +51,6 @@ local Tune = table.freeze({
 	ABILITY_HEALTH_PER_ROUND = 0.15,
 	-- What a kill no ability made (a gun's, a relic's, a trick's) charges the ultimate, against an ability's 1.
 	OTHER_KILL_CHARGE = 0.5,
-	-- Each extra player adds this share of a solo boss's health.
-	BOSS_HEALTH_PER_EXTRA_PLAYER = 0.75,
-	-- A boss has this many times more health, on top of its wave's, for every BOSS_EVERY waves past the BOSS_EVERY-th it
-	-- comes in (none before it).
-	LATER_BOSS_HEALTH = 1.36,
 	DAMAGE_PER_ROUND = 0.04,
 	SPEED_PER_ROUND = 0.01,
 	MAX_SPEED_SCALE = 1.4,
@@ -172,21 +160,6 @@ function RoundCore.GetCount(round: number, playerCount: number): number
 	return math.floor(solo * RoundCore.GetSquadScale(playerCount) + 0.5)
 end
 
--- `lines` at `round`; past the last of its waves the last line goes on.
-local function scaleOn(lines: { { Round: number, Scale: number } }, round: number): number
-	local index = 2
-	while index < #lines and round > lines[index].Round do
-		index += 1
-	end
-	local from, to = lines[index - 1], lines[index]
-	return from.Scale + (to.Scale - from.Scale) * (round - from.Round) / (to.Round - from.Round)
-end
-
--- A body's health in `round`.
-local function healthScaleOf(round: number): number
-	return scaleOn(HEALTH, round)
-end
-
 -- (health, damage, speed) multipliers for a body spawned in `round`. A boss also scales with the party, since it
 -- is the one body everyone shoots at.
 function RoundCore.GetScales(round: number): (number, number, number)
@@ -194,41 +167,35 @@ function RoundCore.GetScales(round: number): (number, number, number)
 	local speed = math.min(1 + Tune.SPEED_PER_ROUND * step, Tune.MAX_SPEED_SCALE)
 	local opening = math.min(step / (Tune.OPENING_SPEED_ROUND - 1), 1)
 	speed *= Tune.OPENING_SPEED + (1 - Tune.OPENING_SPEED) * opening
-	return healthScaleOf(round), 1 + Tune.DAMAGE_PER_ROUND * step, speed
+	return WaveHealthCore.Of(round), 1 + Tune.DAMAGE_PER_ROUND * step, speed
 end
 
 -- What an ability's damage is times in `round`. A gun keeps up with the waves by its steps; an ability has none, so its
 -- damage takes what the bodies' health has grown past the even line it was set against (Balance.md section 15).
 function RoundCore.GetAbilityScale(round: number): number
-	return healthScaleOf(round) / (1 + Tune.ABILITY_HEALTH_PER_ROUND * (round - 1))
+	return WaveHealthCore.Of(round) / (1 + Tune.ABILITY_HEALTH_PER_ROUND * (round - 1))
 end
 
 -- What one kill in `round` charges its killer's ultimate (TAbility.ChargeKills): 1 for an ability's to wave 10, less in
 -- later waves as kills come faster (KILL_PACE), and a share of that for any other kill.
 function RoundCore.GetUltimateCharge(round: number, isAbility: boolean): number
-	return (if isAbility then 1 else Tune.OTHER_KILL_CHARGE) / scaleOn(KILL_PACE, round)
+	return (if isAbility then 1 else Tune.OTHER_KILL_CHARGE) / WaveHealthCore.On(KILL_PACE, round)
 end
 
--- What a boss come in `round` takes: its summons' scale, times BOSS_HEALTH's, and past its waves LATER_BOSS_HEALTH for
--- every BOSS_EVERY waves past the BOSS_EVERY-th. The wave's scale grows in a straight line while a player's damage grows faster (a gun step and the
--- cards), so on it alone every boss after the first would fall quicker than the one before (Balance.md section 9). By
--- the wave, not by the bosses before: a squad whose bosses come early meets more of them, never tougher ones.
+-- What a boss come in `round` takes (WaveHealthCore, which the lobby's index reads too).
 function RoundCore.GetBossHealthScale(round: number, playerCount: number): number
-	local scale = RoundCore.GetSummonHealthScale(round, playerCount)
-	if round <= BOSS_HEALTH[1].Round then return scale end
-	if round < BOSS_HEALTH[#BOSS_HEALTH].Round then return scale * scaleOn(BOSS_HEALTH, round) end
-	return scale * Tune.LATER_BOSS_HEALTH ^ (round / RoundCore.BOSS_EVERY - 1)
+	return WaveHealthCore.Boss(round, playerCount)
 end
 
 -- What a boss's summons and young take on `round`: the wave's and the party's, never a later boss's extra, so a shield
 -- asks the same of the guns at every boss (Balance.md section 8).
 function RoundCore.GetSummonHealthScale(round: number, playerCount: number): number
-	return healthScaleOf(round) * RoundCore.GetBossPartyScale(playerCount)
+	return WaveHealthCore.Summons(round, playerCount)
 end
 
 -- How many times a solo boss's health a party of `playerCount` faces.
 function RoundCore.GetBossPartyScale(playerCount: number): number
-	return 1 + Tune.BOSS_HEALTH_PER_EXTRA_PLAYER * math.max(playerCount - 1, 0)
+	return WaveHealthCore.Party(playerCount)
 end
 
 function RoundCore.GetKillGold(enemyData: TData.TEnemy, round: number): number
@@ -268,17 +235,17 @@ function RoundCore.GetWaveGems(round: number, bossesBeaten: number?): number
 end
 
 -- What every player present earns for clearing `round` with `bossesBeaten` of the run's bosses down: (Gold, Gems, XP
--- percent). A wave a boss came in (`isBoss`) pays the boss's Gems too: the game pays them at its kill
--- (GetBossKillGems), so its clear pays an ordinary wave's, and this sum stays what such a wave pays in all.
-function RoundCore.GetClearRewards(round: number, isBoss: boolean?, bossesBeaten: number?): (number, number, number)
-	local gems = RoundCore.GetWaveGems(round, bossesBeaten)
-		+ (if isBoss then Tune.BOSS_ROUND_GEMS - Tune.ROUND_GEMS else 0)
-	return Tune.ROUND_GOLD + Tune.ROUND_GOLD_PER_ROUND * (round - 1), gems, Tune.ROUND_XP_PERCENT
+-- percent). A boss's own Gems are apart (GetBossKillGems).
+function RoundCore.GetClearRewards(round: number, bossesBeaten: number?): (number, number, number)
+	local gold = Tune.ROUND_GOLD + Tune.ROUND_GOLD_PER_ROUND * (round - 1)
+	return gold, RoundCore.GetWaveGems(round, bossesBeaten), Tune.ROUND_XP_PERCENT
 end
 
--- The Gems every player present is paid as a boss is killed, thrown at them out of its body.
-function RoundCore.GetBossKillGems(): number
-	return Tune.BOSS_ROUND_GEMS - Tune.ROUND_GEMS
+-- The Gems every player present is paid as boss `bossId` is killed, thrown at them out of its body: a giant's his own, any
+-- other's the same.
+function RoundCore.GetBossKillGems(bossId: number?): number
+	local own = if bossId then GIANT_GEMS[bossId] else nil
+	return own or Tune.BOSS_ROUND_GEMS - Tune.ROUND_GEMS
 end
 
 -- Whether `enemyData` comes on `mapName` (TEnemy.Maps).
@@ -344,7 +311,21 @@ local function readyOf(
 	return ready
 end
 
--- Boss `bossNumber` of a run on `mapName`: the run's `mission`'s own (TMission.Bosses), or with none of those able to come
+-- The giant that is boss `bossNumber` of a run on a map with the deep waves, nil when he cannot come (his model not in the
+-- place yet, or switched off). His own `Enabled` is not asked: false only keeps him off every list until the game has him.
+local function giantOf(
+	bossNumber: number,
+	byId: { [number]: TData.TEnemy },
+	isReady: ((TData.TEnemy) -> boolean)?
+): TData.TEnemy?
+	local id = DeepCore.BossOf(bossNumber)
+	local giant = if id then byId[id] else nil
+	if not giant or not SwitchesCore.IsEnemyOn(giant) or (isReady and not isReady(giant)) then return nil end
+	return giant
+end
+
+-- Boss `bossNumber` of a run on `mapName`: past the first, on a map with the deep waves, its giant, and none past the last
+-- (DeepCore). Else (or with no giant able to come) the run's `mission`'s own (TMission.Bosses), or with none of those able to come
 -- the map's (MapsCore), taking turns in their order. nil with none: its ways end with no boss.
 function RoundCore.GetBoss(
 	bossNumber: number,
@@ -353,6 +334,11 @@ function RoundCore.GetBoss(
 	isReady: ((TData.TEnemy) -> boolean)?,
 	mission: TData.TMission?
 ): TData.TEnemy?
+	if bossNumber > 1 and DeepCore.IsOn(mapName) then
+		if DeepCore.IsPastBosses(bossNumber) then return nil end
+		local giant = giantOf(bossNumber, byId, isReady)
+		if giant then return giant end
+	end
 	local ready = if mission and mission.Bosses then readyOf(mission.Bosses, byId, isReady) else {}
 	if #ready == 0 then
 		local map = MapsCore.MAPS[mapName]

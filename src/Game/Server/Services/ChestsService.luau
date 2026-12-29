@@ -162,6 +162,8 @@ type TChest = {
 }
 
 local chests: { [number]: TChest } = {}
+-- Taken up off ground that is going, to be set down again (TakeUp).
+local takenUp: { TChest } = {}
 local nextId = 0
 -- Each player's chests opened this run: their price climbs with them.
 local opened: { [Player]: number } = {}
@@ -323,6 +325,7 @@ local function scatterSpot(): vector?
 		if gap < SPACING_SQUARED or toPlayer < CLEAR_SQUARED then continue end
 		if gap > bestGap then
 			if not WeaponPadService.IsReachClear(at, Layout.REACH) then continue end
+			if not mapRoom.CanStay(at, Tune.ROOM.X / 2) then continue end
 			if not mapRoom.IsClear(at, Tune.ROOM, Tune.ROOM_LIFT, nil, Layout.REACH) then continue end
 			local wall = wallGap(at)
 			if wall < Tune.WALL_GAP then
@@ -381,6 +384,26 @@ local function placeForSale(grade: number?, feet: vector?): TChest?
 	local rolled = grade or (if random:NextNumber() < Layout.RARE_CHANCE then 2 else 1)
 	local openWay = mapRoom.OpenWay(spot, Tune.FACE_REACH, Tune.FACE_HEIGHT, Tune.FACE_RAYS)
 	return place(rolled, RoundService.Round, spot, if openWay then spot + openWay else nil, nil, Layout.LIFE)
+end
+
+-- The ground under a map chest is about to go (DeepService): each for sale that `isLost` says is on it sinks now, and stands
+-- again somewhere else on the map, as it was, once the new ground can be stood on (SetDownAgain).
+function ChestsService.TakeUp(isLost: (x: number, z: number) -> boolean)
+	for id, chest in chests do
+		if chest.Owner or chest.Opener or not isLost(chest.Feet.x, chest.Feet.z) then continue end
+		table.insert(takenUp, chest)
+		forget(id)
+		ServerNetworkChests.ChestGone.FireAll(id)
+	end
+end
+
+function ChestsService.SetDownAgain()
+	for _, chest in takenUp do
+		local left = chest.EndsAt - TimeCore.GameClock
+		local spot = if left > 0 then scatterSpot() else nil
+		if spot then place(chest.Grade, chest.Round, spot, nil, nil, left) end
+	end
+	table.clear(takenUp)
 end
 
 -- A chest's ward up at `at` (its feet) for `seconds`, `radius` studs round (an open dome, domes): no monster walks in
@@ -827,6 +850,7 @@ local function clearAll()
 		forget(id)
 		ServerNetworkChests.ChestGone.FireAll(id)
 	end
+	table.clear(takenUp)
 	table.clear(bossDue)
 	table.clear(landings)
 	rest = nil

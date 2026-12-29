@@ -74,7 +74,7 @@ local bossHealing: { [Player]: number } = {}
 -- The blasts rolling (KillAll, ReviveBlast): where each was set off, the GameClock it started at, who is paid, its
 -- speed (studs a second), how long it rolls before it takes the rest, and whether it spares what is no monster of the
 -- crowd (a boss, a prop, a treasure body) and throws its kills whole instead of blowing them apart. Dap: a lucky dap's
--- (DapBlast), a revive's for the crowd that strikes the bosses it reaches too, each once.
+-- (DapBlast), a revive's for the crowd that strikes the bosses it reaches too, each once. Wounded: the giants it has reached.
 type TDapFront = { IsMega: boolean, Second: jecs.Entity<any>?, Struck: { [jecs.Entity<any>]: true } }
 type TFront = {
 	Origin: vector,
@@ -84,6 +84,7 @@ type TFront = {
 	Seconds: number,
 	IsRevive: boolean,
 	Dap: TDapFront?,
+	Wounded: { [jecs.Entity<any>]: true },
 }
 local fronts: { TFront } = {}
 -- A mega dap is throwing a boss out of the map: its kill waits for no ending scene.
@@ -115,6 +116,7 @@ local reusableKilledEntities: { jecs.Entity<any> } = {}
 local reusableKilledIds: { number } = {}
 local reusableDamagedIds: { number } = {}
 local reusableToRemove: { jecs.Entity<any> } = {}
+local reusableGiants: { jecs.Entity<any> } = {}
 -- The bodies a volley left out of its first figure, by what their blow is multiplied by (scaleOf), one table of lists
 -- a call deep: a kill's listeners may deal a volley of their own before the first is done.
 local scaledByDepth: { { [number]: { jecs.Entity<any> } } } = {}
@@ -136,6 +138,8 @@ EnemiesService.MAX_ALIVE = EnemiesCore.MAX_ALIVE
 local OVERKILL_DAMAGE_RATIO = 4
 -- The most a rolling blast (TFront) takes in one step.
 local FRONT_KILLS_A_STEP = 14
+-- A blast that kills everything takes this share of the health a giant of the great pool has, and never him.
+local GIANT_NUKE_SHARE = 0.25
 EnemiesService.OVERKILL_DAMAGE_RATIO = OVERKILL_DAMAGE_RATIO
 
 -- (killerPlayer?, killCount), once per Kill / KillMultiple call that put down a body that pays (no Tags.Cursed, not
@@ -862,6 +866,7 @@ function EnemiesService.KillAll(inflictorEntity: jecs.Entity<any>?, origin: vect
 		Speed = EnemiesCore.NUKE_SPEED,
 		Seconds = EnemiesCore.NUKE_SECONDS,
 		IsRevive = false,
+		Wounded = {},
 	})
 end
 
@@ -882,6 +887,7 @@ function EnemiesService.ReviveBlast(inflictorEntity: jecs.Entity<any>?, origin: 
 		Speed = EnemiesCore.REVIVE_BLAST_SPEED,
 		Seconds = EnemiesCore.REVIVE_BLAST_SECONDS,
 		IsRevive = true,
+		Wounded = {},
 	})
 end
 
@@ -901,8 +907,31 @@ function EnemiesService.DapBlast(
 		Speed = EmotesCore.BLAST_SPEED,
 		Seconds = EmotesCore.BLAST_SECONDS,
 		IsRevive = true,
+		Wounded = {},
 		Dap = { IsMega = isMega, Second = secondEntity, Struck = {} },
 	})
+end
+
+-- Takes `amount` off a boss as `inflictorEntity`'s work, multiplied by nothing: what was shot off something of his (a giant's hand),
+-- and a giant's share of a blast that would kill any other. Never past its next phase; one it would kill is killed.
+function EnemiesService.Wound(inflictorEntity: jecs.Entity<any>?, enemyEntity: jecs.Entity<any>, amount: number)
+	if not EnemyWorld:contains(enemyEntity) then return end
+	local health = EnemyWorld:get(enemyEntity, Components.CurrentHealth)
+	local instanceId = EnemyWorld:get(enemyEntity, Components.InstanceId)
+	if not health or not instanceId or amount <= 0 then return end
+	local taken = math.min(bossTakes(enemyEntity, health, amount), health)
+	if taken <= 0 then return end
+	creditBoss(inflictorEntity, enemyEntity, taken)
+	if taken >= health then
+		EnemiesService.Kill(inflictorEntity, enemyEntity, taken)
+		return
+	end
+	EnemyWorld:set(enemyEntity, Components.CurrentHealth, health - taken)
+	table.clear(reusablePlayers)
+	AOIService.GetSubscribedPlayersInto(instanceId, reusablePlayers)
+	if #reusablePlayers > 0 then
+		ServerNetworkEnemies.Damaged.FireList(reusablePlayers, getInflictorId(inflictorEntity), instanceId, taken)
+	end
 end
 
 -- Gives a body `amount` of its health back, up to its maximum (a boss that has finished a player).
@@ -1150,6 +1179,13 @@ local function sendBossBar()
 	ServerNetworkEnemies.BossHealth.FireAll(0, 0, 0, 0, 0, 0, 0)
 end
 
+-- Whether a blast that kills everything only wounds this body: a giant of the great pool, by GIANT_NUKE_SHARE of what he has, or
+-- something of his.
+local function isGiants(enemyEntity: jecs.Entity<any>): boolean
+	local enemyData = EnemyWorld:get(enemyEntity, Components.Data)
+	return enemyData ~= nil and enemyData.IsFixed == true
+end
+
 -- What a revive's blast leaves standing: a boss, and what is no monster of the crowd (a prop, a treasure body).
 local function isSpared(enemyEntity: jecs.Entity<any>): boolean
 	if EnemyWorld:has(enemyEntity, Tags.Boss) then return true end
@@ -1178,6 +1214,10 @@ local function stepFront(front: TFront): boolean
 			if offset.x * offset.x + offset.z * offset.z > reachSq then continue end
 		end
 		if isRevive and isSpared(enemyEntity) then continue end
+		if isGiants(enemyEntity) then
+			reusableGiants[#reusableGiants + 1] = enemyEntity
+			continue
+		end
 		-- The rest on the next step: what is left past its reach, or behind a long one, never goes in one frame.
 		if count >= FRONT_KILLS_A_STEP then
 			isMore = true
@@ -1193,6 +1233,18 @@ local function stepFront(front: TFront): boolean
 		EnemiesService.KillMultiple(front.Inflictor, reusableToRemove, damage)
 	end
 	table.clear(reusableToRemove)
+	-- Past the query: a wound writes what it reads. Each once a blast.
+	for _, enemyEntity in reusableGiants do
+		if front.Wounded[enemyEntity] then continue end
+		front.Wounded[enemyEntity] = true
+		if not EnemyWorld:has(enemyEntity, Tags.Boss) then continue end
+		EnemiesService.Wound(
+			front.Inflictor,
+			enemyEntity,
+			(EnemyWorld:get(enemyEntity, Components.CurrentHealth) or 0) * GIANT_NUKE_SHARE
+		)
+	end
+	table.clear(reusableGiants)
 
 	return isOver and not isMore
 end
@@ -1204,8 +1256,10 @@ local function dapBoss(front: TFront, dap: TDapFront, enemyEntity: jecs.Entity<a
 	local instanceId = EnemyWorld:get(enemyEntity, Components.InstanceId)
 	if not health or not maxHealth or not instanceId then return end
 	local taken = health
-	if not dap.IsMega then
-		taken = math.min(maxHealth * EmotesCore.BOSS_SHARE, health)
+	-- A giant stands in his pool to the waist: nothing throws him out of it, so a mega takes twice a super's.
+	local isRooted = isGiants(enemyEntity)
+	if not dap.IsMega or isRooted then
+		taken = math.min(maxHealth * EmotesCore.BOSS_SHARE * (if dap.IsMega then 2 else 1), health)
 		-- Past the phase it is held above, never past the one after: a quarter is as far apart as they stand.
 		local stop = EnemyWorld:get(enemyEntity, Components.HealthStop)
 		if stop then taken = math.min(taken, math.max(health - (stop - maxHealth * EmotesCore.BOSS_SHARE), 0)) end
@@ -1216,7 +1270,7 @@ local function dapBoss(front: TFront, dap: TDapFront, enemyEntity: jecs.Entity<a
 	if second then creditBoss(second, enemyEntity, taken / 2) end
 
 	if taken >= health and not EnemyWorld:has(enemyEntity, Tags.Ambush) then
-		isLaunching = dap.IsMega
+		isLaunching = dap.IsMega and not isRooted
 		EnemiesService.Kill(front.Inflictor, enemyEntity, maxHealth)
 		isLaunching = false
 		return

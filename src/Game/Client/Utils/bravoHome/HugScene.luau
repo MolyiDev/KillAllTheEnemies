@@ -868,22 +868,40 @@ return function(cast: TCast): any
 		end)
 	end
 
-	-- Mira's V: the one hand that needs its fingers.
+	-- Mira's V, the one hand that needs its fingers: wound, thrown open, snipped at the lens and wide on the flash;
+	-- snipped once more as they are let go of, and open at the sky.
+	local HAND: { fingerHands.TBeat } = {
+		{ FLASH - 0.72, "Loose", 22, 0.35, 0, 0.8 },
+		{ FLASH - 0.52, "Vee", 30, -1.55, -0.3, 0.5 },
+		{ FLASH - 0.28, "Snip", 44, -1.55, -0.3, 0.7 },
+		{ FLASH - 0.18, "Vee", 34, -1.55, -0.3, 0.55 },
+		{ FLASH + 0.36, "Snip", 44, -1.55, -0.3, 0.7 },
+		{ FLASH + 0.46, "Vee", 34, -1.55, -0.3, 0.55 },
+		{ FLASH + 0.72, "Open", 22, -1.2, 0, 0.6 },
+		{ FLASH + 1.05, "Relaxed", 12, 0, 0, 0.9 },
+	}
 	local function setHand(stage: any)
-		local isShaped = false
+		local shown = 0
 		table.insert(stage.Steps, function(t: number, dt: number)
 			local hand = stage.Hand
 			if not hand and t > SNAP + 0.1 then
 				local model = stage.Actors.Mira.Model
 				hand = fingerHands.Wear(model, "Left", { Skin = model.Head.Color, Glove = GLOVE })
-				fingerHands.Set(hand, "Fist")
+				fingerHands.Set(hand, "Rock")
 				stage.Hand = hand
+				-- The hand has no wrist: its twist is the arm rolled about its own length.
+				local worn, body = hand, stage.Actors.Mira.Body
+				local held = body.Over
+				Commander.Over(body, function(parts: { CFrame })
+					if held then held(parts) end
+					parts[4] *= CFrame.Angles(0, fingerHands.RollOf(worn), 0)
+				end)
 			end
 			if not hand then return end
-			if not isShaped and t > FLASH - 0.6 then
-				isShaped = true
-				fingerHands.Pose(hand, "Scissors")
-				fingerHands.Turn(hand, 1.5, 0, 0)
+			local beat = HAND[shown + 1]
+			if beat and t >= beat[1] then
+				shown += 1
+				fingerHands.Act(hand, beat)
 			end
 			fingerHands.Step(hand, dt)
 		end)

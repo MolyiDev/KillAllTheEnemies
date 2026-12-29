@@ -1,5 +1,5 @@
 -- The tutorial run (PlanTutorial.md), on while `IsOn` (the console's `tutorial on`): a run told as one story, with no
--- waves of a round's, no upgrade pod and no event. The intro plays on the client (StationController) while the bodies
+-- waves of a round's (its own are counted 1 to 20 over its beats with TutorialCore.COUNTS_WAVES), no upgrade pod and no event. The intro plays on the client (StationController) while the bodies
 -- wait hidden, and what is real in it is done here on its beats (TutorialCore.EBeats); then the story's phases (section
 -- 3) run on the server's clock, each ended by a timer if the player does not end it, each told to the client that draws
 -- it (TutorialCore.ESteps, TutorialController).
@@ -202,13 +202,26 @@ local Tune = table.freeze({
 	-- (by its phase), a crystal's charge (TutorialCore.POUR_CHARGE) starting First into it and every Every after, each
 	-- pouring its share over Seconds; picked and climbing out as the stand's are (pickPour, POUR's Out and Beside), at
 	-- their full health.
-	WAVE_POUR = table.freeze({ Wave = 1, More = 2, First = 0.1, Every = 1.2, Seconds = 1.5 }),
+	WAVE_POUR = table.freeze({
+		Wave = 1,
+		More = if TutorialCore.COUNTS_WAVES then 1 else 2,
+		Third = 2,
+		First = 0.1,
+		Every = if TutorialCore.COUNTS_WAVES then 0.5 else 1.2,
+		Seconds = if TutorialCore.COUNTS_WAVES then 0.8 else 1.5,
+	}),
+	-- The count over the stand (TutorialCore.COUNTS_WAVES): a crystal lets go at each wave, its burst the wave's start.
+	-- Killed fast, the next comes sooner: once this share of the bodies let out before it are dead, by EARLY at most, so
+	-- the count is theirs and the stand no shorter.
+	COUNT = table.freeze({ Killed = 0.55, Early = 0.4 }),
 	-- The show never waits: a commander who has neither fired a shot nor hurt the wave for HELP_AFTER, or who fires and
 	-- has hurt none of it for HELP_LOST once it has run WAVE_MOST (they cannot find its last), has GOOBER end it
 	-- (ESteps.Help): a ray out of the sky onto the ones nearest them, all of it falling as it lands
 	-- (TutorialCore.SCAN_LANDS after). Never somebody fighting it, however slowly, and it pays them nothing: slower
 	-- and poorer than a few shots, so waiting is never the way to win.
 	HELP_AFTER = 12,
+	-- Counted, there is a wave more to wait out: the wave after one he ended is ended this soon, still not a shot fired.
+	HELP_AGAIN = 3,
 	HELP_LOST = 10,
 	HELP_NEAR = 14,
 	WAVE_MOST = 34,
@@ -239,8 +252,9 @@ local Tune = table.freeze({
 	-- do), once this many of it are dead or this long in, its ray landing TutorialCore.SCAN_LANDS later and its
 	-- shockwave throwing the dead round it. The wave down, the crystal is asked for as soon as GOOBER has said who is
 	-- in there: SCAN_SAID after the scan was told, and never less than STRETCH after the last kill.
-	SCAN_DEAD = 4,
-	SCAN_MOST = 7,
+	-- Counted, its wave is shorter by the one before it: called sooner, so the crystal shot waits on it no longer.
+	SCAN_DEAD = if TutorialCore.COUNTS_WAVES then 1 else 4,
+	SCAN_MOST = if TutorialCore.COUNTS_WAVES then 2 else 7,
 	SCAN_SAID = 6,
 	STRETCH = 0.5,
 	-- Where the scan's ray lands: this far out ahead of the commander's body (where they look, so it is seen coming),
@@ -332,6 +346,7 @@ local Tune = table.freeze({
 		Wave = 150,
 		Upgrade = 40,
 		More = 300,
+		Third = 300,
 		Stretch = 25,
 		Shoot = 40,
 		Stand = 40,
@@ -386,6 +401,12 @@ local PHASE_STEPS: { [string]: string } = table.freeze({
 -- The phases a hold skips from the Cannon's press on (skipToResults).
 local SKIPPED_PHASES: { [string]: boolean } =
 	table.freeze({ Charge = true, Cannon = true, Down = true, Shard = true, OnePod = true })
+-- The phases that are a wave counted on the goal, and how many it is of.
+local WAVE_SIZES: { [string]: number } =
+	table.freeze({ Wave = TutorialCore.WAVE, More = TutorialCore.MORE, Third = TutorialCore.THIRD })
+-- The one the scan comes under, the last before the crystal shot. The funnel's second wave is all there is between the
+-- Double Barrel and the crystal, counted as two or not: it ends with this one.
+local LAST_WAVE = if TutorialCore.COUNTS_WAVES then "Third" else "More"
 -- How a beat ended (TutorialBeat's): they played it, pressed its prompt, had it pressed for them, never did it and it went
 -- on, had GOOBER end it, it was stuck, or they went back to the lobby in it.
 type THow = "Played" | "Pressed" | "PressedForThem" | "Ignored" | "Helped" | "Stuck" | "Left" | "Skipped"
@@ -404,6 +425,9 @@ type TPour = {
 	-- The wave its bodies are counted into: every one of it comes, however long it takes (nil: what finds no room is
 	-- given up on, POUR's GiveUp).
 	Into: { any }?,
+	-- The stand's wave its burst starts (TutorialCore.COUNTS_WAVES), and the kills of the stand that bring it sooner.
+	Wave: number?,
+	Kills: number?,
 }
 
 type TStory = {
@@ -463,6 +487,8 @@ type TStory = {
 	WaveHurt: number,
 	WaveHitAt: number,
 	HelpAt: number?,
+	-- Whether he ended the wave before it (HELP_AGAIN).
+	WasHelped: boolean,
 	-- The wave's bodies watched for being left behind (crowdFlow.Watch), and those under the floor: the game clock each
 	-- comes up again at, math.huge once its shard is in the air (stepRecall).
 	Watch: crowdFlow.TWatch,
@@ -903,7 +929,7 @@ local function phaseTo(run: TStory, phase: string)
 	if phase ~= run.Phase then
 		AnalyticsEventsService.LogTutorialBeat(run.Player, run.Phase, run.BeatFor, run.How or "Played")
 		if run.Phase == "Wave" then AnalyticsEventsService.LogOnboarding(run.Player, "Wave1Cleared") end
-		if run.Phase == "More" then AnalyticsEventsService.LogOnboarding(run.Player, "Wave2Cleared") end
+		if run.Phase == LAST_WAVE then AnalyticsEventsService.LogOnboarding(run.Player, "Wave2Cleared") end
 		local step = PHASE_STEPS[phase]
 		if step then AnalyticsEventsService.LogOnboarding(run.Player, step) end
 		run.BeatFor, run.How = 0, nil
@@ -1040,6 +1066,7 @@ local function open(player: Player)
 		WaveHurt = 0,
 		WaveHitAt = 0,
 		HelpAt = nil,
+		WasHelped = false,
 		Watch = crowdFlow.NewWatch(),
 		Under = {},
 		FirstStep = WeaponService.StepOf(player),
@@ -1113,6 +1140,55 @@ local function planStand(run: TStory)
 			MixFrom = i - 1,
 			Health = pour.Health,
 		}
+	end
+end
+
+-- The stand's pours with its waves counted (TutorialCore.StandWaves): one crystal a wave, charging ahead of it so that
+-- its burst is the wave's start. As planStand's otherwise: as many bodies, the last pours the biggest, all landed by the
+-- stand's end.
+local function planCount(run: TStory)
+	local pour = Tune.POUR
+	local now = TimeCore.GameClock
+	clearPours(run)
+	-- Everybody let out in the stand, for its kills.
+	run.Wave = {}
+	local first = TutorialCore.STAND_WAVE
+	local count = TutorialCore.WAVES - first
+	local sum = count * (1 + pour.Ramp / 2)
+	local before = 0
+	for i = 1, count do
+		local u = (i - 1) / (count - 1)
+		-- The stand's own is struck as it starts: its crystal is the first to charge.
+		local startAt = math.max(TutorialCore.StandWaves[first + i - 1] - TutorialCore.POUR_CHARGE, pour.First)
+		local left = TutorialCore.STAND - startAt - TutorialCore.POUR_CHARGE - Tune.DIG_SHARD_MOST
+		local bodies = math.round(pour.Total * (1 + pour.Ramp * u) / sum)
+		run.Pours[i] = {
+			StartAt = now + startAt,
+			Seconds = math.min(pour.Seconds[1] + (pour.Seconds[2] - pour.Seconds[1]) * u, left),
+			Count = bodies,
+			Raised = 0,
+			MixFrom = i - 1,
+			Health = pour.Health,
+			Wave = first + i - 1,
+			Kills = before * Tune.COUNT.Killed,
+		}
+		before += bodies
+	end
+end
+
+-- The next wave of the stand's count brought sooner by the kills (COUNT), looked at only while it could be.
+local function hurryCount(run: TStory, now: number)
+	for i, each in run.Pours do
+		if now >= each.StartAt then continue end
+		if i == 1 or now < each.StartAt - Tune.COUNT.Early then return end
+		local dead = 0
+		for _, entity in run.Wave do
+			if not EnemyWorld:contains(entity) then
+				dead += 1
+			end
+		end
+		if dead >= (each.Kills or math.huge) then each.StartAt = now end
+		return
 	end
 end
 
@@ -1300,7 +1376,7 @@ local function stepPours(run: TStory, toward: vector, now: number, pick: (run: T
 		local crystal = run.Field.Crystals[index]
 		if not each.Crystal then
 			each.Crystal = index
-			tell(run.Player, ESteps.Pour, crystal.At)
+			tell(run.Player, ESteps.Pour, crystal.At, vector.create(each.Wave or 0, 0, 0))
 		end
 		local pourAt = each.StartAt + TutorialCore.POUR_CHARGE
 		if now < pourAt then continue end
@@ -1320,6 +1396,10 @@ local function stepPours(run: TStory, toward: vector, now: number, pick: (run: T
 						each.Raised -= 1
 					end
 				end
+			elseif each.Wave then
+				waking.OnRaised = function(entity: any?)
+					if entity then table.insert(run.Wave, entity) end
+				end
 			end
 			shardDig(run.Player, run.Field, spot, crystal, 0, waking)
 		end
@@ -1330,8 +1410,9 @@ end
 -- A wave comes at them (`step` told, the phase `phase`), counted from nothing, out of its crystals (planWave).
 local function startWave(run: TStory, step: number, phase: string)
 	run.Wave = {}
-	run.WaveTotal = if phase == "Wave" then TutorialCore.WAVE else TutorialCore.MORE
+	run.WaveTotal = WAVE_SIZES[phase]
 	run.WaveDead = -1
+	run.WasHelped = run.HelpAt ~= nil
 	run.WaveHurt, run.WaveHitAt, run.HelpAt = 0, TimeCore.GameClock, nil
 	run.Watch, run.Under = crowdFlow.NewWatch(), {}
 	planWave(run, Tune.WAVE_POUR[phase])
@@ -1430,7 +1511,7 @@ local function stepWave(run: TStory, feet: vector, now: number): boolean
 		run.WaveDead = dead
 		if run.Phase == "Wave" and dead > 0 then
 			AnalyticsEventsService.LogOnboarding(run.Player, "Wave1FirstKill")
-		elseif run.Phase == "More" and dead >= run.WaveTotal / 2 then
+		elseif run.Phase == LAST_WAVE and dead >= run.WaveTotal / 2 then
 			AnalyticsEventsService.LogOnboarding(run.Player, "Wave2HalfDead")
 		end
 		ServerNetworkCutscenes.TutorialCount.Fire(run.Player, dead, run.WaveTotal)
@@ -1491,7 +1572,8 @@ end
 local function stepHelp(run: TStory, feet: vector?, since: number, now: number)
 	local at = run.HelpAt
 	if not at then
-		local isIdle = now - math.max(run.WaveHitAt, WeaponService.ShotAt(run.Player)) >= Tune.HELP_AFTER
+		local after = if run.WasHelped and TutorialCore.COUNTS_WAVES then Tune.HELP_AGAIN else Tune.HELP_AFTER
+		local isIdle = now - math.max(run.WaveHitAt, WeaponService.ShotAt(run.Player)) >= after
 		local isLost = since >= Tune.WAVE_MOST and now - run.WaveHitAt >= Tune.HELP_LOST
 		if not isIdle and not isLost then return end
 		local told = run.ScanTold
@@ -1731,7 +1813,11 @@ local function startStand(run: TStory)
 	tell(run.Player, ESteps.Stand, if struck then run.Field.Crystals[struck].At else run.Field.Bravo)
 	WeaponService.GiveForRun(run.Player, DataCore.Weapons.ById[EWeaponsIds.StarterSmg])
 	phaseTo(run, "Stand")
-	planStand(run)
+	if TutorialCore.COUNTS_WAVES then
+		planCount(run)
+	else
+		planStand(run)
+	end
 end
 
 -- In the pod: the escape plays as a held scene, and the story is over once it has. `isSkipped`: its client opens it on
@@ -1826,9 +1912,9 @@ local function stepStory(run: TStory)
 			run.How = "Ignored"
 			WeaponService.Upgrade(player)
 		end
-	elseif phase == "Wave" or phase == "More" then
+	elseif WAVE_SIZES[phase] then
 		stepHelp(run, feet, since, now)
-		if phase == "More" then stepScan(run, since, now) end
+		if phase == LAST_WAVE then stepScan(run, since, now) end
 		if feet and stepWave(run, feet, now) then
 			-- Its last kill is theirs: a boss's beat of slow motion, shorter (none for a wave GOOBER ended).
 			if not run.HelpAt then TimeService.SlowMotion(Tune.LAST_KILL) end
@@ -1840,6 +1926,8 @@ local function stepStory(run: TStory)
 				startWave(run, ESteps.More, "More")
 			elseif phase == "Wave" then
 				offerNext(run, ESteps.Upgrade, "Upgrade")
+			elseif phase ~= LAST_WAVE then
+				startWave(run, ESteps.Third, "Third")
 			else
 				phaseTo(run, "Stretch")
 			end
@@ -1859,6 +1947,7 @@ local function stepStory(run: TStory)
 			startStand(run)
 		end
 	elseif phase == "Stand" then
+		if TutorialCore.COUNTS_WAVES then hurryCount(run, now) end
 		if feet then stepPours(run, leadOf(run, feet, Tune.LEAD), now, pickPour) end
 		if since >= TutorialCore.STAND / 2 and not run.Done.Halfway then
 			run.Done.Halfway = true
@@ -2006,11 +2095,13 @@ local function pushOn(run: TStory)
 	endSlow(run.Player)
 	if phase == "Out" then
 		startWave(run, ESteps.Wave, "Wave")
-	elseif phase == "Wave" or phase == "More" then
+	elseif WAVE_SIZES[phase] then
 		EnemiesService.ClearAll()
 		table.clear(digShards)
 		if phase == "Wave" then
 			offerNext(run, ESteps.Upgrade, "Upgrade")
+		elseif phase ~= LAST_WAVE then
+			startWave(run, ESteps.Third, "Third")
 		else
 			phaseTo(run, "Stretch")
 		end
@@ -2084,8 +2175,8 @@ local function jumpStory(players: { Player }, scene: number)
 		run.Since -= TutorialCore.STAND
 		return
 	end
-	-- The scan is the second wave's: it is called as that starts.
-	startWave(run, ESteps.More, "More")
+	-- The scan is the last wave's before the crystal: it is called as that starts.
+	startWave(run, if LAST_WAVE == "Third" then ESteps.Third else ESteps.More, LAST_WAVE)
 	run.Since -= Tune.SCAN_MOST
 end
 

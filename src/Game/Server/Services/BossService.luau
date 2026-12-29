@@ -21,7 +21,9 @@ local EnemyAttacksService = require(script.Parent.EnemyAttacksService)
 local EnemyMovementService = require(script.Parent.EnemyMovementService)
 local NavService = require(script.Parent.NavService)
 local TimeService = require(script.Parent.TimeService)
+local coreGiant = require(script.Parent.Parent.Utils.coreGiant)
 local crystalRex = require(script.Parent.Parent.Utils.crystalRex)
+local newcomers = require(script.Parent.Parent.Utils.newcomers)
 local redQueen = require(script.Parent.Parent.Utils.redQueen)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
@@ -509,6 +511,8 @@ type TBoss = {
 	Rex: crystalRex.TRex?,
 	-- The Red Queen's eggs and swings (redQueen); nil for every other.
 	Queen: redQueen.TQueen?,
+	-- The great pool's giants (coreGiant), stepped there and by nothing else here; nil for every other.
+	Giant: coreGiant.TGiant?,
 	-- Handed to its ending's scene (LetGo): nothing here moves it any more.
 	IsLetGo: boolean,
 }
@@ -2783,6 +2787,21 @@ function BossService.Execute(player: Player): boolean
 	return true
 end
 
+-- Kills every boss up as a last hit of `player`'s would, its ending with it: the console's, for the giants, which no nuke
+-- kills. False with none up.
+function BossService.Fell(player: Player): boolean
+	local up: { any } = {}
+	for entity in bosses do
+		table.insert(up, entity)
+	end
+	local characterEntity = getCharacterEntityFromPlayer(player)
+	for _, entity in up do
+		EnemiesService.Kill(characterEntity, entity, EnemyWorld:get(entity, Components.MaxHealth) or 0)
+	end
+
+	return #up > 0
+end
+
 -- ============================== Control ==============================
 
 -- Not behind its shield nor under the floor: players' gadgets can reach it.
@@ -2810,7 +2829,7 @@ end
 function BossService.Slow(entity: any, seconds: number): boolean
 	local boss = bosses[entity]
 	local now = TimeCore.EnemyClock
-	if not boss or not canControl(boss, "Slow", now) then return false end
+	if not boss or boss.Giant or not canControl(boss, "Slow", now) then return false end
 	boss.WiseUntil.Slow = now + Tune.WISE_SECONDS
 	boss.SlowUntil = now + seconds
 	setPace(boss, Tune.SLOW_PACE)
@@ -3399,6 +3418,7 @@ local function adopt(entity: any, data: TData.TEnemy, position: vector, ambush: 
 		Executed = {},
 		Rex = crystalRex.New(entity, kit, ambush),
 		Queen = redQueen.New(kit),
+		Giant = coreGiant.New(entity, kit, position),
 		IsLetGo = false,
 	}
 	bosses[entity] = boss
@@ -3473,6 +3493,7 @@ local lent = {
 	end,
 }
 crystalRex.Bind(lent)
+coreGiant.Bind(lent)
 redQueen.Bind(lent)
 
 -- Brings the Crystal T-Rex up out of the floor in the middle of a wave for one of his attacks, made over and over until
@@ -3514,6 +3535,7 @@ function BossService.LetGo(entity: any)
 	boss.Burrow = nil
 	boss.Leap = nil
 	redQueen.LetGo(boss)
+	if boss.Giant then coreGiant.Clear(boss, boss.Giant) end
 	setBusy(boss, math.max(boss.LastIndex, 1), math.huge)
 	EnemyWorld:set(entity, Components.Velocity, vector.zero)
 end
@@ -3665,6 +3687,7 @@ EnemiesService.OnShownLate:Connect(function(player: Player, entity: any)
 	local boss = bosses[entity]
 	if boss and boss.Rex then crystalRex.ShowStanding(boss, boss.Rex, player) end
 	if boss and boss.Queen then redQueen.ShowStanding(boss, boss.Queen, player) end
+	if boss and boss.Giant then coreGiant.Tell(boss, boss.Giant, player, TimeCore.EnemyClock) end
 end)
 
 -- A player an enemy's blow killed while a boss is up is that boss's to finish, its own kill or not, once per player
@@ -3672,7 +3695,7 @@ end)
 -- and there is floor for it to stand on before the body. Killed while it finishes somebody else, the body crawls and
 -- waits its turn (TBoss.Queue). Told to every client before the health that downs the body, so it is never burst.
 CharacterService.OnCharacterDied:Connect(function(characterEntity: any, player: Player?, source: any)
-	if not player or not source or next(bosses) == nil then return end
+	if not player or not source or next(bosses) == nil or newcomers.HasChance() then return end
 	local rootPart = World:get(characterEntity, Components.HumanoidRootPart)
 	local humanoid = World:get(characterEntity, Components.Humanoid)
 	local nav = ArenaCore.Nav
@@ -3751,6 +3774,7 @@ EnemiesService.OnEnemyRemoving:Connect(function(entity)
 	end
 	if boss.Execution then endExecution(boss, boss.Execution, true) end
 	if not boss.IsLetGo then redQueen.LetGo(boss) end
+	if not boss.IsLetGo and boss.Giant then coreGiant.Clear(boss, boss.Giant) end
 	bosses[entity] = nil
 	local guards = boss.Guards
 	boss.Guards = {}
@@ -3783,6 +3807,11 @@ RunService.Heartbeat:Connect(function(dt: number)
 		local share = if maxHealth > 0 and not crystalRex.IsAmbush(rex) then health / maxHealth else 1
 		runSteps(boss, now)
 		if not EnemyWorld:contains(entity) then continue end
+		local giant = boss.Giant
+		if giant then
+			coreGiant.Step(boss, giant, now, enemyDt, share)
+			continue
+		end
 		if rex then crystalRex.Step(boss, rex, now, position, yaw, share) end
 		local queen = boss.Queen
 		local isCarried = queen ~= nil and redQueen.Step(boss, queen, now, position, yaw)

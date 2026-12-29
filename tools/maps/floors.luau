@@ -17,7 +17,11 @@ end
 -- The folders of a map that are walked on: its island, and the Lids over the holes in its floor (bores.luau). Every check and
 -- the build ask here: with the Lids left out, each place a pod lands was a pit to all of them, walled off, and all passed.
 function floors.Grounds(map: any): { any }
-	return { map:FindFirstChild("Island"), map:FindFirstChild("Bores") }
+	local grounds = { map:FindFirstChild("Island"), map:FindFirstChild("Bores") }
+	-- What the ground after wave 20 lays (DeepService/Ground), in tools/lune/deepfloor.luau alone.
+	local deep = map:FindFirstChild("Deep")
+	if deep then table.insert(grounds, deep) end
+	return grounds
 end
 
 -- Whether a part (its name, or a THit's: its parent's, a slash and its own) is ground the dress laid.

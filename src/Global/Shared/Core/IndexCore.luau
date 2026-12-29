@@ -5,7 +5,8 @@
 -- **A page asks only for what can be met today**: a boss is on it once an enabled mission has it, among its own bosses
 -- (TMission.Bosses) or its map's (MapsCore), as the very body met there (a version, TEnemy.VersionOf, has a card and
 -- kills of its own; the boss it is a version of has none unless a mission or the tutorial brings that one too), and what
--- comes only in a boss's fight (TEnemy.ComesWith) with it. A page that grows keeps what was already given: the
+-- comes only in a boss's fight (TEnemy.ComesWith) with it. The giants past wave 20 (MapsCore.DEEP) are on it only where
+-- the game has them, whatever their data's Enabled says: elsewhere nothing here lets on that there are any. A page that grows keeps what was already given: the
 -- achievement and its title stay (TGoal.KeptBy), and the new entry is one more to claim.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
@@ -58,6 +59,9 @@ local RELIC_PRIZES: { [number]: { Gems: number, Xp: number } } = table.freeze({
 
 -- The achievement of the whole index: what everything found gives is its prizes.
 IndexCore.WHOLE = "Curator"
+-- Whether the whole index asks for the giants past wave 20 too, the last of them wave 100's: false leaves them out of its
+-- count, found or not, and nothing else.
+IndexCore.DOES_WHOLE_ASK_GIANTS = true
 
 -- The bosses only the tutorial brings, played once and never again: whoever missed it finds one by beating another
 -- version of it (TutorialBossOf), or the whole index would be out of their reach for good.
@@ -67,6 +71,19 @@ local TUTORIAL_BOSSES: { [number]: boolean } = table.freeze({ [EEnemiesIds.TRex]
 local PLAYED: { TData.TMission } = {}
 for _, mission in MissionsCore.STORY do
 	if mission.Enabled then table.insert(PLAYED, mission) end
+end
+
+-- The giants past a run's first boss, by data Id: none where the game does not have them.
+local GIANTS: { [number]: true } = {}
+if MapsCore.HasDeep() then
+	for _, giant in MapsCore.DEEP.Giants do
+		GIANTS[giant] = true
+	end
+end
+
+-- Whether `enemyId` is one of the giants of the game as it is here.
+function IndexCore.IsGiant(enemyId: number): boolean
+	return GIANTS[enemyId] == true
 end
 
 local function bossesOf(mission: TData.TMission): { number }
@@ -82,6 +99,12 @@ local MET_BOSSES, PLAYED_BOSSES = (function()
 			met[bossId] = true
 			played[bossId] = true
 			played[DataCore.KindOf(bossId)] = true
+		end
+		if MapsCore.DEEP.Maps[mission.MapName] then
+			for giant in GIANTS do
+				met[giant] = true
+				played[giant] = true
+			end
 		end
 	end
 	return table.freeze(met), table.freeze(played)
@@ -107,6 +130,7 @@ end
 -- Whether `enemy` comes in `mission`: a boss where it is the boss, what comes with one where that boss is in any version,
 -- and the rest on their maps.
 local function comesIn(enemy: TData.TEnemy, mission: TData.TMission): boolean
+	if GIANTS[enemy.Id] then return MapsCore.DEEP.Maps[mission.MapName] == true end
 	if enemy.IsBoss then return table.find(bossesOf(mission), enemy.Id) ~= nil end
 	if enemy.ComesWith then
 		local kind = DataCore.KindOf(enemy.ComesWith)
@@ -131,9 +155,10 @@ function IndexCore.MapsOf(enemy: TData.TEnemy): { string }
 end
 
 -- The place in the story of the first mission `enemy` comes in: 0, before them all, for the tutorial's, and past them all
--- for one in none.
+-- for one in none and for the giants, who come once a mission's own boss is down.
 local function firstMission(enemy: TData.TEnemy): number
 	if IndexCore.IsTutorialOnly(enemy) then return 0 end
+	if GIANTS[enemy.Id] then return #PLAYED + 1 end
 	for index, mission in PLAYED do
 		if comesIn(enemy, mission) then return index end
 	end
@@ -159,9 +184,18 @@ local function byArrival(a: TData.TEnemy, b: TData.TEnemy): boolean
 	return a.Id < b.Id
 end
 
+-- Every enemy the index may speak of, by Id: those in the game, and its giants where it has them.
+IndexCore.ENEMIES = (function(): { TData.TEnemy }
+	local list = {}
+	for _, enemy in DataCore.Enemies.Every do
+		if enemy.Enabled or GIANTS[enemy.Id] then table.insert(list, enemy) end
+	end
+	return table.freeze(list)
+end)()
+
 local function enemies(isBoss: boolean): { TData.TEnemy }
 	local list = {}
-	for _, enemy in DataCore.Enemies.All do
+	for _, enemy in IndexCore.ENEMIES do
 		if (enemy.IsBoss == true) == isBoss and isListed(enemy) then table.insert(list, enemy) end
 	end
 	table.sort(list, byArrival)
@@ -231,6 +265,11 @@ for _, each in IndexCore.PAGES do
 	IndexCore.ByName[each.Name] = each
 	IndexCore.TOTAL += #each.Entries
 end
+if not IndexCore.DOES_WHOLE_ASK_GIANTS then
+	for _ in GIANTS do
+		IndexCore.TOTAL -= 1
+	end
+end
 table.freeze(IndexCore.ByName)
 
 -- What `profile` keeps of `page`'s things, by data Name: one in it is discovered.
@@ -261,6 +300,13 @@ function IndexCore.TotalFound(profile: TProfile.TProfile): number
 	local count = 0
 	for _, each in IndexCore.PAGES do
 		count += IndexCore.FoundCount(profile, each)
+	end
+	if not IndexCore.DOES_WHOLE_ASK_GIANTS and profile.Index then
+		for giant in GIANTS do
+			if profile.Index[DataCore.Enemies.ById[giant].Name] then
+				count -= 1
+			end
+		end
 	end
 
 	return count

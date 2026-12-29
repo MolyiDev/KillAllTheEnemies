@@ -2,9 +2,12 @@
 -- prizes), with the profile store and the network faked. Run from the repo root, after changing what is on a page of the
 -- index, what a discovery pays, or a map's bosses:
 --   lune run tools/lune/index.luau "$PWD"         the checks
+--   lune run tools/lune/index.luau "$PWD" deep    the same with the giants past wave 20 in the game (MapsCore.DEEP)
 --   lune run tools/lune/index.luau "$PWD" pace    and what it pays by day for each of economy.luau's players
 local process = require("@lune/process")
 local ROOT = process.args[1]
+-- Here every place reads as Studio, which has the giants: the checks are of the live game unless asked.
+local IS_DEEP = process.args[2] == "deep"
 local H = require("./harness")(ROOT)
 
 local GLOBAL = "ReplicatedStorage/GlobalShared/Core/"
@@ -76,6 +79,9 @@ end
 local IndexCore, PotionsCore, PrizesCore, TitlesCore, AchievementsCore, DataCore, SwitchesCore, Service
 local function load()
 	stub()
+	H.require(GLOBAL .. "MapsCore").HasDeep = function()
+		return IS_DEEP
+	end
 	DataCore = H.require(GLOBAL .. "DataCore")
 	IndexCore = H.require(GLOBAL .. "IndexCore")
 	PotionsCore = H.require(GLOBAL .. "PotionsCore")
@@ -193,6 +199,32 @@ check(
 local BOSS_PRIZES = { "BoneToPick", "Extinct", "BugSpray" }
 -- In the order the game brings them.
 local BOSSES = { "Skeleton T-Rex", "Spider Queen", "Red Queen", "Broken T-Rex", "Crystal T-Rex" }
+local GIANTS = { "Crystal Giant", "Molten Giant", "Shattered Giant", "The Core" }
+local isGiant = {}
+for _, name in GIANTS do
+	isGiant[name] = true
+	if IS_DEEP then table.insert(BOSSES, name) end
+end
+-- Off, nothing the lobby can say of them: not a card, a count, a monster nor a word on the wire.
+for _, enemy in IndexCore.ENEMIES do
+	check(IS_DEEP or not isGiant[enemy.Name], `the {enemy.Name} is in the index's enemies`)
+end
+do
+	local met = {}
+	local asked = if IS_DEEP and IndexCore.DOES_WHOLE_ASK_GIANTS then #GIANTS else 0
+	profiles[met] = newProfile()
+	profiles[met].Index = {}
+	for _, name in GIANTS do
+		profiles[met].Index[name] = { Kills = 1, IsNew = true }
+	end
+	check(IndexCore.TotalFound(profiles[met]) == asked, "the giants met are counted wrong")
+	Service.OnDataLoaded(met, profiles[met])
+	check(#told.Sync[1] == (if IS_DEEP then #GIANTS else 0), `{#told.Sync[1]} giants are told to the lobby`)
+	local paid = claim(met, 0)
+	check(paid == (if IS_DEEP then #GIANTS else 0), `{paid} giants pay`)
+	table.clear(sources)
+	writes = 0
+end
 local looks = {}
 check(#IndexCore.ByName.Bosses.Entries == #BOSSES, `{#IndexCore.ByName.Bosses.Entries} bosses are listed`)
 for index, name in BOSSES do
@@ -215,6 +247,8 @@ for _, entry in IndexCore.ByName.Bosses.Entries do
 end
 -- A kill of any of them opens the lab's card of the bosses' shards.
 for _, entry in IndexCore.ByName.Bosses.Entries do
+	-- Nobody meets a giant before their first boss.
+	if isGiant[entry.Name] then continue end
 	check(
 		PotionsCore.IsShardMet({ [entry.Name] = { Kills = 1 } }, entry.Data.Shard.Type),
 		`the {entry.Name} opens no shards`
@@ -232,6 +266,10 @@ for _, name in { "Monsters", "Bosses" } do
 		local maps = IndexCore.MapsOf(entry.Data)
 		if IndexCore.IsTutorialOnly(entry.Data) then
 			check(#maps == 0, `the {entry.Name} is found on a map besides the tutorial`)
+			continue
+		end
+		if isGiant[entry.Name] then
+			check(#maps == 2, `the {entry.Name} is found on {#maps} maps`)
 			continue
 		end
 		check(#maps == 1, `the {entry.Name} is found on {#maps} maps`)
@@ -295,7 +333,11 @@ local _, relicGems = claim(two, 5)
 check(relicGems == gemsOf("Relics"), `the relics' page paid {relicGems}`)
 before = writes
 count, gems = claim(two, 0)
-check(count == IndexCore.TOTAL - #IndexCore.ByName.Relics.Entries, `CLAIM ALL took {count}`)
+local listed = 0
+for _, page in IndexCore.PAGES do
+	listed += #page.Entries
+end
+check(count == listed - #IndexCore.ByName.Relics.Entries, `CLAIM ALL took {count}`)
 check(gems == allGems - relicGems and writes == before + 1, "CLAIM ALL's Gems, in one write")
 check(profiles[two].Gems == allGems, "the whole index's Gems")
 local level = profiles[two].Level * 100 + profiles[two].Xp - 100

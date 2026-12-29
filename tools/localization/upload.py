@@ -6,13 +6,12 @@ changing or deleting a row already there (a translation written by hand stays).
     python3 tools/localization/upload.py            (from the repo root: says what it would add, adds nothing)
     python3 tools/localization/upload.py --upload   (adds them, then reads the table back to check)
 
-The key is ROBLOX_LOCALIZATION_API_KEY or ROBLOX_OPEN_CLOUD_KEY (.env before the environment), with the scope
-legacy-universe:manage on universe 10768635421; it is never printed. A key without the scope can be answered 200 with
+The key is the live one, whose password the user types, for the look too: the table is asked for by a POST
+(tools/live_key.py: run it through ask-terminal). Its scope is legacy-universe:manage on universe 10768635421; it is never printed. A key without the scope can be answered 200 with
 nothing written (the docs' warning), so the table is always read back.
 """
 import json
 import os
-import re
 import sys
 import time
 import urllib.error
@@ -20,6 +19,9 @@ import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import extract  # noqa: E402
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import live_key  # noqa: E402
 
 ROOT = extract.ROOT
 API = "https://apis.roblox.com"
@@ -30,22 +32,6 @@ BATCH = 50
 LONGEST = 300
 # 100 calls a minute for a key's owner.
 PAUSE = 0.7
-
-
-def key_of():
-    # .env before the shell's environment: a shell can export an older key without the scope.
-    found = {}
-    path = os.path.join(ROOT, ".env")
-    if os.path.exists(path):
-        for line in open(path):
-            match = re.match(r"^([A-Z0-9_]+)=(.*)$", line.strip())
-            if match:
-                found[match.group(1)] = match.group(2).strip().strip('"').strip("'")
-    for value in (os.environ.get("ROBLOX_LOCALIZATION_API_KEY"), found.get("ROBLOX_LOCALIZATION_API_KEY"),
-                  found.get("ROBLOX_OPEN_CLOUD_KEY"), os.environ.get("ROBLOX_OPEN_CLOUD_KEY")):
-        if value:
-            return value
-    sys.exit("No key: set ROBLOX_LOCALIZATION_API_KEY or ROBLOX_OPEN_CLOUD_KEY (legacy-universe:manage)")
 
 
 def call(key, method, path, body=None):
@@ -102,7 +88,7 @@ def main():
     for source in too_long:
         print(f"too long for the table ({len(source)} > {LONGEST}), left out: {source[:70]!r} ({sources[source]})")
 
-    key = key_of()
+    key = live_key.for_live()
     table = table_of(key)
     held = held_sources(key, table)
     missing = sorted(source for source in sources if source not in held and len(source) <= LONGEST)

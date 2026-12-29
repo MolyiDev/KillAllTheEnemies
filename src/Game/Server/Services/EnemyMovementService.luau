@@ -106,6 +106,8 @@ local EnemyMovementService = {}
 
 -- Off between runs, so a cleared arena does nothing at all.
 EnemyMovementService.IsRunning = false
+-- Nobody of them walks or strikes while it holds, and the clocks run on (The Core's ending).
+EnemyMovementService.IsHeld = false
 
 -- The studs each shoved body still has to travel, for a Mass of 1.
 local pushes: { [any]: vector } = {}
@@ -903,7 +905,7 @@ RunService.Heartbeat:Connect(function(dt: number)
 
 	-- Frozen enemies accumulate raw game time so the frozen stream keeps its rate; otherwise enemy time, so a
 	-- slow-motion crowd steps less often rather than taking shorter steps.
-	local isFrozen = TimeCore.EnemyTimeScale <= 0
+	local isFrozen = EnemyMovementService.IsHeld or TimeCore.EnemyTimeScale <= 0
 	accumulator += if isFrozen then TimeCore.GetDeltaTime(dt) else TimeCore.GetEnemyDeltaTime(dt)
 	if accumulator < TimeCore.FIXED_DT then return end
 	accumulator = 0

@@ -812,7 +812,7 @@ function Info.Build(state: Types.TIndexState, actions: Types.TIndexActions, elap
 		return state.Kills()[state.Selected()] or 0
 	end, Timing.ROWS.STATS, 1)
 	local health = rolled(state, actions, function(): number
-		return enemy().BaseMaxHealth
+		return Parts.HealthOf(enemy())
 	end, Timing.ROWS.STATS_LOW, 1)
 	local isPotions = derive(function(): boolean
 		return state.Category() == Parts.POTIONS

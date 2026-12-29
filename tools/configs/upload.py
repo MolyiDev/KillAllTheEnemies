@@ -20,9 +20,9 @@ live"). Each edits MainConfig.json's "Disabled" and sends that key alone:
     python3 tools/configs/upload.py --live             # what is off right now, read back from Roblox
 Each goes to the test universe first, then the live game; --only prod for the live game alone.
 
-API keys come from ROBLOX_CONFIGS_API_KEY_TEST / ROBLOX_CONFIGS_API_KEY_PROD,
-falling back to ROBLOX_CONFIGS_API_KEY for a key that covers both. The root
-.env is loaded automatically; existing environment variables take precedence. Each needs
+The test universe's key is ROBLOX_CONFIGS_API_KEY_TEST, from the environment or the root .env. The live game's is locked:
+the user types its password (tools/live_key.py), so a Claude session runs an upload that reaches the live game as
+`ask-terminal 'python3 tools/configs/upload.py ...'`, and --only test as it is. Each needs
 the universe:write and universe:read scopes on its universe. With no key
 names every top-level key in MainConfig.json is sent;
 keys not named are left as they are (a PATCH, never an overwrite). "Disabled"
@@ -44,6 +44,9 @@ import sys
 import urllib.error
 import urllib.request
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import live_key  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 CONFIG_PATH = ROOT / "MainConfig.json"
@@ -158,8 +161,12 @@ def load_env() -> None:
         os.environ.setdefault(name, parts[0])
 
 
-def api_key_for(target: str) -> str | None:
-    return os.environ.get(f"ROBLOX_CONFIGS_API_KEY_{target.upper()}") or os.environ.get("ROBLOX_CONFIGS_API_KEY")
+def api_key_for(target: str, is_writing: bool = True) -> str | None:
+    key = os.environ.get(f"ROBLOX_CONFIGS_API_KEY_{target.upper()}") or os.environ.get("ROBLOX_CONFIGS_API_KEY")
+    if target != "prod":
+        return key
+    # Reading what is live takes no password.
+    return live_key.for_live(key) if is_writing else key or live_key.everyday()
 
 
 def publish(target: str, api_key: str, entries: dict, message: str) -> None:
@@ -209,7 +216,7 @@ def main() -> None:
     load_env()
     if args.live:
         for target in [args.only] if args.only else list(UNIVERSES):
-            api_key = api_key_for(target)
+            api_key = api_key_for(target, is_writing=False)
             if not api_key:
                 sys.exit(f"Set ROBLOX_CONFIGS_API_KEY_{target.upper()} (or ROBLOX_CONFIGS_API_KEY for all)")
             print(f"{target}: ", end="")

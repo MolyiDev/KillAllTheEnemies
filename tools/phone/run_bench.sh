@@ -40,7 +40,12 @@ for i in $(seq 90); do
     sleep 10
 done
 echo "started at battery $warm, status $status"
-sleep 2
+# Nothing on the glass: a phone lying on its face, or in somebody's hands, presses things and turns the camera all through
+# a run (a night of them, 2026-12-28). adb's own touches do not show in getevent.
+adb shell input keyevent KEYCODE_WAKEUP
+sleep 1
+touched=$(timeout 6 adb shell getevent -lt 2> /dev/null | grep -ac ABS_MT_POSITION)
+[ "$touched" = 0 ] || fail "something touches the screen ($touched moves in 6 s: is it face down, or in use?)"
 adb logcat -c
 nohup python3 -u tools/bench/bench.py phone "$label" "$@" > "$log" 2>&1 &
 join

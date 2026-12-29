@@ -634,14 +634,12 @@ end
 -- one of the local player's own, DROP. It grows in from 0.94 and fades on `spec.Shown`; changing relic, its name
 -- pops; each DROP pressed flashes and throws one ring. `props` place it.
 function Relics.Tip(spec: TTipSpec, props: { [any]: any }): CanvasGroup
-	local relic = derive(function(): TData.TRelic?
-		return spec.Relic()
-	end)
-	-- What it says: `spec.Info`'s, or the relic's own.
+	-- What it says: `spec.Info`'s, or the relic's own, both off the card in this one derive. Two off one card can run out of
+	-- order: an upgrade was read as a relic, and the error left the line stuck for the rest of the run.
 	local info = derive(function(): Types.TTipInfo?
 		local given = if spec.Info then spec.Info() else nil
 		if given then return given end
-		local current = relic()
+		local current = spec.Relic()
 		if not current then return nil end
 		local look = rarityOf(current)
 		return {

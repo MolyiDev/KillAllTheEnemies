@@ -1,6 +1,7 @@
 // What may be wrong with a hold, in plain words: the cut end on screen, an arm through the gun or the other arm, a hand off the gun.
 // The bars are Viewmodel.md 27's; the measures are round-rivals/clip.py's.
 import { pose, point, unpoint, sub, add, turnOf, times, dot, length } from "./pose.js";
+import { stand, hasLeft } from "./body.js";
 
 const HANDS_TOGETHER = { Pistol: true }; // the second hand holds the first
 const FREE_HAND = new Set(["Melee", "Staff", "Skull", "Throw", "Cup", "Cast", "Shoulder"]); // the left hand hangs out of the view; the right one may float
@@ -78,4 +79,55 @@ export function checks(weapon, hold, tune, points) {
 		const when = 0 in at && 1 in at ? "" : 0 in at ? " when held" : " when aimed";
 		return `${text}${when}${isFinite(most) ? ` (${Math.max(1, Math.round(most))}%)` : ""}.`;
 	});
+}
+
+// ---- third person ----
+const IN_BODY = 0.12, IN_HEAD = 0.25, REACH = 0.02, MOVED = 0.06; // studs
+const ARM = [1, 2, 1], PAST_HAND = 0.1; // its size, and where along it the hand is over
+const AIMS = [[0, "level"], [40, "up"], [-35, "down"]];
+const PULLED = "The arms cannot reach that far, so the game moves the weapon to them";
+
+// What is wrong with a hold on the body, by its words: { [when]: how much }, how much 0 where a number says nothing
+function faults(weapon, hold, tune, points) {
+	const found = {}, floats = weapon.kind === "Cast";
+	const tell = (text, when, amount) => ((found[text] ??= {})[when] = amount);
+	for (const [degrees, when] of AIMS) {
+		const now = stand(weapon, hold, (degrees * Math.PI) / 180, tune);
+		const at = points.map((s) => [point(now.handle, s), s[3]]);
+		let torso = 0, head = 0;
+		for (const [p] of at) {
+			const t = unpoint(now.body.Torso, p), h = unpoint(now.body.Head, p);
+			torso = Math.max(torso, Math.min(1 - Math.abs(t[0]), 1 - Math.abs(t[1]), 0.5 - Math.abs(t[2])));
+			head = Math.max(head, Math.min(0.62 - Math.hypot(h[0], h[2]), 0.62 - Math.abs(h[1])));
+		}
+		if (torso > IN_BODY) tell("The weapon goes into the body", when, torso);
+		if (head > IN_HEAD) tell("The weapon goes into the head", when, head);
+		for (const side of hasLeft(weapon) ? ["Left", "Right"] : ["Right"]) {
+			const arm = now[side], word = side.toLowerCase();
+			if (Math.abs(arm.short) > REACH) tell(`The ${word} arm cannot reach its place`, when, Math.abs(arm.short));
+			let gap = Infinity, area = 0, whole = 0;
+			for (const [p, a] of at) {
+				const l = unpoint(arm.frame, p);
+				whole += a;
+				gap = Math.min(gap, Math.hypot(...l.map((v, i) => Math.max(Math.abs(v) - ARM[i] / 2, 0))));
+				if (Math.abs(l[0]) < 0.48 && Math.abs(l[2]) < 0.48 && l[1] > PAST_HAND && l[1] < 1) area += a;
+			}
+			if (gap > FLOATS && !floats) tell(`The ${word} hand does not touch the weapon`, when, gap);
+			if ((area / whole) * 100 > THROUGH) tell(`The ${word} arm goes through the weapon`, when, 0);
+		}
+		if (now.shift && length(now.shift) > MOVED) tell(PULLED, when, length(now.shift));
+	}
+	return found;
+}
+
+// How the body holds it, aimed level, up and down: lines of [kind, words]. What the game's own hold already has is a "note", as is what is no fault.
+export function bodyChecks(weapon, hold, tune, points) {
+	const every = Math.ceil(points.length / 12000), some = points.filter((s, i) => i % every === 0 && weapon.parts[s[4]].clear < 0.9);
+	if (bodyChecks.of !== points) (bodyChecks.of = points), (bodyChecks.own = faults(weapon, weapon.hold, tune, some));
+	return Object.entries(faults(weapon, hold, tune, some)).map(([text, at]) => {
+		const whens = AIMS.map(([, when]) => when).filter((when) => when in at), most = Math.max(...Object.values(at));
+		const own = bodyChecks.own[text], isOwn = own && whens.every((when) => when in own && at[when] < own[when] + 0.05);
+		const when = whens.length === AIMS.length ? "" : ` when aiming ${whens.join(" and ")}`;
+		return [isOwn || text === PULLED ? "note" : "", `${text}${when}${most ? ` (${most.toFixed(1)} studs)` : ""}${isOwn && text !== PULLED ? ", as in the game now" : ""}.`];
+	}).sort((a, b) => a[0].length - b[0].length);
 }

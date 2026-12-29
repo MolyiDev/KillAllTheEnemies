@@ -27,11 +27,19 @@ local onSelfCharacterRemoving =
 
 local LocalPlayer = if RunService:IsClient() then Players.LocalPlayer else nil
 
-local function CharacterAdded(playerEntity: jecs.Entity<any>, character: TCharacter.TCharacter)
+local function CharacterAdded(player: Player, playerEntity: jecs.Entity<any>, character: TCharacter.TCharacter)
+	-- Everything TCharacter promises, before anything is made of it: each may replicate late.
+	local humanoid = character:WaitForChild("Humanoid") :: Humanoid
+	local root = character:WaitForChild("HumanoidRootPart")
+	local animator = humanoid:WaitForChild("Animator")
+	character:WaitForChild("Head")
+	-- Left, or stood up anew, while it loaded. A pair with a player's deleted entity fails halfway inside jecs and leaves
+	-- the world a record of an archetype never made: every later look for anybody's character may fail on it.
+	if not World:contains(playerEntity) or player.Character ~= character or WorldRef:Search(character) then return end
+
 	local characterEntity = WorldRef:EntityRef(character)
 	local characterButler = Butler.new()
 
-	local humanoid = character:WaitForChild("Humanoid") :: Humanoid
 	if humanoid.Health > 0 then
 		World:add(characterEntity, Tags.Alive)
 		characterButler:Once(humanoid.Died, function()
@@ -52,25 +60,22 @@ local function CharacterAdded(playerEntity: jecs.Entity<any>, character: TCharac
 		character,
 		characterButler,
 		humanoid,
-		character:WaitForChild("HumanoidRootPart"),
-		humanoid:WaitForChild("Animator"),
+		root,
+		animator,
 		function()
 			characterButler:Destroy()
 		end,
 	})
 
-	-- TCharacter promises the Head too, and it can replicate after the parts above.
-	character:WaitForChild("Head")
 	onCharacterAdded:Fire(character, characterEntity)
 	if LocalPlayer and character == LocalPlayer.Character then onSelfCharacterAdded:Fire(character, characterEntity) end
 end
 
 CharacterEvents.OnPlayerConnected = function(player: Player, playerEntity: jecs.Entity<any>)
 	local playerButler = World:get(playerEntity, Components.Butler) :: Butler.Butler
-	if player.Character then CharacterAdded(playerEntity, player.Character :: TCharacter.TCharacter) end
 
 	playerButler:Connect(player.CharacterAdded, function(character)
-		CharacterAdded(playerEntity, (character :: any) :: TCharacter.TCharacter)
+		CharacterAdded(player, playerEntity, (character :: any) :: TCharacter.TCharacter)
 	end)
 
 	playerButler:Connect(player.CharacterRemoving, function(character: Model)
@@ -82,6 +87,9 @@ CharacterEvents.OnPlayerConnected = function(player: Player, playerEntity: jecs.
 
 		WorldRef:Nuke(character, characterEntity)
 	end)
+
+	-- Last, for it yields: the player may leave in the meantime (their Butler gone), or stand up as another body.
+	if player.Character then CharacterAdded(player, playerEntity, player.Character :: TCharacter.TCharacter) end
 end :: TPlayerEvents.OnPlayerConnected
 
 return Ignis.Register(CharacterEvents)

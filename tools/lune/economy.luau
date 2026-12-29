@@ -41,7 +41,10 @@ local SpinsCore = place("SpinsCore")
 local doubleGems = H.require("ReplicatedStorage/Shared/Utils/doubleGems")
 local EEnemiesIds = H.require("ReplicatedStorage/Types/Enums/Data/EEnemiesIds")
 
-local MAP = "Baseplate"
+-- DEEP=1: the run after wave 20 as DeepCore has it for who stays (deepway.luau), on the Spider Cave.
+local IS_DEEP = process.env.DEEP == "1"
+local MAP = if IS_DEEP then "SpiderCave" else "Baseplate"
+local Deep = require("./deepway")(H, MAP)
 -- How people play: the wave a run ends on; Pace, the share of run.luau's wave seconds they take (they skip waves and
 -- have classes, paid guns and cards: the user's own run took 0.42 of the model's; bosses are not shortened); minutes
 -- between two runs (results, lobby, teleport, the pods); the share of their runs they extract from; and casts of an
@@ -86,7 +89,7 @@ local function runSeconds(last: number, pace: number): ({ number }, { [number]: 
 		local out = process.exec(
 			"lune",
 			{ "run", `{ROOT}/tools/lune/run.luau`, ROOT, "1", "60", "none" },
-			{ env = { PACE = tostring(pace) } }
+			{ env = { PACE = tostring(pace), DEEP = if IS_DEEP then "1" else "0", MAP = MAP } }
 		)
 		assert(out.ok, out.stderr)
 		local waves, bosses = {}, {}
@@ -126,6 +129,7 @@ local function runOf(last: number, pace: number, lobbyMinutes: number, extracts:
 		Seconds = lobbyMinutes * 60,
 		Wave = 0,
 		Event = 0,
+		Boss = 0,
 		BossChest = 0,
 		Extract = 0,
 		Mission = 0,
@@ -140,8 +144,9 @@ local function runOf(last: number, pace: number, lobbyMinutes: number, extracts:
 	for round = 1, last do
 		run.Seconds += waves[round] * pace + (bosses[round] or 0)
 		local isBoss = bosses[round] ~= nil
-		local _, gems, xp = RoundCore.GetClearRewards(round, isBoss)
-		run.Wave += gems * scale
+		local _, gems, xp = RoundCore.GetClearRewards(round)
+		local _, _, moreGems = Deep.Scales(round)
+		run.Wave += gems * moreGems * scale
 		run.Xp += xp
 		if round >= nextEvent and not isBoss then
 			nextEvent += EVENT_GAP
@@ -162,6 +167,7 @@ local function runOf(last: number, pace: number, lobbyMinutes: number, extracts:
 		if boss then
 			run.Bosses += 1
 			run.BossKills[boss.Id] = (run.BossKills[boss.Id] or 0) + 1
+			run.Boss += RoundCore.GetBossKillGems(boss.Id) * scale
 			local tune = ChestsCore.Tune
 			run.BossChest += RoundCore.GetTreasurePot(GEM_TREASURE, round, 1) * tune.BOSS_GEMS * tune.BOSS_PAY[ChestsCore.BossGrade(
 				1,
@@ -170,14 +176,14 @@ local function runOf(last: number, pace: number, lobbyMinutes: number, extracts:
 			if boss.Shard then run.Shards[boss.Shard.Type] = (run.Shards[boss.Shard.Type] or 0) + boss.Shard.Chance end
 		end
 	end
-	run.Extract = RestCore.BonusGems(run.Wave + run.Event + run.BossChest, run.Bosses) * extracts
+	run.Extract = RestCore.BonusGems(run.Wave + run.Event + run.Boss + run.BossChest, run.Bosses) * extracts
 	local mission = MissionsCore.LIST[1]
 	if last >= mission.StageRounds[#mission.StageRounds] then
 		local gems, xp = MissionsCore.PrizeOf(mission, difficulty)
 		run.Mission = gems * extracts
 		run.Xp += xp * extracts
 	end
-	run.Gems = run.Wave + run.Event + run.BossChest + run.Extract + run.Mission
+	run.Gems = run.Wave + run.Event + run.Boss + run.BossChest + run.Extract + run.Mission
 	return run
 end
 
@@ -338,19 +344,22 @@ local function hoursTo(path, gems: number): string
 end
 
 print("Runs (Normal, solo, lobby time in), and what one pays")
-print("player    wave  minutes  runs/h | waves events boss chest extract mission = Gems  | Gems/h of runs | kills")
+print(
+	"player    wave  minutes  runs/h | waves events bosses boss chest extract mission = Gems  | Gems/h of runs | kills"
+)
 for _, player in PLAYERS do
 	local own = profiles[player.Name]
 	local run = own.Run
 	print(
 		string.format(
-			"%-9s %-5d %-8.1f %-6.1f | %-5.0f %-6.0f %-10.0f %-7.0f %-7.0f = %-5.0f | %-14.0f | %.0f",
+			"%-9s %-5d %-8.1f %-6.1f | %-5.0f %-6.0f %-6.0f %-10.0f %-7.0f %-7.0f = %-5.0f | %-14.0f | %.0f",
 			player.Name,
 			player.Wave,
 			run.Seconds / 60,
 			own.RunsAnHour,
 			run.Wave,
 			run.Event,
+			run.Boss,
 			run.BossChest,
 			run.Extract,
 			run.Mission,
@@ -377,7 +386,7 @@ for _, wave in { 5, 12, 20, 25, 30, 40, 45, 60 } do
 			run.Gems,
 			run.Gems / run.Seconds * 3600,
 			runOf(wave, 0.6, 2.5, 1, 4).Gems / run.Seconds * 3600,
-			gems / (waves[wave] * 0.6) * 3600
+			gems * select(3, Deep.Scales(wave)) / (waves[wave] * 0.6) * 3600
 		)
 	)
 end

@@ -993,8 +993,9 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 	in query do
 		local data = enemyData :: TData.TEnemy
 		-- Part of the map (a crystal on the floor, or hung from the roof): it stands where it was put, whatever is under
-		-- it, and is only told to who sees it. The crowd is pushed off it as off any prop.
-		if data.IsScenery then
+		-- it, and is only told to who sees it. The crowd is pushed off it as off any prop. So does a giant in his pool
+		-- (TEnemy.IsFixed), whose moves are all his own.
+		if data.IsScenery or data.IsFixed then
 			local kept: SpatialHash.RecordAABB? = HashRecords[entity] :: any
 			if kept then
 				kept.mass = mass
@@ -1005,7 +1006,8 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 			outPositions[written] = pos
 			outYaws[written] = yaw
 			outViews[written] = viewSphereOf(data)
-			outEveryTick[written] = false
+			-- (A giant's hand goes about, and is drawn where it is told.)
+			outEveryTick[written] = data.IsFixed == true
 			continue
 		end
 		local flight = data.Flight

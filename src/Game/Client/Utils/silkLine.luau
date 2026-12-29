@@ -111,6 +111,10 @@ type TBurst = { At: Attachment, Emitters: { [string]: ParticleEmitter } }
 local silkLine = {}
 
 local pool = motorParts.NewPool("SilkLines", Tune.LIMIT)
+-- What of it is somebody's now; and while none of it is drawn (SetOut), how big each piece was.
+local held: { [motorParts.TMover]: boolean } = {}
+local sizes: { [motorParts.TMover]: Vector3 } = {}
+local isOut = false
 local loose: { TLoose } = {}
 local threadTemplate: BasePart? = nil
 -- A thread of each look asked for, by its name: the pool keeps each one's lengths apart, so none ever changes colour.
@@ -162,7 +166,7 @@ local function layThread(mover: motorParts.TMover, from: Vector3, to: Vector3, t
 	local mesh = mover.Mesh :: SpecialMesh
 	local span = to - from
 	local length = span.Magnitude
-	if length < 1e-3 or thick <= 0 then
+	if isOut or length < 1e-3 or thick <= 0 then
 		mesh.Scale = Vector3.zero
 		return
 	end
@@ -195,6 +199,18 @@ function silkLine.LengthsAt(at: Vector3, lengths: number): number
 	return math.max(math.ceil(lengths * share), 1)
 end
 
+local function put(mover: motorParts.TMover)
+	held[mover], sizes[mover] = nil, nil
+	motorParts.Release(pool, mover)
+end
+
+local function release(movers: { motorParts.TMover })
+	for _, mover in movers do
+		put(mover)
+	end
+	table.clear(movers)
+end
+
 -- `count` threads off the pool, nil when it has not that many left.
 local function take(count: number, look: TLook?): { motorParts.TMover }?
 	local movers = table.create(count)
@@ -202,21 +218,13 @@ local function take(count: number, look: TLook?): { motorParts.TMover }?
 	for i = 1, count do
 		local mover = motorParts.Take(pool, template)
 		if not mover then
-			for _, taken in movers do
-				motorParts.Release(pool, taken)
-			end
+			release(movers)
 			return nil
 		end
 		movers[i] = mover
+		held[mover] = true
 	end
 	return movers
-end
-
-local function release(movers: { motorParts.TMover })
-	for _, mover in movers do
-		motorParts.Release(pool, mover)
-	end
-	table.clear(movers)
 end
 
 -- `count` lengths of `look` built ahead and parked, at most `most` this call: true once they are.
@@ -310,7 +318,7 @@ function silkLine.Lay(line: TLine, from: Vector3, to: Vector3, dt: number)
 	local lengths = #line.Movers
 	local points = line.Points
 	-- Its joints are kept even unseen: a cut starts from them.
-	if viewEdges.IsLineOff(from, to, Tune.STRAYS) then
+	if isOut or viewEdges.IsLineOff(from, to, Tune.STRAYS) then
 		for n = 0, lengths do
 			points[n + 1] = from:Lerp(to, n / lengths)
 		end
@@ -586,17 +594,37 @@ end
 function silkLine.NewBead(): motorParts.TMover?
 	local made = beadTemplate or newTemplate("Bead", Enum.MeshType.Sphere)
 	beadTemplate = made
-	return motorParts.Take(pool, made)
+	local bead = motorParts.Take(pool, made)
+	if bead then held[bead] = true end
+	return bead
 end
 
 function silkLine.PlaceBead(bead: motorParts.TMover, at: Vector3, size: Vector3, along: Vector3?)
 	bead.Joint.Transform = if along and along.Magnitude > 1e-3 then CFrame.lookAt(at, at + along) else CFrame.new(at)
 	local mesh = bead.Mesh
-	if mesh then mesh.Scale = size end
+	if mesh then mesh.Scale = if isOut then Vector3.zero else size end
 end
 
 function silkLine.FreeBead(bead: motorParts.TMover)
-	motorParts.Release(pool, bead)
+	put(bead)
+end
+
+-- None of it is drawn while `out` (a scene gone truly black: it glows by itself), and what is still held then is back as it was. By its size,
+-- which is written every frame anyway: out of the world and in again, all of it would be built anew by the engine.
+function silkLine.SetOut(out: boolean)
+	if isOut == out then return end
+	isOut = out
+	for mover in held do
+		local mesh = mover.Mesh
+		if not mesh then continue end
+		if out then
+			sizes[mover] = mesh.Scale
+			mesh.Scale = Vector3.zero
+		elseif sizes[mover] then
+			mesh.Scale = sizes[mover]
+		end
+	end
+	if not out then table.clear(sizes) end
 end
 
 local function newBurst(isReal: boolean): TBurst

@@ -76,7 +76,7 @@ def main():
         if not (shop.PICTURES / f"{icon}.png").exists():
             raise SystemExit(f"no picture: python3 Assets/ui/store/make.py {icon}")
 
-    key = shop.api_key()
+    key = shop.api_key(args.create or args.sell)
     there = {
         "game pass": shop.listed(shop.PASS_API, "gamePasses", key),
         "product": shop.listed(shop.PRODUCT_API, "developerProducts", key),

@@ -288,9 +288,10 @@ function ArenaCore.Bake(rest: () -> (), isFlooded: boolean)
 		end
 	end
 
-	ArenaCore.Posts = ArenaCore.PostsOf(postsFolder)
-
+	local posts = ArenaCore.PostsOf(postsFolder)
 	local nav = ArenaCore.Build(width, depth, cellSize, originX, originZ, floors, rest, not isFlooded)
+	-- With no rest from here: a bake dropped on its way (its thread cancelled in a rest) has changed nothing.
+	ArenaCore.Posts = posts
 	ArenaCore.Nav = nav
 	ArenaCore.OnBaked:Fire(nav)
 end

@@ -87,7 +87,7 @@ local data: TData.TEnemy = {
 	IsUnstoppable = true,
 	RiseSeconds = 3.4,
 	Maps = MapFamilies.TOMB,
-	IntroRound = 15,
+	IntroRound = 50,
 	-- A miniboss: about one every other wave at 20, one a wave by 40.
 	SpawnWeight = 0.15,
 	GoldDrop = 30,

@@ -444,8 +444,10 @@ function LobbyController.PageTop(): number
 	return state.PageTop()
 end
 
-function LobbyController.TopInset(): number
-	return state.TopInset()
+-- How far down the screen its top is taken, in screen px: Roblox's top bar, or the Gems counter's row where that reaches
+-- lower. Reads vide sources.
+function LobbyController.TopReach(): number
+	return math.max(state.TopInset(), Hud.TOP_ROW_BOTTOM * state.Scale())
 end
 
 -- The tutorial's lobby part (LobbyTutorialController) counts: nothing comes in over it.
@@ -1835,7 +1837,7 @@ ServerNetworkLobby.PadState.On(
 -- Whether the top bar's Daily, Codes and Settings are up: they step aside while the Gems counter is docked on the classes or
 -- weapons page, and for the Spider Queen's shop, whose header reaches both ends of the screen. Roblox draws them at a fixed size in px while the page scales, so on a smaller screen they would sit on
 -- the counter, and moving the counter would take it off the panel and the tabs it lines up with. Reads a vide source.
-local function isTopbarShown(): boolean
+function LobbyController.IsTopbarShown(): boolean
 	return not state.IsGemsDocked()
 		and state.CurrentPad() == 0
 		and not BlackMarketController.IsOpen()
@@ -1843,11 +1845,13 @@ local function isTopbarShown(): boolean
 		and not Hud.Guide.IsHeld()
 end
 
-LobbyController.IsTopbarShown = isTopbarShown
+-- Early: the pad told of before the pads' views exist (a friend's invite, as they join): every screen of a party reads
+-- its view. In one local with Join, the main chunk being at its 200.
+local padJoining = { Early = nil :: number? }
 
 -- Batched: vide runs effects as each source is set, so CurrentPad alone would open the queue screen (EXIT live)
 -- for the moment before IsChoosing follows.
-ServerNetworkLobby.PadJoined.On(function(index: number)
+function padJoining.Join(index: number)
 	stunnedUntil = -math.huge
 	vide.batch(function()
 		state.CurrentPad(index)
@@ -1857,6 +1861,11 @@ ServerNetworkLobby.PadJoined.On(function(index: number)
 		updateChoosing()
 	end)
 	tintPads()
+end
+
+ServerNetworkLobby.PadJoined.On(function(index: number)
+	padJoining.Early = if index ~= 0 and not pads[index] then index else nil
+	if not padJoining.Early then padJoining.Join(index) end
 end)
 
 -- Who sat down and who voted is told by what changed, so each is shown as it happens.
@@ -2258,8 +2267,14 @@ LobbyController.OnStart = function()
 		Landing = LobbyController.Landing,
 		TopRowBottom = Hud.TOP_ROW_BOTTOM,
 	})
+
 	update()
 	updateChoosing()
+	local early = padJoining.Early
+	if early and pads[early] then
+		padJoining.Early = nil
+		padJoining.Join(early)
+	end
 	tintPads()
 	MusicController.SetLevel("Lobby", 1, MUSIC_FADE_SECONDS)
 	-- Made in the order they stand, left to right: Daily, Codes, Settings. Each takes the place of any screen up
@@ -2283,7 +2298,7 @@ LobbyController.OnStart = function()
 		IsSelected = DailyController.IsOpen,
 		Now = state.Now,
 		OnPress = stir,
-		IsShown = isTopbarShown,
+		IsShown = LobbyController.IsTopbarShown,
 		Count = DailyController.Waiting,
 		CallAt = state.CallAt,
 	})
@@ -2308,7 +2323,7 @@ LobbyController.OnStart = function()
 		IsSelected = CodesController.IsOpen,
 		Now = state.Now,
 		OnPress = stir,
-		IsShown = isTopbarShown,
+		IsShown = LobbyController.IsTopbarShown,
 	})
 	local settingsIcon = TopbarPlus.new()
 	settingsIcon
@@ -2330,7 +2345,7 @@ LobbyController.OnStart = function()
 		IsSelected = SettingsController.IsOpen,
 		Now = state.Now,
 		OnPress = stir,
-		IsShown = isTopbarShown,
+		IsShown = LobbyController.IsTopbarShown,
 	})
 
 	-- The pad (GamepadController). Select brings its selection onto the HUD at PLAY, from where the d-pad reaches every
@@ -2997,7 +3012,7 @@ LobbyController.OnStart = function()
 					end,
 					create("UIScale")({ Scale = state.Scale }),
 					Hud.Build(state, actions),
-					TopNotice.Build(state),
+					TopNotice.Build(state, AfkController.PanelBottom),
 				}),
 			}),
 			Party.Build(state, actions),

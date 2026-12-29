@@ -182,8 +182,8 @@ return {
 			ToggledAt = source(if isRest then 0 else os.clock() + MOMENT_AT),
 			Record = source({
 				MapName = "Baseplate",
-				Wave = 21,
-				BestWaveBefore = 18,
+				Wave = if isTutorial then 20 else 21,
+				BestWaveBefore = if isTutorial then 0 else 18,
 				Seconds = if isTutorial then 262 else 820,
 				BestSecondsBefore = 700,
 				Gems = 7505,

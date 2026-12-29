@@ -24,6 +24,7 @@ local wornEquipment = require(script.Parent.Parent.Utils.wornEquipment)
 local whipFx = require(script.Parent.Parent.Utils.whipFx)
 local whipLash = require(script.Parent.Parent.Utils.whipLash)
 local whipMotion = require(script.Parent.Parent.Utils.whipMotion)
+local wholeTool = require(script.Parent.Parent.Utils.wholeTool)
 local wornLooks = require(script.Parent.Parent.Utils.wornLooks)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
@@ -145,8 +146,8 @@ local function surfacesOf(tool: Tool): { SurfaceAppearance }
 end
 
 local function newHeld(character: Model, tool: Tool, gun: TData.TGun): THeld?
-	local handle = tool:FindFirstChild("Handle")
-	if not handle or not handle:IsA("BasePart") then return nil end
+	local handle = wholeTool(tool)
+	if not handle then return nil end
 	local unit = bodyFit.Unit(tool)
 	local lash = whipLash.Read(handle, unit)
 	if not lash then return nil end

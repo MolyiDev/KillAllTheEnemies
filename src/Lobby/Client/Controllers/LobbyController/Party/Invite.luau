@@ -792,7 +792,8 @@ local function flightView(state: Types.TLobbyState, flight: TFlight, shown: () -
 				return landed() >= 0 and ringed() < 1
 			end,
 			ZIndex = 19,
-			create("UICorner")({ CornerRadius = UDim.new(0.5, 0) }),
+			-- Square, as every echo of the UI (the cards' ring has the same corner).
+			create("UICorner")({ CornerRadius = UDim.new(0, 6) }),
 			create("UIStroke")({
 				Color = Palette.Green,
 				Thickness = 2,

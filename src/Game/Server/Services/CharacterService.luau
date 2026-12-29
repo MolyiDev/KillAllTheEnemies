@@ -222,6 +222,11 @@ function CharacterService.IsClaimed(player: Player): boolean
 	return claims[player] ~= nil
 end
 
+-- Where `player`'s body fell and will be stood up again, nil for one who is not down.
+function CharacterService.FellAt(player: Player): CFrame?
+	return if CharacterService.IsAlive(player) then nil else fellAt[player]
+end
+
 -- Where a downed `player`'s body lies now, for the revive to stand them there: a scene moved it.
 function CharacterService.SetFell(player: Player, at: CFrame)
 	if fellAt[player] then fellAt[player] = at end

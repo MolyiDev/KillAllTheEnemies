@@ -558,9 +558,7 @@ local function freeFloor(here: TSite, who: number)
 	mapRoom.Free(crystalKey(who))
 	for other, nodes in here.Nodes do
 		if isFree(other) then continue end
-		for _, node in Foot.Wall(here.Crystals[other], footOf() * Tune.WALL_SHARE) do
-			table.insert(nodes, node)
-		end
+		Foot.Wall(here.Crystals[other], footOf() * Tune.WALL_SHARE, nodes)
 	end
 end
 

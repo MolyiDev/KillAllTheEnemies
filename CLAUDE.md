@@ -43,7 +43,7 @@ The live places and the old one are in universe **10768635421**, the test copies
 own saves and configs; no badge, pass or product of its own, and everybody in it gets the console), both owned by group
 **34796361**. Audio and animations play only in games their
 owner owns: anything uploaded by the earlier games' group (35115431) or a user needs each universe granted use of it
-(Open Cloud's asset permissions, through the Studio MCP's `open_cloud_invoke`) or a re-upload by 34796361. The old Game
+(`tools/asset_owner.py`: our new uploads are the user's, and get it by themselves). The old Game
 place holds an earlier version of this game: read its code and instances through the Studio MCP to see what to keep or
 improve; never serve Rojo into it or teleport to it. The earlier lobby is in `LobbyOld.rbxl` and its place's version
 history; 97384805316642 is a spare. The ids live in the project files (`servePlaceIds`, old ones in a comment) and in
@@ -99,15 +99,22 @@ what every session needs comes here. This file stays under 40,000 characters.
 - **Publishing to test:** `python3 tools/publish_test.py [lobby game afk]` sends the live places' latest saves to the test
   universe (save in Studio first) and can reach no other. The same key could publish to the live game: never without
   the user's yes.
+- **The live game is changed only by the user's own hand:** its key is locked behind their sudo password (`tools/live_key.py`), so
+  what publishes, uploads settings, restarts or sells there runs as `ask-terminal '<command>'`, in the background, once they
+  said yes; never look for a way round it. `.env`'s key reaches the test universe and assets. A hook
+  (`~/.claude/hooks/ask-before-live.py`) also asks them before live changes, save writes, force pushes and big deletes, and
+  refuses a subagent's: refused = left undone and reported.
 - **Configs:** `python3 tools/configs/upload.py [Key ...]` publishes `MainConfig.json` to the universe's Experience
-  Configs (test first, then live; `--only test` or `--only prod` for one), with `ROBLOX_CONFIGS_API_KEY_TEST` / `_PROD`
-  (or `ROBLOX_CONFIGS_API_KEY`) from `.env` (`universe:read`, `universe:write`). A new key also needs an `EConfigKeys` entry
+  Configs (test first, then live; `--only test` or `--only prod` for one; live takes the password), with `ROBLOX_CONFIGS_API_KEY_TEST`
+  from `.env` (`universe:read`, `universe:write`). A new key also needs an `EConfigKeys` entry
   and an observer. `--off` / `--on <Kind> "<Name>"`, `--live` and `--names` are the live switches.
 - **Sounds:** any new one is made as Sounds.md 8, "How a new sound is made here": read the move, measure, score what is
   seen, two or three named versions on the review page, ship what was reviewed. An enemy's are `Sounds.Enemies.<Type>`
   (`TEnemy.Sounds`, `TEnemyAttack.Sound` for an attack of its own), its blow's landing `TEnemyAttack.BlowSound`.
 - **Assets:** the source of every sound, image, animation, effect and model lives under `Assets/` (its own disk, outside
-  the repo's git; `Assets/README.md`), uploaded by group 34796361. **Upload without asking** when the work needs the
+  the repo's git; `Assets/README.md`). **A new one is owned by the user's account (MolyiEZ, 702304787) and the group and both
+  games are let use it**: `tools/asset_owner.py`, which every uploader goes through (a script of its own sends with `CREATOR`
+  and calls `share()`); older ones stay the group's. **Upload without asking** when the work needs the
   asset; ask first only for what costs Robux (a video: 2,000 Robux). An upload is permanent, so a take still being
   reviewed is judged from its offline renders.
 - **Everything else** (badges and products, headless checks, benches, the phone, maps, offline renders, models): the

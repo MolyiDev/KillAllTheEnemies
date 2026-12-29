@@ -47,6 +47,8 @@ local Tune = table.freeze({
 	FALL_SOUND = 1.2,
 	-- A body's hits draw no flesh until this long after its end.
 	BARREN_HOLD = 1,
+	-- What one that stays keeps of its light once the living crystal has drunk from them all.
+	DRAINED = 0.4,
 })
 
 -- What the server says of a slot: its body (nil: broken), as Stood gives it.
@@ -62,6 +64,8 @@ local isUp: { [number]: boolean } = {}
 local told: { [number]: TTold } = {}
 -- The slots told to stand and not drawn so yet, in the order they were told (each at most once).
 local rising: { number } = {}
+-- What the living crystal has left each of its light, once it has drunk (Blue): one not put up yet is put up so.
+local left: { [number]: number } = {}
 local isRead = false
 local arena: Instance?
 local hums: { THum } = {}
@@ -135,6 +139,9 @@ local function build()
 		else
 			mapCrystalsShow.Bare(slot)
 		end
+		local light = left[slot]
+		if light and crystal then mapCrystalsShow.Drain(slot, light) end
+		if light == 0 and not crystal then mapCrystalsShow.Crumble(slot) end
 	end
 end
 
@@ -203,6 +210,51 @@ local function step()
 		releaseAt[instanceId] = nil
 		targetHits.Barren[instanceId] = nil
 	end
+end
+
+-- What the ground after wave 20 does to them (DeepController, coreLava's Roots.Blue): each one's middle, the box it fills,
+-- what puts it out (one that goes on hanging keeps some of its light), what takes the last of that (a later stage) and, for
+-- those of `gone`, what breaks it once it is dark.
+type TBlue = {
+	At: Vector3,
+	Frame: CFrame,
+	Size: Vector3,
+	Out: () -> (),
+	Dark: () -> (),
+	Break: ((isLate: boolean) -> ())?,
+}
+
+function MapCrystalsController.Blue(gone: { [number]: true }): { TBlue }
+	if not isRead then readMap() end
+	local blue: { TBlue } = {}
+	for slot, spot in spots do
+		table.insert(blue, {
+			At = spot.Middle,
+			Frame = spot.Anchor * CFrame.new(0, 5 * spot.Scale, 0),
+			Size = Vector3.new(6, 10, 6) * spot.Scale,
+			Out = function()
+				local light = if gone[slot] or not spot.IsHung then 0 else Tune.DRAINED
+				left[slot] = light
+				if isUp[slot] then mapCrystalsShow.Drain(slot, light) end
+			end,
+			Dark = function()
+				left[slot] = 0
+				if isUp[slot] then mapCrystalsShow.Drain(slot, 0) end
+			end,
+			Break = if gone[slot]
+				then function()
+					told[slot] = nil
+					if isUp[slot] then mapCrystalsShow.Crumble(slot) end
+				end
+				else nil,
+		})
+	end
+	return blue
+end
+
+-- The ground is the map's own again: each is as the server says from here on.
+function MapCrystalsController.Unblue()
+	table.clear(left)
 end
 
 MapCrystalsController.OnStart = function()

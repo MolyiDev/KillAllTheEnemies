@@ -5,7 +5,8 @@
 --     --controls '{"Moment": "Rest"}' --dir <out>
 -- Moment: Rest (three monsters found, the Basic Zombie picked), Enter (the screen opening 0.2 s in), Reveal (two
 -- monsters found in a run revealed one after the other), Unknown (an enemy not found yet picked), Bosses (the boss page
--- picked 0.2 s in), New (the screen opening on three found and not picked yet: their NEW ribbons slap in as their cards
+-- picked 0.2 s in), Giants (the same with every other boss and the first two giants past wave 20 found, the second of
+-- them picked), GiantUnknown (the last of them picked, not met yet), New (the screen opening on three found and not picked yet: their NEW ribbons slap in as their cards
 -- land and the page's NEW as its card does), Read (New at rest, the Basic Zombie picked at 1 s and its ribbon pulled
 -- off), Potions (the POTIONS page at rest, four recipes brewed, one of them new and wearing NEW, Vampire Bite
 -- picked), PotionUnknown (the same with a recipe not brewed yet picked), PotionBoss (the same with Archmage brewed
@@ -44,7 +45,12 @@ local EEventsIds = require(ReplicatedStorage.Types.Enums.Data.EEventsIds)
 local EPotionsIds = require(ReplicatedStorage.Types.Enums.Data.EPotionsIds)
 local ERelicsIds = require(ReplicatedStorage.Types.Enums.Data.ERelicsIds)
 local EUpgradesIds = require(ReplicatedStorage.Types.Enums.Data.EUpgradesIds)
+local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
+-- The page as Studio and the test places have it, with the giants past wave 20 (MapsCore.DEEP): read as the index loads.
+MapsCore.HasDeep = function()
+	return true
+end
 local Claims = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.IndexController.Claims)
 local Hud = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.LobbyController.Hud)
 local Parts = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.IndexController.Parts)
@@ -187,6 +193,8 @@ return {
 			"Reveal",
 			"Unknown",
 			"Bosses",
+			"Giants",
+			"GiantUnknown",
 			"New",
 			"Read",
 			"Potions",
@@ -278,6 +286,14 @@ return {
 		if isReveal then selected = EEnemiesIds.SarcophagusGuard end
 		if moment == "Unknown" then selected = EEnemiesIds.Slammer end
 		if moment == "Bosses" then selected = EEnemiesIds.TRex end
+		local isGiants = moment == "Giants" or moment == "GiantUnknown"
+		local isBosses = moment == "Bosses" or isGiants
+		if isGiants then
+			selected = if moment == "Giants" then EEnemiesIds.MoltenGiant else EEnemiesIds.TheCore
+			for _, record in Parts.RecordsOf(Parts.CATEGORIES[2]) do
+				if record.IntroRound <= 60 then kills[record.Id] = 3 end
+			end
+		end
 		-- The page as it opens on three of its five found, the T-Rex's; the Queen's two are still silhouettes.
 		if moment == "Bosses" then
 			kills[EEnemiesIds.TRex] = 1
@@ -395,11 +411,12 @@ return {
 						or isEvents
 						or isRelics
 						or isPassives
+						or isGiants
 					then at
 					else -math.huge
 			),
 			Category = source(
-				if moment == "Bosses"
+				if isBosses
 					then 2
 					elseif isEvents then 3
 					elseif isPotions then 4
@@ -407,9 +424,9 @@ return {
 					elseif isPassives then 6
 					else 1
 			),
-			CategoryAt = source(if moment == "Bosses" then at else -math.huge),
+			CategoryAt = source(if isBosses then at else -math.huge),
 			Selected = source(selected),
-			SelectedAt = source(if moment == "Bosses" then at else -math.huge),
+			SelectedAt = source(if isBosses then at else -math.huge),
 			Kills = source(kills),
 			Hidden = source({}),
 			RevealAt = source(revealAt),

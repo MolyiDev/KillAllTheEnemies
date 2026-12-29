@@ -2495,6 +2495,18 @@ local function match(): TTab
 						Args = onlyAmount,
 					},
 					{
+						Id = "Deep",
+						Name = "AFTER WAVE 20",
+						About = "Brings the map as staying makes it: 1 after wave 20's boss, to 5 after wave 100's.",
+						Verb = "BRING STAGE",
+						Icon = EIcons.WaveFlag,
+						Accent = "Red",
+						Target = "Server",
+						Amount = count("STAGE", { 1, 2, 3, 4, 5 }, 5),
+						Command = "deep",
+						Args = onlyAmount,
+					},
+					{
 						Id = "Rest",
 						Name = "REST",
 						About = "Opens the rest after a boss: a drop pod falls by each player.",

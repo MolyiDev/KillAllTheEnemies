@@ -3,7 +3,8 @@
 -- and SKIP WAVE with its vote count and auto-skip on the right. Every rect is the designer's drawn one, at 1080. The
 -- touch screen's view button between them is ours (ViewButton).
 --
--- One plate carries the whole round. While a wave is fought it reads WAVE n and the boss strip hangs under it; when the
+-- One plate carries the whole round. While a wave is fought it reads WAVE n (n of the wave its next pods come after, where a run
+-- goes on past wave 20: Utils/escapeWords) and the boss strip hangs under it; when the
 -- wave is cleared the title lifts out, the plate takes his NEXT WAVE IN plate's shape and words, the strip slides back
 -- up behind it and his countdown square pops out below. When the countdown runs out the square is swallowed by the
 -- plate, the next WAVE n drops in with a flash and rings, and the strip comes back down.
@@ -12,6 +13,9 @@
 -- the square counts the rest down (grey and breathing while the host has paused it). When the rest gives way to the
 -- countdown, REST lifts out, NEXT WAVE IN rises in after it and the square stays, punched by its new number; while the
 -- aircraft takes others home the square is swallowed and REST holds.
+--
+-- A story run that counts waves of its own (the tutorial, Utils/storyRun) has the same plate and nothing else: each wave
+-- struck in as a wave is, harder and redder the nearer the boss's.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
@@ -21,13 +25,18 @@ local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
+local HudScreen = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.HudScreen)
 local Pad = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Pad)
 local BossBar = require(script.Parent.BossBar)
 local EmoteButton = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.EmoteButton)
+local UiFade = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiFade)
+local sceneBar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Radio.sceneBar)
 local ViewButton = require(script.Parent.ViewButton)
+local escapeWords = require(script.Parent.Parent.Parent.Utils.escapeWords)
 local hudLocks = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.hudLocks)
 local storyRun = require(script.Parent.Parent.Parent.Utils.storyRun)
 local Types = require(script.Parent.Types)
+local TutorialCore = require(ReplicatedStorage.Shared.Core.TutorialCore)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
 local create = vide.create
@@ -46,6 +55,8 @@ local Layout = table.freeze({
 	PLATE = Vector2.new(380, 88),
 	PREP_PLATE = Vector2.new(360, 56),
 	TITLE_SIZE = 62,
+	-- What a long title leaves of the plate, both sides together.
+	TITLE_AIR = 36,
 	CAPTION_SIZE = 28,
 	REST_SIZE = 42,
 	-- The countdown square, this far under the NEXT WAVE IN plate.
@@ -120,6 +131,28 @@ local Timing = table.freeze({
 	DROP = 0.28,
 })
 
+-- A story's waves on the plate, from the first to the boss's (LAST): how long a new number takes to land (short enough
+-- for the stand's fastest, 0.6 s apart, to be read at rest), how far it drops and how big it comes in, how far the whole
+-- plate is struck, its flash, and the plate's drop into place with the first.
+local Story = table.freeze({
+	LAST = TutorialCore.WAVES,
+	IN = 0.2,
+	DROP = 0.5,
+	FROM = 1.12,
+	FROM_LAST = 1.16,
+	PUNCH = 0.05,
+	PUNCH_LAST = 0.16,
+	PUNCH_SECONDS = 0.26,
+	FLASH = 0.35,
+	FLASH_LAST = 0.8,
+	ARRIVE = 0.45,
+	-- A scene's top bar, a share of the screen (StationController/Overlay's), and the air under it.
+	BAR = 0.1,
+	BAR_GAP = 6,
+})
+-- The boss's wave: the landing's title's red (UI/GameTitle), which gave the rule.
+local STORY_RED = Color3.fromRGB(255, 84, 70)
+
 -- The countdown's last seconds each send a ring out.
 local HOT_SECONDS = 3
 -- A shockwave's line, and how far it grows past its element, in px.
@@ -135,11 +168,11 @@ local Wave = {}
 
 -- One outline leaving an element. It grows by PIXELS at one weight (a UIScale fattens the line and runs a wide plate
 -- off sideways), and it stays Visible: an element turned Visible is drawn at its last layout for a frame, which was the
--- ring at full reach. `at` is when it leaves; nil when it should not. `color` is the element's own.
-local function shockwave(state: Types.THudState, at: () -> number?, reach: number, color: Color3 | () -> Color3): Frame
+-- ring at full reach. `at` is when it leaves, on `clock`; nil when it should not. `color` is the element's own.
+local function shockwave(clock: () -> number, at: () -> number?, reach: number, color: Color3 | () -> Color3): Frame
 	local life = function(): number
 		local start = at()
-		return if start then Progress(state.Now(), start, Timing.RING) else 1
+		return if start then Progress(clock(), start, Timing.RING) else 1
 	end
 
 	return create("Frame")({
@@ -169,7 +202,25 @@ end
 
 -- The plate and its countdown square, and how far an event's bar standing through the countdown is lowered (BossBar).
 local function plate(state: Types.THudState): ({ Instance }, () -> number)
-	local phase = state.Phase
+	-- A story's fight has no countdown and waits for nobody.
+	local isStory = storyRun.IsOn
+	local phase = function(): string
+		return if isStory() then "Fighting" else state.Phase()
+	end
+	local storyAge = function(): number
+		return storyRun.Now() - storyRun.WaveAt()
+	end
+	-- 0 at the story's first wave to 1 at its boss's.
+	local storyShare = derive(function(): number
+		return math.clamp((storyRun.Wave() - 1) / (Story.LAST - 1), 0, 1)
+	end)
+	local isStoryBoss = function(): boolean
+		return storyRun.Wave() >= Story.LAST
+	end
+	local storyFade = function(seconds: number): number
+		local k = 1 - math.clamp(storyAge() / seconds, 0, 1)
+		return k * k
+	end
 	local since = function(seconds: number, delay: number?): number
 		return Progress(state.Now(), state.PhaseAt(), seconds, delay)
 	end
@@ -196,12 +247,14 @@ local function plate(state: Types.THudState): ({ Instance }, () -> number)
 	-- The wave being fought, held through the plate's change so the leaving title keeps its own number.
 	local fightRound = 0
 	local shownRound = derive(function()
+		if isStory() then return storyRun.Wave() end
 		if phase() == "Fighting" then fightRound = state.Round() end
 		return fightRound
 	end)
 
 	-- 0 for the WAVE plate's shape, 1 for the NEXT WAVE IN plate's.
 	local prepMix = function()
+		if isStory() then return 0 end
 		local current = phase()
 		if isCounting() then
 			if isFromPrep() then return 1 end
@@ -215,6 +268,15 @@ local function plate(state: Types.THudState): ({ Instance }, () -> number)
 
 	-- WAVE n: x is its drop, y its transparency, z its scale.
 	local title = function(): Vector3
+		if isStory() then
+			local t = math.clamp(storyAge() / Story.IN, 0, 1)
+			local from = if isStoryBoss() then Story.FROM_LAST else Story.FROM
+			return Vector3.new(
+				Lerp(-Layout.PLATE.Y * Story.DROP, 0, Motion.Out(t)),
+				1 - math.min(t * 4, 1),
+				Lerp(from, 1, Motion.Out(t))
+			)
+		end
 		local current = phase()
 		if current == "Fighting" then
 			if not isFromPrep() and state.PreviousPhase() ~= "Waiting" then return Vector3.new(0, 0, 1) end
@@ -234,6 +296,7 @@ local function plate(state: Types.THudState): ({ Instance }, () -> number)
 
 	-- NEXT WAVE IN: x its rise, y its transparency.
 	local caption = function(): Vector2
+		if isStory() then return Vector2.new(0, 1) end
 		local current = phase()
 		if current == "Preparing" then
 			local t = since(Timing.IN, Timing.IN_DELAY)
@@ -250,6 +313,7 @@ local function plate(state: Types.THudState): ({ Instance }, () -> number)
 	-- REST: x its rise, y its transparency, z its scale. It rises in as NEXT WAVE IN does, a little big, and lifts out
 	-- upward as NEXT WAVE IN rises in under it, so the words read as one ticker.
 	local rest = function(): Vector3
+		if isStory() then return Vector3.new(0, 1, 1) end
 		local current = phase()
 		if current == "Resting" then
 			local t = since(Timing.IN, Timing.IN_DELAY)
@@ -268,6 +332,7 @@ local function plate(state: Types.THudState): ({ Instance }, () -> number)
 
 	-- WAITING FOR SQUAD: x its lift, y its transparency. It gives way as REST does.
 	local waiting = function(): Vector2
+		if isStory() then return Vector2.new(0, 1) end
 		if phase() == "Waiting" then return Vector2.new(0, 0) end
 		if state.PreviousPhase() ~= "Waiting" then return Vector2.new(0, 1) end
 		local t = since(Timing.OUT)
@@ -280,6 +345,7 @@ local function plate(state: Types.THudState): ({ Instance }, () -> number)
 
 	-- The countdown square: x its scale, y how far it has risen into the plate.
 	local count = function(): Vector2
+		if isStory() then return Vector2.new(0, 0) end
 		local current = phase()
 		if current == "Preparing" then
 			-- Out of a rest the square is already out: its new number punches it.
@@ -322,6 +388,7 @@ local function plate(state: Types.THudState): ({ Instance }, () -> number)
 	-- A white flash as a wave starts, a green one as one is cleared or a rest opens, a lighter one as a rest gives way to
 	-- the countdown.
 	local flash = function(): number
+		if isStory() then return (if isStoryBoss() then Story.FLASH_LAST else Story.FLASH) * storyFade(Timing.FLASH) end
 		local current = phase()
 		if current == "Fighting" and isFromPrep() then
 			return 0.65 * Motion.Fade(state.Now(), state.PhaseAt() + Timing.SLAM * 0.55, Timing.FLASH)
@@ -335,6 +402,7 @@ local function plate(state: Types.THudState): ({ Instance }, () -> number)
 
 	-- The ring leaves as the square lands in the plate, as REST settles in it, and as NEXT WAVE IN takes over from it.
 	local ringAt = function(): number?
+		if isStory() then return nil end
 		local current = phase()
 		if current == "Fighting" and isFromPrep() then return state.PhaseAt() + Timing.SLAM * 0.55 end
 		if current == "Resting" and isFromFight() then return state.PhaseAt() + Timing.IN_DELAY + Timing.IN * 0.5 end
@@ -350,11 +418,32 @@ local function plate(state: Types.THudState): ({ Instance }, () -> number)
 		return Layout.PLATE:Lerp(Layout.PREP_PLATE, prepMix())
 	end
 
+	-- The wave's pink, redder as a story's count nears its boss.
+	local titleColor = derive(function(): Color3
+		if not isStory() then return Palette.Pink end
+		return Palette.Pink:Lerp(STORY_RED, storyShare() ^ 2)
+	end)
+	-- Under a scene's top bar while one has the HUD down, up to its place as that leaves; the first drops in from over it.
+	local plateTop = function(): number
+		if not isStory() then return Layout.TOP end
+		local top = Layout.TOP
+		local shown = UiFade.Shown()
+		if shown < 1 then
+			local under = sceneBar.Share(Story.BAR) * HudScreen.Size().Y + Story.BAR_GAP
+			top = Lerp(math.max(under, top), top, shown)
+		end
+		if storyRun.Wave() ~= 1 then return top end
+		local t = math.clamp(storyAge() / Story.ARRIVE, 0, 1)
+		return top - Lerp(Layout.PLATE.Y * 0.6, 0, Motion.Decelerate(t))
+	end
+
 	local countTop = Layout.TOP + Layout.PREP_PLATE.Y + Layout.COUNT_GAP
 	local plateFrame = Panel({ HasInsetLine = false }, {
 		Name = "Plate",
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, Layout.TOP),
+		Position = function()
+			return UDim2.new(0.5, 0, 0, math.round(plateTop()))
+		end,
 		Size = function()
 			local current = size()
 			return UDim2.fromOffset(math.round(current.X), math.round(current.Y))
@@ -363,6 +452,13 @@ local function plate(state: Types.THudState): ({ Instance }, () -> number)
 		Visible = function()
 			return phase() ~= "Ended"
 		end,
+		-- Struck by each wave of a story's, harder the nearer its boss's.
+		create("UIScale")({
+			Scale = function()
+				if not isStory() then return 1 end
+				return 1 + Lerp(Story.PUNCH, Story.PUNCH_LAST, storyShare() ^ 2) * storyFade(Story.PUNCH_SECONDS)
+			end,
+		}),
 
 		-- The words slide inside the face and are cut at its edges. They are never hidden with Visible, only faded: a
 		-- frame turned Visible is drawn where it last stood for a frame, which was where the old title left to.
@@ -392,16 +488,22 @@ local function plate(state: Types.THudState): ({ Instance }, () -> number)
 				Name = "Title",
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				Size = Layout.TITLE_SIZE,
+				-- With the escape's wave counted to, up to WAVE 119/120.
+				MaxWidth = Layout.PLATE.X - Layout.TITLE_AIR,
 				Position = function()
 					return UDim2.new(0.5, 0, 0.5, math.round(title().X))
 				end,
 				TextTransparency = function()
 					return title().Y
 				end,
-				Color = Palette.Pink,
+				Color = titleColor,
 				IsVerbatim = true,
 				Text = function()
-					return Translate.F("WAVE {wave}", { wave = shownRound() })
+					-- What it counts to is the story's to say, wherever the run is.
+					if isStory() then
+						return Translate.F("WAVE {wave}/{total}", { wave = shownRound(), total = Story.LAST })
+					end
+					return escapeWords.Wave(shownRound())
 				end,
 				create("UIScale")({
 					Scale = function()
@@ -460,7 +562,10 @@ local function plate(state: Types.THudState): ({ Instance }, () -> number)
 			create("UICorner")({ CornerRadius = UDim.new(0, 3) }),
 		}),
 
-		shockwave(state, ringAt, RING_REACH, Palette.Pink),
+		shockwave(state.Now, ringAt, RING_REACH, Palette.Pink),
+		shockwave(storyRun.Now, function(): number?
+			return if isStory() then storyRun.WaveAt() else nil
+		end, RING_REACH, titleColor),
 	})
 
 	-- His countdown square, under the NEXT WAVE IN plate.
@@ -527,7 +632,7 @@ local function plate(state: Types.THudState): ({ Instance }, () -> number)
 			}),
 		}),
 		-- Each of the last seconds sends a ring out of the square.
-		shockwave(state, beatRingAt, COUNT_RING_REACH, function()
+		shockwave(state.Now, beatRingAt, COUNT_RING_REACH, function()
 			return if isPaused() then Palette.Steel else Palette.Green
 		end),
 	})
@@ -841,7 +946,7 @@ function Wave.Build(
 	local clearOfSquare = derive(function(): number
 		return BossBar.TOP + eventDrop()
 	end)
-	-- A story run (the tutorial) has no waves to count or skip, nor a boss's bar (BossBar.Update).
+	-- A story run (the tutorial) has no waves to skip, nor a boss's bar (BossBar.Update); it may count waves of its own.
 	local function isWaves(): boolean
 		return not storyRun.IsOn()
 	end
@@ -879,12 +984,23 @@ function Wave.Build(
 			Name = "Waves",
 			Size = UDim2.fromScale(1, 1),
 			BackgroundTransparency = 1,
-			Visible = isWaves,
+			Visible = function()
+				return isWaves() or storyRun.Wave() > 0
+			end,
 			plateParts,
 			skipBlock(state, actions),
 		}),
 		-- Outside Waves: a story run's fights have a view to change too.
-		ViewButton.Build(state, actions, viewRoom),
+		create("Frame")({
+			Name = "Views",
+			Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1,
+			-- Not through a scene that keeps the story's count up (UiFade.SetKept).
+			Visible = function()
+				return isWaves() or not UiFade.IsHidden()
+			end,
+			ViewButton.Build(state, actions, viewRoom),
+		}),
 		-- A story's HUD (the tutorial's) shows only what it teaches.
 		EmoteButton.Build({
 			Position = handAt,

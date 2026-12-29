@@ -28,9 +28,9 @@ local RENDERED = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rende
 local HUD = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/hud/"
 -- Assets/ui/rendered/asset_ids.json's pages.
 local PAGES = {
-	["121967489305929"] = "Pictures1.png",
+	["85673167496481"] = "Pictures1.png",
 	["103977304531430"] = "Pictures2.png",
-	["96393459110463"] = "Pictures3.png",
+	["81313763264652"] = "Pictures3.png",
 	["97937910191948"] = "Pictures4.png",
 	["91545896495335"] = "Pictures5.png",
 	["84093583395783"] = "Pictures6.png",

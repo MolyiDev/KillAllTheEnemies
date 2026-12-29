@@ -166,6 +166,9 @@ H.Stub("ServerScriptService/Server/Utils/mapRoom", {
 	IsFree = function(feet: vector)
 		return math.abs(feet.x - PIECE.X) > 8 or math.abs(feet.z - PIECE.Z) > 8
 	end,
+	IsHeldBy = function(_, feet: vector)
+		return math.abs(feet.x - PIECE.X) <= 8 and math.abs(feet.z - PIECE.Z) <= 8
+	end,
 })
 H.Stub("ReplicatedStorage/GlobalShared/Core/SwitchesCore", {
 	IsSystemOn = function()

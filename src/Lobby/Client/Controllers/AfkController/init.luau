@@ -89,6 +89,8 @@ local heldXp = source(0)
 local isLandingGems = source(false)
 -- Whether either payout has pieces in the air: their ScreenGui is off while nothing flies.
 local isPayoutFlying = source(false)
+-- How far down the panel reaches, in the HUD's px from the screen's top: 0 with none up, and always in the lobby.
+local panelBottom = source(0)
 local gemsTarget: GuiObject? = nil
 local xpTarget: GuiObject? = nil
 local payout: GemPayout.TPayout? = nil
@@ -119,6 +121,11 @@ end
 -- Whether a payout's Gems are landing in the pill now. Reads a vide source.
 function AfkController.IsLandingGems(): boolean
 	return isLandingGems()
+end
+
+-- How far down the panel reaches now, for what hangs under it (the lobby's notice, the admin banner). Reads a vide source.
+function AfkController.PanelBottom(): number
+	return panelBottom()
 end
 
 -- Where the Gems fly to: the glyph on the lobby HUD's Gems counter.
@@ -165,7 +172,10 @@ function AfkController.Mount(host: Types.THost)
 			return bar.AbsolutePosition + Vector2.new(size.X * head, size.Y / 2)
 		end, EIcons.Rank, "Reel")
 		xpPayout = builtXp
-		local gui, gems, xp = Panel.Build(state, host, held, actions)
+		local gui, gems, xp, bottom = Panel.Build(state, host, held, actions)
+		vide.effect(function()
+			panelBottom(bottom())
+		end)
 		gemGlyph = gems
 		xpGlyph = xp
 

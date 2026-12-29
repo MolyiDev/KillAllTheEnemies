@@ -23,6 +23,7 @@ local LoadingGate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.L
 local TelegraphCore = require(ReplicatedStorage.Shared.Core.TelegraphCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
+local coreLava = require(script.Parent.Parent.Utils.coreLava)
 local telegraphFx = require(script.Parent.Parent.Utils.telegraphFx)
 local doomsdayFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.doomsdayFx)
 local floorWarning = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.floorWarning)
@@ -60,6 +61,10 @@ local Tune = table.freeze({
 	-- What baking the nav grid takes of a frame, and while the loading screen covers it.
 	BAKE_SECONDS = 0.004,
 	BAKE_COVERED_SECONDS = 0.012,
+	-- Over lava (overLava): its marks' heights in steps, never higher over the floor than this, looked for this near a cell's corners.
+	LAVA_STEP = 0.35,
+	LAVA_MOST = 8,
+	LAVA_CORNER = 0.9,
 	-- Trim: a part this thin or thinner, lying flat, whose top is at most SKIN_REACH above a floor. The pitch's grass,
 	-- stripes and lines stand 0.1-0.4 above the slab enemies walk on.
 	SKIN_MAX_THICKNESS = 1,
@@ -89,7 +94,8 @@ local Tune = table.freeze({
 	BLOW_GROUP = "Enemies.Attacks",
 	BIG_BLAST_SIZE = 15,
 	-- Pieces kept for reuse.
-	POOL_SIZE = 256,
+	-- A giant's Lock lies in some 1,200 over broken ground: with fewer kept, hundreds were made and thrown away in its frame.
+	POOL_SIZE = 1200,
 	-- Glowing pixels rising off the rim through the wind-up, a second per stud of outline: from START to END as the hit
 	-- nears, so the edge stands up out of the floor (read over a crowd) and boils faster as it comes. A burst of them
 	-- as it appears.
@@ -169,6 +175,8 @@ local pool: { TPiece } = {}
 local selfRoot: BasePart? = nil
 -- Whether the arena's bake has been started: once, as this player's first body comes in (bakeArena).
 local isBakeStarted = false
+-- The last bake begun, still going or over.
+local baking: thread? = nil
 -- Per nav node, the top of the trim lying on it, where that is above the floor: what a warning must lie on to be seen.
 local skin: { [number]: number } = {}
 -- Per nav node, the colour of what lies on top there (its trim, stamped at the bake, else what a ray down met the
@@ -286,6 +294,19 @@ local function claimBlock(
 	return top
 end
 
+-- What a mark lies on at (x, z) over the floor at `height`: the lava there, its crust or a giant's shelf, in steps, so that it
+-- is still cut into few pieces. By the cell's corners too: the edge of what stands beside it would show through the mark.
+local function overLava(markAt: (number, number) -> number?, x: number, z: number, height: number): number
+	local highest = height
+	for corner = 0, 4 do
+		local aside = if corner == 0 then 0 else Tune.LAVA_CORNER
+		local top = markAt(x + (corner % 2 * 2 - 1) * aside, z + (corner // 3 * 2 - 1) * aside)
+		if top and top > highest and top - height < Tune.LAVA_MOST then highest = top end
+	end
+
+	return height + math.ceil((highest - height) / Tune.LAVA_STEP) * Tune.LAVA_STEP
+end
+
 -- Cuts the warning into as few pieces as its floors allow: the picture's extent in cells (the nav grid's own cells
 -- when it is not turned, finer when it is), each cell kept at every covered floor under it; then from each unused
 -- floor a rectangle grows in all four directions while every cell it takes is a floor at that height or outside the
@@ -315,6 +336,8 @@ local function buildRects(kind: number, center: Vector3, yaw: number, size: numb
 		originX, originZ, cellSize, gridWidth, gridDepth = nav.OriginX, nav.OriginZ, nav.CellSize, nav.Width, nav.Depth
 		firstNodes, layerCounts, nodeHeights = nav.CellFirstNode, nav.CellLayerCount, nav.NodeHeight
 	end
+	-- Asked once: with no lava on the map a cell costs what it did.
+	local markAt = coreLava.Marks()
 
 	table.clear(reusableCounts)
 	table.clear(reusableHeights)
@@ -347,7 +370,9 @@ local function buildRects(kind: number, center: Vector3, yaw: number, size: numb
 			for node = first, first + buffer.readu8(layerCounts, navCell) - 1 do
 				if not reusableFootprint[node] then continue end
 				count += 1
-				reusableHeights[base + count] = skin[node] or buffer.readf32(nodeHeights, node * 4)
+				local height = skin[node] or buffer.readf32(nodeHeights, node * 4)
+				if markAt then height = overLava(markAt, wx, wz, height) end
+				reusableHeights[base + count] = height
 			end
 
 			reusableCounts[cell] = count
@@ -704,6 +729,7 @@ local function finish(id: number)
 	local telegraph = active[id]
 	if not telegraph then return end
 	active[id] = nil
+	coreLava.Unshade(id)
 	for _, piece in telegraph.Bodies do
 		releasePiece(piece)
 	end
@@ -771,6 +797,7 @@ function TelegraphController.Show(
 
 	local rects = {}
 	buildRects(kind, center, yaw, size, width, rects)
+	coreLava.Shade(id, kind, center, yaw, size, width)
 	local count = #rects // 5
 	local telegraph: TTelegraph = {
 		Kind = kind,
@@ -984,6 +1011,15 @@ local function bakeArena()
 	end
 end
 
+-- The ground has changed (DeepController): this client's grid again. The old one answers until the new one is whole.
+-- A bake still going is dropped: it reads ground that is gone, and each spends its own share of every frame (eight at
+-- once were 50 ms of a phone's, 768 rays).
+function TelegraphController.BakeAgain()
+	local going = baking
+	if going and coroutine.status(going) == "suspended" then task.cancel(going) end
+	baking = task.spawn(bakeArena)
+end
+
 ServerNetworkEnemies.Telegraph.On(
 	function(
 		id: number,
@@ -1021,7 +1057,7 @@ TelegraphController.OnSelfCharacterAdded = function(character: TCharacter.TChara
 	selfRoot = character.HumanoidRootPart
 	if isBakeStarted then return end
 	isBakeStarted = true
-	task.spawn(bakeArena)
+	TelegraphController.BakeAgain()
 end :: TCharacterEvents.OnCharacterAdded
 
 TelegraphController.OnSelfCharacterRemoving = function()

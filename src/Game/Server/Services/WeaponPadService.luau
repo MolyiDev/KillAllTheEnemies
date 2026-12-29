@@ -131,7 +131,9 @@ end
 local function padFloor(nav: ArenaCore.TNavGrid, node: number): vector?
 	if node == ArenaCore.NO_NODE then return nil end
 	local floor = levelFloor.At(nav, node, FOOTPRINT, Tune.LEVEL)
-	if not floor or not mapRoom.IsClear(floor, Tune.ROOM, Tune.ROOM_LIFT) then return nil end
+	if not floor or not mapRoom.CanStay(floor, Tune.HOLD) or not mapRoom.IsClear(floor, Tune.ROOM, Tune.ROOM_LIFT) then
+		return nil
+	end
 	local wall = mapRoom.NearestWall(floor, Tune.WALL_GAP, Tune.WALL_LIFT, Tune.WALL_HEIGHT, 0)
 	return if wall < Tune.WALL_GAP then nil else floor
 end
@@ -250,6 +252,36 @@ function WeaponPadService.ResetRun()
 	for _, player in Players:GetPlayers() do
 		tell(player)
 	end
+end
+
+-- The ground has changed (DeepService): a point whose floor moved or that lava comes to is given up, and another found
+-- for it as at a run's start.
+function WeaponPadService.Resettle()
+	local nav = ArenaCore.Nav
+	if #spots == 0 or not nav then return end
+	local kept: { Vector3 } = {}
+	for index, spot in spots do
+		mapRoom.Free(holdKey(index))
+		local at = vector.create(spot.X, spot.Y, spot.Z)
+		local node = ArenaCore.NodeAt(nav, spot.X, spot.Y, spot.Z, ArenaCore.MAX_STEP)
+		local isThere = node ~= ArenaCore.NO_NODE and math.abs(ArenaCore.NodeHeight(nav, node) - spot.Y) < Tune.LEVEL
+		if isThere and mapRoom.CanStay(at, Tune.HOLD) and mapRoom.IsClear(at, Tune.ROOM, Tune.ROOM_LIFT) then
+			table.insert(kept, spot)
+		end
+	end
+	if #kept == #spots then
+		for index, spot in spots do
+			mapRoom.Hold(holdKey(index), spot :: any, Tune.HOLD)
+		end
+		return
+	end
+	table.clear(spots)
+	for _, spot in kept do
+		addSpot(spot :: any)
+	end
+	-- With none left the first is by the squad again.
+	isOwed, isMoreOwed = #spots == 0, #spots > 0
+	tellAll()
 end
 
 -- The weapon `player`'s purchase is for: the one the pad showed as it was opened, or what it offers now (a receipt left

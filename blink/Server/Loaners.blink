@@ -1,0 +1,39 @@
+import "../Types/Player.blink"
+import "../Types/Vec.blink"
+
+-- GOOBER's loaners (Game/Server/Services/LoanerService, LoanerCore; PlanLoaner.md).
+
+-- To one player: the weapon GOOBER has for them next (gun data Id, fetched ahead and shown as a dark shape; 0: none) and
+-- the wave it comes on. Sent as a run starts, as one ends, when the pick changes, and to a player who comes in.
+event Next {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, u16)
+}
+
+-- To everybody: a capsule on its way down to a player. (whose, gun data Id, the floor it lands on, seconds of the match's
+-- clock until it is down, the loan's passives in thousandths in LoanerCore.BOOSTED's order). The burst, the flight to the
+-- hands and the weapon being theirs follow on LoanerCore's beats.
+event Dropped {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (Player.Type, u8, Vec.Type, f32, i16[0..12])
+}
+
+-- To everybody: its charge has begun to run. (whose, seconds left)
+event Started {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (Player.Type, f32)
+}
+
+-- To everybody: a loan is over. (whose, LoanerCore.EEnds). Dry: their own weapon is back in hand DRY_SECONDS later.
+event Ended {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (Player.Type, u8)
+}

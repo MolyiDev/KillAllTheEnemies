@@ -457,7 +457,7 @@ TitlesCore.TITLES = table.freeze({
 		Pulse = true,
 		Glitch = true,
 		Particles = "Wisps",
-		Crest = EIcons.AuraGrand,
+		Crest = EIcons.GrandCrest,
 	}, "Clear wave 20 on Hell alone, with no hits"),
 	title(43, "100%", "Mythic", { Kind = "Achievements", Of = "HundredPercent", Target = 53 }, {
 		Font = "Montserrat",

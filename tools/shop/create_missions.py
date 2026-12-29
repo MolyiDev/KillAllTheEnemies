@@ -84,7 +84,7 @@ def main():
             raise SystemExit(f"no picture {image}")
         plan.append((key_name, title, robux_of[name], description.format(level=level), image))
 
-    key = shop.api_key()
+    key = shop.api_key(not args.dry)
     products = shop.listed(shop.PRODUCT_API, "developerProducts", key)
     for key_name, title, robux, description, image in plan:
         print(f"{key_name} ({robux} Robux)")

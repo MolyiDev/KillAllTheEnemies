@@ -9274,9 +9274,32 @@ python3 face/faces.py             # face/mini_goober_face.png (16 x 10 a cell), 
   that tumbles says what it is from under too** (the bomb's foot has a hot light, the sack's the coin), and a pair
   of flat things stand at different turns (two coins both edge on from the side were two sticks).
 
-## 130. Hands with fingers for an R6 arm's signs, in any colour with no map: rigid bones, the paint in the corners' colours (rock paper scissors, a V): uploaded, built by `fingerHands` (2026-12-21)
+## 130. Hands with fingers for an R6 arm's signs: THE PALM IS THE SQUARE END OF THE ARM (the user's reference, 2026-12-28): uploaded, built by `fingerHands`
 
-`Assets/models/Hands/`; the module is `src/Global/Client/Utils/fingerHands.luau` (its header and types are the API).
+`Assets/models/Hands/round3/`; the module is `src/Global/Client/Utils/fingerHands.luau` (its header and types are the API; round3 holds the same file).
+
+```sh
+cd Assets/models/Hands/round3
+python3 hand.py                 # HandR, HandL (15 bones, 182 triangles) and Glove (28): meshes/, hand.json; its own checks
+python3 overlap.py [Shape]      # which bones are in each other, a shape at a time
+heavy blender -b --factory-startup --python hand_fbx.py && python3 upload.py --go   # take the mesh out of ids.json for a new one, then its id into MESHES
+cd ../../../.. && lune run Assets/models/Hands/round3/build_local.luau              # hands_local.rbxmx, for offline films
+```
+
+- **There is no hand to see**: four square bars go on from the arm's back edge, flush with its faces and wearing its bevel (the index's and the little finger's outer corner), the thumb from the opposite
+  corner, all in the arm's own colour and material. A palm, a cuff or a wrist of its own was sent back ("Nowhere near the reference").
+- **No wrist**: a sign's `twist` is the whole arm rolled about its own middle (`fingerHands.RollOf`, laid on by whoever poses the arm: `Commander.Over`, the emotes' `lay`), `bend` tips the raised fingers alone.
+  The roll takes the sleeve's pads with it: look at a shoulder pad beside a helmet (the photo's V is rolled 1.2, not 1.55, for Mira's).
+- **A closed fist stands only 0.35 out of the arm's end**: seen from the arm's side it is a block with a thin strip of fingers. Turn the knuckles to the lens, in a picture above all (the user, of two icons).
+- **One skinned mesh a side**: a bend is one crease that both bones share, so nothing opens. `AssetService:CreateMeshPartAsync` hands a skinned mesh over WITHOUT its bones; Bones made by a script under the
+  names its skin asks for drive it (`addBones`; seen in Studio 2026-12-28). In ror a part needs `HasSkinnedMesh` set in the file.
+- **A player's shirt goes on over it**: Roblox lays a Shirt only on a Humanoid's own parts, so the hand's Model holds an R15 Humanoid and a copy of the Shirt, its mesh is named `RightHand` / `LeftHand`, and its UVs lie
+  on Roblox's own R15 arm sheet (`dress.py`). Seen on real avatars in Studio, sleeves and skin meet the arm's with no seam. Bravo's have the Glove instead.
+- **Hands are acted**: a list of beats (`TBeat`: second, shape, rate, twist, bend, damping), each given to `fingerHands.Act` as it comes due: clenched into every blow and `Loose` between, wound the other way before a throw, scissors that snip (`Snip`), a V wider than scissors (`Vee`).
+- Films: `Assets/cinematics/rps_hands`, `Assets/cinematics/hands_trial` (README: each scene and how it is filmed, old beside new).
+
+### The first hands (2026-12-21 to 2026-12-28), a palm and rigid bones past the arm's end: replaced
+
 
 ```sh
 cd Assets/models/Hands
@@ -9724,6 +9747,9 @@ and 20's "few plain boxes" for those twelve; their paint, scale (20 pixels a stu
 **Sent back on 2026-12-27, the third set of comments** (the rules are in `GunSources/PackRemade/README.md`): a handle lies exactly over its painted slot; what the real gun has on one side is on one side; every muzzle shows its hole; a front sight is
 low and broad, a double barrel's a one-pixel bead; and a thread of another colour along an edge (`finish.py`'s `thread`), which reads as "the pixels don't connect" though `connected.py` passes it.
 
+**Our own weapons in the same style** (the night of 2026-12-28, previews, not reviewed by the user yet): `Assets/models/GunRemakes/<Name>/`, the brief `GunSources/PackRemade/OURS.md` (what a design keeps, what the style gives it, its list of what was
+sent back that night), the state and what each needs at its upload `GunSources/PackRemade/NIGHT.md`. One maker a weapon with that brief, each result looked at close from every side by the one who asked; about a third went back once.
+
 ## 143. A head worn over the head with the wearer's face in it (GOOBER's Head, the prize of his lesson on equipment): built, uploaded, in the game (2026-12-27)
 
 `Assets/models/Equipment/GooberHead` (`goober_head.py` on the Mini GOOBER's kit, `icon.py`): 166 triangles, a box closed but for its screen, two antennas on bones of their own, a bowed pane.
@@ -9737,3 +9763,44 @@ low and broad, a double barrel's a one-pixel bead; and a thread of another colou
   read there as one patch as big as the map, and every other patch rides on it ("1 islands"). A model with a mesh of its own picture is measured and mended without that mesh. After it: mesh and maps uploaded together, the
   pack, `build.sh`, `paint_map.py` (Textures.md, "Bleeding edges").
 - **Its icon has the grey dummy's plain head in it**, or it is an empty box, and is drawn in the box's icon style (`Assets/ui/cosmetic_boxes/icons/README.md`), never as a bare render of the model.
+
+## 144. GOOBER's loaner, the capsule a strong weapon falls in: built and seen offline, not uploaded (2026-12-28)
+
+`Assets/models/Events/Loaner` (`loaner.py` on the satellite's kit, `loaner_paint.py`, `export_loaner.py`, `build_loaner.luau`; the contract is PlanLoaner.md, "The capsule's rig"): 400 triangles in six MeshParts (the weapon
+pad, the family's leanest, has 414), 3.0 x 5.1 x 3.1 studs, one 96 x 128 map and its glow map.
+
+    cd Assets/models/Events/Loaner && python3 loaner.py preview && python3 export_loaner.py       (LOANER_LOOK=Crate before each: the other coat, in crate/)
+    lune run Assets/models/Events/Loaner/build_loaner.luau local [crate]                           loaner_local.rbxmx, for ror and ree
+    lune run Assets/models/Events/Loaner/preview_light.luau <folder>, then LIGHT=<folder>/light_<map>.rbxl preview_loaner.sh <map> <row|fall|one> <name> '<cameras>', then sheet.py <folder>
+    upload_loaner.py (its docstring is the whole chain; without --go it only lists)
+
+- **The idea: the capsule is GOOBER himself**, small: his head the nose, his bow tie, his buttoned jacket the shell, his gold ring and thruster the foot. A white crate with a face on it was "a pod"; a body with a jacket is him from
+  any distance. It opens as a jacket does. The drop pods' white panels were tried on the same shape (`crate/`): brighter in the cave, and one more pod.
+- **A petal is one width straight up, and two meet in one line down the middle of a cut corner**: nothing to see a weapon through, no hidden wall between them, and its shirt and its light line stay straight. The first ones tapered to a
+  shoulder and every line on them kinked.
+- **The nose goes first**: a petal's gold end stands inside it and holds the shell shut, so the nose is 1.75 studs up before a petal turns. Strained under it, a petal stays hidden to 0.1 radians. Open is 112 degrees; the ends then hang
+  0.45 studs over the floor.
+- **A ring on a level octagon is a fan of eight triangles from its middle**, its rows along each side (`fanned`, `rings`): on one flat its slanted sides were saws.
+- **His face is 16 a stud on a map of 8** (section 129), so a checker that wants one pixel size reads `LoanerBlank.bbmodel`, the same model with a dark screen.
+- **`seams.py` counts Blockbench's units, not pixels**: at two pixels a unit its limit is 0.9 px, and a screen standing out a proper half pixel is called a sliver. `--px 0.225` for a model of 8 a stud at 4 units a stud. "Looks -z" there
+  is the model's FRONT.
+- **Navy goes black in the Spider Cave**: the jacket is painted a tone up from the rails over and under it, and the shirt, the gold, the face and the thruster carry it there.
+- **A map's cached lighting has the menu's blur on**: a picture through it is a smear (`preview_light.luau` turns it off).
+
+## 145. A seamless R15 body: one skin over the fifteen parts (2026-12-29, the players' body in renders: "Good, I really like it"; not in the game nor tried in Roblox)
+
+`Assets/models/PlayerBody/r15/skin.py` (body D, R6's sizes), after the StarterCharacter of the user's earlier game Aeternum (`PlayerBody/aeternum/`: its place read with `download_asset`, `read_mesh.py` reads a version 4 mesh with its bones and
+weights, `look.py` says how its parts meet). Asked for by the user: "you cannot distinguish the connections".
+
+- **What makes it seamless**: every part is a skinned MeshPart, and where two meet both hold the very same points, normals and weights. Theirs are half and half at the joint, fading out 0.4 studs either way. Theirs has it at the knee, elbow and
+  waist, not at the wrist and ankle, which come apart; ours has it at all of them.
+- **Hard blocks cannot be made to look so** (body C: a rounded drum hidden in each joint, parts a hair narrower than the next): lines at every joint, and at the ankle the shin's corner comes out through the boot. No hinge trick mends it.
+- **How ours is made**: a limb is ONE bevelled tube of rings, five over and five under each joint, cut into parts at a ring afterwards. The flat faces keep a flat normal and only the bevel turns, so it still reads as a block. A limb gets 0.02
+  narrower to its end, so a folded one does not flicker against itself, and is drawn in 0.016 more behind the knee and inside the elbow: a deep bend turns a few side faces over, and level with the skin beside them they showed as a hair of a
+  dark line. 2,864 triangles, all fifteen.
+- **How far a bend runs** (over and under its joint, studs): knee 0.42 and 0.40, elbow 0.36 and 0.38, ankle 0.80 and 0.17, wrist 0.30 and 0.16, waist 0.55 and 0.38. A foot is 0.25 high and 1 deep, so the ankle's bend must climb the shin: at 0.46 a hard fold
+  bulged over the foot like a trouser leg and hid the boot.
+- **Joints turn about their own middle**, as Roblox's animations do: no hinge sliding to the foot's edge. A chest that leans far is still lifted a little (`rig.seat_chest`), or the front of the skin is crushed.
+- **The clothes**: classic shirt and pants, one drawing across the whole limb. A stripe right on a joint is bent with it.
+- **Test**: `bends.py` (each joint at five bends, the old body, Aeternum's and ours, a row each).
+- **Looking at it in Blender**: its window draws an outline round every object, which reads as seams the body has not got: the parts are joined there and the outline is off (`blend.py`). Open the window and look before saying it is seamless.

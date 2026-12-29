@@ -27,6 +27,12 @@ end
 -- and neither may land on the other. `Reach` is its prompt's (flat, from `At`), nil with none.
 export type THeld = { At: vector, Radius: number, Reach: number? }
 local held: { [string]: THeld } = {}
+-- Whether lava comes within a radius of a spot (DeepService): nothing is set down there. nil: the map has none.
+local isLava: ((x: number, z: number, radius: number) -> boolean)? = nil
+
+-- Whether something of the map will come up within a radius of a spot while a wave's things stand there (DeepService: a giant's
+-- platforms). nil: nothing will.
+local isPromised: ((x: number, z: number, radius: number) -> boolean)? = nil
 
 -- Studs of floor kept between two prompts' reaches: no spot is pressed from both (every prompt is on one key, and the
 -- engine answers whichever it picked).
@@ -42,6 +48,19 @@ function mapRoom.Free(key: string)
 	held[key] = nil
 end
 
+function mapRoom.SetLava(isNear: ((x: number, z: number, radius: number) -> boolean)?)
+	isLava = isNear
+end
+
+function mapRoom.SetPromised(isNear: ((x: number, z: number, radius: number) -> boolean)?)
+	isPromised = isNear
+end
+
+-- Whether what is set down at `at` for many waves (a pad, a chest for sale) may stay: nothing comes up there meanwhile.
+function mapRoom.CanStay(at: vector, radius: number): boolean
+	return not (isPromised and isPromised(at.x, at.z, radius))
+end
+
 -- Whether `at` is off the floor of `one` by `radius` and, with `reach` (a prompt's on `at`), off its prompt's reach by
 -- PROMPT_GAP.
 local function isOff(one: THeld, at: vector, radius: number, reach: number?): boolean
@@ -52,9 +71,10 @@ local function isOff(one: THeld, at: vector, radius: number, reach: number?): bo
 	return dx * dx + dz * dz >= away * away
 end
 
--- Whether nobody holds any floor within `radius` (flat) of `at`, and with `reach` (a prompt's on `at`), no held prompt's
+-- Whether nobody holds any floor within `radius` (flat) of `at` and no lava comes there, and with `reach` (a prompt's on `at`), no held prompt's
 -- reach comes within PROMPT_GAP of it. `but`: the start of the keys that do not count.
 function mapRoom.IsFree(at: vector, radius: number, reach: number?, but: string?): boolean
+	if isLava and isLava(at.x, at.z, radius) then return false end
 	for key, one in held do
 		if but and string.sub(key, 1, #but) == but then continue end
 		if not isOff(one, at, radius, reach) then return false end
@@ -77,6 +97,7 @@ end
 
 -- IsFree, of `list` alone (HeldBut).
 function mapRoom.IsFreeOf(list: { THeld }, at: vector, radius: number, reach: number?): boolean
+	if isLava and isLava(at.x, at.z, radius) then return false end
 	for _, one in list do
 		if not isOff(one, at, radius, reach) then return false end
 	end

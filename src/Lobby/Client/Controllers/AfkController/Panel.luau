@@ -278,13 +278,14 @@ local function lobbyButton(actions: Types.TAfkActions, isLive: () -> boolean): T
 	}) :: TextButton
 end
 
--- The panel's gui. Returns it, the Gems chip's picture and the XP chip's (the payout's pieces leave from them).
+-- The panel's gui. Returns it, the Gems chip's picture and the XP chip's (the payout's pieces leave from them), and how far
+-- down the panel and the line under it reach, in the HUD's px from the screen's top (0 while it is away).
 function Panel.Build(
 	state: Types.TAfkState,
 	host: Types.THost,
 	held: Types.THeld,
 	actions: Types.TAfkActions
-): (ScreenGui, Frame, Frame)
+): (ScreenGui, Frame, Frame, () -> number)
 	local away = host.Away(Timing.ARRIVE_DELAY)
 	local landed = host.Landing(Timing.ARRIVE_DELAY)
 	local gone = function(): number
@@ -525,7 +526,13 @@ function Panel.Build(
 		}),
 	})
 
-	return gui, gemsGlyph, xpGlyph
+	local bottom = derive(function(): number
+		if gone() >= 1 then return 0 end
+		local line = if statusShown() > 0 then Layout.STATUS_GAP + Layout.STATUS_TEXT else 0
+		return host.TopRowBottom + Layout.GAP + Layout.SIZE.Y + line
+	end)
+
+	return gui, gemsGlyph, xpGlyph, bottom
 end
 
 return Panel

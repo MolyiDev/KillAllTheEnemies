@@ -89,7 +89,7 @@ The scores (2026-12-16), with each gun's damage a second into a boss in brackets
 | 1 | Pistol 0.73 (33) | UZI 1.30 (53), Revolver 1.45 (80), Multi Pistol 1.56 (55), Fireball 1.60 (50), Flare Gun 1.63 (69, Plus members' own), Hand Crossbow 1.65 (79), Spatula 1.70 (56), Potion Flask 1.75 (88, the Witch's) |
 | 2 | Double Barrel 2.34 (150) | SMG 2.60 (154), Pump Shotgun 2.87 (159), Auto Shotgun 2.99 (152), Whip 3.07 (284), Boombox 3.06 (230), Dice Cup 3.12 (233), Frog Launcher 3.17 (235, the Mandrake's) |
 | 3 | Assault Rifle 2.75 (315) | AK-47 3.17 (371), Sniper 3.49 (370), SCAR 3.71 (440), Grenade Launcher 4.16 (322), Freeze Ray 4.32 (330), Lightning Staff 4.50 (573), Electric Guitar 4.65 (438), Boulder 4.80 (322, every press timed, the Gargoyle bundle's) |
-| 4 | Minigun 4.51 (968) | Heavy Sniper 5.33 (1,137), Machine Gun 5.66 (1,496), Rocket Launcher 7.00 (1,100), Harpoon Gun 7.38 (1,647), Laser Cannon 7.61 (1,870), Eye Book 8.49 (2,092), Double Axe 9.41 (970, the Minotaur bundle's), Skull Staff 9.51 (2,017, the Lich bundle's), Shark Launcher 10.41 (1,797, its own bundle's) |
+| 4 (2026-12-28) | Minigun 4.52 (968) | Heavy Sniper 5.36 (1,137), Machine Gun 5.67 (1,496), Rocket Launcher 7.00 (1,100), Harpoon Gun 7.42 (1,647), Laser Cannon 7.68 (1,870), Eye Book 8.42 (2,092), Double Axe 9.66 (970, the Minotaur bundle's), Skull Staff 9.55 (2,017, the Lich bundle's), Shark Launcher 10.74 (1,796, its own bundle's) |
 
 **A score is compared inside its tier only**: each tier's crowds are its own waves. Between tiers read the step. On the
 wave it is bought even the tier's best paid gun gains from the next tier's **free** gun (tier 1's by 1.45 times, tier 2's
@@ -646,6 +646,111 @@ estimate.
 - **Floors.** A warning stops at walls and ledges in the game (`TelegraphCore`); the tool's ground is open and flat.
 - **One move after another.** Each move is measured on its own, from a standing start.
 
+### The great pool's giants (2026-12-28, UNTESTED: a tool's players, nobody has met one)
+
+The bosses of waves 40, 60, 80 and 100 for a squad that stays (`TEnemyBoss.Giant`). `tools/lune/giant.luau` plays each one's real server code
+against made-up players on a flat floor or on the platforms; WAVE's health scale is `RoundCore.GetBossHealthScale`'s as for any boss.
+
+**The player they are weighed against is `deep.luau`'s, not `run.luau`'s** (free guns, the Spider Cave, `PLAY_SEED` 1 to 10, damage a second on a
+boss before its uptime). `run.luau`'s average hand counts no relic and no run weapon level, which by wave 40 are most of what a player does
+(1,960 a second there against 3,800): weighed by it the Crystal Giant would have had less health than the T-Rex of the same wave.
+
+| Wave | Lowest | Median | Highest | Taken |
+| --- | --- | --- | --- | --- |
+| 40 | 2,920 | 3,770 | 6,190 | 3,800 |
+| 60 | 3,940 | 5,340 | 9,220 | 5,300 |
+| 80 | 5,760 | 8,500 | 15,910 | 8,500 |
+| 100 | 6,350 | 10,680 | 28,010 | 10,600 |
+
+**Each is fiercer than the last**, on the platforms the tide leaves round him (PlanDeep.md section 8; both maps' layouts, 24 fights on each,
+the crowd `DeepCore.TideAlive` lets up walking at them). What he costs each player a minute and in the whole fight, in % of a full bar (blows,
+his lava and the crowd together); how long he lasts; and in how many of 24 fights he falls with somebody standing all the way (one alone
+is lost at the first down, somebody of a squad is stood up again in 15 s). Measured 2026-12-28 (evening) with `OWED` and `COURSE` on
+`giant.luau`, UNTESTED by a player.
+
+**The players err** (`giant.luau`'s `noob`, `normal` and `pro`, on platforms): beside seeing late, they run a wrong way at `bossfight.luau`'s rate and miss
+10%, 4% and 1% of their jumps from one platform to the next, half a second in the lava each time. **The missed jumps are a guess, nobody has measured them.**
+Every row before that evening was made with players who never erred, and is too kind.
+
+| | BaseMaxHealth | asked for | normal alone | normal, 2 | normal, 3 | normal, 4 | noob alone | pro alone |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Crystal Giant (40) | 10,300 | 3:30 | 47, 165 in 3:28, 22 | 45, 175 in 3:51, 24 | 42, 162 in 3:51, 24 | 42, 164 in 3:55, 24 | 133, 568 in 4:15, 6 | 16, 50 in 3:09, 24 |
+| Molten Giant (60) | 7,000 | 4:15 | 38, 188 in 4:54, 22.5 | 36, 191 in 5:15, 24 | 34, 181 in 5:15, 24 | 32, 168 in 5:16, 24 | 94, 560 in 5:56, 10.5 | 17, 72 in 4:15, 24 |
+| Shattered Giant (80) | 5,700 | 5:00 | 56, 262 in 4:39, 19 | 48, 258 in 5:19, 24 | 51, 278 in 5:24, 24 | 40, 205 in 5:04, 24 | 125, 704 in 5:38, 5.5 | 17, 71 in 4:06, 24 |
+| The Core (100) | 4,700 | 4:30, then no floor | 76, 336 in 4:24, 9.5 | 59, 260 in 4:25, 10.5 | 55, 246 in 4:27, 10 | 53, 234 in 4:25, 10.5 | 160, 718 in 4:28, 0.5 | 30, 124 in 4:05, 23 |
+
+The last two, every squad:
+
+| | Alone | 2 | 3 | 4 |
+| --- | --- | --- | --- | --- |
+| Shattered Giant, noob | 125, 704 in 5:38, 5.5 | 120, 719 in 5:58, 18.5 | 115, 684 in 5:57, 23 | 101, 597 in 5:53, 24 |
+| normal | 56, 262 in 4:39, 19 | 48, 258 in 5:19, 24 | 51, 278 in 5:24, 24 | 40, 205 in 5:04, 24 |
+| pro | 17, 71 in 4:06, 24 | 17, 80 in 4:43, 24 | 15, 72 in 4:50, 24 | 13, 62 in 4:48, 24 |
+| The Core, noob | 160, 718 in 4:28, 0.5 | 151, 682 in 4:31, 0 | 146, 659 in 4:31, 0 | 130, 585 in 4:30, 2 |
+| normal | 76, 336 in 4:24, 9.5 | 59, 260 in 4:25, 10.5 | 55, 246 in 4:27, 10 | 53, 234 in 4:25, 10.5 |
+| pro | 30, 124 in 4:05, 23 | 21, 89 in 4:17, 19 | 18, 78 in 4:13, 19.5 | 16, 70 in 4:16, 15 |
+
+**The Core is a damage race**: his fights end within seconds of his floor's end at 4:30, so what wins is fire, more than dodging. Wins in 24, average players:
+
+| | Alone | 2 | 3 | 4 |
+| --- | --- | --- | --- | --- |
+| As above | 9.5 | 10.5 | 10 | 10.5 |
+| 10% less damage | 3 | 1 | 3.5 | 5 |
+| 10% more | 18.5 | 18 | 21 | 16.5 |
+| Half the jumps missed | 10.5 | | | 14.5 |
+| Twice the jumps missed | 8 | | | 7.5 |
+| A pro's fire, dodging as before (`FIRE=pro`) | 20 | | | 17.5 |
+| A pro dodging with an average one's fire (`FIRE=normal`) | 15.5 | | | 9.5 |
+
+- **A pro alone wins 23, and most of that is fire**: with an average player's fire 15.5, and in a squad of four dodging alone wins nothing (9.5 against 10.5).
+  A tenth more or less damage moves him by 6 to 11 wins in 24, so whoever comes with a better gun or more relics than the median beats him nearly always and
+  whoever comes with less nearly never. The missed jumps move him by 1 to 4. **Only a real playtest settles his number**; the lever is `Shattered.Core.Heads`.
+- **Every squad beats the Shattered Giant**: he has no clock, and a squad loses only with all of it down at once. He is hard by what he costs. Decided so, not
+  overlooked: 20 in 24 would need a clock or blows with no way out.
+- **A new player alone loses to the Crystal Giant three times in four.** (Who never erred beat him always.)
+- **How far to trust it**: a cell moves by about a fifth from one set of fights to the next, and by 2 or 3 wins in 24.
+- **Against the bosses of wave 20 only a minute's cost is fair to compare.** `bossfight.luau`, average player alone, wave 20, 438 a second (wave 17's hand, so
+  its whole fights run too long): Broken T-Rex 102% of a bar a minute, Crystal T-Rex 91, Spider Queen 72, Red Queen 55; the Crystal Giant 47. And the two tools'
+  players do not move alike: `bossfight`'s picks one of a few directions, `giant`'s looks for a whole way out, so the wave 20 bosses likely read too hard beside him.
+  A real playtest has to close that gap; those bosses were left as they are.
+- **What makes the order**, all of it on platforms only but for the shares: a blow takes 38% from the Crystal Giant (three down somebody), 48% from the Molten,
+  55% from the last two (two down somebody). The Crystal rests 3 s alone, his lava is smaller and cools sooner, and **once his hand has struck, lava comes up twice under
+  whoever it was at, while he still rests**; the Molten's once. The Molten's rings take 16% and his Lighthouse 30%, and both come less often. The Shattered and The
+  Core have two blows on their way at one player, send a hand from fist to fist under the floor, and every fist and slab leaves a
+  hole of lava for 13 or 14 s (dark again before a Collapse or a Lock). No warning is shorter than it was.
+- **What makes a squad's fight** (nothing for one alone): beside a blow at one, lava comes up under one, two or three of the others; slabs drop two at once, four
+  for four players; a hand of the last two holds 1.4, 1.7 and 2 times as long; and his health is, past what every boss gets from a squad (75% a head more), `Kind.Heads`:
+
+  | | Alone | 2 | 3 | 4 |
+  | --- | --- | --- | --- | --- |
+  | Crystal | 1 | 1.15 | 1.2 | 1.25 |
+  | Molten | 1 | 1.15 | 1.2 | 1.25 |
+  | Shattered | 0.94 | 1.35 | 1.6 | 2.35 |
+  | The Core | 0.9 | 1.42 | 1.55 | 2 |
+
+  `run.luau` and `deep.luau` do not know `Heads`: a squad's giants last longer than they say.
+- **The crowd there** is `DeepCore`'s `TIDE_ALIVE` (12 alone to 30 for four at 40, 6 to 15 at 100) with one more every 2 s (over the players
+  standing): 0 to 2% of a full bar a minute. With the cap alone and another at once for each that dies, a squad's guns never left the crowd:
+  four at 100 took 370% a minute and never finished him.
+- **A way out**: 65 of over 35,000 fists, slabs and Cages of the last two still found somebody with none by the tool's finer cells (counted one set of numbers before
+  these); each giant's check on the eight layouts finds none. The Core has no Cage in the cave, where one did.
+- **Whoever keeps dry off the platforms** is struck every 2 to 4 s by all four (the check "one keeps dry off the platforms").
+- **How long a player goes without a mark** (25 s at most was asked for): whoever has gone 14 s is next, with whatever reaches them
+  (`Pick.Due`). Longer than 25 s nearly only over a stage of his own (a Drink, an Overload, a Lock, his fall): by squad and skill 0 to 10%
+  of waits with the Crystal Giant, 0 to 3% with the Molten, 0 to 7% with the Shattered Giant (14% for four who shoot his hands off as fast as they come, 5% for three), 0 to 5% with The Core, 42 s the longest;
+  outside those stages 7 waits in 188 fights, 29 s the longest. The Lighthouse, The Core's light and a blow the squad breaks off count
+  as laid: until 2026-12-28 they did not, and the longest was 59 s.
+- **Seconds of fire are the unit of whatever of theirs is broken**, kept as a share of their health (so it grows with the squad): a hand in
+  a Drink about 5 (1.9%: with FIGHT.md's 4% the median player alone cannot break both in 12 s), a prism 3, a free hand 14, in a Lock 3, a
+  Cage's finger 1.5, a slab 2.5, The Core's prism 5. Change his BaseMaxHealth and these move with it: set the shares again
+  (`GiantCore.Crystal.Drink`, `Kinds/Molten`, `Kinds/Shattered`'s Tune).
+- **NUKE ALL takes 25% of what he has**, a mega dap twice a super's share; neither ends him.
+- **A blow is a share of the player's own health** (55%, two in a row down somebody; the Crystal Giant's 38%, the Molten's 48%, the Lighthouse 30%, rings 16%, drips
+  35%, a prism 40%, a slab 30%), so the
+  health levels do not outgrow them; armour still counts.
+- **Not in these numbers**: how the real crowd fights (one common body stands in for all of it), the map's walls, a class's abilities, a player hiding, anybody meeting him for the first
+  time.
+
 ## 9. The run
 
 **The rules**, for one player on the starter guns who takes every card the pod brings (two every 5 waves, section
@@ -733,6 +838,26 @@ Enemy damage, a player's health and its levels and the wave rewards were left: a
 Basic at wave 1 and 8 at wave 20, 4 and 2 of a boss (never 1, section 8), and a built one (every health level, the
 average hand's armor) about twice that.
 
+### GOOBER's loaners (2026-12-28)
+
+A weapon that is not theirs for 15 s on waves 3, 8, 13, ... (PlanLoaner.md; Architecture.md, "GOOBER's loaners"): it kills about three
+times as fast as the gun it stands in for, whichever gun, level, run weapon level and wave.
+
+- **`LoanerCore.ROWS`, one row a weapon**: how hard it hits as somebody's own (`Own`) and with its loan's passives on (`Lent`), on few
+  monsters, many and one tough one. A loan's damage is the own gun's worth over the lent one's, times the own gun's level
+  (`LoanerCore.DamageOf`), never less than the weapon's own: a Shark Launcher on wave 3 is a Shark Launcher. The worth is a share of the
+  damage a weapon needs for so many kills a second, so 36 rows stand for all 1,260 pairs.
+- **The passives come first**: a Pistol at a hundred times its damage still kills one body a shot. Pierce, pellets, area and rate were
+  raised until each weapon could kill most of what a wave of 60 brings; the rest is damage.
+- **Measured** (`tools/lune/loaners.sh`; crowds of 10 to 60 on waves 3 to 43, the gun at its first and top levels and at three times that):
+  every pair kills at least twice as fast, or 80% of what comes as it comes. In the middle of all pairs it is 4 times with 10 alive and 6 with 60:
+  a player stands still in the tool, and where the gun replaced already kills all that comes nothing beats it. The closest are the Whip, whose
+  reach never grows (`WhipCore`), and the Flare Gun, one body a shot.
+- **A weapon added or changed, the waves' health or `EnemiesCore`'s bodies**: `WRITE=1 lune run tools/lune/loaners.luau "$PWD" rows`, its lines into
+  `ROWS`, then `loaners.sh`. A row with no `Lent` keeps a weapon out of the draw.
+- The runs of `run.luau`, `deep.luau` and `economy.luau` have no loaners in them: 15 s in 5 waves shorten those waves and pay nothing of
+  their own (a wave's Gold is its bodies').
+
 ### Weapon levels and deeper Gems (2026-12-19)
 
 **The user's two complaints**: Gems an hour fell the deeper a run went, which is no reason to go deeper, and the Gold of a
@@ -803,6 +928,136 @@ The first level comes at wave 28 (62 before); 5 by wave 100 and 16 by 200 (3 and
 - **To watch**: nobody has played it. Half the relics late is also half the armour and healing they bring (the tool's
   player is never hurt). A Legendary on the counter at wave 200 is 910,000, worse than three levels; at 100 it is 121,000, a real choice. The best kit
   still has no wall by wave 240. The tables of "The highest wave" below are from before the half price and this.
+
+### After wave 20 (2026-12-28, UNTESTED: every number here is a tool's, nobody has played it)
+
+What staying does to a run on the Spider Cave and the Fossil Dig (PlanDeep.md; `DeepCore`; off in the live game). Asked for: bosses on
+waves 20, 40, 60, 80 and 100 exactly, no longer way there for a slow player, harder at every stay, no wave over about 90 s, and
+staying to pay clearly more. "Before" is the game with the gate off, which is the game as it was.
+
+**The bosses' waves and the way there**, one player with the average hand and no relics (`MAP=SpiderCave PACE=... run.luau 1 40
+none`, `DEEP=1` for after; the pace is times the model's seconds, the user's own run was 0.4):
+
+| Pace | 1st boss before | after | 2nd boss before | after |
+| --- | --- | --- | --- | --- |
+| 0.5 | wave 20, 4:10 | wave 20, 4:07 | wave 40, 5:47 more | wave 40, 8:56 more |
+| 1 | wave 18, 5:59 | wave 20, 6:34 | wave 38, 8:26 | wave 40, 14:37 |
+| 2 | wave 14, 6:42 | wave 20, 8:15 | wave 30, 9:12 | wave 40, 15:27 |
+| 3 | wave 11, 7:01 | wave 20, 9:44 | wave 24, 9:44 | wave 40, 19:52 |
+
+- **A slow player's waves are smaller, each body worth as much more** (`DeepCore.WaveShare`, `RoundService`'s `sizeForPace`): on the real
+  RoundService (`deepwaves.luau`) a player three times slower than the model meets 13 of wave 10's 36 bodies, 30 of 82 at 20 and 96
+  of 242 at 60, for the same Gold within a tenth, and is at each boss in 8.2, 15.2, 16.9, 19.5 and 26.7 minutes.
+- **How hard**: the bodies' health x2, 3, 4.05, 5.06 and 5.06 by stay and their damage +25, 35, 45, 55 and 55%, on top of the wave's own; the
+  crowd hunts one, two, then three difficulties cleverer and the fight is paced none, one, one, two and two harder. Never a boss's blows.
+- **How long a wave is** for who buys relics, cards and levels (`DEEP=1 SKIP=0 WAVES=1 deep.luau 130 free A`, two runs at each pace): the longest up to wave 100
+  is 70 s at pace 0.5, 62 to 74 at 1 and 70 to 72 at 2, and no way to a boss is over 16.7 minutes but the last at pace 2 (19.7).
+  Who stops buying is not held to it: with cards alone and 200,000 Gold unspent, wave 61 takes 143 s at pace 1.
+- **The first five waves after a stay hit hardest** (`DeepCore.Surge`: half as many bodies more and, at the first stay, half as much health more, a quarter at the others; a
+  tenth of it less each wave). The Minigun comes at wave 18, so the waves before the first boss were the easiest of the run and wave
+  21 was easier than 17. One player standing still with the average hand (`run.luau 1 101 none` at `PACE=0.5`): bodies, how many get to them
+  (the share), and the health their blows take in all, the stay's extra damage in it:
+
+| Wave | Before | With the stay's health | And the surge (as it is) |
+| --- | --- | --- | --- |
+| 17 | 70, 15 (22%), 187 | the same | the same |
+| 19 | 78, 4 (5%), 0 | the same | the same |
+| 20 | 82, 5 (6%), 0 | the same | the same |
+| 21 | 86, 4 (5%), 0 | 86, 13 (15%), 164 | 129, 21 (16%), 406 |
+| 25 | 102, 10 (10%), 110 | 102, 18 (18%), 318 | 112, 18 (16%), 413 |
+| 40 | 162, 26 (16%), 469 | 162, 36 (22%), 1,295 | the same |
+| 41 | 166, 25 (15%), 478 | 144, 35 (24%), 2,200 | 196, 51 (26%), 3,777 |
+| 45 | 182, 33 (18%), 644 | 113, 25 (22%), 1,734 | 113, 25 (22%), 1,853 |
+| 60 | 242, 44 (18%), 1,516 | 80, 20 (25%), 2,648 | 78, 20 (26%), 2,569 |
+| 61 | 246, 47 (19%), 1,573 | 74, 19 (26%), 3,952 | 92, 24 (26%), 5,760 |
+| 81 | 326, 68 (21%), 3,853 | 98, 28 (29%), 11,295 | 98, 28 (29%), 13,864 |
+| 101 | 406, 81 (20%), 7,607 | 122, 33 (27%), 22,467 | not run to its end |
+
+  **From wave 41 on, a player who stands still takes about eight times what the game before dealt them (478 -> 3,777): after the Gems this is the first number to look at in a
+  playtest.**
+  **The share does not go up with more bodies**: it stops at about a quarter however many come (tried: 0.6 to 2 times the bodies, 1.3 times as fast, 1.5 times
+  as tough), as the pour (20 a second) is quicker than any gun. How many get there and what they take does, so that is what the surge is set on.
+
+- **Past 100** each wave has 1.06 times the last one's health on top: at pace 1 the longest of waves 101 to 120 is 84 to 110 s, at 2 175 to 179. It is meant to end every run.
+
+**What staying pays** (these multipliers until "What a giant pays", below). At first x1.5 to 3.5 on the waves' Gems, and it was refused: the waves take longer, so the hour to wave 40 paid 2,862
+Gems where going home at 20 paid 3,078. Now x2.5, 3, 3.5, 4 and 4.5 (`economy.luau`, home by pod each time, 0.6 of the model's seconds):
+
+| Home at wave | Before: minutes, Gems, an hour | After |
+| --- | --- | --- |
+| 20 | 8.0, 414, 3,119 | 8.1, 414, 3,078 |
+| 25 | 8.9, 476, 3,193 | 9.6, 536, 3,349 |
+| 40 | 17.7, 963, 3,273 | 23.7, 1,461, 3,704 |
+| 60 | 34.9, 1,843, 3,166 | 47.3, 3,409, 4,320 |
+
+A quick solo buyer to wave 100 (`deep.luau`, three runs): 2,262 to 2,311 Gems in 41 to 46 minutes before, 5,946 to 5,982 in 67 to 72 after; the last forty
+waves' hour 3,274 to 3,886 -> 6,109 to 6,373, **about twice a run to 20's**: the first thing to lower if good players make too much. Section 18's players an
+hour of runs: new 1,137 -> 1,106, regular (wave 25) 2,239 -> 2,355, good (45) 2,997 -> 3,498.
+
+**The Crystal Giant at 40** on the gun alone: 5:08 solo at the average hand, 4:10 for four (the Queen there took 2:45 and 2:13); 2 to 3 minutes for who
+bought relics. Molten, Shattered and the Core are not in these tables.
+
+- The model a squad is set against (`DeepCore`'s `MODEL`) is `run.luau`'s to wave 20 and `deep.luau`'s past it: measure it again (its comment says how) after changing
+  the bodies' health.
+- Not in any of it: the lava's burn, the bursts under players, the floor lost to lava, the cleverer crowd. All of them only make it harder.
+
+### What a giant pays (2026-12-28, UNTESTED: a tool's numbers, not played)
+
+The giants drop no equipment yet, so the user asked for more Gems "because of the difficulty", and for a deep run's double hour to stay "balanced so the
+difficulty pays the price". A giant paid a boss's 74 times his stage's multiplier. Now each has his own (`RoundCore`'s `GIANT_GEMS`), never multiplied, and the waves'
+multiplier came down for it (`DeepCore`'s `GEMS` 2.5, 3, 3.5, 4, 4.5 -> 2, 2.4, 2.8, 3.2, 3.6). Bosses at wave 20 still pay 74. Difficulty, passes and friends raise all of it as ever.
+
+| Giant | Gems before | now | His fight, normal player alone | Gems a minute of it, before | now | The waves before him, a minute, before | now |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Crystal Giant (40) | 185 | 450 | 3:34 | 52 | 126 | 121 | 98 |
+| Molten Giant (60) | 222 | 550 | 4:43 | 47 | 117 | 91 | 75 |
+| Shattered Giant (80) | 259 | 750 | 5:01 | 52 | 149 | 85 | 70 |
+| The Core (100) | 296 | 1,000 | 4:30 at most | 66 | 222 | 113 | 93 |
+
+(`deep.luau` with `DEEP=1`, the cave, three runs, medians: a quick buyer, the monsters' old calendar. The fights are section 8's.) **Before, every giant paid about half of what the waves
+round him did.**
+
+| Gems an hour | Before | Now |
+| --- | --- | --- |
+| Waves 1 to 20, the quick buyer | 3,275 | 3,275 |
+| Waves 60 to 100, the same | 5,864 (1.8 times) | 6,832 (2.1 times) |
+| Home at 20 (`economy.luau`, pace 0.6, lobby counted) | 3,078 | 3,197 |
+| Home at 40 | 3,611 | 4,058 |
+| Home at 60 | 4,231 | 4,743 |
+| Runs of a new player (wave 12) | 1,106 | 1,184 |
+| Of a regular (25) | 2,207 | 2,128 |
+| Of a good one (45) | 3,284 | 3,561 |
+
+With the gate off (the live game) the same three: 1,137 -> 1,184, 2,239 -> 2,208 and 2,997 -> 2,891, all of it from the new calendar of monsters.
+
+**Who loses to a giant** keeps the waves' Gems but not the pods' bonus (20% a boss) nor the missions' prize (100 on Normal; the quick buyer above):
+
+| | Went home before him | Lost to him | Beat him and went home |
+| --- | --- | --- | --- |
+| Crystal Giant | 378 at 4 min | 570 at 8 | 1,606 at 11 |
+| Molten Giant | 1,606 at 11 | 1,740 at 20 | 3,895 at 24 |
+| Shattered Giant | 3,895 at 24 | 3,414 at 39 | 7,795 at 44 |
+| The Core | 7,795 at 44 | 5,719 at 59 | 13,824 at 64 |
+
+**What trying him pays** (section 8's wins in 24 on the table above: the Gems expected of trying, and an hour of it). The minutes and Gems are the lone quick
+buyer's for every row, whatever the squad or the skill: read them against each other, not as anybody's income.
+
+| | Going home before him | | Alone | 2 | 3 | 4 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Shattered Giant | 3,895, 9,738 an hour | new | 5.5 wins: 4,418, 6,603 an hour | 18.5 wins: 6,791, 9,508 an hour | 23 wins: 7,612, 10,430 an hour | 24 wins: 7,795, 10,630 an hour |
+|  |  | average | 19 wins: 6,882, 9,613 an hour | 24 wins: 7,795, 10,630 an hour | 24 wins: 7,795, 10,630 an hour | 24 wins: 7,795, 10,630 an hour |
+|  |  | good | 24 wins: 7,795, 10,630 an hour | 24 wins: 7,795, 10,630 an hour | 24 wins: 7,795, 10,630 an hour | 24 wins: 7,795, 10,630 an hour |
+| The Core | 7,795, 10,630 an hour | new | 0.5 wins: 5,888, 5,977 an hour | 0 wins: 5,719, 5,816 an hour | 0 wins: 5,719, 5,816 an hour | 2 wins: 6,394, 6,457 an hour |
+|  |  | average | 9.5 wins: 8,927, 8,784 an hour | 10.5 wins: 9,265, 9,085 an hour | 10 wins: 9,096, 8,935 an hour | 10.5 wins: 9,265, 9,085 an hour |
+|  |  | good | 23 wins: 13,486, 12,685 an hour | 19 wins: 12,135, 11,565 an hour | 19.5 wins: 12,304, 11,707 an hour | 15 wins: 10,785, 10,416 an hour |
+
+Trying beats going home from about 20 wins in 24 against the Shattered Giant and 16 against The Core: average players lose by trying The Core, good ones gain, but for a good squad of
+four, about level. An average player alone is just short of level against the Shattered Giant, average and good squads gain.
+
+- **The risk is real**: losing to the Shattered Giant or The Core leaves less than going home before him.
+- **To watch**: whoever beats all five and goes home makes 13,824 in about an hour (11,840 before), since the pods' bonus is 100% by then: far over "double". The median player beats The
+  Core two times in five. If good squads beat it often, lower the pods' bonus past the third boss before the giants' Gems.
+- The pod's KEEP GOING says it: "Tougher waves: x2 Gems. Next boss: 450 Gems, then home with +40%", by the run's difficulty.
 
 ### The highest wave (2026-12-22)
 
@@ -1025,6 +1280,107 @@ A player who stands still on the free guns and auto-skips, no abilities, in the 
 - **`run.luau SKIP=1` cannot show this**: it takes each wave as dead before the next opens. The table is from a crowd kept
   going from wave to wave. Not playtested.
 
+### A new player's first three runs (2026-12-28, the user's; numbers unmeasured)
+
+Live saves, 72 hours, new players alone: 244 first runs, 68 ended by a fall, 45 of those by wave 9; of 29 who tried
+again, 16 fell again. So in a player's first 3 real runs (`NewcomerCore`, kept as `TProfile.EarlyRuns`; PLAY AGAIN is the
+next one, coming in late or back into the same run is none):
+
+- **Waves 3 to 9 are softer**: 0.8 of the bodies and 0.7 of every blow to wave 7, then evenly back to the whole at 10.
+  Bodies only when everybody in the run is new (`newcomers.AreAll`); blows on whoever is.
+- **Such a wave pays the same Gold** (`RoundService`'s `bodyWorth`): fewer bodies on their own would bring the second gun
+  later. The part of a coin a kill leaves is paid by the next.
+- **The first time nobody is left standing, the whole squad gets back up by itself, free** (alone too; the user, the same day:
+  "it should also work in a squad, only if all the players die"): once a run, with one new player in it or more, the
+  results' own revive and its blasts (which kill the crowd and spare a boss), 1 s after the last fall. A boss does not
+  finish the body that falls last (`newcomers.HasChance`): its scene held them
+  down 17 s with the paid REVIVE on the screen. One it is finishing already breaks out. It raises no price and shows no offer.
+
+`tools/lune/newcomers.luau` checks them; the console's `newcomer` plays a run as one. To look at once live: how many clear
+wave 10 (28% of first runs before) and how many of those who fall stay.
+
+### The monsters come in one by one (2026-12-28, UNTESTED: a tool's numbers, not played)
+
+**The user's rule**: "some monsters should spawn progressively the more harder it makes the game, for example in wave 20-40 start spawning the
+nest walkers and not before", and all of them shown between waves 1 and 60. Every ordinary type was in by wave 15 (`TEnemy.IntroRound`). Both
+maps keep one calendar, so that neither is easier. **It is not behind the giants' gate.**
+
+| Wave | Spider Cave (before) | Fossil Dig (before) |
+| --- | --- | --- |
+| 1 | Infested Miner (1) | Mummy (1) |
+| 3 | Cave Scorpion (3) | Tomb Cat (3) |
+| 5 | Burst Tick (4) | Exploding Statue (4) |
+| 7 | Cart Crab (6) | Sarcophagus Guard (5) |
+| 10 | Rock Worm (8) | Cursed Priest (7) |
+| 14 | Crystal Eye (7) | Croc Brute (6) |
+| 15 to 20 | the boss | the boss |
+| 21 | Bent Miner (5) | Pterodactyl (9) |
+| 28 | **Nest Walker** (14) | Long Neck, then every 5 waves, two from 48 (10, two from 30) |
+| 41 | Web Spinner (10) | Embalmer (10) |
+| 50 | none | Stone Colossus (15) |
+
+- **The cave has nine types and the calendar asks for ten**, so its second stay brings one new monster, not two. Six are needed before wave 15:
+  each daily order of a kind names a shard type (fast, armored, exploding, heavy) and new players have only the cave. A tenth cave monster fits wave 50.
+- **The order** is about what each costs somebody who runs round the crowd (health a minute a body, `runner.luau` with `ONLY`, wave 20): Scorpion 55, Crab
+  55, Tick 88, Worm 113, Eye 147, Walker 294; Cat 8, Croc 35, Statue 59, Guard 60, Priest 88, Pterodactyl 91. Out of it on purpose: the Tick and
+  the Statue early, since whoever looks loses nothing to them; the Croc after the Guard and the Priest, to keep the dig's waves 7 to 13 as tough to shoot through as they were (below); the Web Spinner and the Embalmer late, since
+  they do nothing alone and need a big, tough crowd to matter; and the Bent Miner (6) at 21, whose drag needs one too.
+- **The first wave of a type always has one**, first out of the floor (`RoundService`'s `oweVisits`): on the draw alone a Nest Walker's first wave had none
+  half the time. `deepwaves.luau` checks it on both maps, with the gate off and on.
+- **Weights** (`SpawnWeight`) up for what fills waves 5 to 20: Tick and Statue 2 -> 2.6, Crab 1.8 -> 2.2, Worm 0.7 -> 1.2, Eye 1.2 -> 1.4, Croc 2 -> 2.2, Priest 1.5 -> 1.8,
+  Guard 2 -> 2.4. The late ones keep theirs.
+
+How hard a whole crowd is: health lost a minute, the mean of four players (one who circles and never looks, one who runs through, the same out of every
+warning, one who stands), 8 seeds, Normal (`runner.luau`; from 21 on 6 seeds, without the Long Neck, which it does not play):
+
+| Wave | Cave before | now | Dig before | now |
+| --- | --- | --- | --- | --- |
+| 8 | 292 | 216 | 289 | 251 |
+| 10 | 365 | 327 | 341 | 324 |
+| 12 | 392 | 341 | 365 | 357 |
+| 14 | 428 | 406 | 422 | 387 |
+| 18 | 460 | 494 | 480 | 445 |
+| 21 | 534 | 491 | 513 | 524 |
+| 25 | 570 | 528 | 592 | 610 |
+| 30 | 632 | 699 | 589 | 638 |
+| 41 | 712 | 736 | 675 | 702 |
+| 50 | 778 | 797 | 785 | 742 |
+
+- **Waves 5 to 9 are about a fifth easier**, 10 to 13 and 21 to 27 of the cave about a tenth, the rest as they were or a little harder (the draw alone moves it by a tenth). The Crystal Siege is lost by the weakest player of its
+  tool at wave 20 45% of the time (24%), as good as unchanged for the others (`siege.luau`). First tried: the Web Spinner and
+  the Embalmer at 15 with the Eye and the Priest at 41, which left the dig's 15 to 20 a fifth to a third easier, as nothing reached who runs. More weight than this did not close waves 10 to 13.
+- **How long a wave takes to shoot is a second measure, and the first round missed it.** With the Guard at 14 and the Croc at 7 the table above
+  read as good as unchanged, yet the dig's waves 5 to 13 died about 20% faster: the Guard's lid takes two thirds of a shot from the front, so it is worth three
+  bodies. Swapped the same day. A player who stands still on the Assault Rifle, 16 seeds, seconds to clear a wave and health lost, on the dig:
+
+  | Wave | Before | Guard at 14 | Now (Guard at 7) | The cave, before -> now |
+  | --- | --- | --- | --- | --- |
+  | 6 | 4.9 s, 0 | 3.4 s, 0 | 3.4 s, 0 | 3.6 -> 3.3 s, 0 -> 0 |
+  | 8 | 8.3 s, 0 | 6.2 s, 0 | 8.2 s, 0 | 6.1 -> 5.7 s, 0 -> 0 |
+  | 10 | 10.8 s, 17 | 8.3 s, 0 | 10.6 s, 15 | 8.5 -> 9.0 s, 4 -> 6 |
+  | 12 | 13.8 s, 36 | 10.7 s, 0 | 13.7 s, 54 | 11.7 -> 13.0 s, 24 -> 41 |
+  | 14 | 20.7 s, 89 | 22.2 s, 116 | the same | 21.0 -> 21.1 s, 102 -> 116 |
+  | 20 | 42.0 s, 316 | 42.3 s, 350 | the same | 40.7 -> 42.4 s, 354 -> 384 |
+
+- `passby.luau` and `warnings.luau` give the same numbers to the digit, before and now: they put named types on the floor themselves, whose blows did not change.
+  `swarm.luau` with `mix` spaces, surrounds and shows the crowd as before; the Rock Worm (weight 1.2) is now in its mix, which takes types of weight 1 and up from both maps at once,
+  and there, burrow unplayed, it stands in front of the 255 and keeps the rest's blows off a player who stands still (1.7 -> 0.2 a second). `runner.luau`, which plays its burrow on one map, shows no such thing.
+- **Gold**: each gun step is on its wave in the cave; on the dig the Rifle comes after wave 10 (9 before), as it does in the cave. The first boss is at the same time within
+  15 s (`run.luau`, pace 1).
+- **Shards**: the drop chances moved with the weights so that a run pays about what it did: Scorpion and Cat 4% -> 4.5%, Tick and Statue 5% -> 4%, Crab 5% -> 4.5%, Worm 8% -> 7%, Croc 5% ->
+  7.5%, Guard 5% -> 4.2%, Eye 5% -> 8%, Priest 5% -> 7%. To wave 40 Magic, Heavy and Armored are within about a tenth of before (cave Magic 14.8 -> 14.6, Heavy 13.2 -> 14.6), so
+  `ShardsCore`'s prices stay. **A run that ends at wave 12 has no Magic in the cave (0.8 before) and no Heavy on the dig (1.0).**
+- **Daily orders, one solo run to wave 12**, kills before -> now: cave fast 65 -> 54 (asked 40), exploding 23 -> 31 (25), armored 18 -> 23 (20), heavy 6 -> 7 (10, two runs). On the
+  dig armored 20 -> 24, heavy 19 -> 0: a run to 15 (11) does it.
+- **Weapon pads**: the scores a pad compares weapons by (`WeaponPadCore.POWER`) are copied again. The Shark Launcher's moved the most, 10.41 -> 10.74 (12.42 -> 12.97 at the top level), since
+  the Stone Colossus, 600 health it cannot bite through, is off waves 23 to 45 on the dig, the only map the score plays (`crowd.luau`'s "Baseplate" is the dig's mix). Over 16 seeds it is 3 to 4% stronger there on
+  waves 23 to 49 and 1 to 2% weaker in the cave: no price or wave moved. It was and is the strongest a pad sells.
+- **Lobby weapons**: tiers 1, 3 and 4 keep their order but for ties. In tier 2 **the SMG (2,000 Gems) scores over the Pump Shotgun (2,600) in the cave, 3.43 to 3.12, as it did before (3.17 to 2.95)**; on
+  the dig they are level now (2.92 to 2.89; 2.62 to 2.76 before). Left as it is: a price is the user's to move.
+- **The index**: its order follows the calendar; THREAT reads LOW to wave 2, MEDIUM to 9 (4 before), HIGH past it. MONSTER EXPERT and CURATOR now ask for wave 50.
+- Unchanged by it: the Gem Zombie (6), the tutorial's own monsters, Rescue Bravo's Colossus, the T-Rex's Long Necks, the Nest Walker's crawlers, the black market, the analytics. The
+  monsters of the missions, the totem and the siege are drawn from the wave's pool, so they follow.
+
 ### Set beside Survive a Million Monkeys' whole run (2026-12-25)
 
 Its Gold counter read every second through two of the user's solo runs to its second boss, with every purchase and both shops
@@ -1200,6 +1556,8 @@ The gun steps stay on their waves (the Double Barrel after 3, the Rifle after 9,
 same Gold however long it takes), so the first boss is still the Rifle's exam for every pace but the slowest, and a slow
 squad's second boss may come before the Minigun (pace 2: the Spider Queen at wave 20 with the Rifle, 3:02). Every
 treasure body killed (`TREASURE=1`) buys the Rifle a wave sooner and the Minigun after 21, never before a first boss.
+After a stay the same held only from 2026-12-28 on: the first waves' extra bodies (`DeepCore.Surge`) paid a quick squad and not a
+slow one, which was 5.5% of those twenty waves' Gold (`deepwaves.luau`, the middle one of seven runs: now within 4%).
 
 ### What the tool does not show
 
@@ -1235,7 +1593,7 @@ The user reached the first boss in 2:22 of play ("it's too little"): its way wen
 - **A blow never downs a player at full health** (section 8): the third boss's Chomp reached 101 at wave 60.
 - **A boss's wave pays 80 Gems** (60 before): a boss every 20 waves keeps a run's 10 Gems a wave. Since 2026-12-18, 74
   of them are paid on its killing blow (`RoundCore.GetBossKillGems`, thrown out of its body as Gems on the floor) and the
-  wave's clear pays the other 6, so the sum and every tool's numbers stay the same.
+  wave's clear pays the other 6, so the sum and every tool's numbers stay the same. A giant pays his own (below, "What a giant pays").
 - **The way there**: 8:59 solo in the model (it was 5:40), 6:27 for four. The model's player stands still and plays no
   skip: the user's 2:22 was about 0.4 of the model's 5:40, so expect about 3:45 now.
 
@@ -1957,7 +2315,7 @@ three; section 9, "How a squad shares a run"). The prices were left on the row b
 | 4, 60 | 582 | 58.3 | 42.2 | 19.3 | 25.9 | 19.2 | 23.6 | 1.5 |
 
 **The seven types** (`Data/Shards`): Basic (Mummy), Fast (Tomb Cat, Pterodactyl), Explosive (Statue), Heavy (Croc Brute
-5%, Stone Colossus 25%, Long Neck 25%, none from the T-Rex's guards), Armored (Sarcophagus Guard), Magic (Cursed Priest, Embalmer), Boss (every boss). **A new enemy
+7.5%, Stone Colossus 25%, Long Neck 25%, none from the T-Rex's guards), Armored (Sarcophagus Guard), Magic (Cursed Priest, Embalmer), Boss (every boss). **A new enemy
 raises its type's income**: give it a lower `Chance`, or measure again and copy the row below.
 
 - **A shard price takes half the time the weapon's Gems would from runs alone** (`TIME_SHARE`, 0.85 until 2026-12-16: runs
@@ -2124,6 +2482,8 @@ with 85 discoveries):
   passives take two or three days; POTION MASTER is 1,000: two free brews a day and six potions of Boss shards.
 - **100% leaves out what cannot be done yet**: an achievement whose boss no mission's map has (BUG SPRAY, until the Spider
   Queen's map) is not in its count, and joins it by itself once a map has her (`TitlesCore.ASKS_FOR_BOSS`).
+- **Since 2026-12-28 the monsters come in up to wave 50** (section 9, "The monsters come in one by one"): a first run finds less (the `pace` table's 786 -> 611, 1,372 -> 1,247 and 1,812 ->
+  1,787 for the three players) and MONSTER EXPERT's 500 waits for who reaches 50.
 - **SEEN IT ALL asks to see every event** (to complete one of each before), as its page counts. **CURATOR is the whole index**
   (every monster and boss before, which asked for a Spider Queen nobody can meet), at 5,000 Gems (1,000 before; the user's).
 - The passes that double a run's Gems do not double these. `economy.luau` counts the achievements but not the claims.

@@ -644,6 +644,30 @@ check(apart == 40, `the second site was near the first in {40 - apart} runs of 4
 print(`under a roof: the nearest two sites of a run stood {string.format("%.0f", closest)} studs apart`)
 isRoofed = false
 
+-- The ground goes under one nobody guarded (a squad stays past wave 20): it leaves as one called off, paying nobody and with
+-- its site still to do, and comes again.
+drill.Reset()
+one.Position = Vector3.new(90, 0, 90)
+step(0.1)
+local isUp = false
+for _ = 1, 20 do
+	isUp = isUp or drill.Start(2)
+end
+check(isUp, "none comes to leave")
+step(tune.FALL_SECONDS + tune.BOOT_SECONDS + 0.2)
+local doneBefore = drill.Done()
+drill.Leave()
+check(not drill.IsOn(), "it stays as the ground goes")
+check(drill.Done() == doneBefore, `its leaving counts: {drill.Done()} of {doneBefore}`)
+local gone = last("DrillDone")
+check(gone[1] == 2 and #gone[2] == 0, `it leaves as {gone[1]}, paying {#gone[2]}`)
+local isBack = false
+for _ = 1, 20 do
+	isBack = isBack or drill.Start(2)
+end
+check(isBack, "it never comes again")
+drill.Reset()
+
 print("\nkills alone a site takes (and how many of its wave's bodies that is):")
 for _, party in { 1, 2, 4 } do
 	local line = {}

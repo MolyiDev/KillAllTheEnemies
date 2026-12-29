@@ -8,9 +8,11 @@
 -- behind it: what comes after asks for the nearest one before it that can still be beaten, and the first one left on is
 -- open to all. SwitchesCatalog never lets the last of either go.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
+local EPlaceIds = require(ReplicatedStorage.Types.Enums.EPlaceIds)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 
 export type TMap = {
@@ -37,6 +39,19 @@ MapsCore.DIFFICULTIES = table.freeze({ "Normal", "Hard", "Nightmare", "Hell" })
 -- A boss comes once the bodies of this many waves since the last one are killed, sooner with time
 -- (RoundCore.GetWayShare).
 MapsCore.BOSS_EVERY = 20
+-- What comes after a run's first boss for who stays (the Game place's DeepCore, which plays it): the maps that have it, and
+-- the run's bosses by their number in it. Here, for the lobby's index too.
+MapsCore.DEEP = table.freeze({
+	-- Whether the live game has it: the one place it is turned on. Off, it is still on in Studio and in the test places.
+	IsLive = false,
+	Maps = table.freeze({ SpiderCave = true, FossilDig = true }) :: { [string]: true },
+	Giants = table.freeze({
+		[2] = EEnemiesIds.CrystalGiant,
+		[3] = EEnemiesIds.MoltenGiant,
+		[4] = EEnemiesIds.ShatteredGiant,
+		[5] = EEnemiesIds.TheCore,
+	}) :: { [number]: number },
+})
 -- Which boss of a run opens each difficulty of a mission, killed in that mission on the one before it (0 is open from
 -- the start): every mission has a ladder of its own.
 -- Said as a boss everywhere, never as its wave: reaching wave 20 is not killing what comes in it.
@@ -87,6 +102,11 @@ end
 
 MapsCore.MAPS = table.freeze(maps)
 MapsCore.INDEX = table.freeze(indexes)
+
+-- Whether this server or client has any of DEEP: the same for as long as it runs (the live switch is DeepCore.IsOn's).
+function MapsCore.HasDeep(): boolean
+	return MapsCore.DEEP.IsLive or EPlaceIds.IsTest or RunService:IsStudio()
+end
 
 function MapsCore.IsOn(map: TMap): boolean
 	return SwitchesCore.IsOn("Maps", map.Name)

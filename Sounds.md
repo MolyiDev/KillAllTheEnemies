@@ -474,15 +474,14 @@ pieces, `HudController/Results`): a beat 0.3 s late is dropped, never played in 
   multiplies the take's own (`source.PlaybackSpeed * x`), never replaces it.
 - **A level is a line, not an upload**: change Volume in `Sounds.txt`, then rebuild. Say so when handing over, so
   "louder" and "quieter" are asked for freely.
-- **Uploads**: `python3 tools/sounds/upload.py <files>` as group 34796361 (ids in `Assets/sounds/asset_ids.json`, keyed
+- **Uploads**: `python3 tools/sounds/upload.py <files>` as the user, shared with the group and both games by itself (`tools/asset_owner.py`; ids in `Assets/sounds/asset_ids.json`, keyed
   by file stem, so a stem must be unique). Every upload is silent until moderation approves it: check from a
   playtest's Client by starting each Sound muted and reading `IsLoaded` (PreloadAsync answers `Failure` for any audio
   the client has not played yet, approved or not: below). **An audio asset
   takes no new version** (Open Cloud: "Updating Audio is not supported yet"): a replaced file ships under a new stem.
   **The group's audio uploads are capped**: on 2026-12-12 Open Cloud answered 429 "The limit of 2000 has been reached.
   Please try again at 2026-12-25" with four event rounds shipping. The quota is the key owner's ("User does not have
-  available quota"): the user's second key, `ROBLOX_GROUP_OPEN_CLOUD_KEY` (read first by `tools/rig/upload.py`), still
-  uploads as the group. **That one is full too since 2026-12-24 ("try again at 2027-01-11")**; the first opened again on 2026-12-25 (`upload.py --key ROBLOX_OPEN_CLOUD_KEY`). Upload only picks, and a bag no bigger than it needs.
+  available quota"): the user's account, opened again on 2026-12-25, and since 2026-12-28 the only one (the second key is an alt's, which cannot upload as the user). Upload only picks, and a bag no bigger than it needs.
   **"Asset has not been reviewed"** is a fresh upload, not a fault: approval took up to a few minutes (2026-12-17, 70
   files). `GET /assets/v1/assets/<id>`'s `moderationResult` says when; then check `IsLoaded` once more. A ship script that
   lists only what has no id yet (`Review/Shared/ship_picks.py new`) is simply run again after a dropped connection.
@@ -2070,3 +2069,39 @@ Rescue Bravo's machine opening a crystal: three charges and three strikes, the r
   and when one is called out, a page with every take alone and numbered finds it in one answer.
 - **A flurry has takes of its own**, over before the next (0.11 s for punches 0.12 s apart): the normal ones would have lain on each other.
 - **What lasts between two pulses is in the pulse's own tail** (AURA's +1000, 1.5 s long for one every 1.5 s): no loop to start and stop.
+
+### The Crystal Giant and the eruption before him (`Review/CoreGiant/`, 50 moments, C for every one in one round, 73 files shipped 2026-12-28)
+- **A page that begins with ONE whole film in each family** (72 s, "take one for everything") and folds the single sounds under it: fifty moments answered in one go. Three families: A rock, B lava, crystal and his voice, C both. C again.
+- `Bosses.CrystalGiant.*` is him, `Deep.*` the eruption (the map's, so the later giants' ground uses it too). `TABLE.md` has each id, its clip's second and how long before its beat it starts.
+- His voice is behind his blows, never over them; every wind-up ENDS on its blow after 0.03 to 0.1 s of nothing; what grows (five knocks, four bursts of light) is numbered sounds, not a bag.
+
+### The three later giants, the ground and the tide (`Review/DeepGiants/`, 129 moments, C for every one in two rounds, 169 files shipped 2026-12-28)
+
+- **One creature, deeper each time**: the same move is the same file, played lower (`PlaybackSpeed` 0.89 for the Molten Giant, 0.84 for the Shattered; The Core plays the Shattered's at 0.952), so a wind-up starts its length over its speed before the blow. Each has one thing of his own: light, stone held by lightning, a wheel of stone.
+- `Bosses.MoltenGiant.*`, `Bosses.ShatteredGiant.*`, `Bosses.TheCore.*`, `Deep.*` (the stages and the tide). `TABLE.md` has each id, its clip's second, its build, and what stopped fitting when the fight changed after the page.
+- **A fight still being changed is read again before its sounds ship**: five of 84 moments no longer matched what is seen.
+  A round 2 on films of the code as it is that day mended them, from the picked version's own layers.
+- **What lasts as long as the server says is a loop and an end** (`WakeBody`, `WakeStops`): one long take was too short once the hand could go on. What is baked past the loop's length is folded over its start, and the seam is measured on Roblox's own copy, downloaded back.
+
+### GOOBER's loaners (`Review/Loaner/`, all 14 picked, in the bank 2026-12-29, not heard in a match)
+
+`Sounds.Events.Loaner.<Call, Fall, Slam, Burst, PowerUp, Held, Low, Dry, Throw, Return, Next, Leave>`. The weapon burns while it is held. Picked: Call C (round 1's,
+whole), Fall A, Slam F, Burst D, PowerUp K (round 1's C, only the bubbles out), Low I, Dry J, Throw C, Return G, Next I, Leave I, and Held S: the Fireball's own file and line, at its level. `ship_picks.py` ships them, `film_shipped.py` films them off the bank, each held against its picked file.
+The world's are `Min=60`, so whole for whoever they come to; `Call` and `Next` are `PlayOnRemove` (`PlayUINamed` plays a clip by taking it away). `LoanerController` fetches them (`warmAssets.Set`) the wave before one comes and again on its own.
+GOOBER's five lines say only their first words: `UI/Radio/Voices` names one file for the whole line, whatever its number.
+
+- **"Super underwhelming, just like tapping a box" is a small recording of an object** (round 2's click, catch and palm, 0.16 to 0.3 s): a moment that is small on screen still gets a whole sound, with a body and a tail. Before a page goes out, `checks3.py family` lays each cue beside what the game already
+  plays for the same kind of thing (level, phone, how long it is heard) and names the weakest: mine is never it.
+- **"We've made X before" is looked up before a new one is made** (`Sounds.txt`, then the reviews' recipes): an equip, a weapon ready, a thing going out. The shipped ones are offered as they are; the new one is made by the picked one's recipe.
+- **A loop that "goes in and out" is different fires laid one after another**: lay them all at once, half a turn apart, then hold the level every 0.1 s (within 1 dB) and look at its pitch centre every 0.5 s too (a level that holds with a colour that jumps still goes in and out).
+- **Something running out is one sound over its whole time**, not a tap a beat: a roar that chokes when the picture does and comes back weaker and lower, going straight into what ends it.
+- **A layer called out by a word ("the power sound", "like bubbles"): show the layers with their numbers before taking anything out, and take out one.** G took out four where one was meant, and the shine they liked went with it (`Review/Loaner/inside.py` and `inside.js`: each recording alone as it is in the mix, or out of it, live; parts as flac, as mp3 they summed only 15 dB clean).
+- **A power sound taken out leaves its blow short** (1.1 s to 0.5 heard): something else that is seen has to carry the length.
+- **"The power sound, like bubbles" is a steady energy loop bent upward** (Gamemaster's `energy_force_spell_loop`): its level throbs 6 to 25 times a second as it climbs. `Review/Loaner/bubbles.py` scores it (4 to 5.3; the fires and blasts used here under 2; refuse over 2.6 on a layer.
+  Separate hits a tenth of a second apart score high on the whole cue and are not it). A charge and a wind-up go the same way (not the recharge, `spell_recharge_poweup_02`: that was the shine they liked): a thing gets stronger here by what is seen (fire), not by a synth climbing.
+- **"Underwhelming" next to a landing is its length and its floor before its level**: round 1's was 2.5 dB under `DrillLand`, but 16 dB down after 0.2 s where the pod's, the totem's and the drill's are 4 or 5 down, and over in 0.5 s where they last 1.1 to 1.4. `measure_bank.py <bank path>` prints a shipped cue's level, its phone level, how
+  long it is heard and what is left 0.2, 0.5 and 0.9 s on: put a new blow beside its family's before showing it.
+- **The best sound of a thing starts before its blow**: the file before it (`Burst`) carries the whole flight and ends 0.09 s short of the blow, so the show plays each on its own beat and the breath is still there on a slow frame.
+- **One blow, for any weapon**: a rack and a lock after it were taken out. Nothing is seen to lock, and what is handed over may be a spatula or a book.
+- **Levelled over what is held then**: the Laser Cannon held with its hits stands at -13.5, so a warning at -15 was 1 to 4 dB under it; it starts at -8.5 and sinks into the fight.
+- **GOOBER's voice says syllables, not words**: a line with another number in it needs no take of its own when the number is as many syllables.

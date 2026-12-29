@@ -470,9 +470,9 @@ type TGuard = {
 	AtEase: AtEase.TAtEase,
 	TakenFrom: CFrame?,
 	TakenAt: number,
-	-- Its playing hand while its game is on (Kane's and Doc's left; nil else), and the shape it was last asked for.
+	-- Its playing hand while its game is on (Kane's and Doc's left; nil else), and the beat it was last asked for.
 	Hand: fingerHands.THand?,
-	Shape: string?,
+	Fingers: fingerHands.TBeat?,
 	-- The joints' frames as it was handed to the game's hold (handOver), let go of over HAND_OVER_SECONDS.
 	Left: { CFrame }?,
 	-- The trooper its body is (bravoSquad's, its gun and muzzle), and whether it has been handed to the game's hold
@@ -896,25 +896,21 @@ local function holdFromHand(guard: TGuard, trooper: bravoSquad.TTrooper)
 	guard.Middle = reach / 2
 end
 
--- A frame of `guard`'s playing hand: sprung to the shape its game asks of it, and off for good at HANDS_OFF.
+-- A frame of `guard`'s playing hand: sprung to the beat its game is on, and off for good at HANDS_OFF.
 local function stepHand(guard: TGuard, t: number, dt: number)
 	local hand = guard.Hand
 	if not hand then return end
 	if t >= T.SEEN + Tune.HANDS_OFF then
 		fingerHands.Remove(hand)
+		Commander.Over(guard.Body, nil)
 		guard.Hand = nil
 		return
 	end
-	local each = guard.AtEase
-	local shape = each.Shape
-	if shape and shape ~= guard.Shape then
+	local beat = guard.AtEase.Fingers
+	if beat and beat ~= guard.Fingers then
 		-- Found in its first shape, never closing into it.
-		if guard.Shape then
-			fingerHands.Pose(hand, shape, each.ShapeRate)
-		else
-			fingerHands.Set(hand, shape)
-		end
-		guard.Shape = shape
+		fingerHands.Act(hand, beat, guard.Fingers == nil)
+		guard.Fingers = beat
 	end
 	fingerHands.Step(hand, dt)
 end
@@ -972,7 +968,7 @@ local function standGuards(dig: TDig)
 		TakenFrom = nil,
 		TakenAt = 0,
 		Hand = nil,
-		Shape = nil,
+		Fingers = nil,
 		Left = nil,
 		Trooper = trooper,
 		IsHanded = false,
@@ -981,7 +977,12 @@ local function standGuards(dig: TDig)
 	if AtEase.IsPlaying(i) then
 		local head = model:FindFirstChild("Head")
 		local skin = if head and head:IsA("BasePart") then head.Color else Color3.new(1, 1, 1)
-		guard.Hand = fingerHands.Wear(model, "Left", { Skin = skin, Glove = Tune.GLOVE })
+		local hand = fingerHands.Wear(model, "Left", { Skin = skin, Glove = Tune.GLOVE })
+		guard.Hand = hand
+		-- The hand has no wrist: its twist is the arm rolled about its own length.
+		Commander.Over(body, function(parts: { CFrame })
+			parts[4] *= CFrame.Angles(0, fingerHands.RollOf(hand), 0)
+		end)
 	end
 	Commander.Breathe(body, Tune.CALM_BREATH[1], Tune.CALM_BREATH[2], i * 2.1)
 	dig.Guards[i] = guard

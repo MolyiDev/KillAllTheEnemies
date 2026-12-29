@@ -51,6 +51,7 @@ local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local domes = require(ReplicatedStorage.GlobalShared.Utils.domes)
+local lentGuns = require(ReplicatedStorage.GlobalShared.Utils.lentGuns)
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
@@ -770,11 +771,21 @@ local function isPulled(camera: Camera, pointer: Vector2, head: Vector3, range: 
 	return (size * 0.5 + across - pointer).Magnitude <= reach
 end
 
+-- How far the aim looks for a body for `gun`: its Range, and for a swing (whose Range is its reach) as much further as a loan
+-- makes it reach (lentGuns). Every other gun's Range holds whatever a loan makes of its blow: a strum's and a beat's are
+-- past the furthest theirs grows.
+local HELD_REACH: { [TData.TGunSpell]: boolean } = table.freeze({ Smack = true, Chop = true } :: any)
+local function reachOf(gun: TData.TGun): number
+	local boost = if gun.Spell and HELD_REACH[gun.Spell] then lentGuns.BoostOf(LocalPlayer, gun.Id) else nil
+	return if boost then gun.Range * (1 + (boost.Passives.Area or 0)) else gun.Range
+end
+
 -- Where this frame's shot goes: a live aim magnet the crosshair is on or near, ahead of anything; the first thing
 -- under the crosshair; or, over no enemy, the assisted chest. `head` is where the server shoots from.
 local function findAim(camera: Camera, pointer: Vector2, gun: TData.TGun, head: Vector3, isAuto: boolean): Vector3
 	magnet.IsAimed = false
-	local eye, direction = gatherAim(camera, pointer, head, gun.Range, isAuto)
+	local range = reachOf(gun)
+	local eye, direction = gatherAim(camera, pointer, head, range, isAuto)
 	local target, _, body = castLine(eye, direction, Tune.AIM_RANGE, 0)
 	-- Sheltered inside a dome: even when the third-person camera sits outside it, aim stops on its inner wall and
 	-- never locks onto enemies outside.
@@ -791,7 +802,7 @@ local function findAim(camera: Camera, pointer: Vector2, gun: TData.TGun, head: 
 		end
 	end
 	-- Taken as the assist's pick (assistedEntity), so the gun swings over to it (stepAim), but shots go there at once.
-	if isPulled(camera, pointer, head, gun.Range) then
+	if isPulled(camera, pointer, head, range) then
 		magnet.IsAimed = true
 		WeaponController.IsOnEnemy = true
 		WeaponController.AimOnBody = magnet.Middle
@@ -1788,9 +1799,15 @@ local function step(dt: number)
 end
 
 -- A step up the ladder is stamped for WeaponRunController to celebrate. Any other change of gun is a swap, hoisted
--- into the hands; a revive hands back the same gun, which is no swap.
+-- into the hands; a revive hands back the same gun, which is no swap. One on loan (lentGuns) is a swap too, on the step the
+-- player already had; a step climbed under it is told of with the loan still the gun, whose shots go on being counted.
 ServerNetworkWeapons.Equipped.On(function(gunId: number, ladderStep: number)
 	local previous = WeaponController.Gun
+	if previous and previous.Id == gunId and lentGuns.BoostOf(LocalPlayer, gunId) then
+		if ladderStep > WeaponController.Step then WeaponController.UpgradedAt = os.clock() end
+		WeaponController.Step = ladderStep
+		return
+	end
 	-- From nothing in hand (gun 0, step 0), the first gun bought is a step up too.
 	local isUpgrade = (WeaponController.Step > 0 or WeaponController.IsUnarmed) and ladderStep > WeaponController.Step
 	WeaponController.Gun = GUNS[gunId]

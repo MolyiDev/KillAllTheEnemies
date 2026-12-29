@@ -30,6 +30,9 @@ local Screens = {}
 
 local Look = table.freeze({
 	GOAL_TOP = 0.13,
+	-- With the waves counted, its middle this far under the screen's top instead, px at 1080: clear of the wave plate and
+	-- its ring (HudController/Wave).
+	GOAL_UNDER_PLATE = 162,
 	GOAL_WORD = 34,
 	GOAL_TAG = 20,
 	GOAL_NOTE = 24,
@@ -137,7 +140,10 @@ function Screens.Goal(key: () -> Enum.KeyCode?, padKey: () -> Enum.KeyCode?): TG
 				create("Frame")({
 					Name = "Goal",
 					AnchorPoint = Vector2.new(0.5, 0.5),
-					Position = UDim2.fromScale(0.5, Look.GOAL_TOP),
+					Position = function()
+						if not TutorialCore.COUNTS_WAVES then return UDim2.fromScale(0.5, Look.GOAL_TOP) end
+						return UDim2.new(0.5, 0, 0, math.round(Look.GOAL_UNDER_PLATE * HudScreen.Scale()))
+					end,
 					Size = UDim2.fromOffset(520, 64),
 					BackgroundTransparency = 1,
 					Visible = function()

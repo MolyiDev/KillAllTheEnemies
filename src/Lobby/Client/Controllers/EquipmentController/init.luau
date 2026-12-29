@@ -49,6 +49,7 @@ local Outfits = require(script.Locker.Outfits)
 local Sections = require(script.Locker.Sections)
 local classAvatar = require(script.Parent.Parent.Utils.classAvatar)
 local dressingRoom = require(script.Parent.Parent.Utils.dressingRoom)
+local lobbyGuide = require(script.Parent.Parent.Utils.lobbyGuide)
 local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 local Types = require(script.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
@@ -999,9 +1000,11 @@ local function startGuide(item: any, stage: number, page: string, isBench: boole
 	end))
 end
 
--- Starts the lesson for whoever is owed it, as the classes screen comes up or turns to tab `page`.
+-- Starts the lesson for whoever is owed it, as the classes screen comes up or turns to tab `page`. Never over the
+-- lobby's tutorial, on this screen too for the Decoy's level: each let only its own press through, so none worked
+-- (whoever killed a boss with a friend before it). GearLeadController leads them back to this one after it.
 local function teach(page: string)
-	if guide or not EquipmentController.IsLessonOwed() then return end
+	if guide or vide.untrack(lobbyGuide.IsOn) or not EquipmentController.IsLessonOwed() then return end
 	local stage = state.GuideStage()
 	startGuide(lessonPiece(stage), stage, page)
 end

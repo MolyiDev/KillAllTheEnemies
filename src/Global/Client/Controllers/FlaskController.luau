@@ -25,6 +25,7 @@ local flaskMotion = require(script.Parent.Parent.Utils.flaskMotion)
 local bodyFit = require(script.Parent.Parent.Utils.bodyFit)
 local jointWrites = require(script.Parent.Parent.Utils.jointWrites)
 local gunGrips = require(script.Parent.Parent.Utils.gunGrips)
+local wholeTool = require(script.Parent.Parent.Utils.wholeTool)
 local wornLooks = require(script.Parent.Parent.Utils.wornLooks)
 local FlaskCore = require(ReplicatedStorage.GlobalShared.Core.FlaskCore)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
@@ -144,8 +145,8 @@ local fadingVoices: { TVoice } = {}
 -- ================================================================ Building
 
 local function newHeld(character: Model, tool: Tool, gun: TData.TGun): THeld?
-	local handle = tool:FindFirstChild("Handle")
-	if not handle or not handle:IsA("BasePart") then return nil end
+	local handle = wholeTool(tool)
+	if not handle then return nil end
 	local torso = character:FindFirstChild("Torso") :: BasePart?
 	local byName: { [string]: BasePart } = {}
 	local rests: { [BasePart]: number } = {}

@@ -202,6 +202,12 @@ function TitleText.DrawnSize(entry: TitlesCore.TTitle, textSize: number): number
 	return math.round(textSize * share * fit)
 end
 
+-- How far the middle of `entry`'s letters stands under its box's, in px at a TextSize of 100.
+local function inkMiddle(entry: TitlesCore.TTitle): number
+	local ink = TitleInk[entry.Id]
+	return if ink then ink.Middle else 0
+end
+
 -- The height of `entry`'s crest for a caller's `textSize`, and the room it takes before the word; 0 without one.
 local function crestOf(entry: TitlesCore.TTitle, textSize: number, isBare: boolean?): (number, number)
 	if not entry.Look.Crest or isBare then return 0, 0 end
@@ -937,7 +943,8 @@ function TitleText.Build(spec: TSpec, props: { [any]: any }?): TextLabel
 					return math.min(Tune.CREST_HALO * (0.75 + 0.25 * breath) + lit, 1)
 				end,
 			}, {
-				Position = UDim2.new(0, crest / 2 - room, 0.5, 0),
+				-- On the middle of the letters, not of their box: each font sets its own at another height in it.
+				Position = UDim2.new(0, crest / 2 - room, 0.5, math.round(inkMiddle(entry) * size / 100)),
 				ZIndex = 6,
 			})
 		)

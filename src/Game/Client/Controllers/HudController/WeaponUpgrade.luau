@@ -115,7 +115,7 @@ local function flight(state: Types.THudState, from: () -> UDim2, size: number, t
 	})
 end
 
--- The ring the gun throws as it lands in the hands: round, thinning as it opens.
+-- The ring the gun throws as it lands in the hands: square, as every echo of the UI, thinning as it opens.
 local function landing(state: Types.THudState): Frame
 	local opened = vide.derive(function(): number
 		return Motion.Progress(since(state), 0, Timing.RING, Timing.FLIGHT)
@@ -137,7 +137,7 @@ local function landing(state: Types.THudState): Frame
 			local t = opened()
 			return t > 0 and t < 1
 		end,
-		create("UICorner")({ CornerRadius = UDim.new(0.5, 0) }),
+		create("UICorner")({ CornerRadius = UDim.new(0, 6) }),
 		create("UIStroke")({
 			Color = Color3.new(1, 1, 1),
 			Thickness = function()

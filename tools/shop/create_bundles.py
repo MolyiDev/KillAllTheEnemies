@@ -13,16 +13,15 @@ One already on Roblox is found by its name and its id used, never a second made;
 run, as somebody set it by hand, unless --reprice names it. Each id is written the moment it exists. A create is never
 sent twice: if one times out it may still have gone through, so run again and it is found by name.
 
-Costs no Robux. The key is ROBLOX_OPEN_CLOUD_KEY (.env's, else the environment's) with the scopes game-pass:read,
+Costs no Robux. A change takes the live key, whose password the user types (tools/live_key.py: run it through
+ask-terminal); a dry run reads with ROBLOX_OPEN_CLOUD_KEY. The scopes are game-pass:read,
 game-pass:write, developer-product:read and developer-product:write on the universe; it is never printed. Free trials
 stay off: during one UserOwnsGamePassAsync says the pass is owned, and ShopService gives a pass's contents for good.
 """
 
 import argparse
 import json
-import os
 import re
-import shlex
 import sys
 import time
 import urllib.error
@@ -30,6 +29,9 @@ import urllib.parse
 import urllib.request
 import uuid
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import live_key  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 SHOP = ROOT / "src/Global/Shared/Core/ShopCore.luau"
@@ -61,17 +63,9 @@ BUNDLES = {
 }
 
 
-def api_key():
-    # This repo's .env first: the shell's own variable can be another game's key, which answers 403 here.
-    env = ROOT / ".env"
-    for line in env.read_text().splitlines() if env.exists() else []:
-        match = re.match(r"\s*(?:export\s+)?ROBLOX_OPEN_CLOUD_KEY\s*=\s*(.*)", line)
-        if match:
-            return shlex.split(match[1], comments=True)[0]
-    value = os.environ.get("ROBLOX_OPEN_CLOUD_KEY")
-    if value:
-        return value
-    raise SystemExit("Missing ROBLOX_OPEN_CLOUD_KEY")
+def api_key(is_changing):
+    key = live_key.for_live() if is_changing else live_key.everyday()
+    return key or sys.exit("Missing ROBLOX_OPEN_CLOUD_KEY in .env")
 
 
 def request(url, key, body=None, content_type=None, method=None):
@@ -243,7 +237,7 @@ def main():
         enum_id(PASSES, name), enum_id(PRODUCTS, f"Gift{name}")
         plan.append((name, title, robux, description, picture("pass", BUNDLES[name]), picture("gift", BUNDLES[name])))
 
-    key = api_key()
+    key = api_key((args.create or is_changing) and not args.dry)
     passes = listed(PASS_API, "gamePasses", key)
     products = listed(PRODUCT_API, "developerProducts", key)
     for name, title, robux, description, pass_image, gift_image in plan:

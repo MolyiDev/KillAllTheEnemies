@@ -5,7 +5,7 @@
 -- before the run is paid; that a boss with no rest to come leaves them where it fell. Run after changing any of the three
 -- or a map's stall:
 --
---   lune run tools/lune/bosschests.luau "$PWD" <map.rbxm> [out.json]      (out.json: the floor and what stands, to draw)
+--   [STAGE=1] lune run tools/lune/bosschests.luau "$PWD" <map.rbxm> [out.json]      (out.json: the floor and what stands, to draw)
 local fs = require("@lune/fs")
 local process = require("@lune/process")
 local roblox = require("@lune/roblox")
@@ -14,9 +14,36 @@ local H = require("./harness")(process.args[1])
 local floorsOf = require("../maps/floors")
 
 local Vector3, CFrame = roblox.Vector3, roblox.CFrame
-local NEAR = 45
 local DT = 1 / 20
 local map = floorsOf.Read(process.args[2])
+-- STAGE=1 to 5: on the ground of that stage after wave 20 (DeepService/Ground), the lava on it.
+local STAGE = tonumber(process.env.STAGE)
+-- From the third stage on lava takes a quarter of the floor: what holds is one each, dry, clear and in a walk's reach, not the
+-- row before the shop.
+local IS_CUT = STAGE ~= nil and STAGE >= 3
+local NEAR = if IS_CUT then 60 else 45
+local isLavaNear: ((number, number, number) -> boolean)? = nil
+if STAGE then
+	H.StubService("Workspace", {
+		FindFirstChild = function()
+			return map
+		end,
+	})
+	H.Env.Instance = roblox.Instance
+	local DeepCore = H.require("ReplicatedStorage/Shared/Core/DeepCore")
+	local Ground = H.require("ServerScriptService/Server/Services/DeepService/Ground")
+	local Lava = H.require("ServerScriptService/Server/Services/DeepService/Lava")
+	local raw, made = DeepCore.Raw(map.Name, STAGE)
+	assert(raw and made == STAGE, `{map.Name} has no stage {STAGE}`)
+	local field = DeepCore.Field(map.Name, STAGE)
+	local ground = Ground.New()
+	assert(Ground.Plan(ground, raw, field, true) == 0, "rows not on the map")
+	Ground.Step(ground, math.huge)
+	H.Env.Instance = nil
+	isLavaNear = function(x: number, z: number, radius: number): boolean
+		return Lava.IsNear(field, x, z, radius)
+	end
+end
 
 -- A service nothing here asks anything of: whatever is read of it can be called.
 local loose
@@ -212,6 +239,7 @@ H.Stub(
 	})
 )
 local mapRoom = H.require("ServerScriptService/Server/Utils/mapRoom")
+if isLavaNear then mapRoom.SetLava(isLavaNear) end
 local ArenaCore = H.require("ReplicatedStorage/Shared/Core/ArenaCore")
 local PodCore = H.require("ReplicatedStorage/Shared/Core/PodCore")
 local NavService = H.require(S .. "NavService")
@@ -318,6 +346,7 @@ end
 
 -- A squad's stand as one arc: the same walk from the opening, evenly apart, each facing it, come down one after another along it.
 local function checkArc(front, what: string)
+	if IS_CUT then return end
 	for index, chest in placed do
 		if #placed < 2 then break end
 		check(math.abs(flat(chest.Feet, front) - flat(placed[1].Feet, front)) < 0.1, `{what}: the same walk each`)
@@ -506,18 +535,26 @@ local function rest(size: number, what: string, isTight: boolean)
 		end
 	end
 	ChestsService.OpenRest(front, podOf)
-	local took = 0
-	for _ = 1, 1200 do
+	local took, all, steps = 0, 0, 0
+	-- A minute of it, or until they are down: a slice is real time, and a busy PC does less in one.
+	while steps < 1200 or (#placed < size and steps < 12000) do
 		local began = os.clock()
 		run(DT)
-		took = math.max(took, (os.clock() - began) * 1000)
+		steps += 1
+		local spent = (os.clock() - began) * 1000
+		took = math.max(took, spent)
+		if #placed < size then
+			all += spent
+		end
 	end
 	local far = {}
 	for _, chest in placed do
 		table.insert(far, string.format("%.0f", flat(chest.Feet, front)))
 	end
 	print(
-		`{what} {size}: {table.concat(far, ", ")} studs from the stall's opening ({math.round(took)} ms to find, lune)`
+		`{what} {size}: {table.concat(far, ", ")} studs from the stall's opening ({math.round(all)} ms to find, {math.round(
+			took
+		)} in one step, lune)`
 	)
 	check(#placed == size, `{what} {size}: one a player ({#placed})`)
 	if isTight then
@@ -588,6 +625,19 @@ local function owe(size: number)
 	run(3)
 end
 local far = Vector3.new(5000, 0, 5000)
+-- Until they are all down: the look for their places is cut in slices of real time, so a busy PC takes it more of the clock.
+-- What the looks cost altogether is said at the end.
+local looks, longestLook = 0, 0
+local function land(size: number)
+	run(3.7)
+	local began, since = os.clock(), TimeCore.GameClock
+	while #placed < size and TimeCore.GameClock - since < 60 do
+		run(DT)
+	end
+	looks += 1
+	longestLook = math.max(longestLook, os.clock() - began)
+	run(4)
+end
 for size = 1, 4 do
 	-- With everybody away: the spots they take.
 	owe(size)
@@ -595,7 +645,7 @@ for size = 1, 4 do
 		put(player, far)
 	end
 	openShop(size)
-	run(8)
+	land(size)
 	local spots = {}
 	for _, chest in placed do
 		table.insert(spots, chest.Feet)
@@ -616,7 +666,7 @@ for size = 1, 4 do
 			put(player, at[index])
 		end
 		local front = openShop(size)
-		run(8)
+		land(size)
 		check(#placed == size, `{size} {what}: one each ({#placed})`)
 		local away, off = 0, math.huge
 		for _, chest in placed do
@@ -632,7 +682,7 @@ for size = 1, 4 do
 			)
 		)
 		check(off >= 15.9, `{size} {what}: {off} off a body`)
-		check(away <= 61, `{size} {what}: {away} from the shop`)
+		check(away <= (if IS_CUT then 66 else 61), `{size} {what}: {away} from the shop`)
 		checkArc(front, `{size} {what}`)
 		closeShop()
 	end
@@ -659,7 +709,7 @@ for size = 1, 4 do
 			local moved = flat(chest.Feet, spots[index])
 			if index == 2 and isStaying then
 				print(string.format("%s: it moved %.0f studs", what, moved))
-				check(moved < 20, `{what}: moved {moved}`)
+				check(moved < (if IS_CUT then 30 else 20), `{what}: moved {moved}`)
 			else
 				check(moved < 0.1, `{what}: {index} moved {moved}`)
 			end
@@ -670,6 +720,7 @@ for size = 1, 4 do
 		closeShop()
 	end
 end
+print(`the longest of {looks} looks: {math.round(longestLook * 1000)} ms in all (lune)`)
 -- A map with no floor known has none by its owner's feet either.
 owe(1)
 ArenaCore.Nav = nil

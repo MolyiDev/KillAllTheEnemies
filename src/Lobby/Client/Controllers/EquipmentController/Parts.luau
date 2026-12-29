@@ -330,7 +330,7 @@ function Parts.Picture(id: () -> number, spec: { [any]: any }, props: { [any]: a
 		Name = "Aura",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromScale(0.86, 0.86),
+		Size = UDim2.fromScale(1, 1),
 		ImageColor3 = function()
 			local color = if type(tint) == "function" then tint() else tint or Palette.White
 			local _, own = whitePicture()

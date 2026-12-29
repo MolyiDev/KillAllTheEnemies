@@ -9,6 +9,7 @@
 -- any burst does; the rest is the warning's own and stays out of it, as a warning is the hitbox.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
+local deepLamps = require(script.Parent.deepLamps)
 local thrownPieces = require(script.Parent.Parent.Parent.GlobalClient.Utils.thrownPieces)
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
 local scaledEmitters = require(script.Parent.Parent.Parent.GlobalClient.Utils.scaledEmitters)
@@ -375,7 +376,7 @@ local function flashLight(color: Color3, position: Vector3, radius: number)
 	light.Color = color
 	light.Range = math.clamp(radius * Tune.LIGHT_RANGE_PER_RADIUS, Tune.LIGHT_RANGE_LEAST, Tune.LIGHT_RANGE_MAX)
 	light.Brightness = Tune.LIGHT_BRIGHTNESS
-	light.Enabled = true
+	deepLamps.Turn(light, true, true)
 	slot.OffAt = now + Tune.LIGHT_SECONDS
 end
 
@@ -493,7 +494,7 @@ function telegraphFx.BeginFrame(scale: number)
 		if not light.Enabled then continue end
 		local left = slot.OffAt - now
 		if left <= 0 then
-			light.Enabled = false
+			deepLamps.Turn(light, false, true)
 			continue
 		end
 		light.Brightness = Tune.LIGHT_BRIGHTNESS * left / Tune.LIGHT_SECONDS

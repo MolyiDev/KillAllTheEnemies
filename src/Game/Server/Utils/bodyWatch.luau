@@ -99,7 +99,7 @@ local function rateAt(nav: ArenaCore.TNavGrid, root: BasePart, feet: vector): (n
 	end
 
 	air = math.min(air, over)
-	if air <= Tune.PIECE_HIGH and not mapRoom.IsFree(feet, Tune.FEET.X) then return 0, false end
+	if air <= Tune.PIECE_HIGH and mapRoom.IsHeldBy("", feet, Tune.FEET.X) then return 0, false end
 	-- With nothing under it at all (a ride over a pit), how high it is cannot be told.
 	return if air > Tune.HIGH and air < math.huge then Tune.FAR_RATE else Tune.LOW_RATE, false
 end

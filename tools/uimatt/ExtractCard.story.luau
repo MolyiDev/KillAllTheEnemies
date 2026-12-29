@@ -7,6 +7,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
+local escapeWords = require(StarterPlayer.StarterPlayerScripts.Client.Utils.escapeWords)
 local BakedLooks = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.BakedLooks)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
@@ -17,15 +18,15 @@ local extractedPanel = require(StarterPlayer.StarterPlayerScripts.Client.Utils.e
 -- Group-owned pictures and gloss pages 403 offline: each from its file.
 local ASSETS = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/"
 local PAGE_IDS = {
-	"121967489305929",
+	"85673167496481",
 	"96140807370315",
-	"96393459110463",
+	"81313763264652",
 	"97937910191948",
 	"136796484204697",
 	"84093583395783",
 	"124492245905449",
 	"110939464584434",
-	"136666707796371",
+	"71967892150721",
 	"106001678436389",
 	"94213135048917",
 	"73715466579800",
@@ -88,6 +89,7 @@ return {
 	controls = {
 		Moment = {
 			"Extracted",
+			"Escaped",
 			"ArmorWon",
 			"ArmorLast",
 			"NoMission",
@@ -107,6 +109,8 @@ return {
 		swapAll(stage)
 		extractedPanel.Host = stage
 		local moment = props.controls.Moment()
+		-- The same where a run goes on past wave 20 (Utils/escapeWords).
+		escapeWords.IsOn = moment == "Escaped"
 		local close
 		if moment == "Tutorial" then
 			-- Data/Missions/Crystals' fields the panel reads (a story cannot require DataCore), its picture from its file.

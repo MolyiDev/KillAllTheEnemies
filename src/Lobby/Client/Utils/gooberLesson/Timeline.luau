@@ -1,6 +1,7 @@
 -- What is still to come in a lesson of GOOBER's, each at its moment in seconds since the lesson began. All of it waits, and
 -- comes that much later, while the lesson is held (its skip asked about).
-type TCue = { At: number, Run: () -> () }
+-- `IsAfter`: put in once the hold was over, before the lesson stepped again (what its skip starts), so already on time.
+type TCue = { At: number, Run: () -> (), IsAfter: boolean }
 
 export type TTimeline = {
 	On: (at: number, run: () -> ()) -> (),
@@ -25,7 +26,7 @@ function Timeline.New(isHeld: () -> boolean): TTimeline
 		while index > 1 and cues[index - 1].At > at do
 			index -= 1
 		end
-		table.insert(cues, index, { At = at, Run = run })
+		table.insert(cues, index, { At = at, Run = run, IsAfter = heldSince ~= nil and not isHeld() })
 	end
 
 	function timeline.Drop(run: () -> ())
@@ -46,8 +47,11 @@ function Timeline.New(isHeld: () -> boolean): TTimeline
 		local from = heldSince
 		if from then
 			heldSince = nil
-			for _, cue in cues do
-				cue.At += t - from
+			-- In order again: those put in since have not moved.
+			local waiting = table.clone(cues)
+			table.clear(cues)
+			for _, cue in waiting do
+				timeline.On(if cue.IsAfter then cue.At else cue.At + t - from, cue.Run)
 			end
 		end
 		-- Taken first: what it runs may add more, or clear the rest.

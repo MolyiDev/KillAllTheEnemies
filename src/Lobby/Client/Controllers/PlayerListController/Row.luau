@@ -1,10 +1,10 @@
 --!nonstrict
--- One player's row on the list: their head, name (a crown for VIP, busts for a friend), level and Gems, and this
--- player's own row tinted pink with a line down its edge. It is dealt in with the board's wave and its numbers count
--- up; a player joining opens a slot with a flash and one green ring, one leaving fades and their slot closes; a climb
--- lifts it over the rows it passes, a climb or a level risen sends the light across it, a level stamps down, Gems
--- roll. Pressed, another player's row opens a drawer: ADD FRIEND and INSPECT, Roblox's own prompts. Nothing is decided
--- here.
+-- One player's row on the list: their head, name (before it an owner's or a YouTuber's mark, a crown for VIP or busts
+-- for a friend, then a donor's bill), level and Gems, and this player's own row tinted pink with a line down its edge.
+-- It is dealt in with the board's wave and its numbers count up; a player joining opens a slot with a flash and one
+-- green ring, one leaving fades and their slot closes; a climb lifts it over the rows it passes, a climb or a level
+-- risen sends the light across it, a level stamps down, Gems roll. Pressed, another player's row opens a drawer: ADD
+-- FRIEND and INSPECT, Roblox's own prompts. Nothing is decided here.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
@@ -18,6 +18,7 @@ local TextFit = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextF
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Parts = require(script.Parent.Parts)
 local Types = require(script.Parent.Types)
+local DonationsCore = require(ReplicatedStorage.GlobalShared.Core.DonationsCore)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
 local create = vide.create
@@ -303,12 +304,24 @@ function Row.Build(
 		if entry.Gems() <= entry.GemsFrom() then return 0 end
 		return Motion.Bump(Progress(now(), entry.GemsAt(), Timing.GEMS_PUNCH))
 	end)
-	local hasBadge = derive(function(): boolean
-		return entry.IsVip() or entry.IsFriend()
+	local isDonor = derive(function(): boolean
+		return entry.DonorTier() > 0
 	end)
-	-- The name starts after the badge when there is one, and ends short of the level column.
+	-- The badge's picture, nil for none. A friend's busts give way to all else, a donor's bill too: the name needs the room.
+	local badge = derive(function(): string?
+		local mark = entry.Mark()
+		if mark then return mark.Icon end
+		if entry.IsVip() then return EIcons.Crown end
+		return if entry.IsFriend() and not isDonor() then EIcons.Friends else nil
+	end)
+	-- A donor's bill stands after the badge, or in its place with none.
+	local donorX = derive(function(): number
+		return Layout.NAME_X + if badge() then Layout.BADGE + Layout.DONOR_GAP else 0
+	end)
+	-- The name starts after both, and ends short of the level column.
 	local nameX = derive(function(): number
-		return Layout.NAME_X + if hasBadge() then Layout.BADGE + Layout.BADGE_GAP else 0
+		if isDonor() then return donorX() + Layout.DONOR + Layout.BADGE_GAP end
+		return Layout.NAME_X + if badge() then Layout.BADGE + Layout.BADGE_GAP else 0
 	end)
 	local isPicked = derive(function(): boolean
 		return state.Picked() == entry.UserId
@@ -421,18 +434,36 @@ function Row.Build(
 		}),
 		Lettered.Picture({
 			Name = "Badge",
-			Picture = function()
-				return if entry.IsVip() then EIcons.Crown else EIcons.Friends
-			end,
+			Picture = badge,
 			Longest = Layout.BADGE,
 			LetterSize = Layout.NAME_TEXT,
 			Weight = Lettered.GLYPH_WEIGHT,
 			Color = Palette.Lavender,
 			AnchorPoint = Vector2.new(0, 0.5),
 			Position = UDim2.new(0, Layout.NAME_X, 0.5, 0),
-			Visible = hasBadge,
+			Visible = function()
+				return badge() ~= nil
+			end,
 			ZIndex = 4,
 		}),
+		-- Built for a donor alone: few are.
+		vide.show(isDonor, function()
+			return Lettered.Picture({
+				Name = "Donor",
+				Picture = function()
+					return DonationsCore.TIERS[math.max(entry.DonorTier(), 1)].Picture
+				end,
+				Longest = Layout.DONOR,
+				LetterSize = Layout.NAME_TEXT,
+				Weight = Lettered.GLYPH_WEIGHT,
+				Color = Palette.Green,
+				AnchorPoint = Vector2.new(0, 0.5),
+				Position = function()
+					return UDim2.new(0, donorX(), 0.5, 0)
+				end,
+				ZIndex = 4,
+			})
+		end),
 		Lettered.Words({
 			Name = "Name",
 			AnchorPoint = Vector2.new(0, 0.5),

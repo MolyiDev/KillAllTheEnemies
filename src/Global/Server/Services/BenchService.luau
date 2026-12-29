@@ -191,7 +191,7 @@ local SHOWS: { [string]: (player: Player) -> () } = {
 		Server.DailyRewards.Claimed.Fire(player, 7, 1000, EWeaponsIds.Ak47)
 	end,
 	AfkPaid = function(player)
-		Server.Afk.Paid.Fire(player, 100, 50)
+		Server.Afk.Paid.Fire(player, 100, 50, true)
 	end,
 }
 

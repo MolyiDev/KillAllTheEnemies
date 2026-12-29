@@ -809,9 +809,9 @@ type TAct = {
 	Walks: { TWalk }?,
 	Keep: { { number } }?,
 	Hands: { THand }?,
-	-- Its right hand's fingers, put on in the first of these: { seconds, shape, the wrist's turn ({ twist, bend, tilt }, fingerHands'), rate }. Only who
-	-- makes a sign that is nothing without them has any (Mira's V): everybody else's arms are plain.
-	Fingers: { { any } }?,
+	-- Its right hand's fingers, put on in the first of these. Only who makes a sign that is nothing without them has any
+	-- (Mira's V): everybody else's arms are plain.
+	Fingers: { fingerHands.TBeat }?,
 	Laughs: { { number } }?,
 	Breath: { number },
 	Style: string,
@@ -819,7 +819,6 @@ type TAct = {
 }
 local ARM_R, ARM_L = 3, 4
 -- A wrist as the arm has it.
-local NO_TURN = table.freeze({ 0, 0, 0 })
 -- The fist bump's hands: on their way as the moment opens, together at BEATS.BUMP, knocked back off each other.
 local function bumped(): Curve.TKeys
 	return {
@@ -1059,8 +1058,13 @@ local ACTS: { [string]: TAct } = {
 		},
 		Laughs = { timed(1.15, 0.5, 0.02), timed(4.45, 0.8, 0.04), timed(6.2, 0.7, 0.02) },
 		Fingers = {
-			timed(BEATS.WOUND, "Fist"),
-			timed(BEATS.V - 0.1, "Scissors", { -1.5, 0, 0 }),
+			timed(BEATS.WOUND, "Rock", 30, 0, 0, 0.5),
+			timed(BEATS.V - 0.12, "Vee", 30, -1.2, -0.45, 0.5),
+			-- Snipped twice at the lens, and wide open well before the flash.
+			timed(6.02, "Snip", 44, -1.2, -0.45, 0.7),
+			timed(6.12, "Vee", 34, -1.2, -0.45, 0.55),
+			timed(6.28, "Snip", 44, -1.2, -0.45, 0.7),
+			timed(6.38, "Vee", 30, -1.2, -0.45, 0.5),
 		},
 		Breath = { 0.32, 0.8, 3.1 },
 		Style = "March",
@@ -1366,17 +1370,6 @@ local function newBody(model: Model, folder: Folder, frame: CFrame): Commander.T
 	return body
 end
 
--- `hand` in the shape and turn `entry` (a TAct's Fingers) says, sprung or at once.
-local function shapeHand(hand: fingerHands.THand, entry: { any }, isAtOnce: boolean?)
-	local turn = entry[3] or NO_TURN
-	if isAtOnce then
-		fingerHands.Set(hand, entry[2])
-	else
-		fingerHands.Pose(hand, entry[2], entry[4])
-	end
-	fingerHands.Turn(hand, turn[1], turn[2], turn[3], isAtOnce)
-end
-
 -- The mask ready to hang from a fist: its Grip anchored and moved, everything else riding it on its welds.
 local function newTrophy(model: Model, folder: Folder): TTrophy?
 	local grip = model.PrimaryPart
@@ -1631,7 +1624,10 @@ local function begin(photo: TPhoto)
 		photo.Targets[name] = table.clone(start)
 	end
 	local hand = photo.Hand
-	if hand then hand.Model.Parent = nil end
+	if hand then
+		hand.Model.Parent = nil
+		fingerHands.Turn(hand, 0, 0, true)
+	end
 	local trophy = photo.Trophy
 	if trophy then
 		trophy.Swing, trophy.SwingSpeed = Vector3.zero, Vector3.zero
@@ -1696,7 +1692,7 @@ for name, acting in ACTS do
 			local hand = photo.Hand
 			if not hand then return end
 			if k == 1 then hand.Model.Parent = photo.Bodies[name].Model end
-			shapeHand(hand, entry, k == 1)
+			fingerHands.Act(hand, entry, k == 1)
 		end)
 	end
 	local index = acting.Index
@@ -2031,6 +2027,11 @@ function Photo.New(set: CFrame, cast: TCast, pause: (() -> ())?): TPhoto
 				end
 			end
 			putHands(photo, name, body, parts)
+			-- Her hand has no wrist: its twist is the arm rolled about its own length.
+			local hand = photo.Hand
+			if hand and name == "Mira" then
+				parts[ARM_R] *= CFrame.Angles(0, fingerHands.RollOf(hand), 0)
+			end
 			plant(name, body, parts, kept, feet, went)
 		end)
 	end

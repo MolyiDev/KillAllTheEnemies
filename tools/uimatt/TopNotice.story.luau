@@ -62,6 +62,12 @@ return {
 			local state = {
 				Now = now,
 				Scale = source(1),
+				-- A phone's top bar, lower than the Gems counter's row: the card at its least top.
+				TopInset = source(159),
+				IsBare = source(false),
+				IsCovered = source(false),
+				TopbarRoom = source(0),
+				TopbarRoomRight = source(0),
 				Notice = source({ Kind = kind, Text = text }),
 				NoticeAt = source(if moment == "All" then start - 10 else start + 0.2),
 				NoticeAskedAt = source(if moment == "Again" then start + 1 else -math.huge),
@@ -85,7 +91,9 @@ return {
 					Position = UDim2.fromOffset(0, if moment == "All" then 20 + (index - 1) * 140 else 58),
 					Size = UDim2.new(1, 0, 0, 140),
 					BackgroundTransparency = 1,
-					TopNotice.Build(stateOf(line[1], line[2])),
+					TopNotice.Build(stateOf(line[1], line[2]), function(): number
+						return 0
+					end),
 				})
 			)
 		end

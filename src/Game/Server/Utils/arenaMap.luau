@@ -23,6 +23,8 @@ local stallPieces: { [string]: CFrame }? = nil
 -- The places the map keeps for what comes down to it (tools/maps/places.luau): each one's middle on the floor, turned as what
 -- stands there, by its name. Empty on a map that keeps none.
 local places: { [string]: CFrame } = {}
+-- Those of the upgrade pod's given up: the ground is no longer there (DeepService).
+local givenUp: { [string]: true } = {}
 -- How far from there the stall and the pods before it are set up now (MoveStall).
 local stallBy = Vector3.zero
 -- Whether what comes to them drills in through a roof and out through the floor (tools/maps/bores.luau).
@@ -173,6 +175,24 @@ end
 function arenaMap.PlaceOf(name: string): CFrame?
 	local frame = places[name]
 	return if frame and isPod(name) then frame + stallBy else frame
+end
+
+-- The upgrade pod's places of these names are given up from now on, and all others open again (none: every one is).
+function arenaMap.GiveUp(names: { string })
+	for name in givenUp do
+		if table.find(names, name) then continue end
+		givenUp[name] = nil
+		local frame = places[name]
+		if frame then hold(`Place{name}`, frame.Position, UPGRADE_RADIUS, UPGRADE_REACH) end
+	end
+	for _, name in names do
+		givenUp[name] = true
+		mapRoom.Free(`Place{name}`)
+	end
+end
+
+function arenaMap.IsGivenUp(name: string): boolean
+	return givenUp[name] == true
 end
 
 -- Whether what comes to the map's places drills through its roof: it can come nowhere else.

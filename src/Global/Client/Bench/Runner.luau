@@ -6,6 +6,7 @@ local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local ScriptContext = game:GetService("ScriptContext")
 local Stats = game:GetService("Stats")
 local GraphicsQualityController =
 	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GraphicsQualityController)
@@ -34,10 +35,16 @@ local Tune = table.freeze({
 	NOTHING_SECONDS = 4,
 	-- The base case comes again after so many others.
 	BASE_EVERY = 14,
+	-- The different script errors a case's result carries, each cut to so many letters.
+	FAULTS = 5,
+	FAULT_LETTERS = 160,
 })
 
 Runner.IsRunning = false
 local isStopping = false
+-- The client's script errors since the case began, how many times each: a thing that broke draws nothing, and its case
+-- would pass for a light one.
+local faults: { [string]: number } = {}
 
 local function say(kind: string, what: any)
 	local line = HttpService:JSONEncode(what)
@@ -128,6 +135,7 @@ end
 
 local function runCase(case: Types.TCase, pass: number): any
 	local record: any = { Case = case.Name, Pass = pass, IsBase = case.IsBase, Phases = {} }
+	table.clear(faults)
 	local isOk, err = pcall(function()
 		local why = if case.Before then case.Before() else nil
 		if why then
@@ -158,6 +166,7 @@ local function runCase(case: Types.TCase, pass: number): any
 		reading.Hitch = profiles[`{reading.Phase} hitch`]
 	end
 	task.wait(Tune.REST_SECONDS)
+	if next(faults) then record.Faults = table.clone(faults) end
 
 	return rounded(record)
 end
@@ -303,6 +312,14 @@ function Runner.Run(cases: { Types.TCase }, filter: string, finish: () -> (), ma
 		label.Text = `BENCH: NOTHING IS CALLED "{filter}"`
 		task.wait(Tune.NOTHING_SECONDS)
 	end
+	local listening = ScriptContext.Error:Connect(function(message: string)
+		local short = string.sub(message, 1, Tune.FAULT_LETTERS)
+		local known = 0
+		for _ in faults do
+			known += 1
+		end
+		if faults[short] or known < Tune.FAULTS then faults[short] = (faults[short] or 0) + 1 end
+	end)
 	local count = 0
 	for index, turn in turns do
 		if isStopping then break end
@@ -314,6 +331,7 @@ function Runner.Run(cases: { Types.TCase }, filter: string, finish: () -> (), ma
 		say("RESULT", brief(record))
 	end
 
+	listening:Disconnect()
 	pcall(finish)
 	gui:Destroy()
 	Runner.IsRunning = false

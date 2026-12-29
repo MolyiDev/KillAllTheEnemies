@@ -251,6 +251,7 @@ local function keptFloor(random: Random): vector?
 			local _, node = floorNear(nav, floor.x, floor.y, floor.z)
 			if node ~= ArenaCore.NO_NODE then path = nearestPath(node) end
 		end
+		if arenaMap.IsGivenUp(`Upgrade{index}`) then continue end
 		if index == lastKept or mapRoom.IsHeldBy("MegaDrill", floor, KEPT_ROOM) then continue end
 		spare = index
 		if path >= Tune.NEAR_MIN then table.insert(open, { Index = index, Path = path }) end

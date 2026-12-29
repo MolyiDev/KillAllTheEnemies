@@ -28,6 +28,7 @@ local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local LeaderboardsCore = require(ReplicatedStorage.GlobalShared.Core.LeaderboardsCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
+local Hud = require(script.Parent.Parent.LobbyController.Hud)
 local Backdrop = require(script.Parent.Backdrop)
 local Motes = require(script.Parent.Motes)
 local Parts = require(script.Parent.Parts)
@@ -50,9 +51,9 @@ local lerp = Motion.Lerp
 -- Design px on his 1920 x 1080 screen.
 local Layout = table.freeze({
 	DESIGN = Vector2.new(1920, 1080),
-	-- The receipt is centred in the screen below this: the HUD's Gems counter reaches 78 down (LobbyController's
-	-- Hud.Layout, COUNTER_MIDDLE 44 and its + square 67 tall), and the Gems land in it, so it stays in sight.
-	TOP_CLEAR = 84,
+	-- The receipt is centred in the screen below this: the HUD's Gems counter and its brackets, at a phone's
+	-- scale (the page's own; a PC's is smaller). The Gems land in it, so it stays in sight.
+	TOP_CLEAR = Hud.TOP_ROW_BOTTOM + Components.BRACKET.OUTSET,
 	-- A receipt taller than the room under the counter (a bundle's card and five lines) is shrunk whole to fit, this
 	-- far from both ends.
 	FIT_MARGIN = 16,

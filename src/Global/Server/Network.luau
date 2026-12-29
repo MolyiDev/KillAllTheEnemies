@@ -258,6 +258,7 @@ export type Server_Events_Player_Type = Player
 export type Server_Events_Vec_Type = Vector3
 export type Server_Chests_Player_Type = Player
 export type Server_Chests_Vec_Type = Vector3
+export type Server_Deep_Vec_Type = Vector3
 function SerdesFunctions.Client_Game_ReadEVENT_GameLoaded(): (nil)
 	return Value
 end
@@ -4334,6 +4335,19 @@ function SerdesFunctions.Server_Chests_WriteEVENT_ChestWarded(Value1: Vector3, V
 	buffer.writeu8(SendBuffer, BLOCK_START + 22, Value5 and 1 or 0)
 end
 
+function SerdesFunctions.Server_Deep_WriteEVENT_Told(Value1: number, Value2: number, Value3: Vector3, Value4: number): ()
+	-- Allocate BLOCK: 20 bytes
+	local BLOCK_START = Allocate(20)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 255)
+	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value1)
+	buffer.writeu16(SendBuffer, BLOCK_START + 2, Value2)
+	local Vector = Value3
+	buffer.writef32(SendBuffer, BLOCK_START + 4, Vector.X)
+	buffer.writef32(SendBuffer, BLOCK_START + 8, Vector.Y)
+	buffer.writef32(SendBuffer, BLOCK_START + 12, Vector.Z)
+	buffer.writef32(SendBuffer, BLOCK_START + 16, Value4)
+end
+
 if not RunService:IsRunning() then
 	local NOOP = function() end
 	local Returns = table.freeze({
@@ -6060,6 +6074,16 @@ if not RunService:IsRunning() then
 				FireExcept = NOOP
 			},
 			ChestWarded = {
+				Fire = NOOP,
+				FireAll = NOOP,
+				FireList = NOOP,
+				FireExcept = NOOP
+			},
+		},
+		Deep = {
+			Vec = {
+			},
+			Told = {
 				Fire = NOOP,
 				FireAll = NOOP,
 				FireList = NOOP,
@@ -18012,6 +18036,56 @@ local Returns = table.freeze({
 				FireExcept = function(Except: Player, Value1: Vector3, Value2: number, Value3: number, Value4: number, Value5: boolean): ()
 					Load()
 					SerdesFunctions.Server_Chests_WriteEVENT_ChestWarded(Value1, Value2, Value3, Value4, Value5)
+					local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
+					for _, Player in Players:GetPlayers() do
+						if Player == Except then
+							continue
+						end
+						Load(PlayersMap[Player])
+						local Position = Allocate(Size)
+						buffer.copy(SendBuffer, Position, Buffer, 0, Size)
+						table.move(Instances, 1, #Instances, #SendInstances + 1, SendInstances)
+						PlayersMap[Player] = Save()
+					end
+				end,
+			},
+		},
+		Deep = {
+			Vec = {
+			},
+			Told = {
+				Fire = function(Player: Player, Value1: number, Value2: number, Value3: Vector3, Value4: number): ()
+					Load(PlayersMap[Player])
+					SerdesFunctions.Server_Deep_WriteEVENT_Told(Value1, Value2, Value3, Value4)
+					PlayersMap[Player] = Save()
+				end,
+				FireAll = function(Value1: number, Value2: number, Value3: Vector3, Value4: number): ()
+					Load()
+					SerdesFunctions.Server_Deep_WriteEVENT_Told(Value1, Value2, Value3, Value4)
+					local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
+					for _, Player in Players:GetPlayers() do
+						Load(PlayersMap[Player])
+						local Position = Allocate(Size)
+						buffer.copy(SendBuffer, Position, Buffer, 0, Size)
+						table.move(Instances, 1, #Instances, #SendInstances + 1, SendInstances)
+						PlayersMap[Player] = Save()
+					end
+				end,
+				FireList = function(List: {Player}, Value1: number, Value2: number, Value3: Vector3, Value4: number): ()
+					Load()
+					SerdesFunctions.Server_Deep_WriteEVENT_Told(Value1, Value2, Value3, Value4)
+					local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
+					for _, Player in List do
+						Load(PlayersMap[Player])
+						local Position = Allocate(Size)
+						buffer.copy(SendBuffer, Position, Buffer, 0, Size)
+						table.move(Instances, 1, #Instances, #SendInstances + 1, SendInstances)
+						PlayersMap[Player] = Save()
+					end
+				end,
+				FireExcept = function(Except: Player, Value1: number, Value2: number, Value3: Vector3, Value4: number): ()
+					Load()
+					SerdesFunctions.Server_Deep_WriteEVENT_Told(Value1, Value2, Value3, Value4)
 					local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
 					for _, Player in Players:GetPlayers() do
 						if Player == Except then

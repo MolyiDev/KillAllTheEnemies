@@ -271,8 +271,17 @@
                 },
                 // The guns, for the weapons screen's cards and stage (as the Game place's, which says where they are
                 // made). Rojo's too.
+                // Each rarity by name, never the whole folder: Rojo walks all of a mapped folder before it starts, what it
+                // ignores too, and preview/ beside them is hundreds of folders on the hard disk (rsv and rmap hung on it).
                 "Guns": {
-                    "$path": "Assets/models/Guns"
+                    "$className": "Folder",
+                    "$ignoreUnknownInstances": false,
+                    "Common": { "$path": "Assets/models/Guns/Common" },
+                    "Uncommon": { "$path": "Assets/models/Guns/Uncommon" },
+                    "Rare": { "$path": "Assets/models/Guns/Rare" },
+                    "Epic": { "$path": "Assets/models/Guns/Epic" },
+                    "Legendary": { "$path": "Assets/models/Guns/Legendary" },
+                    "Mythic": { "$path": "Assets/models/Guns/Mythic" }
                 }
             }
         },

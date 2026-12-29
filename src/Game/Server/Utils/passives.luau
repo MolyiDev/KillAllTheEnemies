@@ -12,6 +12,7 @@ local relicsHeld = require(script.Parent.relicsHeld)
 local upgradeStats = require(script.Parent.upgradeStats)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local PassivesCore = require(ReplicatedStorage.GlobalShared.Core.PassivesCore)
+local lentGuns = require(ReplicatedStorage.GlobalShared.Utils.lentGuns)
 local TData = require(ReplicatedStorage.Types.TData)
 
 local passives = {}
@@ -54,8 +55,8 @@ function passives.SetTrick(player: Player, name: TData.TPassive, value: number)
 	tricks[player] = if next(own) then own else nil
 end
 
--- `gun` as `player` holds it. Only the equipment, the relics, an ultimate and the console shape it (no card or potion
--- changes a weapon's shape or kind), since every client shapes it too from those four (its Utils/wornEquipment): what is
+-- `gun` as `player` holds it. Only the equipment, the relics, an ultimate, the console and a loan of it (lentGuns) shape it (no card or potion
+-- changes a weapon's shape or kind), since every client shapes it too from those five (its Utils/wornEquipment): what is
 -- dealt is what is drawn. `levelScale`: its loadout level's damage, which no match changes, so one shape a gun is kept.
 function passives.Shape(player: Player, gun: TData.TGun, levelScale: number): TData.TGun
 	local outfit = EquipmentService.WornOf(player)
@@ -70,12 +71,14 @@ function passives.Shape(player: Player, gun: TData.TGun, levelScale: number): TD
 	if known then return known end
 
 	local set = console[player]
+	local lent = lentGuns.BoostOf(player, gun.Id)
 	local result = PassivesCore.Shape(gun, function(name)
 		return EquipmentService.StatOf(player, name)
 			+ (relics[name] or 0)
 			+ (if empowered then empowered[name] or 0 else 0)
 			+ (if set then set[name] or 0 else 0)
-	end, EquipmentCore.MarksOfPieces(outfit), levelScale)
+			+ (if lent then lent.Passives[name] or 0 else 0)
+	end, EquipmentCore.MarksOfPieces(outfit), if lent then levelScale * lent.Damage else levelScale)
 	own.Guns[gun] = result
 	return result
 end

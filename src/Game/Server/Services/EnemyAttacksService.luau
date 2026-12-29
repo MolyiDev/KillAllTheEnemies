@@ -85,6 +85,8 @@ type TPending = {
 	Shared: { [any]: boolean }?,
 	-- A line's blow that runs down it once its wind-up is over (Telegraph's `front`): how fast.
 	Front: number?,
+	-- How much of a running blow's line lands at once, before it runs on.
+	Head: number?,
 }
 
 -- One running (its Entry's Front), and how far down its line it is.
@@ -142,7 +144,8 @@ end
 -- the shape's own (a charge's line, cut short by a wall) when given. A boss's moves come here directly (BossService), so one
 -- attack can land several times, behind the body, or after a run. Warnings given one `shared` table are one blow in
 -- several shapes: each player and defense takes it once between them. A line given a `front` does not land all at once: it
--- runs down from its start at that many studs a second, and what it has passed is over. Returns the warning's id.
+-- runs down from its start at that many studs a second, and what it has passed is over; its first `head` studs land at once.
+-- Returns the warning's id.
 function EnemyAttacksService.Telegraph(
 	entity: any,
 	attack: TData.TEnemyAttack,
@@ -151,7 +154,8 @@ function EnemyAttacksService.Telegraph(
 	delay: number,
 	sizeOverride: number?,
 	shared: { [any]: boolean }?,
-	front: number?
+	front: number?,
+	head: number?
 ): number
 	local damage = (EnemyWorld:get(entity, Components.Damage) or 0) * attack.DamageScale
 	local id = newTelegraphId()
@@ -195,6 +199,7 @@ function EnemyAttacksService.Telegraph(
 		ResolveAt = TimeCore.EnemyClock + delay,
 		Shared = if front then shared or {} else shared,
 		Front = front,
+		Head = head,
 	})
 	return id
 end
@@ -344,7 +349,11 @@ local function hitArea(entry: TPending, from: number?, to: number?)
 		end
 		if not TelegraphCore.IsInside(nav, entry.Footprint, kind, center, yaw, size, width, feet) then continue end
 		if shared then shared[characterEntity] = true end
-		CharacterService.Damage(characterEntity, entry.Damage, entry.Entity)
+		local healthShare = entry.Attack.HealthShare
+		local damage = if healthShare
+			then (World:get(characterEntity, Components.MaxHealth) or 100) * healthShare
+			else entry.Damage
+		CharacterService.Damage(characterEntity, damage, entry.Entity)
 		if not knockUp then continue end
 		local player = getPlayerFromCharacterEntity(characterEntity)
 		if not player then continue end
@@ -390,7 +399,10 @@ local function resolve(entry: TPending)
 		-- It is gone with the blast, credited to nobody: a blast is not a kill a player earned.
 		EnemiesService.Kill(nil, entry.Entity, 0)
 	elseif entry.Front then
-		table.insert(fronts, { Entry = entry, At = 0 })
+		-- What lands at once is struck now; from there it runs on.
+		local head = entry.Head or 0
+		if head > 0 then hitArea(entry, 0, head) end
+		table.insert(fronts, { Entry = entry, At = head })
 		return
 	elseif kind == "Slam" or kind == "Own" or kind == "Dive" or kind == "Pounce" or kind == "Brood" then
 		hitArea(entry)

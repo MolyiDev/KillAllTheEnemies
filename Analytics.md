@@ -50,7 +50,7 @@ version 3 (`ONBOARDING_VERSION`; 2026-12-26, with the Revolver as the lobby's gi
 | 2-3 | `LobbyLoaded`, `SentToTutorial` | Their client says its loading screen is drawn, past any pre-roll ad, then the teleport to the tutorial's run went out (LobbyTutorialService). The gap is the lobby's load |
 | 4-6 | `ArrivedInTutorial`, `TutorialLoaded`, `TutorialScreenLifted` | The Game place has their profile, their client its assets, their loading screen lifted (MatchService). 3 to 4 is the teleport |
 | 7-17 | `SceneQuietEvening`, `SceneDeadRising`, `SceneRexBurst`, `SceneCommandDeck`, `SceneToThePod`, `SceneTheDrop`, `SceneTheLanding`, `PodHit`, `SceneInsideThePod`, `DecoyAsked`, `DecoyThrown` | The intro: each numbered scene as it starts on their client (PlanTutorial.md, "The scenes, numbered"), the dig's beats, the pod's hit, the Decoy's prompt and the throw (TutorialService) |
-| 18-44 | `PodOpened`, `DecoyPopped`, `Wave1Started`, `Wave1FirstKill`, `Wave1Cleared`, `GunOffered`, `GunBought`, `Wave2Started`, `ScanCalled`, `Wave2HalfDead`, `Wave2Cleared`, `CrystalAsked`, `StandStarted`, `StandHalfway`, `TRexArrived`, `TRexIntroOver`, `CannonAsked`, `CannonCalled`, `TRexDown`, `ShardTaken`, `PodCalled`, `PodLanded`, `PodBoarded`, `SceneLiftOff`, `ScenePhoto`, `SceneDigAfter`, `TutorialOver` | The story, beat by beat on the server's clock (TutorialService's phases), the escape's scenes on the client's word |
+| 18-44 | `PodOpened`, `DecoyPopped`, `Wave1Started`, `Wave1FirstKill`, `Wave1Cleared`, `GunOffered`, `GunBought`, `Wave2Started`, `ScanCalled`, `Wave2HalfDead`, `Wave2Cleared`, `CrystalAsked`, `StandStarted`, `StandHalfway`, `TRexArrived`, `TRexIntroOver`, `CannonAsked`, `CannonCalled`, `TRexDown`, `ShardTaken`, `PodCalled`, `PodLanded`, `PodBoarded`, `SceneLiftOff`, `ScenePhoto`, `SceneDigAfter`, `TutorialOver` | The story, beat by beat on the server's clock (TutorialService's phases), the escape's scenes on the client's word. Where the waves are counted (`TutorialCore.COUNTS_WAVES`) `Wave2Started` is the second's and `ScanCalled` to `Wave2Cleared` the third's; switched on for live, the funnel takes a new version: "When the counted waves go live", below |
 | 45 | `SentToLobby` | The teleport home went out (MatchService) |
 | 46-56 | `ArrivedInLobby`, `LobbyScreenLifted`, `WeaponsAsked`, `WeaponsOpened`, `GiftGunAsked`, `GiftGunTaken`, `CharacterAsked`, `CharacterOpened`, `DecoyLevelAsked`, `DecoyLevelTaken`, `LobbyIsTheirs` | The lobby's two gifts: each button lit, each page open (the client's word, `Lobby.TutorialSeen`), each gift had (the profile), the lobby handed over. Between `LobbyScreenLifted` and `WeaponsAsked` stand the run's results, until LOBBY is pressed |
 | 57-67 | `PadEntered`, `PartyMade`, `SentToRun`, `ArrivedInRun`, `RunLoaded`, `RunStarted`, `RunScreenLifted`, `FirstWaveStarted`, `FirstKill`, `FirstWaveCleared`, `FirstRunOver` | The first real run, from a pad (or a party joined) to its end: the results, a pod home, or RETURN TO LOBBY |
@@ -78,6 +78,23 @@ Roblox keeps one step number a player for good, so:
   began under another version is logged no further, or their next step would count every new one before it as done.
 - Read the dashboard from the day of the change on: an older range mixes two lists (Roblox shows a warning on the step).
 - Players with runs saved from before the funnel are never in it.
+
+### When the counted waves go live (`TutorialCore.COUNTS_WAVES`)
+
+Today it is on in Studio and the test places alone, and the steps keep version 3's names so both ways pass the checks. In
+the publish that switches it on for live, all of it together (72 steps of 100 after it):
+
+1. `TutorialCore.COUNTS_WAVES = true` (or the constant and its other branches taken out).
+2. `ONBOARDING_STEPS` (`AnalyticsEventsService`), between `GunBought` and `CrystalAsked`: `Wave2Started`, `Wave2Cleared`,
+   `Wave3Started`, `ScanCalled`, `Wave3HalfDead`, `Wave3Cleared` (now `Wave2Started`, `ScanCalled`, `Wave2HalfDead`,
+   `Wave2Cleared`).
+3. `ONBOARDING_VERSION` 3 -> 4: who began under 3 is logged no further, so nobody is counted on both lists.
+4. `TutorialService`: the phases' names (`More = "Wave2Started"`) gain `Third = "Wave3Started"`; a wave's end tells
+   `Wave2Cleared` for `More` and `Wave3Cleared` for `Third`; its half `Wave3HalfDead`; a skip or a shortcut past them tells
+   them in this order.
+5. `lune run tools/lune/analytics.luau "$PWD"`, then `tools/lune/tutorial.luau` with every player: both fail on a step told out
+   of order or never. The table above: 18-46, and every later row two on.
+6. Read the dashboard from the day of that publish on (an older range mixes both lists). Nothing is made on it by hand.
 
 ## The economy
 

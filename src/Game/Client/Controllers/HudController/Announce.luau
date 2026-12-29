@@ -248,6 +248,18 @@ local DEEDS: { [string]: TDeed } = table.freeze({
 		Fall = STRUCK_FALL,
 		IsSmall = false,
 	}),
+	-- A new player's own (NewcomerCore): up again where they fell, once a run.
+	FreeRevive = table.freeze({
+		Icon = EIcons.Revive,
+		Accent = Palette.Green,
+		Header = Translate.Mark("FREE REVIVE"),
+		IsInk = true,
+		Words = Translate.Mark("GETS A SECOND CHANCE"),
+		Power = ERarities.Legendary,
+		IsCounted = false,
+		Fall = STRUCK_FALL,
+		IsSmall = false,
+	}),
 	-- Rescue Bravo's four, whole again (MissionsController.OnReunited).
 	Bravo = table.freeze({
 		Icon = EIcons.DapUp,

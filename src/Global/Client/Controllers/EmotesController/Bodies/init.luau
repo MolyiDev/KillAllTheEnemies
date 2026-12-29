@@ -84,7 +84,6 @@ local Tune = table.freeze({
 	-- emote's.
 	HAND_OFF = 1.72,
 	HAND_LEAVES = 0.4,
-	HAND_RATE = 26,
 	-- A dance let go of: slowed to a stop in this long, and all of the body its own again in this long (seconds).
 	DANCE_STOPS = 0.07,
 	DANCE_OUT = 0.4,
@@ -105,6 +104,8 @@ local WHOLE: Moves.TShares = table.freeze({ Torso = 1, Head = 1, ArmR = 1, ArmL 
 local RIDING: Moves.TShares = table.freeze({ Torso = 0, Head = 1, ArmR = 1, ArmL = 1, Legs = 0 })
 -- The arms of a body whose hand has fingers: R6's own both, however round its avatar's are.
 local ARMS = table.freeze({ ["Left Arm"] = true, ["Right Arm"] = true })
+-- To the middle of the left arm from its pivot, and back.
+local ROLL_AT, ROLL_BACK = CFrame.new(-Acting.OWN[4]), CFrame.new(Acting.OWN[4])
 local ONE_ARM: Moves.TShares = table.freeze({ Torso = 0, Head = 0, ArmR = 0, ArmL = 1, Legs = 0 })
 
 -- Where a pair's hands meet, on the floor, worked out from where the two can really be: both parts read the one.
@@ -169,10 +170,9 @@ type TActor = {
 	Rows: decoyPose.TRows?,
 	-- Which way a dance that turns round was facing as it was let go of (radians).
 	LetGoFacing: number?,
-	-- The hand that plays rock, paper, scissors, its shape and how far its wrist is bent (0 in the fist).
+	-- The hand that plays rock, paper, scissors, and the beat of Moves it is on.
 	Hand: fingerHands.THand?,
-	Shown: string?,
-	Bend: number,
+	Shown: fingerHands.TBeat?,
 	-- From then on it is only on its way back, off the root as it was then.
 	IsLetGo: boolean,
 	Off: CFrame,
@@ -217,7 +217,6 @@ local function begin(model: Model, move: Moves.TMove, want: Moves.TShares, isLay
 			LetGoFacing = nil,
 			Hand = nil,
 			Shown = nil,
-			Bend = 0,
 			IsLetGo = false,
 			Off = CFrame.identity,
 			IsHolding = false,
@@ -326,11 +325,10 @@ end
 
 -- ============================== One frame of a body ==============================
 
--- The fingers of the hand that plays rock, paper, scissors: rock through everything it does, but each throw as it is shown
--- (the winner's stays out). With no `part` it is held out, or on its way back.
+-- The fingers of the hand that plays rock, paper, scissors, on Moves' beats: a fist that clenches on every blow, thrown open
+-- into its shape, and what the winner does with it and the loser's comes to. With no `part` it is held out, or on its way back.
 local function stepHand(actor: TActor, part: TPart?, t: number, dt: number)
-	local rock = Moves.SHAPES[EmotesCore.ROCK]
-	local shape, bend = rock, 0
+	local beat = Moves.HAND_OUT
 	if part then
 		local each = EmotesCore.THROW_SECONDS
 		local over = part.Goes * each
@@ -338,32 +336,34 @@ local function stepHand(actor: TActor, part: TPart?, t: number, dt: number)
 			removeHand(actor)
 			return
 		end
-		local go = math.clamp(t // each + 1, 1, part.Goes)
-		local since = t - (go - 1) * each
-		local isThrown = since >= Moves.OPENS_AT and (go == part.Goes or since < each - 0.1)
-		if isThrown and (part.IsWinner or t < over + 0.2) then
-			shape = part.Shape[go]
-			if shape ~= rock then bend = if t < over + 0.1 then Moves.SIGN_BEND else Moves.SIGN_BEND_WON end
+		if t >= over then
+			local sign = part.Shape[part.Goes]
+			beat = Acting.Due(Moves.HAND_AFTER[if part.IsWinner then sign else "Lost"], t - over)
+				or Moves.HAND_SIGNS[sign]
+		elseif t >= 0 then
+			local go = t // each + 1
+			local since = t - (go - 1) * each
+			local isShown = since >= Moves.OPENS_AT and (go == part.Goes or since < each - 0.1)
+			beat = if isShown then Moves.HAND_SIGNS[part.Shape[go]] else Acting.Due(Moves.HAND_COUNT, since) or beat
 		end
+	else
+		beat = Acting.Due(Moves.HAND_OFFER, t) or beat
 	end
 	local hand = actor.Hand
 	if not hand then
 		local arm = actor.Model:FindFirstChild("Left Arm")
 		if not arm or not arm:IsA("BasePart") then return end
 		local worn = fingerHands.Wear(actor.Model, "Left", { Skin = arm.Color })
-		fingerHands.Set(worn, rock)
+		fingerHands.Act(worn, Moves.HAND_OUT, true)
 		equipmentPieces.HoldPlain(actor.Model, ARMS)
-		actor.Hand, actor.Shown, actor.Bend, hand = worn, rock, 0, worn
+		actor.Hand, actor.Shown, hand = worn, Moves.HAND_OUT, worn
 	end
-	if shape ~= actor.Shown then
-		actor.Shown = shape
-		fingerHands.Pose(hand :: fingerHands.THand, shape, Tune.HAND_RATE)
+	local worn = hand :: fingerHands.THand
+	if beat ~= actor.Shown then
+		actor.Shown = beat
+		fingerHands.Act(worn, beat)
 	end
-	if bend ~= actor.Bend then
-		actor.Bend = bend
-		fingerHands.Turn(hand :: fingerHands.THand, if bend == 0 then 0 else Moves.SIGN_TURN, bend)
-	end
-	fingerHands.Step(hand :: fingerHands.THand, dt)
+	fingerHands.Step(worn, dt)
 end
 
 -- From where a body really is to where it is drawn, asked at `wanted`.
@@ -470,7 +470,13 @@ local function lay(actor: TActor, acting: Acting.TActing)
 	Joints.Write(joints, 1, torso:Lerp(acted, whole))
 	Joints.Write(joints, 2, head:Lerp(acting.Head, Acting.Ease(share.Head)))
 	Joints.Write(joints, 3, under[3]:Lerp(yaw * turns[3], Acting.Ease(share.ArmR)))
-	Joints.Write(joints, 4, under[4]:Lerp(yaw * turns[4], Acting.Ease(share.ArmL)))
+	local armL = under[4]:Lerp(yaw * turns[4], Acting.Ease(share.ArmL))
+	-- The hand has no wrist: its twist is the whole arm rolled about its own middle.
+	local hand = actor.Hand
+	if hand then
+		armL *= ROLL_AT * CFrame.Angles(0, fingerHands.RollOf(hand) * Acting.Ease(share.ArmL), 0) * ROLL_BACK
+	end
+	Joints.Write(joints, 4, armL)
 	local legs = Acting.Ease(share.Legs)
 	for index = 5, 6 do
 		local pivot = Acting.PIVOTS[index]

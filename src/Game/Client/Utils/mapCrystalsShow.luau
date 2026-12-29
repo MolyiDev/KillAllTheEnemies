@@ -78,6 +78,8 @@ type TShow = {
 	-- Broken and still coming down: where to, the clock it lets go at and the clock it lands at.
 	Drop: { To: Vector3, LetsGoAt: number, LandsAt: number, IsLoose: boolean, GlintAt: number }?,
 	IsBroken: boolean,
+	-- How much of its light the living crystal left it, once drained (Drain).
+	Left: number?,
 }
 export type TCrystalShow = TShow
 
@@ -194,6 +196,7 @@ function mapCrystalsShow.Stand(slot: number, instanceId: number, maxHealth: numb
 	local drawn = newDrawn(show, instanceId, maxHealth)
 	show.InstanceId = instanceId
 	show.IsBroken = false
+	show.Left = nil
 	show.Drop = nil
 	show.Lamp.CFrame = CFrame.new(show.Spot.Middle)
 	if stage > 0 then meteorPieces.MineTo(drawn, stage, nil) end
@@ -236,6 +239,39 @@ function mapCrystalsShow.Bare(slot: number)
 	local drawn = newDrawn(show, 0, 1)
 	meteorPieces.Show(drawn)
 	meteorPieces.Spend(drawn, true)
+end
+
+-- The living crystal has drunk its light: it gutters down to `left` of it, and with none left stands as dark glass.
+function mapCrystalsShow.Drain(slot: number, left: number)
+	local show = shows[slot]
+	if not show or show.IsBroken then return end
+	show.Left = left
+	setLight(show, "Drain")
+	local drawn = show.Drawn
+	if not drawn then return end
+	local dark = Color3.fromRGB(70, 84, 112):Lerp(Color3.new(1, 1, 1), left)
+	for _, item in drawn.Prisms do
+		local surface = item.Surface
+		if not surface then continue end
+		surface.Color = dark
+		surface.EmissiveStrength *= left
+	end
+	if drawn.RockSurface then
+		drawn.RockSurface.EmissiveStrength *= left
+	end
+	if left <= 0 then meteorPieces.DropShine(drawn) end
+end
+
+-- Dark glass gone, all of it at once: its splinters are the eruption's (coreLava's Roots).
+function mapCrystalsShow.Crumble(slot: number)
+	local show = shows[slot]
+	local drawn = if show then show.Drawn else nil
+	if not show or not drawn or show.IsBroken then return end
+	show.IsBroken = true
+	show.Left = nil
+	show.Light.Enabled = false
+	meteorPieces.FreeCrystal(drawn)
+	show.Drawn = nil
 end
 
 -- The slot whose body `instanceId` is, if it is one standing.
@@ -412,6 +448,12 @@ local function stepLight(show: TShow)
 			bright = Tune.DAWN + (Tune.SPIKE - Tune.DAWN) * rise + (Tune.LIGHT - Tune.SPIKE) * settle * (2 - settle)
 			if settle >= 1 then show.LightDoes = "Rest" end
 		end
+	elseif show.LightDoes == "Drain" then
+		-- It flickers, catches, and goes.
+		local kept, u = show.Left or 0, math.clamp(age / 0.7, 0, 1)
+		local gutter = if u < 1 and math.sin(age * 2 * math.pi * 9) < -0.2 then 0.25 else 1
+		bright = Tune.LIGHT * (kept + (1 - kept) * (1 - u * u)) * gutter
+		if u >= 1 and kept <= 0 then light.Enabled = false end
 	elseif show.LightDoes == "Fall" then
 		bright = Tune.LIGHT + (Tune.FALLING - Tune.LIGHT) * math.clamp(age / 0.5, 0, 1)
 	elseif show.LightDoes == "Die" then
@@ -480,6 +522,8 @@ function mapCrystalsShow.Step(dt: number, scale: number)
 			-- Out of a scene's picture, its light and its glints with it.
 			continue
 		end
+		-- Dark glass has nothing left to beat with.
+		if show.Left and not show.Drop then continue end
 		local isCracking = show.Drop ~= nil and not show.Drop.IsLoose
 		count = meteorPieces.Step(
 			drawn,

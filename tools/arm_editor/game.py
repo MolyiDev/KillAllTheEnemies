@@ -4,10 +4,13 @@ import json, os, re, shutil, subprocess, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(f"{HERE}/../..")
 KIT = f"{ROOT}/Assets/models/Guns/preview/viewmodel/round-rivals"
-ARMS = f"{ROOT}/Assets/models/Guns/preview/viewmodel/arms"
+ARMS = os.environ.get("ARM_EDITOR_DATA") or f"{ROOT}/Assets/models/Guns/preview/viewmodel/arms"  # another place: only for its own tests
 GUNS = f"{ROOT}/Assets/models/Guns"
 WEAPONS = f"{ROOT}/src/Global/Data/Weapons"
-REMADE = ["Scar", "M16", "Ak47", "Ump45", "Spas12", "DoubleBarrel", "Dragunov", "Uzi", "Revolver"]
+REMADE = ["Scar", "M16", "Ak47", "Ump45", "Spas12", "DoubleBarrel", "Dragunov", "Uzi", "Revolver",
+          "Glock19", "M249", "M107", "AutoShotgun", "GrenadeLauncher", "RocketLauncher", "StarterSmg", "FreezeRay", "HandCrossbow", "LaserCannon", "FrogLauncher", "SharkLauncher", "FlareGun", "HarpoonGun", "MultiPistol"]
+# A remade gun's folder is in the first of these that has its hold.py
+MADE_IN = ("GunRemakes", "GunSources")
 # The other guns' holds that wait for the game, and the models of those whose sights do
 WAITING = f"{KIT}/round47_src/holds.py"
 # The tools whose pose offline is not the game's, and why
@@ -21,7 +24,23 @@ MOMENTS = {"held": (1.2, ""), "aimed": (2.6, ',"Times":{"Focus":[0.5,9]},"AimRat
 
 sys.path[:0] = [HERE, KIT]
 import client_fields
+import remade_tools
 import try_hold  # changes the working folder to the repo's root
+
+
+def own_tries():
+    """By a remade gun's folder: try_hold.py as that gun's own hand.py changes it (`tried`), where it has one: the Heavy Sniper's fades its Barrel too when aimed.
+    Read on its own each time, so what the gun's files say is what the page fades."""
+    found, kept, env, there = {}, sys.modules["try_hold"], dict(os.environ), os.getcwd()
+    for folder in REMADE:
+        path = next((p for p in (f"{ROOT}/Assets/models/{root}/{folder}/hand.py" for root in MADE_IN) if os.path.exists(p)), None)
+        if not path: continue
+        own = {"__file__": path, "__name__": "hand"}
+        exec(compile(open(path).read(), path, "exec"), own)
+        if "tried" in own: found[folder] = dict(hand=path, module=own["tried"]())
+    sys.modules["try_hold"] = kept
+    os.environ.clear(); os.environ.update(env); os.chdir(there)
+    return found
 
 
 def weapons():
@@ -33,19 +52,23 @@ def weapons():
         name, kind = field("Name"), field("Hold")
         if not name or not kind: continue
         stem = f"{GUNS}/{field('Rarity')}/{field('ModelName')}"
-        found.append(dict(name=name, kind=kind, file=file, model=next((p for p in (f"{stem}.rbxm", f"{stem}.rbxmx") if os.path.exists(p)), None), remade=None))
-    by_name = {w["name"]: w for w in found}
+        found.append(dict(name=name, kind=kind, rarity=field("Rarity"), model_name=field("ModelName"), file=file, model=next((p for p in (f"{stem}.rbxm", f"{stem}.rbxmx") if os.path.exists(p)), None), remade=None))
+    by_name, tries = {w["name"]: w for w in found}, own_tries()
     for folder in REMADE:
-        source = f"{ROOT}/Assets/models/GunSources/{folder}"
-        made = {}
+        source = next(p for p in (f"{ROOT}/Assets/models/{root}/{folder}" for root in MADE_IN) if os.path.exists(f"{p}/hold.py"))
+        made = {"__file__": f"{source}/hold.py"}
         exec(open(f"{source}/hold.py").read(), made)
         name, hold = next(iter(made["HOLDS"].items()))
-        by_name[name]["remade"] = dict(folder=folder, hold=hold, model=f"{source}/out/local/{folder}/{folder}.rbxm", bake=f"{source}/out/{folder}/bake.json")
+        by_name[name]["remade"] = dict(folder=folder, hold=hold, model=f"{source}/out/local/{folder}/{folder}.rbxm", bake=f"{source}/out/{folder}/bake.json", tried=tries.get(folder))
+    for weapon in found:
+        if weapon["model_name"] in remade_tools.NAMES:
+            weapon["remade"] = dict(folder=weapon["model_name"], hold=None, model=remade_tools.model(weapon["model_name"], weapon["rarity"], f"{ARMS}/data"), bake=None, tried=None)
     made = {"__file__": WAITING}
     exec(open(WAITING).read(), made)
     for name, hold in made["HOLDS"].items():
+        if by_name[name]["remade"]: continue
         model, bake = made["MODELS"].get(name, (by_name[name]["model"], None))
-        by_name[name]["remade"] = dict(folder=None, hold=hold, model=os.path.realpath(model), bake=bake)
+        by_name[name]["remade"] = dict(folder=None, hold=hold, model=os.path.realpath(model), bake=bake, tried=None)
     return found
 
 
@@ -101,7 +124,8 @@ def client(folder, weapon, hold=None, fields=True, still=True):
     remade = weapon["remade"]
     hold = hold or (remade and remade["hold"])
     if hold:
-        try_hold.client(folder, weapon["name"], hold, (remade["model"], remade["bake"]) if remade and remade["bake"] else None)
+        tried = remade and remade["tried"]
+        (tried["module"] if tried else try_hold).client(folder, weapon["name"], hold, (remade["model"], remade["bake"]) if remade and remade["bake"] else None)
     else:
         shutil.copytree("src/Global/Client", f"{folder}/GlobalClient")
         shutil.copytree("src/Global/Data", f"{folder}/Data")

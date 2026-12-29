@@ -17,7 +17,10 @@ local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Tra
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local UiFade = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiFade)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
+local MissionsCore = require(ReplicatedStorage.GlobalShared.Core.MissionsCore)
+local DeepCore = require(ReplicatedStorage.Shared.Core.DeepCore)
 local RestCore = require(ReplicatedStorage.Shared.Core.RestCore)
+local RoundCore = require(ReplicatedStorage.Shared.Core.RoundCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local goalGuide = require(script.Parent.Parent.Utils.goalGuide)
 local nearTip = require(script.Parent.Parent.Utils.nearTip)
@@ -50,6 +53,9 @@ RestController.IsPaused = source(false)
 RestController.TotalSeconds = RestCore.SECONDS
 -- The server has opened the rest, and it waits to be shown until the boss's bar has gone (AFTER_FALL_SECONDS).
 RestController.IsWaiting = false
+-- A giant (DeepCore) has just fallen and the server holds his rest until his death is over (RestService): nothing of the
+-- rest, the way to the next boss or a mission is shown over it.
+RestController.IsFalling = false
 -- The bosses the run has beaten (what extracting pays by).
 RestController.Bosses = source(0)
 -- (player, choice): somebody chose. Blink's Choice and Ended take one listener each, this one's: everybody else
@@ -125,24 +131,35 @@ local function mount()
 	})
 end
 
+-- The Gems the boss that ends stage `stage` (DeepCore) pays in this run, by its difficulty as a mission's prize is: this client
+-- is told the prize's own (MissionsController), never the difficulty.
+local function bossGemsAfter(stage: number): number
+	local mission = MissionsController.DataOf()
+	local normal = if mission then MissionsCore.PrizeOf(mission, 1) else 0
+	local scale = if normal > 0 and MissionsController.State.Gems > 0 then MissionsController.State.Gems / normal else 1
+	return math.floor(RoundCore.GetBossKillGems(DeepCore.BossOf(stage + 1)) * scale + 0.5)
+end
+
 -- What choosing `choice` (an EChoices) says on the tip at the player's pod: its name, its accent, what it pays and how
 -- many of the squad chose it. EXTRACT with the run's mission not done warns that its prize stays behind (a rest comes
 -- after every boss, the mission done or not); KEEP GOING with it done says that dying loses it, as only a pod home pays
--- it. Nil for a choice with no words.
+-- it. After wave 20 KEEP GOING says what staying brings and pays (DeepCore). Nil for a choice with no words.
 function RestController.ChoiceTip(choice: number): nearTip.TInfo?
 	local isEarly = choice == EChoices.Extract and MissionsController.IsUndone()
 	local mission = MissionsController.State
 	local isAtRisk = isEarly or (choice == EChoices.Continue and mission.IsDone)
-	local title, accent, line = Panel.Option(choice, bosses(), if isAtRisk then mission.Gems else 0)
+	local stage = if DeepCore.IsOn(MatchController.MapName) then DeepCore.StageOf(MatchController.Round + 1) else 0
+	local title, accent, line, danger =
+		Panel.Option(choice, bosses(), if isAtRisk then mission.Gems else 0, stage, bossGemsAfter(stage))
 	if not title or not accent or not line then return nil end
 	local count = counts[choice] or 0
 	return {
 		Title = title,
-		Tag = if choice == EChoices.Extract then "HOME" else "NEXT BOSS",
+		Tag = if choice == EChoices.Extract then "HOME" elseif stage >= DeepCore.STAGES then "NEXT POD" else "NEXT BOSS",
 		Accent = accent,
 		IsInk = false,
 		Line = line,
-		Warning = if isEarly then Translate.Mark("MISSION NOT DONE") else nil,
+		Warning = if isEarly then Translate.Mark("MISSION NOT DONE") else danger,
 		Foot = if squadSize > 1
 			then Translate.F("{count} OF {total} CHOSE THIS", { count = count, total = squadSize })
 			else "",
@@ -168,6 +185,22 @@ local function close()
 	showPause()
 end
 
+-- The giant up, by data Id, 0 for none.
+local giantUp = 0
+local function watchFall()
+	local id = MatchController.BossDataId
+	if id ~= 0 then
+		giantUp = if DeepCore.IsGiant(id) and DeepCore.IsOn(MatchController.MapName) then id else 0
+		RestController.IsFalling = false
+	elseif giantUp ~= 0 then
+		giantUp = 0
+		RestController.IsFalling = not RestController.IsUp() and not RestController.IsWaiting
+	end
+	if MatchController.IsPreparing or MatchController.IsEnded or not MatchController.IsRunning then
+		RestController.IsFalling = false
+	end
+end
+
 -- The boss's health reaches the client a tick after the rest opens (EnemiesService's BOSS_BAR_SECONDS), so a rest
 -- waits while a boss is still up here too.
 local function isBossBarGone(t: number): boolean
@@ -180,6 +213,7 @@ end
 local function step(dt: number)
 	local t = UiClock.Now()
 	now(t)
+	watchFall()
 	if RestController.IsWaiting and isBossBarGone(t) then
 		RestController.IsWaiting = false
 		RestController.IsUp(true)
@@ -206,6 +240,7 @@ ServerNetworkRest.Started.On(function(seconds: number, beaten: number)
 	bosses(beaten)
 	recount()
 	RestController.IsWaiting = true
+	RestController.IsFalling = false
 end)
 
 ServerNetworkRest.Timer.On(function(seconds: number, isHeld: boolean, hostUserId: number)
@@ -247,7 +282,7 @@ end)
 MatchController.OnMatchStarted:Connect(close)
 -- A rest's floor is its pods' and its stall's: no mission's arrows on it.
 goalGuide.Context.IsResting = function(): boolean
-	return RestController.IsUp() or RestController.IsWaiting
+	return RestController.IsUp() or RestController.IsWaiting or RestController.IsFalling
 end
 
 RestController.OnPlayerDisconnected = function(player: Player)

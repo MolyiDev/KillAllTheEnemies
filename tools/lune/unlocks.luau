@@ -185,7 +185,7 @@ local TimeCore = {
 	end,
 }
 H.Stub("ReplicatedStorage/GlobalShared/Core/TimeCore", TimeCore)
-H.Stub("ReplicatedStorage/Shared/Core/ArenaCore", { FlatY = 0 })
+H.Stub("ReplicatedStorage/Shared/Core/ArenaCore", { FlatY = 0, OnBaked = { Connect = function() end } })
 H.Stub("ReplicatedStorage/Shared/Core/EnemiesCore", {
 	EnemiesSpatialHash = { Records = {}, QueryRadius = function() end },
 	HasModel = function()

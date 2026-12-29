@@ -31,7 +31,7 @@ def main():
     pass_id = shop.enum_id(shop.PASSES, NAME)
     shop.enum_id(shop.PRODUCTS, NAME)
     image = shop.picture("pass", "starter_pack")
-    key = shop.api_key()
+    key = shop.api_key(args.create)
     products = shop.listed(shop.PRODUCT_API, "developerProducts", key)
     made = shop.ensure("product", title, robux, description, image, products, key, args)
     if made and args.create:

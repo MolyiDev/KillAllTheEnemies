@@ -39,7 +39,7 @@ local ASKED = {
 		"You will never see it again,\nand you miss GOOBER's gift.\nA short version stays in the ? on this screen.",
 	},
 	Given = { "LookGooberHead", "You will never see it again.\nA short version stays in the ? on this screen." },
-	Lab = { "LookMiniGoober", "You will never see it again.\nA short version stays in the ? on this screen." },
+	Lab = { "GooberPortrait", "You will never see it again.\nA short version stays in the ? on this screen." },
 }
 
 local function noop() end

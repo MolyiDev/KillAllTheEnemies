@@ -9,6 +9,7 @@
 -- Players: how many are in the server. Card: None, Gift (the toast up, drawn beside it), Invite (a party's invite
 -- up: not drawn, its room kept). Phone: the phone's taller top bar (render at --viewport 2411x1080). Margin: page px
 -- off the right edge where the board and the toast end (in the game, level with the top bar's Settings button).
+-- RowBottom: how far down the Gems counter's row reaches, in screen px (85 on a 1366x1024 tablet).
 -- PickIndex: whose row Pick opens, by PEOPLE's order (3 a friend: FRIENDS; 4 a stranger: ADD FRIEND).
 -- The top bar strip is drawn as Studio's (58 px), and the rendered pictures swap to their local PNGs.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -22,6 +23,7 @@ local Board = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.Play
 local Invitation = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.LobbyController.Party.Invitation)
 local Toast = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.InviteGiftController.Toast)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local NameMarksCore = require(ReplicatedStorage.GlobalShared.Core.NameMarksCore)
 
 local source = vide.source
 local create = vide.create
@@ -52,6 +54,10 @@ local SWAPS = {
 	[Icons.IMAGE] = ROOT .. "hud/Icons.png",
 	[Icons.PANEL_TEXTURE] = ROOT .. "hud/PanelTexture.png",
 }
+-- Every rendered picture page by its number.
+for index, image in Icons.PICTURE_PAGES do
+	SWAPS[image] = `file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures{index}.png`
+end
 for page, image in BakedLooks.Pages do
 	SWAPS[image] = `file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/baked/BakedPage{page}.png`
 end
@@ -63,13 +69,13 @@ local TOP_INSET = 58
 local PHONE_TOP_INSET = 159
 -- Made-up players: name, level, Gems, VIP, friend. The first is this player.
 local PEOPLE = {
-	{ "Molyi", 41, 6825, false, false },
-	{ "Gag", 107, 4200000, true, false },
-	{ "Donn_Rizzo", 105, 1700000, false, true },
+	{ "Molyi", 41, 6825, false, false, 1, 3 },
+	{ "Gag", 107, 4200000, true, false, nil, 6 },
+	{ "Donn_Rizzo", 105, 1700000, false, true, 2, 4 },
 	{ "paidfaminto", 83, 387795, false, false },
-	{ "Ronaldinho2012", 40, 487441, false, false },
+	{ "Ronaldinho2012", 40, 487441, false, false, nil, 2 },
 	{ "TaylerGab19", 31, 208159, false, false },
-	{ "Antonio1617", 27, 26584, false, true },
+	{ "Antonio1617", 27, 26584, false, true, nil, 1 },
 	{ "freddythescary", 22, 29176, false, false },
 	{ "problemamas7", 18, 19910, false, false },
 	{ "MEPERE796", 13, 4779, false, false },
@@ -105,7 +111,7 @@ local function swapImages(root: Instance)
 end
 
 local function entryOf(person, index: number, joinedAt: number)
-	local name, level, gems, isVip, isFriend = table.unpack(person)
+	local name, level, gems, isVip, isFriend, mark, donorTier = table.unpack(person)
 	local vip = isVip
 	return {
 		UserId = 100 + index,
@@ -124,6 +130,13 @@ local function entryOf(person, index: number, joinedAt: number)
 		Slot = source(index),
 		IsVip = function()
 			return vip
+		end,
+		-- An owner's mark on this player's own row, a YouTuber's on a friend's.
+		Mark = function()
+			return if mark then ({ NameMarksCore.OWNER, NameMarksCore.YOUTUBER })[mark] else nil
+		end,
+		DonorTier = function()
+			return donorTier or 0
 		end,
 		IsFriend = source(isFriend),
 		RequestedAt = source(-math.huge),
@@ -152,13 +165,15 @@ return {
 		Card = { "None", "Gift", "Invite" },
 		Phone = false,
 		Margin = 24,
+		RowBottom = 0,
 		PickIndex = 3,
 	},
 	story = function(props)
 		local moment = props.controls.Moment()
 		local card = props.controls.Card()
 		local count = math.clamp(props.controls.Players(), 1, #PEOPLE)
-		local topInset = if props.controls.Phone() then PHONE_TOP_INSET else TOP_INSET
+		local topInset =
+			math.max(if props.controls.Phone() then PHONE_TOP_INSET else TOP_INSET, props.controls.RowBottom())
 		local margin = props.controls.Margin()
 		local viewport = Workspace.CurrentCamera.ViewportSize
 		local pageScale = math.min(viewport.Y / 1080, viewport.X / 1920)
@@ -185,7 +200,7 @@ return {
 			PageTop = function()
 				return pageTop
 			end,
-			TopInset = function()
+			TopReach = function()
 				return topInset
 			end,
 			IsCovered = isCovered,

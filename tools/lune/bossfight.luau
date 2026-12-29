@@ -340,6 +340,12 @@ end
 local services = "ServerScriptService/Server/Services/"
 H.Stub(services .. "CharacterService", CharacterService)
 H.Stub(services .. "EnemiesService", EnemiesService)
+-- Nobody here is in one of their first runs: every fall is a boss's to finish.
+H.Stub("ServerScriptService/Server/Utils/newcomers", {
+	HasChance = function()
+		return false
+	end,
+})
 H.Stub(services .. "DefenseService", {
 	GetInRadius = function(_, _, out)
 		return out

@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { pose, point, length, sub } from "./web/pose.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-const data = `${root}/Assets/models/Guns/preview/viewmodel/arms/data`;
+const data = `${process.env.ARM_EDITOR_DATA || `${root}/Assets/models/Guns/preview/viewmodel/arms`}/data`;
 const { weapons, tune } = JSON.parse(fs.readFileSync(`${data}/weapons.json`));
 const wanted = process.argv.slice(2);
 const MOST = 0.002;

@@ -15,6 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "tools/models")]
 from studio_mcp import PLACES, Studio  # noqa: E402
+from asset_owner import share  # noqa: E402
 from texture_packs import packs_of  # noqa: E402
 
 AT_ONCE, WAIT, TRIES = 3, 20, 40
@@ -72,6 +73,8 @@ def main(place, out, pairs):
                 if "://" in found.get(p, ""):
                     made[p] = found[p]
                     out.write_text(json.dumps(made, indent=1))
+                    # A pack made outside the group's places is the user's own, and the games cannot load it until they are let.
+                    share(found[p].rsplit("/", 1)[-1])
                     print(f"{p}: {found[p]} (try {tries[p]}); {len(left)} left", flush=True)
                 elif tries[p] < TRIES:
                     left.append(p)

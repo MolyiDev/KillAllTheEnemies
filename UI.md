@@ -210,22 +210,21 @@ reorganised for mobile where it helps, not a phone-only layout or a text floor. 
   crowd over 30 (health before the crowd: a late wave is over that line nearly all along). Each leaves a little past the line
   it came at, or it would blink. Moments `AskNuke` and `AskSwap`, control `Downed` (Hud.story). A pad's cursor on a card is let
   go as the card leaves; anything else that comes and goes under a selection owes the same.
-- **A player's first run brings the other buttons in one at a time** (the user, the same day; `HudController/Lessons`): each
-  pops in the moment it is of use (`hudLocks.PresenceOf`, what its piece is scaled by) and GOOBER says one line of what it
-  is for, with `Spotlight.Point` on it: no dim, no slow motion, no press asked for. HEALTH at the first blow, the second
-  ability from wave 2, SKIP WAVE from 4, the ultimate from 5, AUTO-SKIP once a wave was skipped, the Gold packs at 6 or at a
-  buy refused, with nothing said (GOOBER never sells for Robux). One at a time and 8 s apart, never over a toast, a banner, a
-  boss or another line; a key pressed or a squadmate's vote before its turn brings the button in at once.
+- **GOOBER says one thing in a player's first run: that the next gun can be bought** (the user, 2026-12-28;
+  `HudController/Lessons`), once the Gold has covered it 10 s and it is still not bought, and once more 40 s later, with
+  `Spotlight.Point` on its card: no dim, no slow motion, no press asked for. Never over a toast, a banner, a boss or another
+  line. Every button is there from the start, but the Gold packs (wave 6, or a buy refused, with nothing said).
+  - Until then the buttons came in one at a time, each explained (2026-12-26). He pointed at what they could not use: of 66
+    new players past wave 1, 38 pressed the second ability he had just shown (50 Gold; good play has 41 there) and were
+    refused, and the ultimate at wave 5 was near empty. HEALTH's first two levels (120 Gold) put off the Double Barrel (150).
+    **Never point at what cannot be paid for or used right now**, nor at what has its own tag (`ReadyTag`).
   - **An arrow over the fight is gold with an ink outline**: in GOOBER's pale blue it was lost on the dig's sky. **One picture
     turned for every side** (`EIcons.Arrow`): `ArrowUp` is another shape and read as another arrow (the user).
   - The squares from his face to the arrow lead the eye there and fade in 1.6 s: all line long they crossed the player.
-  - HEAL ALL and NUKE ALL stand where the arrow of a right-hand button would: such a lesson waits for them to go, and one
-    cut short before it could be read is said again in its turn.
   - The squares' ink is a UIStroke: a Frame's border does not fade with its BackgroundTransparency.
-  - Alone, a vote skips the wave at once and `MatchController.Votes` never says so: what waits on a skip reads `VotedAt`.
   - What pops in on a loose spring leaves on a calm one (`Items`): on the loose one it was cut off at full speed.
-  - Moments `TeachHealth`, `TeachAbility`, `TeachSkip`, `TeachUltimate`, `TeachAuto` (Hud.story), console `lessons`, check
-    `tools/lune/lessons.luau`; films `Assets/ui/items_on_demand/teach/preview/`.
+  - Moment `TeachWeapon` (Hud.story), console `lessons`, check `tools/lune/lessons.luau`; the old films:
+    `Assets/ui/items_on_demand/teach/preview/`.
 - **Every lobby panel starts under the top bar** (190 on a phone, `panelTop`), never at his 100 or 160: a panel his
   layout puts higher is shortened, not slid under the bar.
 - **The lobby HUD scales by the whole height** (`Hud.ScaleFor`). Its top row steps right into the top bar's free
@@ -513,7 +512,8 @@ enemies and recipes) and the lobby HUD's rail. Four near-copies had drifted ("al
   scale goes on a child anchored in the slot. Before calling a piece done, read the AnchorPoint of every element
   with a UIScale or a function `Size` in it. **`python3 tools/uimatt/anchors.py` lists every one that does not** (written
   2026-12-16, after the achievement card's medal went out popping from its corner): run it after any UI change.
-- **One ring.** A shockwave is a single outline growing by pixels at one weight; the two-ring echo described for Last
+- **One ring, and square** (the user, 2026-12-28, of the sent invite's landing: "uses a circle echo when we always use square"): a small
+  corner (6 px, or the piece's own), never `UDim.new(0.5, 0)`. A shockwave is a single outline growing by pixels at one weight; the two-ring echo described for Last
   Wave is not used. A shape that is not round throws itself: a star lit throws one echo of the star (the user: "the
   echo should have the same star shape as the star"; `LevelStars`).
 - **Never hide a moving thing with Visible**, a fill included: turned Visible it draws a frame where it last stood.
@@ -1818,6 +1818,14 @@ of the first UI (an edge, one centred line), and the user sent it back: "the not
   what happened, so the line never repeats it ("Locked: ..." went).
 - It is cut to its words' measured width (`AutomaticSize` labels, read back), never to a guess a letter.
 - Asked for again while it is up it stays and shakes its picture's head: a second press is answered, and nothing flickers.
+- **It stands under the Gems counter's row, not only under Roblox's top bar** (2026-12-28; its brackets crossed the counter's): the bar
+  keeps its 58 px on every screen while the row grows with it, so **whatever hangs from the top is placed off the lower of the two**:
+  `panelTop.Reach` (screens), `LobbyController.TopReach` (the player list, which a tablet's row runs over to), `touchRailTop` (the
+  touch rail), `Hud.TOP_ROW_BOTTOM` (the AFK panel, the shop's receipt), never a number copied from the counter's size.
+  The notice also stands under the AFK panel (`AfkController.PanelBottom`), under the emotes' hand where it would cover it on a
+  tablet, and in the counter's own place while that is away (`IsBare`: on a phone the party's panel starts right under the bar and
+  was drawn over it). The admin banner stands under all of it (`screenTop.Follow`, in the lobby too). Moment `Notice` of
+  `LobbyHud.story` with `Desk`, `Tablet`, `Phone`, `Bare` or `Afk`.
 - `tools/uimatt/TopNotice.story.luau`, Moment `All` for every kind on one page.
 
 ### Announcements: one family (`UI/BurstCard`, 2026-12-23, played in both places)
@@ -8478,6 +8486,31 @@ user: "not as big as the tutorial", but where the player looks, with a sound. Th
   dropped if the thing is bought or cast meanwhile, and folds up at once if that happens while it is up.
 - A gun is told once, once more 15 s later, then never; the levels past the ladder's top and the tutorial never.
 - After a change to the queue: `lune run Assets/ui/gun_ready/queue.luau "$PWD"`.
+
+## Kill All The Monsters: GOOBER's loaners on the HUD (`HudController/Loaner`, 2026-12-28, rendered in rur, not playtested)
+
+The weapon he lends every five waves (PlanLoaner.md) has two pieces, on a root of their own (`HudLoaner`), read off
+`LoanerController` alone. Films and the sheet: `Assets/ui/items_on_demand/loaner/preview`.
+
+- **The mystery weapon stands left of the wave plate**, level with it: what it says is a wave. It is the real next weapon's
+  picture tinted to ink, ringed (`GunPicture.Gun`'s `Rim`), with a question mark **beside** it (over it, every weapon was the same dark spot). Two waves off it is grey and still;
+  the wave before it lights in GOOBER's blue and says NEXT WAVE; its wave come and something else on, it says INCOMING and
+  knocks every 1.8 s. No other idle. Where the top bar's icons take that place (a 16:9 phone) it stands beside the weapon card.
+- **The charge is one card that says all of it**: the picture slams in with the weapon's slam into the hands
+  (`At` = `HeldAt` less the fall), the name beside it, the bar under it. **It takes the boss strip's place**: `Loaner` is in
+  `EventPanels` with an `At` and an `EndedAt`, so `BossBar` tucks the strip away as for an event's panel, and banners and
+  ENEMIES LEFT stand under it through `middleBottom`. Never in the lower middle nor by the crosshair (first person). **With an event on it stands
+  under that event's panel** (`eventBottom`, 2026-12-29: neither waits for the other; Moment `LoanerHunt`, seen on the phone).
+- It comes 1.24x big and settles after 1.15 s, and **its rays go with that**: 15 s of them over the wave plate held the eye there.
+  Blue is power, pink is the last 4 s (each struck, with a shake), and dry it goes white and breaks. The pieces
+  fall down and never up: up, they crossed WAVE 8.
+- **What waits for it**: toasts until its name has been read (a weapon just bought does not wait), the ready tag of a gun to
+  buy and the first run's line until it is over. GOOBER's first line comes over whatever he was saying; what he says of its end waits 5 s
+  at most for quiet, then is dropped. A line with a number is a template, so `DialogueController.Goober` takes the English words
+  its voice is named by beside it.
+- Only looks already baked: `DarkPlate`, and `Card` in (89, 191, 255) and in pink (`IsStepped`).
+- Bench: `Hud.story.luau`'s `Loaner...` moments (`Loaner` is the whole cycle), `LoanerGun` and `LoanerNext` the weapons;
+  `run/loaner ...` and `run/loaners of a squad` in the benchmark.
 
 ## Kill All The Monsters: GOOBER's line lettered and over the Gold counter (`DialogueController`, `TypedLine`, 2026-12-20, rendered in rur, not playtested)
 

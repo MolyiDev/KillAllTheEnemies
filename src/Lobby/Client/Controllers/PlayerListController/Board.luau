@@ -199,10 +199,10 @@ function Board.Build(state: Types.TPlayerListState, actions: Types.TPlayerListAc
 		return if state.IsFolded() then 1 - t else t
 	end)
 
-	-- The board's top under Roblox's top bar, and the window's room down to the bottom it may reach. The cards on the
+	-- The board's top under Roblox's top bar and the Gems counter's row, and the window's room down to the bottom it may reach. The cards on the
 	-- right stand on the page held to the screen's middle, so their top is carried down by the page's.
 	local top = derive(function(): number
-		return Parts.Top(state.TopInset(), state.PageScale())
+		return Parts.Top(state.TopReach(), state.PageScale())
 	end)
 	local room = Hand.Spring(function(): number
 		local cardTop = state.RightCardTop()

@@ -25,6 +25,8 @@ import time
 import urllib.request
 import uuid
 
+import asset_owner
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 COMMAND = os.environ.get("STUDIO_MCP", "studio-mcp")
 OPEN, CLOSE = "<<studio_mcp>>", "<</studio_mcp>>"
@@ -184,15 +186,12 @@ def env(name, required=True):
 
 
 def upload_asset(path, asset_type, display_name, description=""):
-    """A new asset (Decal, Audio, Model, Animation, Video) from a file, owned by ROBLOX_CREATOR_USER_ID or
-    ROBLOX_CREATOR_GROUP_ID. Permanent: Open Cloud cannot delete one. Returns {"assetId", "revisionId"}."""
+    """A new asset (Decal, Audio, Model, Animation, Video) from a file, owned by the user and shared with
+    the group and both games (asset_owner). Permanent: Open Cloud cannot delete one. Returns {"assetId", "revisionId"}."""
     key = env("ROBLOX_OPEN_CLOUD_KEY")
-    user, group = env("ROBLOX_CREATOR_USER_ID", False), env("ROBLOX_CREATOR_GROUP_ID", False)
-    if not (user or group):
-        raise SystemExit("missing ROBLOX_CREATOR_USER_ID or ROBLOX_CREATOR_GROUP_ID in .env")
     meta = {
         "assetType": asset_type, "displayName": display_name, "description": description,
-        "creationContext": {"creator": {"userId": user} if user else {"groupId": group}},
+        "creationContext": {"creator": asset_owner.CREATOR},
     }
     boundary = uuid.uuid4().hex
     with open(path, "rb") as f:
@@ -218,6 +217,7 @@ def upload_asset(path, asset_type, display_name, description=""):
         if done.get("done"):
             if done.get("error"):
                 raise RuntimeError(f"asset rejected: {done['error']}")
+            asset_owner.share(done["response"]["assetId"])
             return {"assetId": done["response"].get("assetId"), "revisionId": done["response"].get("revisionId")}
         time.sleep(2)
     # the file is up and may still become an asset: ask https://apis.roblox.com/assets/v1/<operation> before sending it again

@@ -2,7 +2,7 @@
 streaks his panel faces carry into a texture laid over every panel.
 
     python3 tools/uimatt/icons.py                          # write both
-    python3 tools/uimatt/icons.py --upload Icons           # and upload one (or both) as group 34796361
+    python3 tools/uimatt/icons.py --upload Icons           # and upload one (or both), owned as asset_owner.py says
     python3 tools/uimatt/icons.py --upload PanelTexture
     python3 tools/uimatt/icons.py --upload Showcase
 
@@ -11,10 +11,9 @@ Reads the PNGs rur saved beside the In-Game HUD render (Assets/ui/UIMatt/renders
 named with its folder is read from that screen's render instead) and writes
 Assets/ui/hud/Icons.png (128 px cells, 4 across, 8 down, then a second page of 4 across) and Icons.json (name -> cell). Each icon is a coverage mask: how
 much of a pixel is the glyph's colour against the panel behind it, so the anti-aliased edge survives. The designer's
-image ids are private to another account and never referenced; the atlas is uploaded by group 34796361.
+image ids are private to another account and never referenced; the atlas is ours.
 
---upload sends it as a Decal with ROBLOX_CONFIGS_API_KEY_PROD (a user key with asset write, which creates assets
-owned by the group in ROBLOX_CREATOR_GROUP_ID), then reads the Image id the Decal wraps from asset delivery (an
+--upload sends it as a Decal with ROBLOX_OPEN_CLOUD_KEY (the user's own, who owns it: tools/asset_owner.py), then reads the Image id the Decal wraps from asset delivery (an
 ImageLabel needs the Image, not the Decal), records both in Assets/ui/hud/asset_ids.json and writes the Image into
 its line of src/Global/Client/UI/Icons.luau. Each upload is a new asset: Open Cloud cannot update a Decal's image in
 place, so upload only what changed.
@@ -39,6 +38,10 @@ import uuid
 
 import numpy as np
 from PIL import Image
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import asset_owner  # noqa: E402
+import live_key  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 RENDERS = os.path.join(ROOT, "Assets", "ui", "UIMatt", "renders")
@@ -611,14 +614,8 @@ def showcase_floor():
 
 
 def env():
-    values = {}
-    with open(os.path.join(ROOT, ".env")) as f:
-        for line in f:
-            line = line.strip()
-            if line and not line.startswith("#") and "=" in line:
-                key, value = line.split("=", 1)
-                values[key.strip()] = value.strip().strip('"').strip("'")
-    return values["ROBLOX_CONFIGS_API_KEY_PROD"], values["ROBLOX_CREATOR_GROUP_ID"]
+    """The key, and who owns what it makes."""
+    return live_key.everyday() or sys.exit("missing ROBLOX_OPEN_CLOUD_KEY in .env"), asset_owner.CREATOR
 
 
 def call(method, url, key, body=None, content_type=None):
@@ -630,14 +627,14 @@ def call(method, url, key, body=None, content_type=None):
 
 
 def upload(name):
-    key, group = env()
+    key, owner = env()
     file, field = UPLOADS[name]
     path = os.path.join(OUT, file)
     meta = {
         "assetType": "Decal",
         "displayName": f"Hud{name}",
         "description": f"Kill All The Monsters HUD: {name}",
-        "creationContext": {"creator": {"groupId": group}},
+        "creationContext": {"creator": owner},
     }
     boundary = uuid.uuid4().hex
     with open(path, "rb") as f:
@@ -662,6 +659,7 @@ def upload(name):
     else:
         sys.exit("timed out waiting for the upload")
     decal = str(done["response"]["assetId"])
+    asset_owner.share(decal)
     print(f"[ICONS] {name}: Decal {decal}")
 
     # The Decal's own content is a small XML naming the Image it wraps.
@@ -679,6 +677,7 @@ def upload(name):
     except OSError:
         pass
     image = re.search(rb"id=(\d+)", raw).group(1).decode()
+    asset_owner.share(image)
     print(f"[ICONS] {name}: Image {image}")
     ids_path = os.path.join(OUT, "asset_ids.json")
     ids = json.load(open(ids_path)) if os.path.exists(ids_path) else {}

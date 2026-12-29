@@ -12,6 +12,7 @@
 -- it, is hurried to its end in full (hurry). The run's mission is apart (MissionsService): its stages stand under whatever event,
 -- pod or boss comes, and only the rest its end brings waits for an event on (RoundService.HoldRestArrival). A stage that
 -- takes the whole eye for a moment (the T-Rex's ambush) waits for all of them (IsBusy), and they for it (HoldForMission).
+-- GOOBER's loaners come beside an event or the pod, neither waiting for the other (HoldForLoaner).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -84,6 +85,8 @@ end
 local keptOut: string? = nil
 -- Whether the mission holds the events and the pod off (HoldForMission).
 local isMissionHolding = false
+-- Whether a loaner is out (HoldForLoaner).
+local isLoanerHolding = false
 
 -- The group of the last event that came, so the next is of another (the first picks any).
 local lastGroup = ""
@@ -271,15 +274,31 @@ function EventsService.KeepOut(name: string?)
 	if coming and not isOn(coming) then drawUpcoming(math.max(nextRound, RoundService.Round)) end
 end
 
--- Whether an event or its end's show is on, or the upgrade pod is out or due.
+-- Whether an event or its end's show is on, the upgrade pod is out or due, or a loaner is out.
 function EventsService.IsBusy(): boolean
-	return runningKind() ~= nil or TimeCore.GameClock < settlesAt() or UpgradesService.IsPodDue()
+	return isLoanerHolding or runningKind() ~= nil or TimeCore.GameClock < settlesAt() or UpgradesService.IsPodDue()
+end
+
+-- Whether what the mission has out is the one thing on (HoldForMission).
+function EventsService.IsMissionHolding(): boolean
+	return isMissionHolding
 end
 
 -- While held no event starts and no pod is called: what the mission has out is the one thing on.
 function EventsService.HoldForMission(isHeld: boolean)
 	isMissionHolding = isHeld
 	if isHeld then holdPod(true) end
+end
+
+-- A loaner is on its way or in somebody's hands (LoanerService): no rest opens on it and the mission's T-Rex waits. Events and
+-- the pod come as ever (the user, 2026-12-29: "there is no reason to make one or another wait").
+function EventsService.HoldForLoaner(isHeld: boolean)
+	isLoanerHolding = isHeld
+end
+
+-- Whether `player` mans one of the Crystal Siege's turrets: what is in their hands does not fire.
+function EventsService.IsGunner(player: Player): boolean
+	return Siege.IsGunner(player)
 end
 
 -- Ends the Crystal Siege standing now as held, `player` given `souls` souls first: the console's `siege`, to see each
@@ -354,7 +373,7 @@ SwitchesCore.Observe(function()
 end)
 
 -- Whether any monster stands, a mission's or the console's too: never what an event or the map stood (a prop, a crystal).
-local function hasMonsters(): boolean
+function EventsService.HasMonsters(): boolean
 	for _, enemyData in MonstersQuery do
 		if not enemyData.IsProp and not enemyData.IsScenery then return true end
 	end
@@ -366,7 +385,7 @@ end
 -- boss comes on its end as ever, so there is nothing in it to farm.
 local function hurry(now: number)
 	local running = runningKind()
-	if not running or not running.Hurry or not RoundService.IsWaitingForEvent() or hasMonsters() then
+	if not running or not running.Hurry or not RoundService.IsWaitingForEvent() or EventsService.HasMonsters() then
 		quietSince = math.huge
 		return
 	end
@@ -387,6 +406,7 @@ RunService.Heartbeat:Connect(function(dt: number)
 			kind.Stop()
 		end
 		isMissionHolding = false
+		isLoanerHolding = false
 		quietSince = math.huge
 		holdPod(false)
 		RoundService.HoldBossArrival(false)
@@ -416,8 +436,8 @@ RunService.Heartbeat:Connect(function(dt: number)
 	holdPod(isBusy or now < quietUntil or isMissionHolding)
 	-- A boss waits only for the event and its end's show, never the quiet after it.
 	RoundService.HoldBossArrival(isBusy)
-	-- A mission's rest, which can be owed with one on (a boss's never is), nor with the upgrade pod still standing.
-	RoundService.HoldRestArrival(isBusy or UpgradesService.IsPodOut())
+	-- A mission's rest, which can be owed with one on (a boss's never is), nor with the upgrade pod still standing or a loaner out.
+	RoundService.HoldRestArrival(isBusy or isLoanerHolding or UpgradesService.IsPodOut())
 
 	-- Time brings the next event too, for a squad whose waves are long: its seconds run while waves are fought and
 	-- nothing is on, and start again as one ends.

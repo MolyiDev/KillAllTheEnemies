@@ -1,7 +1,7 @@
 -- The rest's clock (RestService, the real file) as the host pauses it and players get in and out of their pods: a pause
 -- holds it until somebody sits down, runs while anybody is in, holds again once they are all out or gone, and nothing has
 -- to be let go of first; the last seconds are cut and given back as a squad gets in and out, and a rest whose time is up
--- waits for a body still climbing out. Run after changing RestService's timer, pause or choices:
+-- waits for a body still climbing out. And that nothing of it opens over a giant's death, on the server or on a screen. Run after changing RestService's timer, pause or choices:
 --   lune run tools/lune/restclock.luau "$PWD"
 local process = require("@lune/process")
 local H = require("./harness")(process.args[1])
@@ -96,10 +96,31 @@ H.Stub(SERVICES .. "StallService", {
 })
 H.Stub(SERVICES .. "ChestsService", { OpenRest = function() end, PayOwed = function() end })
 H.Stub("ServerScriptService/Server/Utils/arenaMap", {})
+-- The map as it was: no stage of the ground after wave 20 comes.
+-- How long the lava of a giant's fight takes to run back, from his last hit (0: no tide).
+local tideFalls = 0
+H.Stub(SERVICES .. "DeepService", {
+	FallSeconds = function()
+		return tideFalls
+	end,
+	Stay = function()
+		return false
+	end,
+	Reset = function() end,
+})
 H.Stub("ReplicatedStorage/Shared/Utils/bravoHug", { PLACES = {} })
 H.Stub("ReplicatedStorage/Shared/Core/PodCore", {})
+-- A body to be killed: its data, by itself as the entity.
+local removing = signal()
+H.Stub(SERVICES .. "EnemiesService", { OnEnemyRemoving = removing })
+H.Stub("ReplicatedStorage/GlobalShared/ECS/Components", {})
+H.Stub("ReplicatedStorage/GlobalShared/ECS/Worlds/EnemyWorld", {
+	get = function(_, entity)
+		return entity
+	end,
+})
 local ended = 0
-local Round = { OnRestStarted = signal() }
+local Round = { OnRestStarted = signal(), MapName = "FossilDig", Round = 41 }
 function Round.BossesBeaten()
 	return 1
 end
@@ -321,6 +342,79 @@ check(seated[squad[1]], "the one in is let out after the time is up")
 run(3)
 check(extracted and #extracted == 1 and extracted[1] == squad[1], "the one in is not taken home once the other is out")
 
+-- ============================== After a giant
+
+local ENEMIES = H.require("ReplicatedStorage/GlobalShared/Core/DataCore").Enemies.ById
+local EEnemiesIds = H.require("ReplicatedStorage/Types/Enums/Data/EEnemiesIds")
+local DeepCore = H.require("ReplicatedStorage/Shared/Core/DeepCore")
+-- `name` falls, his rest called `after` seconds later; returns the seconds from his fall until it opens and its length.
+local function fell(name: string, after: number, isKilled: boolean): (number, number)
+	begin(2)
+	RestService.Reset()
+	run(STEP)
+	table.clear(sent)
+	removing:Fire(ENEMIES[EEnemiesIds[name]], isKilled)
+	run(after)
+	Round.OnRestStarted:Fire(41)
+	local waited = after
+	while not last("Started") and waited < 60 do
+		check(RestService.IsResting(), "the run is not in its rest while it waits")
+		run(STEP)
+		waited += STEP
+	end
+	return waited, last("Started")[1]
+end
+for _, name in { "CrystalGiant", "MoltenGiant", "ShatteredGiant" } do
+	where = name
+	local length = ENEMIES[EEnemiesIds[name]].Boss.DeathLength
+	for _, after in { 0, 3, 20 } do
+		local waited, seconds = fell(name, after, true)
+		check(
+			math.abs(waited - math.max(length, after)) <= 3 * STEP,
+			`rest called {after} s after, it opens at {waited} s`
+		)
+		check(seconds == StallSeconds, `it opens with {seconds} s`)
+	end
+	check(fell(name, 0, false) == 0, "cleared away, his rest waits")
+	-- Whoever comes in meanwhile is told as everybody is, not before.
+	begin(1)
+	RestService.Reset()
+	table.clear(sent)
+	removing:Fire(ENEMIES[EEnemiesIds[name]], true)
+	Round.OnRestStarted:Fire(41)
+	run(4)
+	local late = { UserId = 9 }
+	table.insert(players, late)
+	RestService.OnPlayerConnected(late)
+	check(last("Started") == nil, "a late joiner sees it over his death")
+	run(length - 3)
+	check(last("Started") ~= nil and told() > StallSeconds - 2, "a late joiner's rest is not whole")
+	-- The run started over under it.
+	begin(1)
+	RestService.Reset()
+	removing:Fire(ENEMIES[EEnemiesIds[name]], true)
+	Round.OnRestStarted:Fire(41)
+	RestService.Reset()
+	table.clear(sent)
+	run(length + 1)
+	check(last("Started") == nil and not RestService.IsResting(), "a rest opens in the next run")
+end
+where = "a giant whose lava falls longer than he does"
+tideFalls = 14.2
+local waitedFor = fell("ShatteredGiant", 3, true)
+check(math.abs(waitedFor - 14.2) <= 3 * STEP, `his rest opens at {waitedFor} s, the lava gone at 14.2`)
+tideFalls = 0
+where = "The Core"
+check(fell("TheCore", 23.6, true) <= 23.6 + STEP, "his ending over, the rest waits again")
+where = "the bosses of a mission"
+for _, name in { "SpiderQueen", "RedQueen", "BrokenTRex", "CrystalTRex" } do
+	check(fell(name, 0, true) == 0, `the {name}'s rest waits`)
+end
+where = "a giant, the ground after wave 20 off"
+DeepCore.Forced = false
+check(fell("CrystalGiant", 0, true) == 0, "his rest waits")
+DeepCore.Forced = nil
+
 -- ============================== What the players' plate shows (RestController, the real file) ==============================
 
 local CONTROLLERS, UI =
@@ -368,12 +462,17 @@ H.Stub("StarterPlayer/StarterPlayerScripts/GlobalClient/Network", {
 	},
 	Client = { Rest = {} },
 })
-H.Stub(CONTROLLERS .. "MatchController", {
+local Match = {
+	MapName = "FossilDig",
+	IsRunning = true,
+	IsEnded = false,
+	IsPreparing = false,
 	RestStarted = function() end,
 	OnMatchStarted = signal(),
 	BossDataId = 0,
 	BossFellAt = -100,
-})
+}
+H.Stub(CONTROLLERS .. "MatchController", Match)
 H.Stub(CONTROLLERS .. "MissionsController", {})
 H.Stub(CONTROLLERS .. "RestController/Panel", {})
 local uiNow = 0
@@ -395,7 +494,8 @@ do
 	H.Stub(UI .. name, stub)
 end
 H.Stub("ReplicatedStorage/GlobalShared/Core/SoundsCore", { PlayClick = function() end, PlayUIClimb = function() end })
-H.Stub("StarterPlayer/StarterPlayerScripts/Client/Utils/goalGuide", { Context = {} })
+local goalContext: { [string]: any } = {}
+H.Stub("StarterPlayer/StarterPlayerScripts/Client/Utils/goalGuide", { Context = goalContext })
 H.Stub("StarterPlayer/StarterPlayerScripts/Client/Utils/nearTip", {})
 H.Stub("StarterPlayer/StarterPlayerScripts/GlobalClient/Utils/uiSounds", { Play = function() end })
 H.Stub("StarterPlayer/StarterPlayerScripts/GlobalClient/Utils/frameLabel", function(_, fn)
@@ -425,6 +525,33 @@ word.Choice(you, EChoices.None)
 word.Timer(78, true, 1)
 draw(1)
 check(RestController.SecondsShown() == 78, `it reads {RestController.SecondsShown()} s out of the pod, not 78`)
+
+where = "a screen, a giant falling"
+word.Ended()
+draw(1)
+Match.BossDataId = EEnemiesIds.MoltenGiant
+draw(1)
+check(not RestController.IsFalling, "he falls while he stands")
+Match.BossDataId, Match.BossFellAt = 0, uiNow
+draw(6)
+check(RestController.IsFalling and not RestController.IsUp(), "his fall is not kept clear")
+check(goalContext.IsResting(), "a mission's arrows are on over it")
+word.Started(90, 2)
+draw(STEP)
+check(not RestController.IsFalling and RestController.IsUp(), "his rest is not shown as it opens")
+word.Ended()
+Match.BossDataId = EEnemiesIds.SpiderQueen
+draw(1)
+Match.BossDataId, Match.BossFellAt = 0, uiNow
+draw(1)
+check(not RestController.IsFalling, "the Spider Queen's fall holds the rest")
+Match.BossDataId = EEnemiesIds.CrystalGiant
+draw(1)
+Match.BossDataId = 0
+draw(1)
+Match.IsPreparing = true
+draw(1)
+check(not RestController.IsFalling, "the next countdown does not end his fall")
 
 print(if failed == 0 then `all {checks} checks passed` else `{failed} of {checks} checks FAILED`)
 if failed > 0 then process.exit(1) end

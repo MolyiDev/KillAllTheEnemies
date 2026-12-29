@@ -8,7 +8,7 @@ paths:
 # Publishing tools, benches, the phone, the old places
 
 - **Badges, passes and bundles:** `tools/badges/publish.py` and `tools/shop/create_bundles.py`, dry runs until `--create`,
-  and `--create` only on the user's yes; `tools/shop/update_icons.py [--update]` sets the store pictures from
+  and `--create` only on the user's yes, through `ask-terminal` (the live key's password, `tools/live_key.py`); `tools/shop/update_icons.py [--update]` sets the store pictures from
   `Assets/ui/store/make.py`'s icons; `tools/shop/create_run_products.py [--create --reprice]` the run's products priced
   in `RunProductsCore` (revives, doublings, HEAL ALL, NUKE). `tools/shop/starter_pack.py`: the Starter Pack's
   product (sold five days a player, its old pass off sale). A bundle's new price:
@@ -29,7 +29,7 @@ paths:
 - **On the phone** (the user's Android over USB, any Roblox game, ours or another of the genre): `tools/phone/bench.py
   <s> <label>` (real frame times, clocks, temperatures, threads), `mp.py <label> [frames]` (the MicroProfiler dump
   over USB in seconds), `mpread.py <dump> [--under=TIMER] [--parents=TIMER]` (any dump summed per timer, through
-  LibMP), `restart.py` (every server onto the latest publish). With the settings' MEGA DEBUG on (staff only), the client prints
+  LibMP), `restart.py [universe] [place ids]` (every server, or those places' alone, onto the latest publish). With the settings' MEGA DEBUG on (staff only), the client prints
   `[perf]` counts to `adb logcat`. `performance/phone/README.md` opens with where the work stands and what is next,
   then the setup and the traps: a frame rounds up to the next refresh, Studio at 240 fps understates per-event work.
 

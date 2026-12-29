@@ -52,7 +52,7 @@ local data: TData.TEnemy = {
 	HitStunTime = 0.3,
 	RiseSeconds = 1.65,
 	Maps = MapFamilies.TOMB,
-	IntroRound = 10,
+	IntroRound = 41,
 	SpawnWeight = 1,
 	GoldDrop = 4,
 	Shard = { Type = EShardsIds.Magic, Chance = 0.05 },

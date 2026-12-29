@@ -98,7 +98,7 @@ def main() -> None:
         return
 
     upload.load_env()
-    api_key = upload.api_key_for("prod")
+    api_key = upload.api_key_for("prod", is_writing=args.publish)
     if not api_key:
         sys.exit("No ROBLOX_CONFIGS_API_KEY_PROD (or ROBLOX_CONFIGS_API_KEY) in the environment or .env")
     base = API_BASE.format(upload.UNIVERSES["prod"])

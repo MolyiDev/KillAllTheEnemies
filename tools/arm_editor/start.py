@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The arm editor: every weapon in first person, its two arms posed by hand. From anywhere:
+"""The arm editor: every weapon in first person and on a body in third person, its arms posed by hand. From anywhere:
     python3 tools/arm_editor/start.py              reads the weapons that changed, starts the tool if it is not running, opens its page
     python3 tools/arm_editor/start.py --stop       stops it
     --no-open     starts it without opening the page
@@ -9,7 +9,9 @@ import datetime, http.server, json, os, re, signal, subprocess, sys, tempfile, t
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(f"{HERE}/../..")
 ARMS = os.environ.get("ARM_EDITOR_DATA") or f"{ROOT}/Assets/models/Guns/preview/viewmodel/arms"  # another place: only for its own tests
-SAVED, DRAFT, EARLIER = f"{ARMS}/saved.json", f"{ARMS}/unsaved.json", f"{ARMS}/earlier"
+SAVED, EARLIER = f"{ARMS}/saved.json", f"{ARMS}/earlier"
+# Each view's part of saved.json, and where its edits that are not saved yet are kept
+DRAFTS = {"weapons": f"{ARMS}/unsaved.json", "thirdPerson": f"{ARMS}/unsaved_third.json"}
 PORTS = [int(os.environ["ARM_EDITOR_PORT"])] if "ARM_EDITOR_PORT" in os.environ else range(8377, 8387)
 KINDS = {".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".png": "image/png"}
 ABOUT = "The arms the user posed in tools/arm_editor. Its README.md says what each word is and how a weapon's `hold` goes in the game."
@@ -31,21 +33,21 @@ def write(path, value):
     os.replace(new, path)
 
 
-def save(changed):
-    """Puts the changed weapons in saved.json (null takes one out) and leaves the others; the file as it was goes to earlier/."""
+def save(changed, view="weapons"):
+    """Puts the changed weapons in that view's part of saved.json (null takes one out) and leaves everything else; the file as it was goes to earlier/."""
     whole = read(SAVED, {"about": ABOUT, "weapons": {}})
     if os.path.exists(SAVED):
         os.makedirs(EARLIER, exist_ok=True)
         stamp = datetime.datetime.now().strftime("%Y-%m-%d_%H%M%S_%f")[:-3]
         with open(SAVED, "rb") as old, open(f"{EARLIER}/saved_{stamp}.json", "xb") as copy: copy.write(old.read())
-    draft = read(DRAFT, {})
+    draft, kept = read(DRAFTS[view], {}), whole.setdefault(view, {})
     for name, entry in changed.items():
         draft.pop(name, None)
-        if entry is None: whole["weapons"].pop(name, None)
-        else: whole["weapons"][name] = entry
+        if entry is None: kept.pop(name, None)
+        else: kept[name] = entry
     whole["savedAt"] = datetime.datetime.now().isoformat(timespec="seconds")
     write(SAVED, whole)
-    write(DRAFT, draft)
+    write(DRAFTS[view], draft)
     return whole
 
 
@@ -74,10 +76,11 @@ class Page(http.server.BaseHTTPRequestHandler):
         if path == "/api/hello": return self.answer(200, {"tool": "arm-editor", "root": ROOT, "arms": ARMS, "pid": os.getpid(), "code": self.server.code})
         if path == "/api/saved":
             try:
-                with lock: return self.answer(200, {"path": SAVED, "weapons": read(SAVED, {"weapons": {}})["weapons"], "draft": read(DRAFT, {})})
-            except (ValueError, KeyError) as error: return self.answer(500, {"error": f"{SAVED} or {DRAFT} cannot be read: {error}"})
+                with lock: whole, drafts = read(SAVED, {"weapons": {}}), {view: read(path, {}) for view, path in DRAFTS.items()}
+                return self.answer(200, {"path": SAVED, "weapons": whole["weapons"], "draft": drafts["weapons"], "third": whole.get("thirdPerson", {}), "thirdDraft": drafts["thirdPerson"]})
+            except (ValueError, KeyError) as error: return self.answer(500, {"error": f"{SAVED} or an unsaved file beside it cannot be read: {error}"})
         path = "/index.html" if path == "/" else path
-        base, path = (f"{ROOT}/Assets/models/Guns/preview/viewmodel/arms/data", path[5:]) if path.startswith("/data/") else (f"{HERE}/web", path)
+        base, path = (f"{ARMS}/data", path[5:]) if path.startswith("/data/") else (f"{HERE}/web", path)
         file = os.path.realpath(base + path)
         if not re.fullmatch(r"[\w/.-]+", path) or not file.startswith(os.path.realpath(base) + "/") or not os.path.isfile(file): return self.answer(404, {"error": "no such file"})
         self.answer(200, open(file, "rb").read(), KINDS.get(os.path.splitext(file)[1], "application/octet-stream"))
@@ -87,10 +90,11 @@ class Page(http.server.BaseHTTPRequestHandler):
         try:
             body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
             if not isinstance(body, dict): raise ValueError("not a list of weapons")
-            if self.path == "/api/save":
-                with lock: return self.answer(200, save(body))
-            if self.path == "/api/draft":
-                with lock: write(DRAFT, body)
+            view = "thirdPerson" if self.path.startswith("/api/third/") else "weapons"
+            if self.path in ("/api/save", "/api/third/save"):
+                with lock: return self.answer(200, save(body, view))
+            if self.path in ("/api/draft", "/api/third/draft"):
+                with lock: write(DRAFTS[view], body)
                 return self.answer(200, {})
             if self.path == "/api/refresh": return self.answer(200, {"failed": prepare() != 0})
             self.answer(404, {"error": "no such thing to do"})

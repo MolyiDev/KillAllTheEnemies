@@ -20,15 +20,15 @@ local source = vide.source
 -- Group-owned pictures and gloss pages 403 offline: each from its file.
 local ASSETS = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/"
 local PAGE_IDS = {
-	"121967489305929",
+	"85673167496481",
 	"96140807370315",
-	"96393459110463",
+	"81313763264652",
 	"97937910191948",
 	"136796484204697",
 	"84093583395783",
 	"124492245905449",
 	"110939464584434",
-	"136666707796371",
+	"71967892150721",
 	"106001678436389",
 	"94213135048917",
 	"73715466579800",

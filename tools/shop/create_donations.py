@@ -60,7 +60,7 @@ def main():
         )
         plan.append((key_name, title, robux, description, store_picture(robux)))
 
-    key = shop.api_key()
+    key = shop.api_key(args.create)
     products = shop.listed(shop.PRODUCT_API, "developerProducts", key)
     for key_name, title, robux, description, image in plan:
         print(f"{key_name} ({robux} Robux)")

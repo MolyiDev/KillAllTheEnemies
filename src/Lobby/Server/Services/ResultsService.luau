@@ -2,6 +2,7 @@
 -- (TProfile.LastMatch) as the run ends or as the player walks out of it, and it is shown on every load until they
 -- press LOBBY, so a player who left the game before seeing it sees it the next time they come in.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local ServerScriptService = game:GetService("ServerScriptService")
 local Conch = require(ReplicatedStorage.Packages.conch)
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
@@ -13,6 +14,7 @@ local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local CommandTypes = require(ReplicatedStorage.Types.CommandTypes)
 local EClassesIds = require(ReplicatedStorage.Types.Enums.Data.EClassesIds)
+local EPlaceIds = require(ReplicatedStorage.Types.Enums.EPlaceIds)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 
@@ -142,7 +144,9 @@ function ResultsService.ShowTutorial(player: Player)
 	local profile = DatabaseService.Get(player)
 	if not profile then return end
 	local record = sample(player, profile, 1)
-	record.Wave, record.BestWaveBefore = 0, 0
+	-- Counted where the tutorial counts them (TutorialCore.COUNTS_WAVES, the Game place's): Studio and the test places.
+	record.Wave = if RunService:IsStudio() or EPlaceIds.IsTest then MapsCore.BOSS_EVERY else 0
+	record.BestWaveBefore = 0
 	record.Gems, record.XpWaves, record.XpBosses = 0, 0, 0
 	record.Kills, record.SquadKills, record.Squad[1].Kills = 34, 34, 34
 	record.Seconds = 262

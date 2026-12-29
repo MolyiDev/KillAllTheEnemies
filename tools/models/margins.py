@@ -5,7 +5,7 @@ Assets/models/Bosses/TRex/story/repad.py, whose way this is). Without one, the G
     mend(meshes, maps) -> (new UV of each mesh, {name: new picture}, report)      meshes: [(V (n,3,3), UV (n,3,2) in pixels)], maps: {name: picture}, all laid out alike
     write_fbx(source, out, {geometry name: function of its corners' UV})          the same file with other UVs: bones, normals, names and weights as they were
 
-    python3 tools/models/margins.py <model.bbmodel>
+    python3 tools/models/margins.py <model.bbmodel> [map.png ...]                the picture inside it, and every map named after it (its glow, its other colours), each on the same faces
     python3 tools/models/margins.py <model.fbx> <colour.png> [glow.png]          the check before ANY upload (Textures.md, "Bleeding edges"): exits 1 when a margin is short
     python3 tools/models/margins.py <model.fbx> <colour.png> [glow.png ...] --mend <folder> [--most 256]
                                                                                   the same model and all its maps with margins, written there (256: a gun that is painted)
@@ -286,6 +286,7 @@ def main(args):
     if folder:
         assert Path(folder).resolve() != Path(args[0]).resolve().parent, "into a folder of its own"
         args = mend_files(args[0], args[1:], folder, most)
+    left = False
     if args[0].endswith(".bbmodel"):
         sys.path.insert(0, str(ROOT / "Assets/models/GunSources/StarterMinigun"))
         import bbrender
@@ -294,7 +295,16 @@ def main(args):
             faces = sheets.setdefault(id(image), (image, [], []))
             faces[1].append((a, b, c))
             faces[2].append(uv)
-        found = [(f"{Path(args[0]).name}, texture {i + 1}", np.array(V, float), np.array(uv, float), [np.asarray(image)]) for i, (image, V, uv) in enumerate(sheets.values())]
+        name = Path(args[0]).name
+        found = [(f"{name}, texture {i + 1} (inside it)", np.array(V, float), np.array(uv, float), [np.asarray(image)]) for i, (image, V, uv) in enumerate(sheets.values())]
+        if len(args) > 1 and len(sheets) != 1:
+            print(f"{name}: NOT CHECKED {', '.join(args[1:])}: it holds {len(sheets)} pictures and nothing says which one these are laid like")
+            left = True
+        elif len(args) > 1:  # until 2026-12-28 these were passed over without a word
+            _, V, uv, (own,) = found[0]
+            for p in args[1:]:
+                image = np.asarray(Image.open(p).convert("RGBA"))
+                found.append((f"{name}, {p}", V, uv * image.shape[1::-1] / own.shape[1::-1], [image]))
     else:
         assert len(args) > 1, "an FBX needs its colour map"
         maps = [np.asarray(Image.open(p).convert("RGBA")) for p in args[1:]]
@@ -303,7 +313,7 @@ def main(args):
         V = np.concatenate([g[0][g[1][g[3]]] / size + 10 * i for i, g in enumerate(shapes)])
         uv = np.concatenate([g[2][g[3]] for g in shapes]) * maps[0].shape[1::-1]
         found = [(Path(args[0]).name, V, uv, maps)]
-    raise SystemExit(any([told(*x) for x in found]))
+    raise SystemExit(any([told(*x) for x in found]) or left)
 
 
 if __name__ == "__main__":

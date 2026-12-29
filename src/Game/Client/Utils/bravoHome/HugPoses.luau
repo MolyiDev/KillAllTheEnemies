@@ -312,7 +312,7 @@ return function(isCrowded: boolean): { [string]: any }
 			Torso = { 0.05, 0, 0, 0.1, 0.1, 0.14 },
 			Head = { 0.14, 0, 0.1 },
 			ArmR = { 0.6, 0, 1.2 },
-			ArmL = { 2.75, 0, -0.42 },
+			ArmL = { 2.2, 0, -0.18 },
 			LegR = { 0.45, 0, 0.12 },
 			LegL = { -0.6, 0, -0.16 },
 		}),

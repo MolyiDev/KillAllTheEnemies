@@ -4,8 +4,11 @@
 -- him; Kane, his machine gun hung from his other hand, and Doc at rock, paper, scissors (PLAY), Kane big and loud over it and
 -- Doc a beat behind; Mira looking her rifle over and never once looking up; Doc the first to see the sky and get down.
 -- A plain module: Dig places the four and steps this for each until the hit (Shaken has them after).
+local Players = game:GetService("Players")
+
 local Commander = require(script.Parent.Commander)
 local Curve = require(script.Parent.Curve)
+local fingerHands = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fingerHands)
 
 local AtEase = {}
 
@@ -119,13 +122,13 @@ local BEATS: { { TBeat } } = table.freeze({
 -- Kane's and Doc's game, as keys (seconds, pose, and how far Kane's gun is turned up about his fist) their bodies are led
 -- through until UNTIL: two fists already going on the first frame, one, two, three together, and out: Kane's rock and
 -- Doc's scissors a beat behind it, held there until both have read them; Kane's gun and fist up to the sky and the laugh,
--- Doc's hand to his helmet and straight back at him. SHAPES: what the playing hand is from when
--- (fingerHands: the one thing here no plain arm can say, so only these two hands have fingers, and only for the game; Dig
--- takes them off while the lens is up on the meteor).
+-- Doc's hand to his helmet and straight back at him. Fingers: the playing hand's beats (fingerHands: the one thing here
+-- no plain arm can say, so only these two hands have fingers, and only for the game; Dig takes them off while the lens is
+-- up on the meteor).
 type TPlay = {
 	Until: number,
 	Keys: Curve.TKeys,
-	Shapes: { { At: number, Shape: string, Rate: number } },
+	Fingers: { fingerHands.TBeat },
 }
 local PLAY: { [number]: TPlay } = table.freeze({
 	[2] = {
@@ -138,6 +141,8 @@ local PLAY: { [number]: TPlay } = table.freeze({
 			{ 0.73, "KaneFistDown", -0.1 },
 			{ 0.92, "KaneFistUp", -0.3 },
 			{ 1.12, "KaneThrow", 0.05 },
+			{ 1.34, "KaneOver", -0.12 },
+			{ 1.52, "KaneSmash", 0.08 },
 			{ 1.62, "KaneThrow", -0.1 },
 			{ 1.92, "KaneWon", 0.4 },
 			{ 2.12, "KaneLaugh", 0.7 },
@@ -145,7 +150,24 @@ local PLAY: { [number]: TPlay } = table.freeze({
 			{ 2.52, "KaneLaugh", 0.65 },
 			{ 3, "KaneLaugh", 0 },
 		},
-		Shapes = { { At = 0, Shape = "Fist", Rate = 20 } },
+		-- Clenched into every blow and let loose over it; the rock brought down on Doc's scissors from where he stands; and
+		-- pumped at the sky with the laugh.
+		Fingers = {
+			{ 0, "Rock", 34, 0, 0, 0.7 },
+			{ 0.08, "Loose", 20, 0.08, 0, 0.8 },
+			{ 0.26, "Rock", 34, 0, 0, 0.7 },
+			{ 0.44, "Loose", 20, 0.08, 0, 0.8 },
+			{ 0.63, "Rock", 34, 0, 0, 0.7 },
+			{ 0.8, "Loose", 24, 0.4, 0, 0.8 },
+			{ 0.98, "Rock", 42, 0, 0, 0.55 },
+			{ 1.3, "Loose", 22, 0.1, 0, 0.8 },
+			{ 1.42, "Rock", 42, 0, 0, 0.55 },
+			{ 1.7, "Loose", 18, 0, 0, 0.8 },
+			{ 1.86, "Rock", 36, 0, 0, 0.6 },
+			{ 2.06, "Loose", 18, 0, 0, 0.8 },
+			{ 2.24, "Rock", 36, 0, 0, 0.6 },
+			{ 2.44, "Loose", 18, 0, 0, 0.8 },
+		},
 	},
 	[4] = {
 		Until = 2.42,
@@ -157,26 +179,72 @@ local PLAY: { [number]: TPlay } = table.freeze({
 			{ 0.76, "DocFistDown", 0 },
 			{ 0.96, "DocFistUp", 0 },
 			{ 1.2, "DocThrow", 0 },
-			{ 1.66, "DocThrow", 0 },
-			{ 1.9, "DocLost", 0 },
-			{ 2.1, "DocLost", 0 },
-			{ 2.36, "DocTalkAt", 0 },
+			{ 1.45, "DocThrow", 0 },
+			{ 1.59, "DocCrushed", 0 },
+			{ 1.92, "DocLost", 0 },
+			{ 2.08, "DocLost", 0 },
+			{ 2.3, "DocTalkAt", 0 },
 			{ 2.6, "DocTalkAt", 0 },
 		},
-		Shapes = {
-			{ At = 0, Shape = "Fist", Rate = 20 },
-			{ At = 1.06, Shape = "Scissors", Rate = 26 },
-			{ At = 1.78, Shape = "Open", Rate = 14 },
-			{ At = 2.2, Shape = "Point", Rate = 18 },
+		-- The scissors out a beat behind the rock and snipped at it, sure of themselves; bent by it as it comes down; the open
+		-- hand to his helmet; and a finger at Kane: one more.
+		Fingers = {
+			{ 0, "Rock", 34, 0, 0, 0.7 },
+			{ 0.1, "Loose", 20, 0.08, 0, 0.8 },
+			{ 0.29, "Rock", 34, 0, 0, 0.7 },
+			{ 0.47, "Loose", 20, 0.08, 0, 0.8 },
+			{ 0.66, "Rock", 34, 0, 0, 0.7 },
+			{ 0.84, "Rock", 28, 0.4, 0, 0.8 },
+			{ 1.06, "Scissors", 34, 0, 0.1, 0.5 },
+			{ 1.26, "Snip", 46, 0, 0.1, 0.7 },
+			{ 1.35, "Scissors", 34, 0, 0.1, 0.55 },
+			{ 1.49, "Loose", 30, 0.3, 0.3, 0.6 },
+			{ 1.72, "Open", 20, -0.4, 0.3, 0.65 },
+			{ 1.92, "Cup", 24, -0.4, 0.3, 0.7 },
+			{ 2.14, "Point", 30, 0, 0, 0.55 },
+			{ 2.62, "Relaxed", 14, 0, 0, 0.9 },
 		},
 	},
 } :: { [number]: TPlay })
+-- Its poses beside Commander's: Kane's fist up off the throw and down on what Doc threw, the whole chest behind it; Doc's
+-- hand knocked down by it.
+local pose = Commander.MakePose
+local STANDS = {
+	Kane = { FootR = { 0.7, -0.4, 0.14 }, FootL = { -0.62, 0.35, 0 } },
+	Doc = { FootR = { 0.48, -0.4, 0.2 }, FootL = { -0.48, 0.3, 0.02 } },
+}
+local POSES: { [string]: { number } } = setmetatable({
+	KaneOver = pose({
+		Torso = { 0, 0.03, -0.04, 0.1, -0.36, 0.05 },
+		Head = { 0.1, 0.36, 0 },
+		ArmR = { -0.3, 0, 0.4 },
+		ArmL = { 2.75, 0, 0.36 },
+		FootR = STANDS.Kane.FootR,
+		FootL = STANDS.Kane.FootL,
+	}),
+	KaneSmash = pose({
+		Torso = { 0, -0.36, -0.36, -0.42, -0.6, 0 },
+		Head = { 0.2, 0.44, 0 },
+		ArmR = { -0.55, 0, 0.46 },
+		ArmL = { 0.8, 0, 0.36 },
+		FootR = STANDS.Kane.FootR,
+		FootL = STANDS.Kane.FootL,
+	}),
+	DocCrushed = pose({
+		Torso = { 0, -0.34, -0.12, -0.4, 0.06, 0.04 },
+		Head = { 0.1, 0, 0 },
+		ArmR = { 0.9, 0, -0.52 },
+		ArmL = { 0.75, 0, 0.04 },
+		FootR = STANDS.Doc.FootR,
+		FootL = STANDS.Doc.FootL,
+	}),
+}, { __index = Commander.POSES }) :: any
 -- Commander's channels by part, as PLAY_LAGS has them (the legs stand by themselves).
 local PLAYED = table.freeze({ { 1, 6 }, { 7, 9 }, { 10, 12 }, { 13, 15 } })
 
 -- One of the four until the hit: its body and who it is, its next beat, what it looks at, and how far its gun is turned
--- in its hand (Mira's about its length; Kane's up about his fist); the game's pose it is led to, and the shape its left
--- hand is to take (nil: none asked) at that pace.
+-- in its hand (Mira's about its length; Kane's up about his fist); the game's pose it is led to, and the beat its left
+-- hand is on (nil: none asked).
 export type TAtEase = {
 	Body: Commander.TBody,
 	Index: number,
@@ -185,8 +253,7 @@ export type TAtEase = {
 	Roll: number,
 	Tip: number,
 	Led: { number },
-	Shape: string?,
-	ShapeRate: number,
+	Fingers: fingerHands.TBeat?,
 }
 
 -- Where what they look at is, each frame: the four's heads, Mira's rifle (its middle), the meteor (nil until it is seen)
@@ -211,8 +278,7 @@ function AtEase.New(body: Commander.TBody, index: number): TAtEase
 		Roll = 0,
 		Tip = 0,
 		Led = table.clone(body.Value),
-		Shape = nil,
-		ShapeRate = 12,
+		Fingers = nil,
 	}
 end
 
@@ -230,14 +296,13 @@ local function lookAt(look: string?, around: TAround): Vector3?
 	return if other then around.Heads[other] else nil
 end
 
--- `each` led through its game at `t`: its gun's turn to the last key, its body until the game is over, its hand's shape.
+-- `each` led through its game at `t`: its gun's turn to the last key, its body until the game is over, its hand's beat.
 local function play(each: TAtEase, game: TPlay, t: number)
 	local body, led = each.Body, each.Led
-	local poses = Commander.POSES :: any
 	local keys = game.Keys
 	for group, range in PLAYED do
 		local a, b, c, d, wa, wb, wc, wd = Curve.Shares(keys, t - Tune.PLAY_LAGS[group])
-		local pa, pb, pc, pd = poses[keys[a][2]], poses[keys[b][2]], poses[keys[c][2]], poses[keys[d][2]]
+		local pa, pb, pc, pd = POSES[keys[a][2]], POSES[keys[b][2]], POSES[keys[c][2]], POSES[keys[d][2]]
 		for i = range[1], range[2] do
 			led[i] = pa[i] * wa + pb[i] * wb + pc[i] * wc + pd[i] * wd
 		end
@@ -248,10 +313,9 @@ local function play(each: TAtEase, game: TPlay, t: number)
 	if t < game.Until then
 		body.Target, body.Frequency, body.Damping = led, Tune.PLAY_RATE, 1
 	end
-	for _, shape in game.Shapes do
-		if t >= shape.At then
-			each.Shape, each.ShapeRate = shape.Shape, shape.Rate
-		end
+	for _, beat in game.Fingers do
+		if t < beat[1] then break end
+		each.Fingers = beat
 	end
 end
 

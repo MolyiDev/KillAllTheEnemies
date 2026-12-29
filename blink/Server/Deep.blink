@@ -1,0 +1,11 @@
+import "../Types/Vec.blink"
+
+-- The map after wave 20 (Game/Server/Services/DeepService). THE GAME NETWORK'S LAST ID: whatever else the deep waves have to
+-- say goes by an act of this one (Types/Enums/EDeepActs), never by an event of its own.
+-- (act, number, at, seconds): what each means is the act's.
+event Told {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, u16, Vec.Type, f32)
+}

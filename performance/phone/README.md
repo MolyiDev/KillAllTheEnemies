@@ -6,7 +6,7 @@ be held against others of the genre on the same phone.
 ## Where it stands (2026-12-13, after round 8) and what is next
 
 **The loop.** I change and check in Studio; the user publishes both places (the Open Cloud key cannot publish);
-`tools/phone/restart.py` (Open Cloud `universes/10768635421:restartServers`, the `ROBLOX_OPEN_CLOUD_KEY`) puts the phone on
+`tools/phone/restart.py` (Open Cloud `universes/10768635421:restartServers`, the live key: the user types its password) puts the phone on
 the new version; the user plays a solo crowd run (`roblox://placeId=105859632802526`, PLAY, SOLO, CREATE: our buttons
 need a held press, `adb shell input swipe x y x y 110`); I take `mp.py` dumps at the peak and `bench.py` runs (never
 both at once), and with the settings' MEGA DEBUG on (staff only; DEBUG INFO is the readout alone since 2026-12-20), `adb logcat | grep "\[perf\]"` gives the probe's counts (its own
@@ -76,7 +76,7 @@ core; the GPU sits at its lowest clock, 36-67% busy):
 | `python3 tools/phone/session.py <label> [--every S]` | A whole game, until stopped or Roblox closes: `bench.py`'s windows end to end with a shot and a dump every minute between them, the client's log beside. Saved as it goes in `runs/<date>-<label>/` |
 | `python3 tools/phone/mp.py <label> [frames]` | The phone's MicroProfiler dump over USB (adb forwards port 1338), no browser or Wi-Fi: 30 frames in 3 s, 120 in 9 s. Saved in `mp/` (not in git) |
 | `performance/phone/script-profile.luau` (Studio MCP `execute_luau` on the Server, in a playtest) | The client's Luau by callback and function, ms a frame (ScriptProfilerService). The MicroProfiler calls all our client code `Script_Client`; this names the module and line |
-| `python3 tools/phone/restart.py` / `fetch_place.py <placeId> <dir>` | Restart every server on the latest publish; download a place's saved version and dump its scripts (what a publish ships) |
+| `python3 tools/phone/restart.py` / `fetch_place.py <placeId> <dir>` | Restart every server on the latest publish (`<universe> <place ids>`: those places' alone); download a place's saved version and dump its scripts (what a publish ships) |
 | `python3 tools/phone/mpread.py <dump> [top]` | A dump summed per thread and timer by self and inclusive time, the table `ingame-2026-12-12/harness/profile.client.luau` prints from Studio. Reads phone, desktop or Studio dumps offline through Roblox's LibMP (`tools/phone/setup.sh` once) |
 
 Setup once: `android-tools` installed, USB debugging on and this computer allowed on the phone, then

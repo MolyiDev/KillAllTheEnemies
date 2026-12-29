@@ -33,6 +33,8 @@
 -- TIME=0 brings nothing by time: every boss on its kills alone (every 20 waves), the pod every 5 waves and the events
 -- every 2 or 3, as before 2026-12-17. It is the class grid's measure (Balance.md section 15): a slower class meeting its
 -- bosses, pods and events sooner would hide what it is slower by.
+-- DEEP=1 (with MAP=SpiderCave or FossilDig) plays the run after wave 20 as DeepCore has it for who stays (deepway.luau): the
+-- bosses on waves 20, 40, 60, 80 and 100, smaller waves for a slow player, tougher ones after each stay.
 -- TREASURE=1 kills every treasure body (EventsService: from wave 4 every 2 or 3 waves, never a boss wave, a Gem Zombie
 -- one in four from its IntroRound), each paying its pot (RoundCore.GetTreasurePot) at its odds' average: the party
 -- shares the damage evenly, so each player is paid one player's worth.
@@ -170,6 +172,7 @@ local AVERAGE = Cards.AVERAGE
 local ladder = GunsCore.STARTER_LADDER
 local basic = DataCore.Enemies.ById[EEnemiesIds.Basic]
 
+local Deep = require("./deepway")(H, MAP)
 local worn = if CLASS then Classes.New(CLASS, CLASS_LEVEL, SKILL) else Worn.New(SET)
 local isClass = CLASS ~= nil
 local function wearPotions()
@@ -228,7 +231,14 @@ for round = 1, LAST_WAVE do
 	local base = DataCore.Weapons.ById[step.Gun]
 	local gun = gunWith(base, damage, rate)
 	gunAt[round] = gun
-	local count = RoundCore.GetCount(round, PLAYERS)
+	local whole = RoundCore.GetCount(round, PLAYERS)
+	local count = Deep.Size(round, whole, wayNumber, waySeconds)
+	local moreHealth, moreDamage, moreGems = Deep.Scales(round)
+	-- Tougher bodies are met as a weaker gun.
+	if moreHealth ~= 1 then
+		gun = table.clone(gun)
+		gun.Damage /= moreHealth
+	end
 	-- A party shares the wave: each fights their share of it.
 	local own = math.max(math.floor(count / PLAYERS + 0.5), 1)
 
@@ -245,7 +255,7 @@ for round = 1, LAST_WAVE do
 		local ran, reached, taken = Crowd.Wave(gun, round, own, seed, worn)
 		waveSeconds += ran / SEEDS
 		reach += reached / SEEDS
-		hurt += taken / SEEDS
+		hurt += taken * moreDamage / SEEDS
 		if isClass then
 			spent += (purseNow - worn.Gold) / SEEDS
 		end
@@ -254,6 +264,8 @@ for round = 1, LAST_WAVE do
 	purse -= spent
 
 	local killGold, bodyHealth = mixOf(round)
+	killGold *= math.max(whole / count, 1)
+	bodyHealth *= moreHealth
 	-- The wave in real seconds: its countdown, then its fighting at the player's pace; skipping, the two at once.
 	local fightSeconds = waveSeconds * PACE
 	local countdown = RoundCore.PREPARE_SECONDS
@@ -276,7 +288,17 @@ for round = 1, LAST_WAVE do
 		return RoundCore.GetWayShare(kills, wayNeeded, if IS_TIMED then at else 0, wayNumber) >= 1
 	end
 	local isBossRound, filledAt, filledKills = false, 0, 0
-	if isFullAt(1) then
+	Deep.Took(round, fightSeconds, Deep.IsOn and Deep.IsBossWave(round, wayNumber))
+	if Deep.IsOn then
+		-- In the middle of his own wave.
+		if Deep.IsBossWave(round, wayNumber) then
+			isBossRound = true
+			filledKills, filledAt = wayAt((countdown + fightSeconds / 2) / took)
+		else
+			wayKills += count
+			waySeconds += took
+		end
+	elseif isFullAt(1) then
 		isBossRound = true
 		local low, high = 0, 1
 		for _ = 1, 30 do
@@ -293,7 +315,12 @@ for round = 1, LAST_WAVE do
 		waySeconds += took
 	end
 
-	local clearGold, clearGems = RoundCore.GetClearRewards(round, isBossRound)
+	local clearGold, clearGems = RoundCore.GetClearRewards(round)
+	clearGems *= moreGems
+	if isBossRound then
+		local boss = RoundCore.GetBoss(wayNumber, MAP, DataCore.Enemies.ById)
+		clearGems += RoundCore.GetBossKillGems(if boss then boss.Id else nil)
+	end
 	local earned = killGold * own * (1 + fromPotions(EUpgradesIds.Greed)) + clearGold
 	waveGold += earned
 	waveGems += clearGems
@@ -367,13 +394,24 @@ for round = 1, LAST_WAVE do
 		)
 	)
 
-	if not isBossRound then continue end
+	-- Kept once the wave's boss, if it has one, has dropped his.
+	local function keepShards()
+		if round % SHARD_EVERY ~= 0 then return end
+		shardRows[#shardRows + 1] = { Round = round, Shards = table.clone(shards), Gems = waveGems + treasureGems }
+	end
+	if not isBossRound then
+		keepShards()
+		continue
+	end
 	local number = wayNumber
 	wayNumber += 1
 	wayStart, wayKills, waySeconds = round, 0, 0
 	wayNeeded = RoundCore.GetWayNeeded(wayStart, PLAYERS)
 	local boss = RoundCore.GetBoss(number, MAP, DataCore.Enemies.ById)
-	if not boss then continue end
+	if not boss then
+		keepShards()
+		continue
+	end
 	-- The gun held as the boss arrives: what the wave just bought counts.
 	local held = DataCore.Weapons.ById[ladder[tier].Gun]
 	local health = boss.BaseMaxHealth * RoundCore.GetBossHealthScale(round, PLAYERS)
@@ -417,9 +455,7 @@ for round = 1, LAST_WAVE do
 		local name = DataCore.Shards.ById[boss.Shard.Type].Name
 		shards[name] = (shards[name] or 0) + boss.Shard.Chance
 	end
-	if round % SHARD_EVERY == 0 then
-		shardRows[#shardRows + 1] = { Round = round, Shards = table.clone(shards), Gems = waveGems + treasureGems }
-	end
+	keepShards()
 end
 
 if LAST_WAVE % SHARD_EVERY ~= 0 then

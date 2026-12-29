@@ -53,6 +53,8 @@ export type TDrop = {
 	Black: (target: number, rate: number?) -> (),
 	Impact: (isOn: boolean) -> (),
 	Title: (isShown: boolean) -> (),
+	-- The run's first wave on the HUD's own plate, over the scene (the tutorial's, where it counts them).
+	Wave: () -> (),
 	-- A beat of the intro reached (TutorialService's: 1 the pod is coming down, 2 it hits, 3 its door is open).
 	Beat: (beat: number) -> (),
 	-- The light: "Space", "Fire", "Inside", "Dark", or nil for the place's own.

@@ -14,12 +14,14 @@ local BossService = require(script.Parent.BossService)
 local CharacterService = require(script.Parent.CharacterService)
 local ChestsService = require(script.Parent.ChestsService)
 local CutsceneService = require(script.Parent.CutsceneService)
+local DeepService = require(script.Parent.DeepService)
 local DebuffsService = require(script.Parent.DebuffsService)
 local EconomyService = require(script.Parent.EconomyService)
 local EnemiesService = require(script.Parent.EnemiesService)
 local EquipmentDropsService = require(script.Parent.EquipmentDropsService)
 local EventsService = require(script.Parent.EventsService)
 local EnemyMovementService = require(script.Parent.EnemyMovementService)
+local LoanerService = require(script.Parent.LoanerService)
 local MapCrystalsService = require(script.Parent.MapCrystalsService)
 local MatchService = require(script.Parent.MatchService)
 local MissionsService = require(script.Parent.MissionsService)
@@ -37,13 +39,16 @@ local WeaponPadService = require(script.Parent.WeaponPadService)
 local WeaponService = require(script.Parent.WeaponService)
 local arenaFloor = require(script.Parent.Parent.Utils.arenaFloor)
 local navDebug = require(script.Parent.Parent.Utils.navDebug)
+local newcomers = require(script.Parent.Parent.Utils.newcomers)
 local passives = require(script.Parent.Parent.Utils.passives)
 local relicsHeld = require(script.Parent.Parent.Utils.relicsHeld)
 local commandContext = require(ServerScriptService.GlobalServer.Utils.commandContext)
 local commandTargets = require(ServerScriptService.GlobalServer.Utils.commandTargets)
 local runCheats = require(ServerScriptService.GlobalServer.Utils.runCheats)
 local ArenaCore = require(ReplicatedStorage.Shared.Core.ArenaCore)
+local DeepCore = require(ReplicatedStorage.Shared.Core.DeepCore)
 local EnemiesCore = require(ReplicatedStorage.Shared.Core.EnemiesCore)
+local LoanerCore = require(ReplicatedStorage.Shared.Core.LoanerCore)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local PassivesCore = require(ReplicatedStorage.GlobalShared.Core.PassivesCore)
@@ -245,7 +250,10 @@ local function registerBoss()
 		permissions = { PERMISSION_DEV },
 		description = "Bring a boss on as its wave does: its stage, its intro, its fight.",
 		arguments = function()
-			return CommandTypes.bossName("name", "The boss, or due: the run's own, its bar full now.")
+			return CommandTypes.bossName(
+				"name",
+				"The boss; due: the run's own, its bar full now; fall: the boss up dies, a giant too."
+			)
 		end,
 		callback = function(name: string)
 			if name == "due" then
@@ -255,6 +263,15 @@ local function registerBoss()
 					if isFilled
 						then "The boss's bar is full: he comes once nothing holds him."
 						else "No run is on, or its boss is due or up already."
+				)
+				return
+			end
+			if name == "fall" then
+				local player = commandContext.Player()
+				local isDone = player ~= nil and BossService.Fell(player)
+				commandContext.Log(
+					if isDone then "normal" else "error",
+					if isDone then "The boss falls." else "No boss up."
 				)
 				return
 			end
@@ -269,7 +286,8 @@ local function registerBoss()
 				commandContext.Log("error", "Not during a scene: try again once it is over.")
 				return
 			end
-			local healthScale = RoundCore.GetBossHealthScale(RoundCore.BOSS_EVERY, #Players:GetPlayers())
+			-- A giant (DeepCore) as his own wave brings him, every other boss as the first.
+			local healthScale = RoundCore.GetBossHealthScale(DeepCore.WaveOf(dataId), #Players:GetPlayers())
 			local enemyEntity = BossIntroService.Arrive(dataId, healthScale)
 			if not enemyEntity then
 				commandContext.Log("error", "Nowhere to stage it: nobody standing, or no floor round them.")
@@ -679,6 +697,60 @@ local function registerChest()
 	})
 end
 
+-- GOOBER's loaners (LoanerService) without waiting for their wave: one for the runner, or everybody's as their wave brings
+-- them.
+local function registerLoaner()
+	Conch.register("loaner", {
+		permissions = { PERMISSION_DEV },
+		description = "GOOBER's loaners: `loaner` sends you the one he has for you now, `loaner <weapon>` that weapon, `loaner next` everybody's, as their wave brings them.",
+		arguments = function()
+			return args.overload({
+				{
+					description = "Everybody's next one comes now, as its wave brings it",
+					arguments = { args.literal("next") },
+				},
+				{
+					description = "One comes to you now",
+					arguments = {
+						args.optional(
+							CommandTypes.weaponName("weapon", "The weapon (default: the one he has for you).")
+						),
+					},
+				},
+			})
+		end,
+		callback = function(word: string?)
+			if not LoanerCore.IsOut() then
+				commandContext.Log("error", "The live game has no loaners yet (LoanerCore.IS_LIVE).")
+				return
+			end
+			if word == "next" then
+				local count, why = LoanerService.ComeNow()
+				commandContext.Log(
+					if count > 0 then "normal" else "error",
+					if count > 0
+						then `{commandContext.Count(count, "loaner")} on the way down.`
+						else `None came: {why or "nobody stands."}`
+				)
+				return
+			end
+			local player = commandContext.Player()
+			if not player then return end
+			local gunId = if word then getIdByName(EWeaponsIds, string.lower(word)) else nil
+			local gun = if gunId then DataCore.Weapons.ById[gunId] else nil
+			if word and not gun then
+				commandContext.Log("error", `Unknown weapon: {word}`)
+				return
+			end
+			local sent, why = LoanerService.Give(player, gun)
+			commandContext.Log(
+				if sent then "normal" else "error",
+				if sent then `The {sent.Name} is on its way down.` else `None came: {why or "no room."}`
+			)
+		end,
+	})
+end
+
 local function registerPad()
 	Conch.register("pad", {
 		permissions = { PERMISSION_DEV },
@@ -890,6 +962,23 @@ local function registerKillTest()
 			MatchService.HoldDown(player)
 			CharacterService.Kill(characterEntity)
 			commandContext.Log("normal", "Down (the run goes on). `revive` to come back.")
+		end,
+	})
+end
+
+-- A run as one of a new player's first, for whoever is long past theirs.
+local function registerNewcomer()
+	Conch.register("newcomer", {
+		permissions = { PERMISSION_DEV },
+		description = "This run as one of your first 3: softer waves 3 to 9 and one free revive. `newcomer off` ends it.",
+		arguments = function()
+			return Conch.args.optional(Conch.args.literal("off"))
+		end,
+		callback = function(off: string?)
+			local player = commandContext.Player()
+			if not player then return end
+			newcomers.Set(player, off == nil)
+			commandContext.Log("normal", if off then "An ordinary run." else "A new player's run, from the next wave.")
 		end,
 	})
 end
@@ -1355,6 +1444,47 @@ local function registerNextWave()
 	})
 end
 
+-- `deep <stage>`: the squad has just chosen to stay after wave 20 x stage's boss, and the ground comes up as it does then.
+local function registerDeep()
+	Conch.register("deep", {
+		permissions = { PERMISSION_DEV },
+		description = "The map as staying after a boss makes it, coming up now: 1 after wave 20's to 5 after wave 100's.",
+		arguments = function()
+			return CommandTypes.wave("stage", "The stage (1 to 5), or 0: the map as it was.")
+		end,
+		callback = function(number: number)
+			local stage = math.floor(number)
+			if not (stage >= 0 and stage <= DeepCore.STAGES) then
+				commandContext.Log("error", `The stage must be 0 to {DeepCore.STAGES}.`)
+				return
+			end
+			if not isRunning(true) then return end
+			if not DeepCore.IsOn(RoundService.MapName) then
+				commandContext.Log("error", "This map has no stages after wave 20, or they are switched off.")
+				return
+			end
+			if CutsceneService.IsPlaying() then
+				commandContext.Log("error", "Not during a scene: try again once it is over.")
+				return
+			end
+
+			markCaller()
+			RoundService.Stop()
+			EnemiesService.ClearAll()
+			if stage == 0 then
+				RoundService.JumpTo(1)
+				commandContext.Log("normal", "The map as it was, from wave 1.")
+				return
+			end
+			local round = stage * DeepCore.STAGE_WAVES + 1
+			DeepService.Set(stage - 1)
+			RoundService.HoldAt(round)
+			if not DeepService.Stay(RoundService.EndRest) then RoundService.EndRest() end
+			commandContext.Log("normal", `Stage {stage}: wave {round} once the ground lies still.`)
+		end,
+	})
+end
+
 -- `win` ends the run the way it is won: everybody extracts now, paid for the bosses beaten so far.
 local function registerWin()
 	Conch.register("win", {
@@ -1513,6 +1643,7 @@ CommandsService.OnStart = function()
 	registerSiege()
 	registerChest()
 	registerPad()
+	registerLoaner()
 	registerShop()
 	registerUlt()
 	registerCooldowns()
@@ -1527,11 +1658,13 @@ CommandsService.OnStart = function()
 	registerKill()
 	registerExecute()
 	registerKillTest()
+	registerNewcomer()
 	registerRevive()
 	registerRestart()
 	registerTutorial()
 	registerWave()
 	registerNextWave()
+	registerDeep()
 	registerWin()
 	registerRest()
 	registerNav()

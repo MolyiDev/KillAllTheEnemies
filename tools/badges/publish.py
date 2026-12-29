@@ -12,15 +12,13 @@ to catalog.json and EBadges.luau the moment it exists. A creation whose answer i
 run this again, which first looks for badges of the same name already there, and then sends the key the lost one was sent
 with (kept in catalog.json), so Roblox never charges for it twice.
 
-Robux come out of the group's funds. The key is ROBLOX_CONFIGS_API_KEY_PROD (or ROBLOX_CONFIGS_API_KEY), from the
-environment or .env, with the scope legacy-universe.badge:manage-and-spend-robux; it is never printed, and only
---create reads it.
+Robux come out of the group's funds. The key is the live one, whose password the user types (tools/live_key.py: run it through
+ask-terminal), with the scope legacy-universe.badge:manage-and-spend-robux; it is never printed, and only
+--create and --pictures ask for it.
 """
 import argparse
 import json
-import os
 import re
-import shlex
 import sys
 import time
 import urllib.error
@@ -29,29 +27,18 @@ import urllib.request
 import uuid
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import live_key  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[2]
 CATALOG = Path(__file__).with_name("catalog.json")
 ENUM = ROOT / "src/Global/Types/Enums/EBadges.luau"
-KEYS = ("ROBLOX_CONFIGS_API_KEY_PROD", "ROBLOX_CONFIGS_API_KEY")
 SCOPE, OPERATION = "legacy-universe.badge", "manage-and-spend-robux"
 PUBLIC = "https://badges.roblox.com/v1"
 CREATE = "https://apis.roblox.com/legacy-badges/v1/universes/{}/badges"
 UPDATE = "https://apis.roblox.com/legacy-badges/v1/badges/{}"
 ICON = "https://apis.roblox.com/legacy-publish/v1/badges/{}/icon"
 PAID_BY_GROUP = 2
-
-
-def api_key():
-    env = ROOT / ".env"
-    lines = env.read_text().splitlines() if env.exists() else []
-    for name in KEYS:
-        if os.environ.get(name):
-            return os.environ[name]
-        for line in lines:
-            match = re.match(rf"\s*(?:export\s+)?{name}\s*=\s*(.*)", line)
-            if match:
-                return shlex.split(match[1], comments=True)[0]
-    raise RuntimeError(f"No {KEYS[0]} in the environment or .env")
 
 
 class Refused(RuntimeError):
@@ -234,7 +221,7 @@ def main():
     universe = catalog["universeId"]
     check(catalog)
     if args.pictures:
-        repaint(args.pictures, catalog, api_key())
+        repaint(args.pictures, catalog, live_key.for_live())
         return
     there = badges_there(universe)
     found = reconcile(catalog, there)
@@ -249,7 +236,7 @@ def main():
         print("\nDry run: nothing was made or written. --create makes them.")
         return
 
-    key = api_key()
+    key = live_key.for_live()
     require_scope(key)
     if found:
         save(catalog)

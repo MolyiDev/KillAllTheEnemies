@@ -657,8 +657,10 @@ function GunsCore.AddPieces(bodies: TBodies, feet: Vector3, forward: Vector3, pi
 	for _, piece in pieces do
 		local index = bodies.Count + 1
 		bodies.Count = index
-		bodies.X[index] = feet.X + forward.X * piece.Ahead
-		bodies.Z[index] = feet.Z + forward.Z * piece.Ahead
+		-- A body's left is its forward turned a quarter: +X for one that looks along +Z.
+		local left = piece.Left or 0
+		bodies.X[index] = feet.X + forward.X * piece.Ahead + forward.Z * left
+		bodies.Z[index] = feet.Z + forward.Z * piece.Ahead - forward.X * left
 		bodies.FloorY[index] = feet.Y + piece.Bottom
 		bodies.Radius[index] = piece.Radius
 		bodies.Height[index] = piece.Height
@@ -669,7 +671,8 @@ end
 
 -- The middle of a body's `piece` (TEnemy.AimPieces) for a body standing at `feet` facing `forward` (flat unit).
 function GunsCore.PieceMiddle(feet: Vector3, forward: Vector3, piece: TData.TEnemyAimPiece): Vector3
-	return feet + forward * piece.Ahead + Vector3.yAxis * (piece.Bottom + piece.Height * 0.5)
+	local left = Vector3.new(forward.Z, 0, -forward.X) * (piece.Left or 0)
+	return feet + forward * piece.Ahead + left + Vector3.yAxis * (piece.Bottom + piece.Height * 0.5)
 end
 
 -- Whether `point` is in a body's `piece`, or within `slack` studs of it, as PieceMiddle stands it.
@@ -680,7 +683,7 @@ function GunsCore.InPiece(
 	piece: TData.TEnemyAimPiece,
 	slack: number
 ): boolean
-	local middle = feet + forward * piece.Ahead
+	local middle = feet + forward * piece.Ahead + Vector3.new(forward.Z, 0, -forward.X) * (piece.Left or 0)
 	local flatX, flatZ = point.X - middle.X, point.Z - middle.Z
 	local reach = piece.Radius + slack
 	if flatX * flatX + flatZ * flatZ > reach * reach then return false end

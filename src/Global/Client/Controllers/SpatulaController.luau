@@ -24,6 +24,7 @@ local gunGrips = require(script.Parent.Parent.Utils.gunGrips)
 local launches = require(script.Parent.Parent.Utils.launches)
 local spatulaFx = require(script.Parent.Parent.Utils.spatulaFx)
 local spatulaMotion = require(script.Parent.Parent.Utils.spatulaMotion)
+local wholeTool = require(script.Parent.Parent.Utils.wholeTool)
 local wornEquipment = require(script.Parent.Parent.Utils.wornEquipment)
 local wornLooks = require(script.Parent.Parent.Utils.wornLooks)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
@@ -183,8 +184,8 @@ local function cellsOf(tool: Tool): { { BasePart } }
 end
 
 local function newHeld(character: Model, tool: Tool, gun: TData.TGun): THeld?
-	local handle = tool:FindFirstChild("Handle")
-	if not handle or not handle:IsA("BasePart") then return nil end
+	local handle = wholeTool(tool)
+	if not handle then return nil end
 	local torso = character:FindFirstChild("Torso") :: BasePart?
 	return {
 		Character = character,

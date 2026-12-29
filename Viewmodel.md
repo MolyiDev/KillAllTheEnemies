@@ -695,8 +695,10 @@ Tools: `Assets/models/Guns/preview/viewmodel/round-rivals/` (`R` below).
 | Shoulder | one point for all: `Left` = (-4.036, -2.881, 8.756), x -4.5 on the wide Double Barrel |
 | Fist's top corner over the gun's underside | 0.21 to 0.31 of the arm's thickness |
 | Fist's middle left of the gun's | 0.23 to 0.32 of it (`LeftSide` about 0.075) |
-| Hand ahead of the right one | 0.8 to 0.92 studs, 1.32 on the pump: the front half of the wood |
-| Right arm | left as it was |
+| Hand ahead of the right one | 0.8 to 0.92 studs, 1.2 on the Sniper, 1.32 on the pump: the front half of the wood |
+| Right arm | left as it was, or the hand up to 0.06 studs further forward and a little higher |
+
+Three more the same day over my own tries after these four (SCAR, SMG, Sniper): the hand lower still (0.14 to 0.18 of a fist in the wood), the SCAR's arm 7 degrees down, the SMG's fist nearer the middle of its grip (`LeftSide` 0.042).
 
 Carried to the others (`R/round47_src/holds.py`, and `hold.py` of the SCAR, Sniper, SMG): a magazine in the way = the hand further forward, then the shoulder further out (SMG, x -5.5), and steeper only when nothing else clears it
 (the Grenade Launcher's drum, 18 degrees). Two hands on one grip: the live Pistol's arms. Two grips under a big body (Laser Cannon, Frog and Shark Launchers): a fist round each, top at the body's underside, `Fist` set so that arm and gun are one scale.

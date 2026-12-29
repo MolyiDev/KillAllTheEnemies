@@ -838,6 +838,7 @@ function Field.Step(field: TField, dt: number, isScene: boolean?)
 	local from = field.ScanFrom
 	local scanned = clock - field.ScanAt
 	local reach = Scan.ReachAt(field.ScanReach, field.ScanSeconds, scanned)
+	meteorPieces.Watch(Workspace.CurrentCamera.CFrame)
 	for _, entry in field.Crystals do
 		if from and not entry.IsSwept and ((entry.Spec.At - from) * FLAT).Magnitude <= reach then
 			entry.IsSwept = true
@@ -886,6 +887,7 @@ function Field.Step(field: TField, dt: number, isScene: boolean?)
 		stepWhite(entry, dt)
 		count = meteorPieces.Step(entry.Crystal, clock, dt, left, fuse, parts, frames, count)
 	end
+	meteorPieces.Watch(nil)
 	if count > 0 then Workspace:BulkMoveTo(parts, frames, Enum.BulkMoveMode.FireCFrameChanged) end
 	if from and scanned > field.ScanSeconds then field.ScanFrom = nil end
 	stepPulse(field, not isScene)

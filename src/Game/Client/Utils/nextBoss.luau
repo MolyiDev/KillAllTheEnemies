@@ -4,8 +4,10 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local MatchController = require(script.Parent.Parent.Controllers.MatchController)
 local MissionsController = require(script.Parent.Parent.Controllers.MissionsController)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local DeepCore = require(ReplicatedStorage.Shared.Core.DeepCore)
 local EnemiesCore = require(ReplicatedStorage.Shared.Core.EnemiesCore)
 local RoundCore = require(ReplicatedStorage.Shared.Core.RoundCore)
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local TData = require(ReplicatedStorage.Types.TData)
 
 local nextBoss = {}
@@ -25,6 +27,15 @@ function nextBoss.Of(): TData.TEnemy?
 	seenNumber, seenMap, seenMission = number, mapName, state.Id
 	found = RoundCore.GetBoss(number, mapName, DataCore.Enemies.ById, EnemiesCore.HasModel, MissionsController.DataOf())
 	return found
+end
+
+-- What the way's bar shows it leads to: the boss's own picture, or the pods' once a run past its last boss (DeepCore) has only
+-- them to come.
+function nextBoss.Icon(): string
+	local coming = nextBoss.Of()
+	if coming and coming.Boss then return coming.Boss.Icon end
+	local isPast = DeepCore.IsPastBosses(MatchController.BossWayNumber) and DeepCore.IsOn(MatchController.MapName)
+	return if isPast then EIcons.DropPod else EIcons.BossSigil
 end
 
 return nextBoss

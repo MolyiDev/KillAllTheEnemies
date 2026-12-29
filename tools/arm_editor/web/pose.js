@@ -17,23 +17,23 @@ export const turnOf = (f, v) => [f[3] * v[0] + f[4] * v[1] + f[5] * v[2], f[6] *
 export const unturn = (f, v) => [f[3] * v[0] + f[6] * v[1] + f[9] * v[2], f[4] * v[0] + f[7] * v[1] + f[10] * v[2], f[5] * v[0] + f[8] * v[1] + f[11] * v[2]];
 export const point = (f, p) => add(turnOf(f, p), f);
 export const unpoint = (f, p) => unturn(f, sub(p, f));
-const column = (f, i) => [f[3 + i], f[6 + i], f[9 + i]];
+export const column = (f, i) => [f[3 + i], f[6 + i], f[9 + i]];
 export const mul = (...frames) =>
 	frames.reduce((a, b) => {
 		const p = point(a, b);
 		const [x, y, z] = [0, 1, 2].map((i) => turnOf(a, column(b, i)));
 		return [...p, x[0], y[0], z[0], x[1], y[1], z[1], x[2], y[2], z[2]];
 	});
-const about = (axis, angle) => {
+export const about = (axis, angle) => {
 	const c = Math.cos(angle), s = Math.sin(angle);
 	if (axis === 0) return [0, 0, 0, 1, 0, 0, 0, c, -s, 0, s, c];
 	if (axis === 1) return [0, 0, 0, c, 0, s, 0, 1, 0, -s, 0, c];
 	return [0, 0, 0, c, -s, 0, s, c, 0, 0, 0, 1];
 };
 // CFrame.Angles (X, then Y, then Z) and CFrame.fromEulerAnglesYXZ
-const angles = (x, y, z) => mul(about(0, x), about(1, y), about(2, z));
+export const angles = (x, y, z) => mul(about(0, x), about(1, y), about(2, z));
 const anglesYXZ = (x, y, z) => mul(about(1, y), about(0, x), about(2, z));
-const fromMatrix = (p, x, y) => {
+export const fromMatrix = (p, x, y) => {
 	const z = cross(x, y);
 	return [...p, x[0], y[0], z[0], x[1], y[1], z[1], x[2], y[2], z[2]];
 };
@@ -154,4 +154,31 @@ export function withThickness(weapon, hold, side, thick, tune) {
 	const now = pose(weapon, hold, 0, tune)[side].thick;
 	const share = ((side === "Right" ? hold.Arm : (hold.LeftArm ?? hold.Arm)) ?? 1) * (thick / now);
 	return side === "Right" ? { ...hold, LeftArm: hold.LeftArm ?? hold.Arm ?? 1, Arm: share } : { ...hold, LeftArm: share };
+}
+
+// `hold` with the whole weapon, and so the hands on it, moved until `spotOf(pose)` is at `where`. A tool that moves itself has no place of its own to change.
+export function withGun(weapon, hold, where, spotOf, focus, tune) {
+	const key = gripKey(weapon, focus);
+	if (!key) return hold;
+	let out = hold;
+	for (let i = 0; i < 6; i++) out = { ...out, [key]: add(out[key], sub(where, spotOf(pose(weapon, out, focus, tune)))) };
+	return out;
+}
+// Which field says where the weapon is: none for a tool that moves itself, nor aimed with its own sights (they put it there)
+export const gripKey = (weapon, focus) => (weapon.isPosed ? null : focus !== 1 ? "Grip" : weapon.isSighted ? null : "FocusGrip");
+// The point of the weapon its place is told by: its barrel
+export const gunPoint = (weapon, shown) => point(shown.handle, weapon.grips.Barrel);
+
+// Where the arm's hand is DRAWN. `arm.hand` is the hold's own point; the arm is pushed off it, away from the gun (`Stand`, or by its thickness), by up to 0.38 studs. Two holds with one
+// `hand` looked different for it, so everything the page tells, drags and pastes is this one.
+export const drawnHand = (arm) => add(arm.hand, arm.offset);
+// `hold` with that arm's hand drawn at `where`. The way it is pushed turns a little as the hand moves, so by a few steps.
+export function withDrawnHand(weapon, hold, side, where, focus, tune) {
+	let out = hold;
+	for (let i = 0; i < 12; i++) {
+		const arm = pose(weapon, out, focus, tune)[side], off = sub(where, drawnHand(arm));
+		if (length(off) < 1e-6) break;
+		out = withHand(weapon, out, side, add(arm.hand, off), focus, tune);
+	}
+	return out;
 }

@@ -23,6 +23,11 @@ Who owns what (Architecture.md, The run, has each one's detail):
   once per clear, kill Gold: **shared out in a squad, never made**, `Utils/squadShare`), **BossService** (executions: a player killed while a boss is up is finished in a scene
   every client plays; PlanBosses.md). A scene camera sees past what stands in it (`Client/Utils/clearView`, which
   writes `LocalTransparencyModifier`, never `Transparency`); a new scene camera steps a view of its own.
+- **newcomers** (`Server/Utils`) + **NewcomerCore**: a player's first 3 real runs have softer waves 3 to 9 paying the same Gold and one free revive a run, of the whole squad, once nobody stands (Balance.md 9). A new blow on a player goes through
+  `CharacterService.Damage`, where it is softened, and what ends a run asks `checkWiped`, never `endMatch`.
+- **DeepService** + **DeepCore** (Architecture.md, DeepService): the map after wave 20 for who stays, on the Spider Cave and the Fossil Dig, off in the live game (`MapsCore.DEEP.IsLive`). Lava burns
+  players alone and is floor to the crowd; **a thing set down on the map asks `mapRoom`, which knows the lava, and anything that keeps a nav node takes it again on `ArenaCore.OnBaked`** (the
+  grid is baked again at each stay). A body on moving ground is moved by its own client. Its one network event is the game's last id: a new word is an act in `EDeepActs`.
 - **PauseService**: the host's Roblox menu holds the match (`TimeCore.IsMenuPaused`, apart from the console's pause);
   `PauseController` greys the world and shows PAUSED. Anybody else's menu holds nothing.
 - **UpgradesService**: two hands of three cards owed every 5 waves' kills or 2 minutes of waves, whichever first, brought
@@ -94,9 +99,13 @@ Who owns what (Architecture.md, The run, has each one's detail):
   model, light and sounds tell it. **Every chest's opening throws the crowd at once and stands a ward**
   (`ChestsService.Ward`, an event's chest too): an open dome no monster enters and no blow crosses inward, while the
   opener's shots go out; never a sealed dome round a chest.
+- **LoanerService** + **LoanerCore** (PlanLoaner.md): a weapon that is not theirs (Epic and up) in every player's hands for 15 s on waves 3, 8, 13, ..., about three
+  times as strong as their own. **Whatever hands a player a weapon goes through `WeaponService`**, which keeps the loan in hand and the ladder
+  underneath; what a loan adds is `lentGuns`' on both sides, never a number on one. It comes beside an event or the pod, neither waiting
+  for the other (the user, 2026-12-29); only a boss, a rest and a scene hold it, and a boss waits for it (`HoldBossArrival`). **A weapon added or changed needs its row** (`LoanerCore.ROWS`, `tools/lune/loaners.luau`).
 - **WeaponPadService** + **WeaponPadCore**: one pad a player, at the nearest of the map's points to them, selling a
   last-tier weapon for the run alone, at its top level, **always dearer and measured stronger than theirs at the level they have it**
-  (`WeaponPadCore.POWER`: copy `guns.luau`'s two scores into it after changing a last-tier gun or the waves' health;
+  (`WeaponPadCore.POWER`: copy `guns.luau`'s two scores into it after changing a last-tier gun, the waves' health or which monsters come on waves 23 to 45;
   `tools/lune/pads.luau` fails on an old one).
 - **StallService** + **StallCore**: the trader robot's stall at every rest (PlanMonetization.md section 8), where the map
   places it (its `Stall` folder, pivots only) or on open floor by the squad: relics, upgrade cards and one-use abilities

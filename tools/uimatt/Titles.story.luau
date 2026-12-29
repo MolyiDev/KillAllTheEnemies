@@ -21,10 +21,8 @@ local RARITY_ORDER = { Common = 1, Uncommon = 2, Rare = 3, Epic = 4, Legendary =
 -- The group-owned images 403 offline: the crests' pictures and the medal, from what they were made of.
 local RENDERED = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/"
 local SWAPS = { [Icons.MEDAL] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/hud/Medal.png" }
-for page, name in
-	{ "Gem", "Potion", "Pointer", "UpArrow", "SurvivorVest", "BossSigil", "ClassLich", "AuraLichWhite", "WaveTally" }
-do
-	SWAPS[Icons.Pictures[name].Image] = `{RENDERED}Pictures{page}.png`
+for page, image in Icons.PICTURE_PAGES do
+	SWAPS[image] = `{RENDERED}Pictures{page}.png`
 end
 local function swapped(root: Instance): Instance
 	for _, instance in root:GetDescendants() do

@@ -5,6 +5,8 @@ return table.freeze({
 	BlackMarket = "BlackMarket",
 	-- The run's weapon pads.
 	WeaponPads = "WeaponPads",
+	-- GOOBER's loaners: none comes, and one in hand runs out as ever.
+	Loaners = "Loaners",
 	-- The chests for sale on the map and the ones a boss leaves.
 	Chests = "Chests",
 	-- The trader robot's stall at the rest after a boss: it does not come, and the rest is its old length.
@@ -51,6 +53,9 @@ return table.freeze({
 	BodyWatch = "BodyWatch",
 	-- Monsters going under the floor and coming up nearer, and the surges climbing out round a player.
 	Burrowing = "Burrowing",
+	-- What comes after wave 20 for who stays (DeepCore): off, the run goes on as it did before there was any of it. A run
+	-- already changed plays on as it stands.
+	Deep = "Deep",
 	-- New players sent to the tutorial's run as they first join: they start in the lobby, with no tutorial. One already
 	-- in it plays it out.
 	Tutorial = "Tutorial",

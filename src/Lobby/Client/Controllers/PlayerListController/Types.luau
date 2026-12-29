@@ -2,6 +2,7 @@
 -- The player list's state and actions, as the controller keeps them and the view (Board, Row) reads them.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local vide = require(ReplicatedStorage.Packages.vide)
+local NameMarksCore = require(ReplicatedStorage.GlobalShared.Core.NameMarksCore)
 
 type Source<T> = vide.Source<T>
 
@@ -30,6 +31,10 @@ export type TEntry = {
 	Place: Source<number>,
 	Slot: Source<number>,
 	IsVip: () -> boolean,
+	-- An owner's or a YouTuber's mark; its icon stands in for VIP's and a friend's.
+	Mark: () -> NameMarksCore.TMark?,
+	-- The donation tier they have reached (DonationsCore.TIERS), 0 for none: its bill stands after the badge.
+	DonorTier: () -> number,
 	-- A friend of this player, and when a friend request was last asked for from their row.
 	IsFriend: Source<boolean>,
 	RequestedAt: Source<number>,
@@ -39,11 +44,11 @@ export type TPlayerListState = {
 	Now: Source<number>,
 	-- Every row in slot order, the closing ones included.
 	Entries: Source<{ TEntry }>,
-	-- The lobby's 1080 page fit and Roblox's top bar, whether a screen covers the lobby, when the lobby opened, the
+	-- The lobby's 1080 page fit and how far down the screen's top is taken, whether a screen covers the lobby, when the lobby opened, the
 	-- highest card on the right while one is up (LobbyController's).
 	PageScale: () -> number,
 	PageTop: () -> number,
-	TopInset: () -> number,
+	TopReach: () -> number,
 	IsCovered: () -> boolean,
 	EnteredAt: () -> number,
 	-- The lobby HUD's slide for a piece of its own (0 in place, 1 off its edge) and the light crossing it as it lands,

@@ -30,6 +30,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
+local DeepCore = require(ReplicatedStorage.Shared.Core.DeepCore)
 local RoundCore = require(ReplicatedStorage.Shared.Core.RoundCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
@@ -2087,6 +2088,10 @@ function BossBar.Build(
 	local byPhase = derive(function(): number
 		local now, at = state.Now(), state.PhaseAt()
 		local current = phase()
+		-- A giant's death plays on after DEFEATED: the strip stays away until the wave after his rest.
+		if state.IsGiantDown() and (current == "Fighting" or current == "Resting") then
+			return 1 - Motion.InBack(Progress(now, boss.DefeatedAt() + Timing.TUCK_AFTER, Timing.OUT))
+		end
 		if current == "Fighting" then
 			if state.PreviousPhase() == "Fighting" or isStaying() then return 1 end
 			return Motion.OutBack(Progress(now, at, Timing.IN, Timing.IN_DELAY))
@@ -2159,7 +2164,8 @@ function BossBar.Build(
 
 	local tagText = function(): string
 		if isComing() then return "INCOMING" end
-		if not isBossUp() then return "NEXT BOSS" end
+		-- Past a run's last boss the way leads to its next pods alone (Utils/nextBoss).
+		if not isBossUp() then return if state.NextBossNumber() > DeepCore.STAGES then "NEXT PODS" else "NEXT BOSS" end
 		local eventLook = event()
 		if eventLook then
 			if isFallen() then return if boss.Escaped() then eventLook.Escaped else eventLook.Fallen end

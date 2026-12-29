@@ -1,4 +1,4 @@
-"""Uploads the built rigs and clips to Roblox as the group that owns this game, and records their asset ids.
+"""Uploads the built rigs and clips to Roblox as the user, shared with the group and both games, and records their asset ids.
 
     python3 tools/rig/upload.py ZombieNormal            # the rig and the shared clips
     python3 tools/rig/upload.py ZombieNormal --rig-only
@@ -14,10 +14,8 @@ takes. A Decal cannot be updated in place: each --texture run is a new asset.
 THE PLAYER'S CLIPS are BeACastleLord's Idle and walks, owned by its group, read out of a playtest and rebuilt as
 KeyframeSequence .rbxm files by tools/lune/keyframes.luau; their ids go to Assets/animations/Player/asset_ids.json.
 
-AS THE GAME'S GROUP: the universe belongs to group 34796361, and Roblox plays an animation or a sound only in games
-its owner owns, so anything uploaded by another group or a user would never play here. This reads
-ROBLOX_GROUP_OPEN_CLOUD_KEY (an Open Cloud key on that group, Assets read and write) and ROBLOX_CREATOR_GROUP_ID from the
-project's .env, and never prints either.
+AS THE USER: tools/asset_owner.py says who owns a new asset and lets the group and both games use it, without which Roblox
+plays no animation or sound here. The key is the user's own, ROBLOX_OPEN_CLOUD_KEY in .env, never printed.
 
 THE SAME ASSETS ARE UPDATED, NOT RE-CREATED: ids go to Assets/models/Enemies/fbx/asset_ids.json, and a file already in
 it is uploaded as a new version of its asset (PATCH), so the place's references keep working after a rebuild.
@@ -35,6 +33,10 @@ import urllib.error
 import urllib.request
 import uuid
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import asset_owner  # noqa: E402
+import live_key  # noqa: E402
+
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 FBX = os.path.join(ROOT, "Assets", "models", "Enemies", "fbx")
 IDS = os.path.join(FBX, "asset_ids.json")
@@ -48,20 +50,8 @@ ENEMIES = os.path.dirname(FBX)
 
 
 def env():
-    values = {}
-    with open(os.path.join(ROOT, ".env")) as f:
-        for line in f:
-            line = line.strip()
-            if line and not line.startswith("#") and "=" in line:
-                key, value = line.split("=", 1)
-                values[key.strip()] = value.strip().strip('"').strip("'")
-    # A user key with asset write creates assets owned by the group too (creationContext names the group).
-    key = values.get("ROBLOX_GROUP_OPEN_CLOUD_KEY") or values.get("ROBLOX_CONFIGS_API_KEY_PROD")
-    if not key:
-        sys.exit("missing ROBLOX_GROUP_OPEN_CLOUD_KEY (or ROBLOX_CONFIGS_API_KEY_PROD) in .env")
-    if not values.get("ROBLOX_CREATOR_GROUP_ID"):
-        sys.exit("missing ROBLOX_CREATOR_GROUP_ID in .env")
-    return key, values["ROBLOX_CREATOR_GROUP_ID"]
+    """The key, and who owns what it makes."""
+    return live_key.everyday() or sys.exit("missing ROBLOX_OPEN_CLOUD_KEY in .env"), asset_owner.CREATOR
 
 
 class UploadError(Exception):
@@ -105,28 +95,31 @@ def wait(key, operation):
     sys.exit("timed out waiting for the upload to finish")
 
 
-def upload(key, group, ids, label, path, asset_type):
+def upload(key, owner, ids, label, path, asset_type):
     meta = {"assetType": asset_type, "displayName": label, "description": "Kill All The Monsters " + asset_type.lower()}
     known = ids.get(label)
     if known:
         body, ctype = multipart({"assetId": known}, path)
         op = request("PATCH", f"{BASE}/assets/{known}?updateMask=description", key, body, ctype)
     else:
-        meta["creationContext"] = {"creator": {"groupId": group}}
+        meta["creationContext"] = {"creator": owner}
         body, ctype = multipart(meta, path)
         op = request("POST", f"{BASE}/assets", key, body, ctype)
     response = wait(key, op)
     ids[label] = str(response.get("assetId") or known)
+    if not known:
+        asset_owner.share(ids[label])
     print(f"[UPLOAD] {label}: {asset_type} {ids[label]}{' (new version)' if known else ''}")
 
 
-def upload_texture(key, group, name):
+def upload_texture(key, owner, name):
     """The Decal, then the Image it wraps (a TextureID takes the Image): the Decal's own content is an XML naming it."""
     path = os.path.join(ENEMIES, f"{name}_diff.png")
     meta = {"assetType": "Decal", "displayName": f"{name}Texture", "description": "Kill All The Monsters enemy texture",
-            "creationContext": {"creator": {"groupId": group}}}
+            "creationContext": {"creator": owner}}
     body, ctype = multipart(meta, path)
     decal = str(wait(key, request("POST", f"{BASE}/assets", key, body, ctype))["assetId"])
+    asset_owner.share(decal)
     print(f"[UPLOAD] {name} texture: Decal {decal}")
     for _ in range(30):
         try:
@@ -142,17 +135,18 @@ def upload_texture(key, group, name):
     if raw[:2] == b"\x1f\x8b":
         raw = gzip.decompress(raw)
     image = re.search(rb"id=(\d+)", raw).group(1).decode()
+    asset_owner.share(image)
     print(f"[UPLOAD] {name} texture: Image {image}")
     return {"decal": decal, "image": image}
 
 
 def main():
     global FBX
-    key, group = env()
+    key, owner = env()
     if "--texture" in sys.argv:
         ids = json.load(open(IDS)) if os.path.isfile(IDS) else {}
         for name in sys.argv[sys.argv.index("--texture") + 1:]:
-            ids[f"{name}_diff"] = upload_texture(key, group, name)
+            ids[f"{name}_diff"] = upload_texture(key, owner, name)
             with open(IDS, "w") as f:
                 json.dump(ids, f, indent=2)
         return
@@ -176,7 +170,7 @@ def main():
     ids = json.load(open(ids_path)) if os.path.isfile(ids_path) else {}
     for label, path, asset_type in jobs:
         try:
-            upload(key, group, ids, label, path, asset_type)
+            upload(key, owner, ids, label, path, asset_type)
         finally:
             # Saved after every asset, so a failure part way keeps the ids of what did go up.
             with open(ids_path, "w") as f:

@@ -22,6 +22,7 @@ local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local TData = require(ReplicatedStorage.Types.TData)
 local frameLabel = require(script.Parent.Parent.Utils.frameLabel)
+local wholeTool = require(script.Parent.Parent.Utils.wholeTool)
 
 local LocalPlayer = Players.LocalPlayer
 
@@ -81,8 +82,8 @@ local helds: { [Model]: THeld } = {}
 local torsoFrames: { [Model]: CFrame } = {}
 
 local function newHeld(character: Model, tool: Tool, gun: TData.TGun): THeld?
-	local handle = tool:FindFirstChild("Handle")
-	if not handle or not handle:IsA("BasePart") then return nil end
+	local handle = wholeTool(tool)
+	if not handle then return nil end
 	local torso = character:FindFirstChild("Torso") :: BasePart?
 	return {
 		Character = character,

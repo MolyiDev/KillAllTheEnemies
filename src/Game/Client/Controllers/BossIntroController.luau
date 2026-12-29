@@ -165,6 +165,10 @@ local Tune = table.freeze({
 	MUSIC_DOWN_BEFORE = 1,
 	MUSIC_DOWN_SECONDS = 0.8,
 	MUSIC_UP_AFTER = 0.4,
+	-- A giant comes with his wave's crowd up, and his shots pass over its heads: whoever is this near the lens is out of them.
+	GIANT_NEAR = 25,
+	-- The view shakes with a giant that strains, this hard by the end of it.
+	GIANT_STRAIN = 0.4,
 	MUSIC_UP_SECONDS = 2.5,
 })
 
@@ -182,6 +186,43 @@ type TStyle = {
 	Card: string,
 	Glow: Color3,
 }
+
+-- What the view does at a giant's Rise (his clip's own beats), by his set: what knocks it (clock, jolt), his roar, from when to
+-- when, and what he strains to hold together before it.
+type TGiantBeats = { Jolts: { { number } }, Roar: { number }, Strain: { number }? }
+local GIANT_BEATS: { [string]: TGiantBeats } = table.freeze({
+	-- Each hand down on the edge, out of the crust, down again.
+	CrystalGiant = table.freeze({
+		Jolts = table.freeze({ { 2.36, 0.6 }, { 4.06, 0.7 }, { 6.05, 1 }, { 9.42, 0.8 } }),
+		Roar = table.freeze({ 9.5, 11 }),
+	}),
+	-- Under the crust, out of it, the pool's edge gone, his claw, his hammer.
+	MoltenGiant = table.freeze({
+		Jolts = table.freeze({ { 5.05, 0.4 }, { 5.45, 1.1 }, { 5.9, 0.9 }, { 7.35, 0.6 }, { 8.73, 1 } }),
+		Roar = table.freeze({ 9.95, 11.35 }),
+	}),
+	-- His hands out of the floor, his pieces one on another, whole, and apart again.
+	ShatteredGiant = table.freeze({
+		Jolts = table.freeze({
+			{ 3, 0.8 },
+			{ 3.36, 0.7 },
+			{ 5.5, 0.35 },
+			{ 5.92, 0.4 },
+			{ 6.7, 0.5 },
+			{ 7.2, 0.4 },
+			{ 7.8, 0.55 },
+			{ 10, 1.2 },
+		}),
+		Roar = table.freeze({ 10.1, 11.6 }),
+		Strain = table.freeze({ 8.8, 10 }),
+	}),
+	-- The pool thrown up with him in it, his hands on its rim, tearing it wider, his face.
+	TheCore = table.freeze({
+		Jolts = table.freeze({ { 2.6, 1.25 }, { 3.5, 0.6 }, { 4.6, 0.8 }, { 5.75, 0.45 }, { 7, 0.55 } }),
+		Roar = table.freeze({ 7.7, 9.2 }),
+		Strain = table.freeze({ 1.2, 2.6 }),
+	}),
+}) :: any
 
 local STYLES: { [string]: TStyle } = table.freeze({
 	TRex = table.freeze({
@@ -233,6 +274,115 @@ local STYLES: { [string]: TStyle } = table.freeze({
 		TitleAt = Tune.TITLE_AT + BossesCore.REBUILD_SHIFT,
 		Card = "Impact",
 		Glow = GREEN,
+	}),
+	-- Dark and drained while he hauls himself out, violet as his eyes and his Heart light, and his roar.
+	CrystalGiant = table.freeze({
+		Handheld = table.freeze({ { 0, 0.06 }, { 6, 0.14 }, { 7.5, 0.05 }, { 9.4, 0.28 }, { 11, 0.12 }, { 12, 0.05 } }),
+		Saturation = table.freeze({
+			{ 0, -0.2 },
+			{ 5.9, -0.2 },
+			{ 6.2, 0.02, "Out" },
+			{ 9.4, 0 },
+			{ 9.6, 0.12, "Out" },
+			{ 12, 0 },
+		}),
+		Contrast = table.freeze({ { 0, 0.1 }, { 9.4, 0.16 }, { 9.6, 0.28, "Out" }, { 11.4, 0.12 } }),
+		TintCalm = Color3.fromRGB(236, 226, 244),
+		TintPeak = Color3.fromRGB(226, 190, 255),
+		PeakAt = 10.1,
+		PeakWidth = 1.3,
+		TitleAt = 9.55,
+		Card = "Impact",
+		Glow = Color3.fromRGB(190, 96, 255),
+	}),
+	-- Dark over the crust while he swims under it, his fire as he breaks out of it.
+	MoltenGiant = table.freeze({
+		Handheld = table.freeze({
+			{ 0, 0.04 },
+			{ 4.4, 0.08 },
+			{ 4.7, 0.03 },
+			{ 5.45, 0.24 },
+			{ 7, 0.1 },
+			{ 9.7, 0.05 },
+			{ 9.95, 0.3 },
+			{ 11.35, 0.12 },
+			{ 12.6, 0.05 },
+		}),
+		Saturation = table.freeze({
+			{ 0, -0.22 },
+			{ 5.3, -0.26 },
+			{ 5.5, 0.06, "Out" },
+			{ 9.8, 0 },
+			{ 10, 0.16, "Out" },
+			{ 12.6, 0 },
+		}),
+		Contrast = table.freeze({ { 0, 0.12 }, { 5.3, 0.2 }, { 5.5, 0.14 }, { 9.95, 0.3, "Out" }, { 12, 0.12 } }),
+		TintCalm = Color3.fromRGB(242, 226, 226),
+		TintPeak = Color3.fromRGB(255, 200, 172),
+		PeakAt = 10.5,
+		PeakWidth = 1.4,
+		TitleAt = 10,
+		Card = "Impact",
+		Glow = Color3.fromRGB(255, 118, 48),
+	}),
+	-- Quiet and drained while he finds himself, his own violet as he comes apart.
+	ShatteredGiant = table.freeze({
+		Handheld = table.freeze({
+			{ 0, 0.05 },
+			{ 2.9, 0.06 },
+			{ 3.1, 0.18 },
+			{ 5, 0.08 },
+			{ 8.8, 0.06 },
+			{ 10, 0.3 },
+			{ 11.6, 0.12 },
+			{ 13, 0.05 },
+		}),
+		Saturation = table.freeze({
+			{ 0, -0.3 },
+			{ 8.2, -0.24 },
+			{ 8.4, -0.08, "Out" },
+			{ 9.9, -0.12 },
+			{ 10.05, 0.16, "Out" },
+			{ 13, 0 },
+		}),
+		Contrast = table.freeze({ { 0, 0.12 }, { 9.9, 0.18 }, { 10.05, 0.3, "Out" }, { 12, 0.12 } }),
+		TintCalm = Color3.fromRGB(226, 222, 244),
+		TintPeak = Color3.fromRGB(222, 184, 255),
+		PeakAt = 10.6,
+		PeakWidth = 1.4,
+		TitleAt = 10.15,
+		Card = "Impact",
+		Glow = Color3.fromRGB(190, 96, 255),
+	}),
+	-- Dark as the pool goes out, then his own fire.
+	TheCore = table.freeze({
+		Handheld = table.freeze({
+			{ 0, 0.04 },
+			{ 1.2, 0.12 },
+			{ 2.6, 0.32 },
+			{ 4.6, 0.16 },
+			{ 7, 0.06 },
+			{ 7.7, 0.3 },
+			{ 9.2, 0.12 },
+			{ 10, 0.05 },
+		}),
+		Saturation = table.freeze({
+			{ 0, -0.1 },
+			{ 0.6, -0.4 },
+			{ 2.55, -0.45 },
+			{ 2.7, 0.12, "Out" },
+			{ 6.8, 0 },
+			{ 7.8, 0.18, "Out" },
+			{ 10, 0.02 },
+		}),
+		Contrast = table.freeze({ { 0, 0.12 }, { 0.6, 0.26 }, { 2.7, 0.18 }, { 7.7, 0.3, "Out" }, { 9.6, 0.14 } }),
+		TintCalm = Color3.fromRGB(238, 222, 240),
+		TintPeak = Color3.fromRGB(255, 206, 178),
+		PeakAt = 8.3,
+		PeakWidth = 1.4,
+		TitleAt = 7.75,
+		Card = "Impact",
+		Glow = Color3.fromRGB(255, 128, 66),
 	}),
 	-- Cold and violet as its scene was delivered, flushed red while it screeches.
 	Spider = table.freeze({
@@ -1295,7 +1445,33 @@ local function rebuildBeats(intro: TPlaying, clock: number)
 	trexRoar(intro, clock)
 end
 
+-- A giant's: what the view does at them. What is drawn of them is BossController's Giant.
+local function giantBeats(intro: TPlaying, clock: number)
+	local own = GIANT_BEATS[intro.Data.AnimationSet] or GIANT_BEATS.CrystalGiant
+	for index, beat in own.Jolts do
+		if due(intro, `Jolt{index}`, clock, beat[1]) then joltAtLeast(intro, beat[2]) end
+	end
+	local strain = own.Strain
+	if strain and clock >= strain[1] and clock < strain[2] then
+		joltAtLeast(intro, Tune.GIANT_STRAIN * (clock - strain[1]) / (strain[2] - strain[1]))
+	end
+	local from, to = own.Roar[1], own.Roar[2]
+	if due(intro, "MusicDown", clock, from - Tune.MUSIC_DOWN_BEFORE) then
+		MusicController.Duck(Tune.MUSIC_DUCK, Tune.MUSIC_DOWN_SECONDS)
+	end
+	if due(intro, "Roar", clock, from) then
+		joltAtLeast(intro, Tune.JOLT_ROAR)
+		flash(Tune.FLASH_STOMP)
+	end
+	if clock >= from and clock < to then joltAtLeast(intro, Tune.JOLT_ROARING) end
+	if due(intro, "MusicUp", clock, to) then MusicController.Duck(1, Tune.MUSIC_UP_SECONDS) end
+end
+
 local function beats(intro: TPlaying, clock: number)
+	if intro.Data.Boss and intro.Data.Boss.Giant then
+		giantBeats(intro, clock)
+		return
+	end
 	if intro.IsRebuild then
 		rebuildBeats(intro, clock)
 		return
@@ -1420,6 +1596,7 @@ local function cameraStep(dt: number): (CFrame, number)
 	local worldEye = clearView.Eye(worldLook, intro.Frame:PointToWorldSpace(eye * scale), sight.FloorY)
 	sight.Eye = worldEye
 	sight.Subjects[1], sight.Subjects[2] = worldLook, headOf(intro)
+	if sight.Reaches[3] then sight.Subjects[3] = worldEye end
 	clearView.Step(intro.View, sight, dt, shot ~= intro.Shot)
 	intro.Shot = shot
 	local wander = keyed(style.Handheld, clock) * Tune.DRIFT_DEGREES
@@ -1530,7 +1707,7 @@ local function begin(instanceId: number, enemyData: TData.TEnemy, stage: CFrame,
 		InstanceId = instanceId,
 		Data = enemyData,
 		Intro = data,
-		ClipName = if rebuild then "Rebuild" else "Intro",
+		ClipName = if rebuild then "Rebuild" elseif kit.Giant then "Rise" else "Intro",
 		IsRebuild = rebuild ~= nil,
 		Shift = if rebuild then BossesCore.REBUILD_SHIFT else 0,
 		Light = light,
@@ -1559,7 +1736,7 @@ local function begin(instanceId: number, enemyData: TData.TEnemy, stage: CFrame,
 		Sight = {
 			Eye = Vector3.zero,
 			Subjects = {},
-			Reaches = { 0, kit.UnderRadius },
+			Reaches = if kit.Giant then { 0, kit.UnderRadius, Tune.GIANT_NEAR } else { 0, kit.UnderRadius },
 			FloorY = stage.Position.Y,
 		},
 		Shot = 0,

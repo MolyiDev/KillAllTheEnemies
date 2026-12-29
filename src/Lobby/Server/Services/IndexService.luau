@@ -43,7 +43,7 @@ local function send(player: Player, profile: TProfile.TProfile)
 	local count = 0
 	local index = profile.Index or {}
 	-- By the data rather than the saved keys: a type taken out of the game is not on the wire.
-	for _, enemy in DataCore.Enemies.All do
+	for _, enemy in IndexCore.ENEMIES do
 		local entry = index[enemy.Name]
 		if not entry then continue end
 		count += 1
@@ -159,7 +159,7 @@ type TTargets = {
 -- Every enemy but the bosses the index does not list (IndexCore: one whose mission is off).
 local function allEnemies(): { TData.TEnemy }
 	local list = {}
-	for _, enemy in DataCore.Enemies.All do
+	for _, enemy in IndexCore.ENEMIES do
 		if not enemy.IsBoss or IndexCore.ByName.Bosses.ById[enemy.Id] then table.insert(list, enemy) end
 	end
 

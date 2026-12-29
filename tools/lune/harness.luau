@@ -234,8 +234,10 @@ function proxyOf(path: string)
 				end
 			end
 			if key == "FindFirstChild" then
-				return function()
-					return nil
+				-- A module or a folder of ours (DeepCore's Fields); nothing else is in a place here.
+				return function(_, child)
+					local childPath = path .. "/" .. tostring(child)
+					return if fileFor(childPath) then proxyOf(childPath) else nil
 				end
 			end
 			if key == "GetChildren" then

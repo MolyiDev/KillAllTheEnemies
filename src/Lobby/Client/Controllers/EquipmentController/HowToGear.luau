@@ -97,7 +97,7 @@ function HowToGear.Build(state: Types.TEquipmentState, close: () -> ()): Frame
 				end,
 				ZIndex = 3,
 			}),
-			picture(EIcons.LookSpiderLegs, 178, {
+			picture(EIcons.SpiderLegsAlone, 178, {
 				Position = function()
 					return place(
 						middle + Vector2.new(-30, 0),
@@ -124,7 +124,7 @@ function HowToGear.Build(state: Types.TEquipmentState, close: () -> ()): Frame
 	local function equip()
 		return {
 			burstPieces.Rays(middle, 330, Palette.Green, 1),
-			picture(EIcons.LookSpiderLegs, 236, {
+			picture(EIcons.SpiderLegsAlone, 236, {
 				Position = UDim2.fromOffset(middle.X, middle.Y + 22),
 				ZIndex = 5,
 			}),
@@ -163,7 +163,7 @@ function HowToGear.Build(state: Types.TEquipmentState, close: () -> ()): Frame
 		return {
 			burstPieces.Rays(middle, 330, Palette.Pink, 1),
 			picture(EIcons.Hanger, 92, { Position = UDim2.fromOffset(middle.X, middle.Y - 92), ZIndex = 5 }),
-			picture(EIcons.LookSpiderLegs, 190, {
+			picture(EIcons.SpiderLegsAlone, 190, {
 				Position = function()
 					local t = Motion.Accelerate(acts(3, 0, 0.3))
 					return UDim2.fromOffset(math.round(middle.X - 250 * t), math.round(middle.Y + 40))
@@ -173,7 +173,7 @@ function HowToGear.Build(state: Types.TEquipmentState, close: () -> ()): Frame
 				end,
 				ZIndex = 5,
 			}),
-			picture(EIcons.LookWitchHat, 176, {
+			picture(EIcons.WitchHatAlone, 176, {
 				Position = function()
 					local t = Motion.OutBack(acts(3, 0.22, 0.4))
 					return UDim2.fromOffset(math.round(middle.X + 200 * (1 - t)), math.round(middle.Y + 42))

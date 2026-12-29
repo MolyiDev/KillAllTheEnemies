@@ -75,14 +75,15 @@ function DialogueController.Begin(bar: () -> number, isBare: boolean?)
 end
 
 -- GOOBER says `text` with its face in `mood`, staying `hold` seconds once whole. Rich text: a word in a `<font color>`
--- is lit and bobs (and lifts its brows).
-function DialogueController.Goober(text: string, mood: GooberFace.TMood?, hold: number?)
+-- is lit and bobs (and lifts its brows). `voice`: its words in English, which name its voice, for a line built with a
+-- number and so already in the player's language.
+function DialogueController.Goober(text: string, mood: GooberFace.TMood?, hold: number?, voice: string?)
 	local current = radio
 	if not current or not screen then return end
 	screen.Enabled = true
 	DialogueController.LineId += 1
 	current.Say(text, Goober.NAME, Goober.COLOR, hold, goober, mood)
-	speak.Say("Goober", text)
+	speak.Say("Goober", voice or text)
 	UiClock.Wake(step)
 end
 

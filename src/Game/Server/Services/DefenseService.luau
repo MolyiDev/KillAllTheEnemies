@@ -370,6 +370,19 @@ function DefenseService.GetPosition(id: number): vector?
 	return if ward then ward.Position else nil
 end
 
+-- Every ward broken now, each told as by a last bite, and every spot held let go: the ground they stand on breaks
+-- (DeepService), and the grid their nodes are of with it.
+function DefenseService.BreakAll()
+	for id, ward in table.clone(wards) do
+		if wards[id] ~= ward then continue end
+		DefenseService.RemoveWard(id)
+		ward.OnBroken()
+	end
+	for id in table.clone(holds) do
+		DefenseService.FreeHold(id)
+	end
+end
+
 function DefenseService.ClearAll()
 	for id in wards do
 		DefenseService.RemoveWard(id)

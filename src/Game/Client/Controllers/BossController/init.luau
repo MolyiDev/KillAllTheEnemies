@@ -15,6 +15,7 @@ local Signal = require(ReplicatedStorage.Packages.Signal)
 local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
 local BossIntroController = require(script.Parent.BossIntroController)
 local CutsceneController = require(script.Parent.CutsceneController)
+local DeepController = require(script.Parent.DeepController)
 local EnemiesController = require(script.Parent.EnemiesController)
 local MatchController = require(script.Parent.MatchController)
 -- Through PlayerScripts, the copy that runs (see HudController).
@@ -37,6 +38,8 @@ local storyRun = require(script.Parent.Parent.Utils.storyRun)
 local Live = require(script.Parent.Parent.Utils.storyScene.Live)
 local Crystal = require(script.Crystal)
 local Execution = require(script.Execution)
+local Giant = require(script.Giant)
+local GiantEnd = require(script.GiantEnd)
 local RedQueen = require(script.RedQueen)
 local Spider = require(script.Spider)
 local Types = require(script.Types)
@@ -263,9 +266,9 @@ function BossController.IsExecuted(player: Player): boolean
 	return Execution.Has(player)
 end
 
--- This client's own execution has the camera.
+-- This client's own execution has the camera, or The Core's ending.
 function BossController.IsExecutionOn(): boolean
-	return Execution.IsWatching()
+	return Execution.IsWatching() or GiantEnd.IsOn()
 end
 
 local bosses: { [number]: TBoss } = {}
@@ -1263,6 +1266,10 @@ local function hurt(boss: TBoss)
 
 	EnemiesController.Flash(id)
 	local at = WeaponController.BossContact(id) or bonePosition(boss, "Chest") or (here.Position + UP * Tune.BOSS_CHEST)
+	if Giant.Is(boss) then
+		Giant.Hurt(api, boss, at)
+		return
+	end
 	if boss.Data.AnimationSet == "Spider" then
 		spiderFx.Shatter(at, if RedQueen.Is(boss) then RedQueen.SHELL else nil)
 		spiderSounds.Play("Shatter", at)
@@ -1313,6 +1320,7 @@ local function release(boss: TBoss)
 	end
 	if RedQueen.Is(boss) then RedQueen.Release(boss) end
 	if boss.Data.AnimationSet == "CrystalTRex" then Crystal.Release(boss, boss.IsTaken) end
+	if Giant.Is(boss) then Giant.Release(boss) end
 end
 
 local function forget(boss: TBoss)
@@ -1344,6 +1352,10 @@ local function warmNext()
 		if warmedFor ~= set and spiderFx.WarmAhead(isHere) and spiderFx.WarmFloor() then warmedFor = set end
 		return
 	end
+	if coming and coming.Boss and coming.Boss.Giant and set ~= warmedFor then
+		if Giant.Warm(coming) then warmedFor = set end
+		return
+	end
 	if set == warmedFor or (set ~= "TRex" and set ~= "CrystalTRex") then return end
 	if not trexFx.WarmFloor() then return end
 	if set == "CrystalTRex" and not (creatureFx.WarmFloor() and Crystal.Warm()) then return end
@@ -1355,6 +1367,9 @@ local function update(dt: number)
 	local clock = os.clock()
 	local enemyDt = math.max(now - lastEnemyClock, 0)
 	local hasRedQueen = false
+	-- The server holds the match through a boss's intro and tells clients only the scale (TimeCore.IsCutscene is the
+	-- server's), so the intro playing here is what says real time.
+	local isIntro = BossIntroController.IsPlaying() or Live.IsOn
 	for instanceId, boss in bosses do
 		trexFx.SetBare(boss.Data.AnimationSet == "CrystalTRex")
 		local timeline = boss.Timeline
@@ -1373,6 +1388,11 @@ local function update(dt: number)
 		if boss.IsDead then continue end
 
 		stepQuarters(boss)
+		if Giant.Is(boss) then
+			Giant.Step(api, boss, if isIntro then dt else enemyDt, isIntro)
+			boss.LastCFrame = EnemiesController.GetCFrame(instanceId) or boss.LastCFrame
+			continue
+		end
 		if boss.Data.AnimationSet == "Spider" then Spider.Step(api, boss) end
 		if RedQueen.Is(boss) and not Live.IsOn then
 			hasRedQueen = true
@@ -1391,9 +1411,6 @@ local function update(dt: number)
 	trexFx.SetBare(false)
 	if not hasRedQueen then RedQueen.StepAfter(enemyDt) end
 
-	-- The server holds the match through a boss's intro and tells clients only the scale (TimeCore.IsCutscene is the
-	-- server's), so the intro playing here is what says real time.
-	local isIntro = BossIntroController.IsPlaying() or Live.IsOn
 	local fxDt = if isIntro then dt else math.max(now - lastEnemyClock, 0)
 	lastEnemyClock = now
 	fxClock += fxDt
@@ -1406,6 +1423,7 @@ local function update(dt: number)
 	warmNext()
 	bossLaunch.Update(dt, TimeCore.TimeScale)
 	Crystal.StepShared()
+	Giant.StepShared(fxDt, isIntro)
 	trexSounds.Update()
 	Execution.Step(api)
 	-- After the scenes have told it where each body's limbs are this frame.
@@ -1465,6 +1483,10 @@ ServerNetworkBosses.Move.On(
 		local boss = track(instanceId)
 		-- A move sent before its death that lands after it is not played.
 		if not boss or boss.IsDead then return end
+		if Giant.Is(boss) then
+			Giant.OnMove(api, boss, move, index, from, to, value, tempo)
+			return
+		end
 		trexFx.SetBare(boss.Data.AnimationSet == "CrystalTRex")
 		if move == EBossMoves.Attack then
 			onAttack(boss, index, from, value, tempo)
@@ -1559,7 +1581,11 @@ ServerNetworkBosses.Knocked.On(function(velocity: Vector3)
 	local root, humanoid = selfRoot, selfHumanoid
 	if not root or not humanoid then return end
 	humanoid:ChangeState(Enum.HumanoidStateType.Freefall)
-	root.AssemblyLinearVelocity = velocity
+	-- With a giant's tide up it is lava all round: thrown up, never off the platform.
+	local walking = root.AssemblyLinearVelocity
+	root.AssemblyLinearVelocity = if DeepController.Platforms()
+		then Vector3.new(walking.X, velocity.Y, walking.Z)
+		else velocity
 	CameraController.Shake(Tune.RUN_OVER[1], 4 * Tune.RUN_OVER[2] / Tune.SWINGS, Tune.RUN_OVER[2])
 end)
 
@@ -1586,6 +1612,10 @@ EnemiesController.OnEnemyKilled:Connect(function(instanceId: number, _, _, _, ch
 	if not boss then return end
 	release(boss)
 	if boss.IsTaken then return end
+	if Giant.Is(boss) then
+		Giant.OnKilled(api, boss, chest)
+		return
+	end
 	local enemyData = ENEMIES[boss.Data.Id]
 	if enemyData then EnemyImpacts.EmitOverkill(enemyData, chest, EnemiesCore.AimShape(enemyData), nil) end
 	local isSpider = boss.Data.AnimationSet == "Spider"

@@ -28,12 +28,12 @@ SquadPrint.SIZE = Vector3.new(CELLS.X * STUDS_A_CELL, CELLS.Y * STUDS_A_CELL, ST
 -- The picture's height and its middle over the print's own, in studs.
 SquadPrint.TALL = PICTURE.Y * STUDS_A_CELL
 SquadPrint.RISE = (CELLS.Y / 2 - 1 - PICTURE.Y / 2) * STUDS_A_CELL
-SquadPrint.PICTURE = "rbxassetid://106684695244261"
+SquadPrint.PICTURE = "rbxassetid://88660166996107"
 -- The same moment as wide as any screen, in its own colours and three pieces side by side
 -- (Assets/cinematics/photo/scene_upload.py), and its width over its height.
 SquadPrint.SCENE = table.freeze({
 	"rbxassetid://106376011376706",
-	"rbxassetid://96920354818907",
+	"rbxassetid://95718149316884",
 	"rbxassetid://79776686776657",
 })
 local SCENE_RATIO = 870 * 3 / 1024

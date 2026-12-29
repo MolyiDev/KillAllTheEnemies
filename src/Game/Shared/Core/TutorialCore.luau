@@ -1,9 +1,15 @@
 -- The tutorial's story after the landing (PlanTutorial.md section 3), as both sides read it: the beats a client tells
 -- (EBeats), the steps the server tells (ESteps) and the numbers both draw and check by.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local BossesCore = require(ReplicatedStorage.Shared.Core.BossesCore)
+local EPlaceIds = require(ReplicatedStorage.Types.Enums.EPlaceIds)
 
 local TutorialCore = {}
+
+-- The story told by its waves, 1 to 20 (PlanTutorial.md section 3a): off in the live game until the user has seen it,
+-- where everything is as it was with it off.
+TutorialCore.COUNTS_WAVES = RunService:IsStudio() or EPlaceIds.IsTest
 
 -- What a client tells the server (Cutscenes.TutorialBeat): the intro's, in order (the pod coming down, hitting, its door
 -- open), then what the player did.
@@ -140,7 +146,8 @@ TutorialCore.ESteps = table.freeze({
 	-- The Double Barrel bought: a bigger wave to try it on (at: nothing), counted as the first.
 	More = 15,
 	-- A wave's or the stand's crystal near the commander shines for POUR_CHARGE, then pours its dead out (at: its
-	-- feet). Told once for each crystal in turn, inside the step it serves (the client keeps that step).
+	-- feet; to: with COUNTS_WAVES, the wave of the stand its burst starts in X, 0 for none). Told once for each crystal
+	-- in turn, inside the step it serves (the client keeps that step).
 	Pour = 16,
 	-- The one pod still out of sight, its place moved to where the commander is now (at, to: as OnePod's), and settled
 	-- ONE_POD_LOCK before it lands (at, to): the run to it starts there. Told inside OnePod.
@@ -149,6 +156,8 @@ TutorialCore.ESteps = table.freeze({
 	-- A wave nobody is ending (the commander does not shoot, or cannot find its last): GOOBER ends it with a ray out of
 	-- the sky (at: where it lands, SCAN_LANDS later, the whole wave falling with it). Told inside the wave.
 	Help = 19,
+	-- COUNTS_WAVES: the second wave down, the third at once, the last slow one, the scan under it (at: nothing).
+	Third = 20,
 })
 
 -- The Decoy out of the pod's door: where it lands in the pod's frame (out in front and off to the side the walk out's
@@ -164,6 +173,28 @@ TutorialCore.DECOY_REACH = 110
 TutorialCore.STAND = 18
 -- A stand's crystal shines this long (game seconds) before its dead pour out of it (ESteps.Pour).
 TutorialCore.POUR_CHARGE = 1
+-- The count (COUNTS_WAVES): how many waves to the boss, the one the stand starts on, and how far into the stand (game
+-- seconds) each of the rest comes at the latest: FIRST to the next, then the steps close from SLOW to FAST, the one
+-- before the boss's a little after (LAST_STEP), and a breath before his (BOSS), which leaves the plate up a moment
+-- before his arrival takes the screen.
+TutorialCore.WAVES = 20
+TutorialCore.STAND_WAVE = 4
+do
+	local FIRST, SLOW, FAST, LAST_STEP, BOSS = 2, 1.15, 0.6, 0.8, 16.5
+	local from, to = TutorialCore.STAND_WAVE + 2, TutorialCore.WAVES - 2
+	local times: { [number]: number } = {
+		[TutorialCore.STAND_WAVE] = 0,
+		[TutorialCore.STAND_WAVE + 1] = FIRST,
+		[TutorialCore.WAVES] = BOSS,
+	}
+	local at = FIRST
+	for wave = from, to do
+		at += SLOW + (FAST - SLOW) * (wave - from) / (to - from)
+		times[wave] = at
+	end
+	times[TutorialCore.WAVES - 1] = at + LAST_STEP
+	TutorialCore.StandWaves = table.freeze(times)
+end
 -- The scan's ray lands this long after the scan is told (game seconds): the client builds up to it, the server throws
 -- the dead round it on it.
 TutorialCore.SCAN_LANDS = 2.6
@@ -172,8 +203,10 @@ TutorialCore.SCAN_LANDS = 2.6
 TutorialCore.STRIKES = 3
 -- The first wave's bodies (TutorialService raises them, the goal counts them), and the second's, after the Double Barrel
 -- (the user's, 2026-12-20: a few with the pistol, enough Gold for the next gun, then more to try it on).
+-- With COUNTS_WAVES the second is two, 2 and 3 of the count: a few to try it on, then the last slow one.
 TutorialCore.WAVE = 6
-TutorialCore.MORE = 16
+TutorialCore.MORE = if TutorialCore.COUNTS_WAVES then 3 else 16
+TutorialCore.THIRD = 6
 -- A wave's last this many are outlined through walls as a round's last few are (EnemiesController.MarkLast; the
 -- user's, 2026-12-20: "just like in-game", with no ENEMIES LEFT words), and shown to the commander wherever they are.
 TutorialCore.LAST_MARKED = 3

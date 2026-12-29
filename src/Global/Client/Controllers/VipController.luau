@@ -1,6 +1,7 @@
 -- Who holds VIP in this server (ShopService sends it, Shop.Vips), for the marks VIP wears: a gold [VIP] before their
 -- name in chat here, and the head tag's VIP block in the lobby (HeadTagController reads IsVip). It owns the chat's one
--- callback, so a donor's bill there (DonorsController) is put on here too.
+-- callback, so a donor's bill there (DonorsController) and an owner's or a YouTuber's word (NameMarksController) are put on
+-- here too.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local TextChatService = game:GetService("TextChatService")
@@ -8,6 +9,7 @@ local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local vide = require(ReplicatedStorage.Packages.vide)
 local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
 local DonorsController = require(script.Parent.DonorsController)
+local NameMarksController = require(script.Parent.NameMarksController)
 
 local ServerNetworkShop = NetworkMeta.Server.Shop
 
@@ -32,10 +34,12 @@ VipController.OnStart = function()
 		if not source then return nil end
 		local isVip = vips()[source.UserId] == true
 		local isDonor = DonorsController.TierOf(source.UserId) > 0
-		if not isVip and not isDonor then return nil end
+		local mark = NameMarksController.Of(source.UserId)
+		if not isVip and not isDonor and not mark then return nil end
 
 		local properties = Instance.new("TextChatMessageProperties")
-		properties.PrefixText = (if isVip then PREFIX else "")
+		properties.PrefixText = (if mark then `<font color="{mark.Color}"><b>[{mark.Word}]</b></font> ` else "")
+			.. (if isVip then PREFIX else "")
 			.. (if isDonor then DONOR_PREFIX else "")
 			.. message.PrefixText
 		return properties

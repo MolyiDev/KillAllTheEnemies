@@ -28,6 +28,7 @@ local jointWrites = require(script.Parent.Parent.Utils.jointWrites)
 local gunGrips = require(script.Parent.Parent.Utils.gunGrips)
 local wornEquipment = require(script.Parent.Parent.Utils.wornEquipment)
 local kitLayers = require(script.Parent.Parent.Utils.kitLayers)
+local wholeTool = require(script.Parent.Parent.Utils.wholeTool)
 local wornLooks = require(script.Parent.Parent.Utils.wornLooks)
 local targetHits = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.targetHits)
 local CharacterCore = require(ReplicatedStorage.GlobalShared.Core.CharacterCore)
@@ -132,8 +133,8 @@ local clock = 0
 -- ================================================================ Building
 
 local function newHeld(character: Model, tool: Tool, gun: TData.TGun): THeld?
-	local handle = tool:FindFirstChild("Handle")
-	if not handle or not handle:IsA("BasePart") then return nil end
+	local handle = wholeTool(tool)
+	if not handle then return nil end
 	local torso = character:FindFirstChild("Torso") :: BasePart?
 	local surfaces = {}
 	local cells: { { BasePart } } = table.create(GuitarCore.Tune.PYRO_EVERY - 1)

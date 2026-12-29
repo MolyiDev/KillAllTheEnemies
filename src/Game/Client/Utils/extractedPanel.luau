@@ -29,6 +29,7 @@ local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Tra
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 local bravoFace = require(script.Parent.bravoFace)
+local escapeWords = require(script.Parent.escapeWords)
 local armorRoll = require(script.Parent.armorRoll)
 local resultParts = require(script.Parent.resultParts)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
@@ -383,7 +384,7 @@ local function header(clock: TClock, countdown: TCountdown): { Instance }
 			Name = "Title",
 			AnchorPoint = Vector2.new(0, 0.5),
 			Position = UDim2.fromOffset(Layout.TITLE.X, Layout.TITLE.Y + Layout.TITLE_SIZE / 2),
-			Text = Translate.Mark("EXTRACTED"),
+			Text = escapeWords.Left(),
 			Size = Layout.TITLE_SIZE,
 			Color = Palette.Green,
 			TextXAlignment = Enum.TextXAlignment.Left,
@@ -853,7 +854,7 @@ function extractedPanel.Extracted(run: TRun, order: number, buttons: TButtons): 
 		{
 			Name = "Bonus",
 			Icon = EIcons.GemHeap,
-			Label = Translate.F("EXTRACTION BONUS  +{bonus}%", { bonus = math.floor(run.Share * 100 + 0.5) }),
+			Label = escapeWords.Bonus(math.floor(run.Share * 100 + 0.5)),
 			IsVerbatim = true,
 			Color = Palette.Gold,
 			Amount = run.Bonus,

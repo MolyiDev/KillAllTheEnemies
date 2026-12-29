@@ -50,6 +50,8 @@ local passivesOf: { [any]: { [string]: number } } = {}
 local bossDamage, bossHealing = {}, {}
 local toldFriendGems: { [any]: number } = {}
 local shardsTold: { [any]: number } = {}
+-- The bodies of the last wave opened, as every client is told them.
+local opened = 0
 -- What Coins drew for each player.
 local coins: { [any]: number } = {}
 local TimeCore = {
@@ -95,7 +97,13 @@ H.Stub("ReplicatedStorage/Packages/jecs", silent)
 H.Stub(GLOBAL .. "Network", {
 	Client = silent,
 	Server = {
-		Rounds = silent,
+		Rounds = setmetatable({
+			Started = {
+				FireAll = function(_, remaining: number)
+					opened = remaining
+				end,
+			},
+		}, { __index = silent }),
 		Economy = {
 			Gold = { Fire = function() end },
 			Coins = {
@@ -151,6 +159,9 @@ H.Stub(SERVER .. "Services/CharacterService", {
 	IsStanding = function(player)
 		return not player.IsDown
 	end,
+	IsGone = function()
+		return false
+	end,
 })
 H.Stub(SERVER .. "Utils/passives", {
 	Get = function(player, name: string)
@@ -197,7 +208,7 @@ H.Stub("ReplicatedStorage/GlobalShared/Utils/Functions/getPlayerFromCharacterEnt
 	return entity
 end)
 H.Stub(CORE .. "TimeCore", TimeCore)
-H.Stub("ReplicatedStorage/Shared/Core/ArenaCore", { FlatY = 0 })
+H.Stub("ReplicatedStorage/Shared/Core/ArenaCore", { FlatY = 0, OnBaked = { Connect = function() end } })
 
 local DataCore = H.require(CORE .. "DataCore")
 local GunsCore = H.require(CORE .. "GunsCore")
@@ -234,7 +245,7 @@ local function begin(count: number)
 	RoundService.IsScripted = true
 	for index = 1, count do
 		local player = { Name = `p{index}`, UserId = index, Parent = true, Place = Vector3.zero, IsDown = false }
-		profiles[player] = { Gems = 0, Entitlements = {}, Settings = {}, Orders = {} }
+		profiles[player] = { Gems = 0, Entitlements = {}, Settings = {}, Orders = {}, Records = {} }
 		table.insert(players, player)
 		EconomyService.OnPlayerConnected(player)
 	end
@@ -291,6 +302,33 @@ local function noJackpots()
 		passivesOf[player].JackpotChance = -1
 	end
 end
+
+print("A new player's waves (NewcomerCore), on the real RoundService")
+local newcomers = H.require(SERVER .. "Utils/newcomers")
+local function openWave(round: number, isNew: boolean): (number, number)
+	begin(1)
+	noJackpots()
+	newcomers.Clear()
+	newcomers.Set(players[1], isNew)
+	RoundService.IsScripted = false
+	RoundService.Prepare(round)
+	wait(RoundCore.PREPARE_SECONDS + 1)
+	RoundService.IsScripted = true
+	kill(BASIC, opened, { 1 }, players)
+	return opened, (held())
+end
+for round = 2, 11 do
+	local whole, wholeGold = openWave(round, false)
+	local soft, softGold = openWave(round, true)
+	local isSoft = round >= 3 and round <= 9
+	check(
+		whole == RoundCore.GetCount(round, 1)
+			and (if isSoft then soft < whole else soft == whole)
+			and math.abs(softGold - wholeGold) <= 1,
+		`wave {round}: {whole} bodies and {wholeGold} Gold, a new player's {soft} and {softGold}`
+	)
+end
+newcomers.Clear()
 
 print("Gold")
 local KILLS = 10000
@@ -593,7 +631,7 @@ local function play(skills: { number }, isShared: boolean, bosses: { [number]: b
 				fighting += 1
 			end
 		end
-		local clear = RoundCore.GetClearRewards(round, false)
+		local clear = RoundCore.GetClearRewards(round)
 		local plain = killGoldOf(round) * RoundCore.GetCount(round, count)
 		local luck = plain * RoundCore.JACKPOT_CHANCE * (RoundCore.JACKPOT_GOLD - 1)
 		-- Who has a part of a boss's Gold (RoundService's payBossGold).

@@ -375,6 +375,10 @@ local function step(dt: number)
 	stepShock(now, isIntro)
 
 	if DownedController.IsDown then
+		-- The pile may be thrown elsewhere (a giant's lava takes the floor it lay on): the camera follows it.
+		if not isRebuilding and now - DownedController.DownAt >= Tune.LIFT_SECONDS then
+			downAt = reviveFx.PileAt(LocalPlayer) or downAt
+		end
 		local watched = DownedController.Watched
 		if not isRebuilding and (not watched or not watched.Parent or HealthController.IsPlayerDown(watched)) then
 			local mates = DownedController.Mates()

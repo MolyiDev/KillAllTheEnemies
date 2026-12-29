@@ -415,12 +415,21 @@ local FIST_DOWN = pose({
 	FootR = FEET.FootR,
 	FootL = FEET.FootL,
 })
+-- Before it is thrown: the arm drawn back up beside the head, the chest wound round after it and the weight on the back foot.
+local COCKED = pose({
+	Torso = { 0, 0.02, 0.1, 0.1, 0.34, 0.05 },
+	Head = { 0.02, -0.26, 0 },
+	ArmR = { 0.7, 0, 0.34 },
+	ArmL = { 2.75, 0, -0.2 },
+	FootR = FEET.FootR,
+	FootL = FEET.FootL,
+})
 -- Shown high and out past the shoulder: at the chest, a player's own back hid their throw from their own camera.
 local THROW = pose({
-	Torso = { 0, -0.16, -0.2, -0.12, -0.26, 0.02 },
-	Head = { 0.1, 0.2, 0 },
-	ArmR = { -0.42, 0, 0.42 },
-	ArmL = { 2.02, 0, -0.62 },
+	Torso = { 0, -0.12, -0.2, -0.08, -0.28, 0.02 },
+	Head = { 0.08, 0.22, 0 },
+	ArmR = { -0.62, 0, 0.5 },
+	ArmL = { 2.42, 0, -0.86 },
 	FootR = FEET.FootR,
 	FootL = FEET.FootL,
 })
@@ -429,7 +438,7 @@ local DRAW = pose({
 	Torso = { 0, -0.02, 0.06, 0.1, -0.3, 0 },
 	Head = { 0.2, 0.24, 0.12 },
 	ArmR = { 0.1, 0, 0.5 },
-	ArmL = { 2.15, 0, -0.45 },
+	ArmL = { 2.5, 0, -0.66 },
 	FootR = FEET.FootR,
 	FootL = FEET.FootL,
 })
@@ -477,14 +486,87 @@ Moves.SHOWN_AT = 1.12
 Moves.DAP_APART = EmotesCore.APART + 0.16
 -- They play this far apart: at a dap's distance the hands held out would be in each other's chests.
 Moves.RPS_APART = 5.7
--- The fist is held upright, its fingers to the side (the user, 2026-12-26: never with the palm turned down), and is a shape
--- of its own: from the front, the hands' Fist is four long fingers under a thumb and was read as paper.
--- Paper and scissors turn as they open, the palm to the other, or they are seen on edge by both players: the wrist's turn, and its
--- bend back as they are shown and once the arm is up over the winner's head (radians).
-Moves.SIGN_TURN = -1.5
-Moves.SIGN_BEND = -0.95
-Moves.SIGN_BEND_WON = -0.25
 Moves.SHAPES = { [EmotesCore.ROCK] = "Rock", [EmotesCore.PAPER] = "Open", [EmotesCore.SCISSORS] = "Scissors" }
+
+-- The playing hand's beats (fingerHands.TBeat). The fist is held upright, its fingers to the side
+-- (the user, 2026-12-26: never with the palm turned down). Paper and scissors roll the arm as they open: the palm is the
+-- arm's own end, so it looks at the other, and the fingers stand up off its top edge, seen by both players.
+Moves.HAND_OUT = { 0, "Rock", 26, 0, 0, 0.7 }
+-- Held out to whoever is near: clenched on every shake, loosened and closed again finger by finger while it waits, then
+-- turned over to beckon twice; with nobody come, opened, palm up, looked into, and let go limp.
+Moves.HAND_OFFER = {
+	Moves.HAND_OUT,
+	{ 0.14, "Loose", 20, 0.08, 0, 0.8 },
+	{ 0.32, "Rock", 34, 0, 0, 0.7 },
+	{ 0.53, "Loose", 20, 0.08, 0, 0.8 },
+	{ 0.73, "Rock", 34, 0, 0, 0.6 },
+	{ 1.3, "Loose", 13, 0.12, 0, 0.8 },
+	{ 1.6, "Rock", 17, 0, 0, 0.7 },
+	{ 2.38, "Loose", 20, 0.08, 0, 0.8 },
+	{ 2.58, "Rock", 34, 0, 0, 0.7 },
+	{ 2.8, "Loose", 20, 0.08, 0, 0.8 },
+	{ 3.02, "Rock", 34, 0, 0, 0.6 },
+	{ 3.42, "Cup", 20, 1.35, 0.3, 0.65 },
+	{ 3.7, "Loose", 24, 1.35, 0, 0.75 },
+	{ 3.88, "Cup", 22, 1.35, 0.3, 0.65 },
+	{ 4.08, "Loose", 24, 1.35, 0, 0.75 },
+	{ 4.3, "Rock", 24, 0, 0, 0.7 },
+	{ 4.7, "Loose", 20, 0.08, 0, 0.8 },
+	{ 4.88, "Rock", 34, 0, 0, 0.6 },
+	{ EMPTY + 0.12, "Open", 20, 1.35, 0.85, 0.6 },
+	{ EMPTY + 0.62, "Cup", 14, 1.35, 0.3, 0.8 },
+	{ EMPTY + 0.86, "Open", 18, 1.35, 0.85, 0.6 },
+	{ EMPTY + 1.1, "Relaxed", 14, 0, 0, 0.8 },
+}
+-- Clenched on the way down into each blow and let loose over it; wound the other way before it is thrown.
+Moves.HAND_COUNT = {
+	{ 0, "Rock", 34, 0, 0, 0.7 },
+	{ 0.1, "Loose", 20, 0.08, 0, 0.8 },
+	{ 0.26, "Rock", 34, 0, 0, 0.7 },
+	{ 0.46, "Loose", 20, 0.08, 0, 0.8 },
+	{ 0.63, "Rock", 34, 0, 0, 0.7 },
+	{ 0.83, "Rock", 30, 0.42, 0, 0.8 },
+}
+Moves.HAND_SIGNS = {
+	Rock = { 0, "Rock", 40, 0, 0, 0.6 },
+	Open = { 0, "Open", 30, -1.55, -0.12, 0.55 },
+	Scissors = { 0, "Scissors", 32, -1.55, -0.5, 0.55 },
+}
+-- After the last throw. Won: up over the head, straight on along the arm, and used: the scissors snip, the open hand
+-- ripples, the fist clenches on each pump. Lost: it goes limp.
+Moves.HAND_AFTER = {
+	Rock = {
+		{ 0.1, "Rock", 34, 0, 0, 0.7 },
+		{ 0.4, "Loose", 20, 0, 0, 0.8 },
+		{ 0.52, "Rock", 36, 0, 0, 0.6 },
+		{ 0.78, "Loose", 20, 0, 0, 0.8 },
+		{ 0.9, "Rock", 36, 0, 0, 0.6 },
+		{ 1.18, "Loose", 20, 0, 0, 0.8 },
+		{ 1.3, "Rock", 36, 0, 0, 0.6 },
+	},
+	Open = {
+		{ 0.12, "Open", 18, -1.55, 0.42, 0.7 },
+		{ 0.46, "Cup", 15, -1.55, 0.1, 0.8 },
+		{ 0.66, "Open", 17, -1.55, 0.42, 0.6 },
+		{ 0.88, "Cup", 15, -1.55, 0.1, 0.8 },
+		{ 1.08, "Open", 17, -1.55, 0.42, 0.6 },
+		{ 1.42, "Rock", 13, 0, 0, 0.9 },
+	},
+	Scissors = {
+		{ 0.12, "Scissors", 18, -1.55, 0.2, 0.7 },
+		{ 0.46, "Snip", 44, -1.55, 0.2, 0.7 },
+		{ 0.57, "Scissors", 30, -1.55, 0.2, 0.6 },
+		{ 0.74, "Snip", 44, -1.55, 0.2, 0.7 },
+		{ 0.85, "Scissors", 30, -1.55, 0.2, 0.6 },
+		{ 1.02, "Snip", 44, -1.55, 0.2, 0.7 },
+		{ 1.13, "Scissors", 30, -1.55, 0.2, 0.6 },
+		{ 1.42, "Rock", 13, 0, 0, 0.9 },
+	},
+	Lost = {
+		{ 0.16, "Relaxed", 11, -0.5, 0, 0.9 },
+		{ 1.4, "Rock", 12, 0, 0, 0.9 },
+	},
+}
 
 -- A whole game of `goes`, won by this body or lost.
 function Moves.Rps(goes: number, isWinner: boolean, isFirst: boolean): TMove
@@ -501,7 +583,7 @@ function Moves.Rps(goes: number, isWinner: boolean, isFirst: boolean): TMove
 				{ at + 0.36, FIST_DOWN },
 				{ at + 0.54, FIST_UP },
 				{ at + 0.73, FIST_DOWN },
-				{ at + 0.92, FIST_UP },
+				{ at + 0.94, COCKED },
 				{ at + Moves.SHOWN_AT, THROW },
 			}
 		do

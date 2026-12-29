@@ -171,6 +171,9 @@ export type TEnemyAttack = {
 	KnockUp: number?,
 	-- With KnockUp, a Line's: thrown down the line at this many studs a second, not out from its middle.
 	KnockAlong: number?,
+	-- A player its warning catches loses this share of their whole health, before their armour, in place of the body's Damage: a
+	-- giant's blow is worth the same to anybody (GiantCore.BLOW).
+	HealthShare: number?,
 	-- A crowd body's Charge: seconds it stands where its skid left it after the run, facing the way it ran, its back
 	-- to whoever it missed.
 	HoldSeconds: number?,
@@ -375,6 +378,8 @@ export type TEnemy = {
 	-- on it hurts it as any body, and nothing that picks a target for itself (the aim assist, a homing shot, a chain, a
 	-- statue) picks it. Out of EnemiesService.GetCount and its cap (Tags.Scenery).
 	IsScenery: boolean?,
+	-- It stands where it is put (a giant in his pool, a hand of his on its edge): the crowd's code never moves it, not even down.
+	IsFixed: boolean?,
 	-- Only a player standing within this many studs of it (flat) can hurt it (the treasure hunt's mounds,
 	-- EventsService/Kinds/Hunt): a blow from farther, or from nobody, is refused and EnemiesService.OnOutOfReach told.
 	HitReach: number?,
@@ -403,6 +408,8 @@ export type TEnemyTreasure = {
 -- behind), from Bottom to Bottom + Height above them.
 export type TEnemyAimPiece = {
 	Ahead: number,
+	-- Studs to its left; nil: none.
+	Left: number?,
 	Bottom: number,
 	Height: number,
 	Radius: number,
@@ -510,6 +517,9 @@ export type TEnemyBoss = {
 	-- Its show at each health line of its goal-changer, its eggs thrown and its swings on a thread, and its Haul (the Red
 	-- Queen); nil for a boss with neither.
 	Swings: TEnemySwings?,
+	-- Which giant of the great pool he is (Server/Utils/coreGiant/Kinds): he never leaves it, and nothing of any other boss's
+	-- fight is his. nil for every other.
+	Giant: ("Crystal" | "Molten" | "Shattered" | "Core")?,
 }
 
 -- A boss's armor: its pieces break in this order as its health passes each line, and with the last one off its heart is

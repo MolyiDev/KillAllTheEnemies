@@ -1,5 +1,5 @@
 -- What is drawn over the station's scene: the letterbox, the commander's name card (UI/NameCard, drawn as a boss's
--- intro draws its name: theirs over COMMANDER), the game's title slammed in over the landing (UI/GameTitle), a flash
+-- intro draws its name: theirs over COMMANDER), the title slammed in over the landing (UI/GameTitle: the game's name, or the run's rule), a flash
 -- and the black.
 -- Its radio lines are DialogueController's, in the bottom bar. Driven by the scene's own clock (Step) while the scene
 -- plays; once it hands back, its bars slide away on UiClock (Leave), as every scene's letterbox does.
@@ -12,6 +12,7 @@ local NameCard = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Name
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local sceneBar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Radio.sceneBar)
+local TutorialCore = require(ReplicatedStorage.Shared.Core.TutorialCore)
 
 local Overlay = {}
 
@@ -116,7 +117,9 @@ function Overlay.New(isIntro: boolean?): TOverlay
 	-- Under the flash and the black, both of them: the landing's flash lights the title's first hit.
 	local card = if isIntro then NameCard.new("Impact", 9, Tune.CARD_Y) else nil
 	if card then card.Root.Parent = made end
-	local title = if isIntro then GameTitle.new(9) else nil
+	local title = if isIntro
+		then GameTitle.new(9, nil, if TutorialCore.COUNTS_WAVES then TutorialCore.WAVES else nil)
+		else nil
 	if title then title.Root.Parent = made end
 	-- Unmounting a root lets its reactions go, not what it made. Once: a scene cut short while its bars leave asks again.
 	local isDestroyed = false

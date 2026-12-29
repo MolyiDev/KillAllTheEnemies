@@ -15,9 +15,9 @@ local source = vide.source
 -- Group-owned pictures 403 offline: each atlas page from its file.
 local RENDERED = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/"
 local PAGES = {
-	["rbxassetid://121967489305929"] = "Pictures1.png",
+	["rbxassetid://85673167496481"] = "Pictures1.png",
 	["rbxassetid://103977304531430"] = "Pictures2.png",
-	["rbxassetid://96393459110463"] = "Pictures3.png",
+	["rbxassetid://81313763264652"] = "Pictures3.png",
 	["rbxassetid://97937910191948"] = "Pictures4.png",
 	["rbxassetid://91545896495335"] = "Pictures5.png",
 	["rbxassetid://84093583395783"] = "Pictures6.png",

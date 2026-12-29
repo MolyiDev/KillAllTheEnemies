@@ -606,6 +606,10 @@ local function turretOf(siege: TSiege, player: Player): TTurret?
 	return nil
 end
 
+function Siege.IsGunner(player: Player): boolean
+	return active ~= nil and turretOf(active, player) ~= nil
+end
+
 -- Whose name a turret's shots are dealt in (a wave body it kills pays them): its gunner, the last it had, or the player
 -- it was dealt to. Its souls count to its gunner only.
 local function creditOf(turret: TTurret): Player?
@@ -720,9 +724,7 @@ local function wallTurrets(siege: TSiege, isWalled: boolean)
 	if not isWalled then return end
 	for _, turret in siege.Turrets do
 		local foot = siege.At + SiegeCore.Out(turret.Angle) * Layout.GUN_RADIUS
-		for _, node in navFoot.Wall(vector.create(foot.X, foot.Y, foot.Z), Tune.TURRET_WALL) do
-			table.insert(siege.TurretNodes, node)
-		end
+		navFoot.Wall(vector.create(foot.X, foot.Y, foot.Z), Tune.TURRET_WALL, siege.TurretNodes)
 	end
 end
 

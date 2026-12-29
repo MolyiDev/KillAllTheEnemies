@@ -5,6 +5,9 @@
 -- Keyboard, Pad, Touch, or Switch (keyboard, then the pad at 1.4 s, then touch at 1.9 s). A screen's pieces are moved
 -- into the story's own tree:
 --   Assets/ui/tutorial_prompt/render.sh [Moment ...]
+-- The waves counted (TutorialCore.COUNTS_WAVES) on the HUD's own plate with the goal under it: CountLanding (the title
+-- in its letterbox, WAVE 1 under the bar, then the hand back at 4 s), CountThree (the second won, WAVE 3), CountStand (4
+-- to 20 on the stand's own times, 18 s) and CountBoss (WAVE 20).
 -- Before: the spotlight as it was (frozen beside the renders, mounted as ReplicatedStorage/SpotlightBefore).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -13,6 +16,9 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local BakedLooks = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.BakedLooks)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local Spotlight = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Spotlight)
+local GameTitle = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GameTitle)
+local UiFade = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiFade)
+local TutorialCore = require(ReplicatedStorage.Shared.Core.TutorialCore)
 local Screens = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.TutorialController.Screens)
 local Pad = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Pad)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
@@ -127,6 +133,81 @@ for tenth = 1, 34 do
 	})
 end
 
+-- The count's beats: { at, what happens }, `goal` as above.
+local COUNTS: { [string]: { any } } = {
+	CountLanding = {},
+	CountThree = {
+		{
+			0.1,
+			function(goal)
+				storyRun.SetWave(2)
+				goal.Set("CLEAR THE WAVE 2/3")
+				goal.Fill(2, 3)
+			end,
+		},
+		{
+			0.9,
+			function(goal)
+				goal.Done("WAVE CLEARED", 0.95, true)
+				goal.Set("CLEAR THE WAVE 0/6")
+				goal.Fill(0, 6)
+			end,
+		},
+		{
+			1.85,
+			function()
+				storyRun.SetWave(3)
+			end,
+		},
+	},
+	CountStand = {
+		{
+			0,
+			function(goal)
+				goal.Set("HOLD THEM OFF")
+				goal.Fill(0, 18)
+			end,
+		},
+	},
+	CountBoss = {
+		{
+			0.1,
+			function(goal)
+				storyRun.SetWave(19)
+				goal.Set("HOLD THEM OFF")
+				goal.Fill(16.4, 18)
+				goal.Note(Translate.F("ORBITAL CANNON CHARGING  {time}", { time = "0:02" }), true)
+			end,
+		},
+		{
+			0.8,
+			function()
+				storyRun.SetWave(20)
+			end,
+		},
+	},
+}
+for wave, at in TutorialCore.StandWaves do
+	table.insert(COUNTS.CountStand, {
+		at,
+		function()
+			storyRun.SetWave(wave)
+		end,
+	})
+end
+for tenth = 1, 180 do
+	table.insert(COUNTS.CountStand, {
+		tenth / 10,
+		function(goal)
+			goal.Fill(tenth / 10, 18)
+			local left = math.ceil(18 - tenth / 10)
+			local time = `0:{string.format("%02d", left)}`
+			goal.Note(Translate.F("ORBITAL CANNON CHARGING  {time}", { time = time }), left <= 3)
+		end,
+	})
+end
+local BACKDROP = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/game_title/backdrops/Dusk.png"
+
 -- This run fetches no sounds: a cue's failed load would stop the call that plays it.
 for _, root in { StarterPlayer.StarterPlayerScripts, Players.LocalPlayer:FindFirstChild("PlayerScripts") } do
 	local found = root:FindFirstChild("GlobalClient")
@@ -144,15 +225,15 @@ Players.LocalPlayer:WaitForChild("PlayerGui")
 -- Group-owned pictures and gloss pages 403 offline: each from its file.
 local ASSETS = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/"
 local PAGE_IDS = {
-	"121967489305929",
+	"85673167496481",
 	"96140807370315",
-	"96393459110463",
+	"81313763264652",
 	"97937910191948",
 	"136796484204697",
 	"84093583395783",
 	"124492245905449",
 	"110939464584434",
-	"136666707796371",
+	"71967892150721",
 	"106001678436389",
 	"94213135048917",
 	"73715466579800",
@@ -227,7 +308,21 @@ end
 return {
 	vide = vide,
 	controls = {
-		Moment = { "Goal", "GoalWave", "GoalStand", "GoalHint", "Decoy", "Barrel", "Cannon", "CannonOpen" },
+		Flat = { "None", "Black", "White" },
+		Moment = {
+			"Goal",
+			"GoalWave",
+			"GoalStand",
+			"GoalHint",
+			"Decoy",
+			"Barrel",
+			"Cannon",
+			"CannonOpen",
+			"CountLanding",
+			"CountThree",
+			"CountStand",
+			"CountBoss",
+		},
 		Input = { "Keyboard", "Pad", "Touch", "Switch" },
 		Before = false,
 	},
@@ -274,7 +369,10 @@ return {
 			return stage
 		end
 
-		local call = CALLS[moment]
+		local count = COUNTS[moment]
+		local call = if count
+			then { Card = "", Open = if moment == "CountLanding" then {} else { "Ability1", "Ability2" } }
+			else CALLS[moment]
 		local input = props.controls.Input()
 		local controls = table.clone(props.controls)
 		for name, value in
@@ -303,6 +401,65 @@ return {
 				Pad.IsActive(false)
 				Pad.IsTouch(true)
 			end)
+		end
+
+		if count then
+			-- What a story's HUD has none of, and what no scene here shows.
+			-- (His health bar is over his head in a match, in the UI's own fade, so out in the landing: UI/Overhead.)
+			for _, name in { "Floor", "Dialogue", "Boss", "Hotbar", "Items", "Health", "PlayerBar" } do
+				for _, item in stage:GetDescendants() do
+					if item.Name == name and item:IsA("GuiObject") then item.Visible = false end
+				end
+			end
+			-- Over black and over white, for a film to lay it over a scene (Assets/ui/tutorial_waves/film.sh).
+			local flat = props.controls.Flat()
+			create(if flat == "None" then "ImageLabel" else "Frame")({
+				Size = UDim2.fromScale(1, 1),
+				BackgroundColor3 = if flat == "White" then Color3.new(1, 1, 1) else Color3.new(),
+				BorderSizePixel = 0,
+				[if flat == "None" then "Image" else "Name"] = if flat == "None" then BACKDROP else "Flat",
+				ZIndex = 0,
+				Parent = stage,
+			})
+			local goal = Screens.Goal(vide.source(Enum.KeyCode.F), vide.source(Enum.KeyCode.ButtonR2))
+			moveOver(stage, "TutorialGoal")
+			for _, beat in count do
+				task.delay(beat[1], beat[2], goal)
+			end
+			if moment ~= "CountLanding" then return stage end
+			-- As StationController has it: the scene's bars and title over the HUD, its plate alone kept up.
+			UiFade.SetHidden(true)
+			UiFade.SetKept(true)
+			local bars = {}
+			for _, foot in { 0, 1 } do
+				bars[foot] = create("Frame")({
+					AnchorPoint = Vector2.new(0, foot),
+					Position = UDim2.fromScale(0, foot),
+					Size = UDim2.fromScale(1, 0.1),
+					BackgroundColor3 = Color3.new(),
+					BorderSizePixel = 0,
+					ZIndex = 45,
+					Parent = stage,
+				})
+			end
+			local title = GameTitle.new(46, nil, TutorialCore.WAVES)
+			title.Root.Parent = stage
+			local start = UiClock.Now()
+			local isCalled = false
+			UiClock.Wake(function(now: number): boolean
+				local age = now - start - 0.3
+				title.Step(age, if age > 1.77 then age - 1.77 else nil)
+				if age >= 2.07 and not isCalled then
+					isCalled = true
+					storyRun.SetWave(1)
+				end
+				local out = math.clamp((age - 3.7) / 0.8, 0, 1)
+				if out > 0 then UiFade.SetHidden(false) end
+				bars[0].Position = UDim2.fromScale(0, -0.1 * out)
+				bars[1].Position = UDim2.fromScale(0, 1 + 0.1 * out)
+				return out < 1
+			end)
+			return stage
 		end
 
 		local card

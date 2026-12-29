@@ -11,6 +11,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local PassivesCore = require(ReplicatedStorage.GlobalShared.Core.PassivesCore)
+local lentGuns = require(ReplicatedStorage.GlobalShared.Utils.lentGuns)
 local TData = require(ReplicatedStorage.Types.TData)
 
 local LocalPlayer = Players.LocalPlayer
@@ -73,6 +74,11 @@ function wornEquipment.SetBoosts(player: Player, added: { [TData.TPassive]: numb
 	shaped[player] = nil
 end
 
+-- `player`'s weapons are shaped again from the next shot: what a loan makes of one changed (lentGuns).
+function wornEquipment.Reshape(player: Player)
+	shaped[player] = nil
+end
+
 -- What `player` wears: the local player's as Equipment.Sync last said, once it has, else as Equipment.Worn says.
 local function piecesOf(player: Player): { TData.TEquipment }
 	if player == LocalPlayer and #worn > 0 then return worn end
@@ -101,8 +107,8 @@ function wornEquipment.StatOfPlayer(player: Player, stat: TData.TEquipmentStat):
 	return EquipmentCore.StatOfPieces(piecesOf(player), stat) + addedStat(player, stat)
 end
 
--- `gun` as `player` holds it: their worn pieces' passives and marks, their relics, the console's and an
--- ultimate's boosts, laid on (PassivesCore.Shape). Nobody's holder is the plain record.
+-- `gun` as `player` holds it: their worn pieces' passives and marks, their relics, the console's, an ultimate's boosts
+-- and what a loan adds to it (lentGuns), laid on (PassivesCore.Shape). Nobody's holder is the plain record.
 function wornEquipment.Shape(gun: TData.TGun, player: Player?): TData.TGun
 	if not player then return gun end
 	local own = shaped[player]
@@ -111,10 +117,12 @@ function wornEquipment.Shape(gun: TData.TGun, player: Player?): TData.TGun
 
 	local pieces = piecesOf(player)
 	local added = boosts[player]
+	local lent = lentGuns.BoostOf(player, gun.Id)
 	local result = PassivesCore.Shape(gun, function(name)
 		return EquipmentCore.StatOfPieces(pieces, name)
 			+ addedStat(player, name)
 			+ (if added then added[name] or 0 else 0)
+			+ (if lent then lent.Passives[name] or 0 else 0)
 	end, EquipmentCore.MarksOfPieces(pieces))
 	if not own then
 		own = {}

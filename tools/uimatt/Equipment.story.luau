@@ -133,6 +133,10 @@ local SWAPS = {
 	[Icons.SHOWCASE] = ROOT .. "Showcase.png",
 	[Icons.SHOWCASE_FLOOR] = ROOT .. "ShowcaseFloor.png",
 }
+-- Every page of the icons, those above and any added since.
+for page, image in Icons.PICTURE_PAGES do
+	SWAPS[image] = `file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures{page}.png`
+end
 local MOMENT_AT = 0.2
 -- The equipment's meshes and textures are the group's, which offline asset delivery refuses, and a MeshPart's MeshId
 -- cannot be written: each handle is swapped for a Part with a SpecialMesh reading the local copies, each named by its

@@ -19,6 +19,7 @@ local AchievementsCore = require(ReplicatedStorage.GlobalShared.Core.Achievement
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local IndexCore = require(ReplicatedStorage.GlobalShared.Core.IndexCore)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
+local WaveHealthCore = require(ReplicatedStorage.GlobalShared.Core.WaveHealthCore)
 local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
 local TData = require(ReplicatedStorage.Types.TData)
 local padlock = require(script.Parent.Parent.Parent.Utils.padlock)
@@ -67,7 +68,7 @@ Parts.UNKNOWN = "???"
 -- How dangerous an enemy reads, each with its step on the threat bar (of THREAT_STEPS).
 local THREATS = table.freeze({
 	table.freeze({ UpTo = 2, Word = "LOW", Accent = Palette.Steel, Step = 1 }),
-	table.freeze({ UpTo = 4, Word = "MEDIUM", Accent = Palette.Green, Step = 2 }),
+	table.freeze({ UpTo = 9, Word = "MEDIUM", Accent = Palette.Green, Step = 2 }),
 	table.freeze({ UpTo = math.huge, Word = "HIGH", Accent = Palette.Gold, Step = 3 }),
 })
 local BOSS_THREAT = table.freeze({ Word = "EXTREME", Accent = Palette.Pink, Step = 4 })
@@ -301,6 +302,15 @@ function Parts.Threat(enemy: TData.TEnemy)
 	end
 
 	return THREATS[#THREATS]
+end
+
+-- Its health, for HEALTH: as its data says, on the first wave. A boss is only ever met on its own wave, and by its data alone each reads
+-- weaker than the one before: what one player meets there (a run's first boss on wave BOSS_EVERY), to three figures.
+function Parts.HealthOf(enemy: TData.TEnemy): number
+	if not enemy.IsBoss or IndexCore.IsTutorialOnly(enemy) then return enemy.BaseMaxHealth end
+	local health = enemy.BaseMaxHealth * WaveHealthCore.Boss(math.max(enemy.IntroRound, MapsCore.BOSS_EVERY), 1)
+	local step = 10 ^ (math.floor(math.log10(health)) - 2)
+	return math.round(health / step) * step
 end
 
 -- Where it is met, for FOUND IN: its maps' names (IndexCore.MapsOf), ALL MAPS for one the waves bring on any, or

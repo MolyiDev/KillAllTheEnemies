@@ -407,7 +407,10 @@ local function title(state: Types.THudState): CanvasGroup
 			TextSize = Layout.TITLE_LINE,
 			TextColor3 = Palette.Lavender,
 			TextTransparency = lineGone,
-			Text = "Your squad fights on. Watch them while you wait.",
+			-- With nobody left standing there is nobody to watch: a run lost, or a new player's own revive on its way.
+			Text = function(): string
+				return if down.Mates() > 0 then "Your squad fights on. Watch them while you wait." else ""
+			end,
 			fadingInk(Layout.TITLE_LINE, lineGone),
 		}),
 	})

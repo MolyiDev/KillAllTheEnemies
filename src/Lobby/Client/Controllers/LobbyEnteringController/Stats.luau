@@ -224,7 +224,7 @@ local CARDS: { TCard } = {
 	},
 }
 
--- The tutorial's (TMatchRecord.TutorialGold): what they did in it. It pays no Gems and counts no waves.
+-- The tutorial's (TMatchRecord.TutorialGold): what they did in it. It pays no Gems.
 local TUTORIAL_CARDS: { TCard } = {
 	{
 		Name = "Kills",
@@ -262,6 +262,22 @@ local TUTORIAL_CARDS: { TCard } = {
 		Format = clockText,
 	},
 }
+
+-- With its waves counted (a record with one: TutorialCore.COUNTS_WAVES), the wave they got out after first.
+local COUNTED_CARDS: { TCard } = {
+	{
+		Name = "Wave",
+		Accent = Palette.Violet,
+		Word = "WAVE REACHED",
+		Picture = EIcons.WaveFlag,
+		Value = function(state)
+			local record = state.Record()
+			return if record then record.Wave else 0
+		end,
+		Format = tostring,
+	},
+}
+table.move(TUTORIAL_CARDS, 1, #TUTORIAL_CARDS, 2, COUNTED_CARDS)
 
 local function isTutorial(state: Types.TState): boolean
 	local record = state.Record()
@@ -570,9 +586,15 @@ local function lobbyButton(state: Types.TState, clock: Types.TClock, actions: Ty
 	}) :: TextButton
 end
 
+local function cardsOf(state: Types.TState): { TCard }
+	if not isTutorial(state) then return CARDS end
+	local record = state.Record()
+	return if record and record.Wave > 0 then COUNTED_CARDS else TUTORIAL_CARDS
+end
+
 -- The column's sounds: each card coming in and its number landing, NEW BEST stamped on, LOBBY settling.
 function Stats.Score(state: Types.TState, score: uiSounds.TScore)
-	for index, spec in if isTutorial(state) then TUTORIAL_CARDS else CARDS do
+	for index, spec in cardsOf(state) do
 		local dealAt = Timing.CARDS_DELAY + (index - 1) * Timing.CARD_STAGGER
 		local landsAt = dealAt + Timing.COUNT_DELAY + Timing.COUNT
 		score.Add(dealAt, function()
@@ -640,13 +662,19 @@ function Stats.Build(state: Types.TState, clock: Types.TClock, actions: Types.TA
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
 		ZIndex = 3,
-		vide.show(function()
-			return isTutorial(state)
-		end, function()
-			return column(state, clock, TUTORIAL_CARDS)
-		end, function()
-			return column(state, clock, CARDS)
-		end),
+		vide.switch(function()
+			return cardsOf(state)
+		end)({
+			[CARDS] = function()
+				return column(state, clock, CARDS)
+			end,
+			[TUTORIAL_CARDS] = function()
+				return column(state, clock, TUTORIAL_CARDS)
+			end,
+			[COUNTED_CARDS] = function()
+				return column(state, clock, COUNTED_CARDS)
+			end,
+		}),
 		create("CanvasGroup")({
 			Name = "LobbyGroup",
 			-- Over the column's shadow, whichever column is up.

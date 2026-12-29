@@ -6101,3 +6101,58 @@ a splatter painted another colour is not a fix. The user's bar for what replaced
 - **A solid cube with no light of its own is burnt brown (`kit.BURNT`, `houseFire.Flame.Burnt`), never dark red, whichever way it flies**: a burst's unlit third (68)
   read as drops, also the ones that drift up. `Assets/effects/noblood/audit/scorch/scan.py` finds them in the kits, and the red marks and lines left on a floor.
 - The rules it was made by, each part's films and generators: `Assets/effects/noblood/` (`BRIEF.md`; the models' and icons' in `audit/REPORT.md`).
+
+## 143. GOOBER's loaner: the capsule, the power in the hands, and running dry (built 2026-12-28; filmed in ree / ror through the real LoanerController in both maps; not played in Studio)
+
+What it is and its beats: `PlanLoaner.md`, `LoanerCore`. `loanerShow` moves things (one `TShow` a player, reading LoanerController's own `TLoan`), `loanerFx`
+throws them (a kit a loan, handed back), `loanerColors` has each weapon's four main paints (made by `Assets/effects/loaner/gun_colours.py`: run it after a gun is repainted).
+
+- **One fire for all of it, whatever the weapon: the Guitar's own (59), in GOOBER's blue**, from the opening on. The user asked for it twice ("like the electric guitar has flames"), then picked the colour
+  ("Blue is better."). `loanerFlames` clones the Guitar's kit (`Effects.GuitarFx.Ablaze`) and reads its rates, sizes, stoke, eruption, light and flicker from `guitarFx.Blaze`: no second copy of the
+  numbers, so a change to the Guitar's fire is a change to this one. Only the colours are its own (`FIRES`, read by `Tune.FIRE`: "Goober", or "House", the Guitar's orange); the smoke keeps its soot.
+- **A blue fire under the dig's cyan sky** is white-hot at the root and deeper than the sky from its second key on. A lighter blue was lost against it.
+- **Added light is white under the dig's sky.** Rays, streaks and pixels at `LightEmission` 1 were one white blot by day and by the lens; at 0.35 (`GLOW`) they are cyan in
+  the day and still glow in the cave. Judge a burst's colour in the dig first, and any burst near the eye in first person.
+- **By the lens a burst is thrown thinner and further out**: no white heart and no bars (`POWER_FIRST`, `BREAK_NEAR`), its middle three studs ahead of the hands.
+- **In first person the crowd hides the mark**, so a column of light stands on it (`BEAMS`, section 98's three layers): its stroke is paint a tone deeper than the sky, which is the charge's own
+  colour, and it thins away as the capsule comes down behind it. The soft sprite stretched along one was seen by nobody.
+- **The capsule falls 44 degrees off straight, from beyond its place toward the eye** (straight down it was out of the picture until its last 0.2 s). Under a
+  rock roof it comes straight down through `roofBreak`, with no hole kinds (the crust only), and leaves up through it.
+- **The copy is as big as what it takes the place of, whenever they change places** (`handShare`), and grows or shrinks on its way: the first-person weapon is drawn small and near, and at its
+  own size there the copy jumped to fill half the picture. Dry, in first person, it is thrown to one point ahead of the eyes (`THROW_TO`) wherever it was held: from each hold's own place a flask
+  left past the ear and an axe over the shoulder. All 36 were looked at (`sheet.sh`).
+- **Out of the cradle it is no bigger than fits between the claws, and grows only as fast as it climbs** (`CRADLE_TALL`, `CLEARS`): an axe ten studs long came through the nose and the floor.
+- **"Stronger than usual" is said by the weapon burning, by its shots and by what falls** (`loanerFlames`, `Shot`, `Hit`, `Kill`). It catches from its back to its front in `CATCH` seconds, each shot
+  stokes it, it burns higher the more it has just killed (`Heat`), a swing's edge leaves fire behind it, and each cough puts it out for a moment, with smoke.
+- **Four boxes lie along the weapon** (`loanerShapes`, on its real mesh, made by `Assets/effects/loaner/gun_shapes.py`: run it after a weapon's shape changes or a new one is added) as the Guitar's lie on its
+  parts, each with the kit's five layers, burning by its area. All of them together never burn more than the Guitar's area (`AREA`), so a big weapon costs no more than the Guitar.
+- **By the lens its size is the Guitar's at the Guitar's distance**: smaller as the weapon is held nearer (`FAR`, `NEAR`), its area the face the eye sees. No Smoke nor Heat there, as the Guitar.
+- **A gun looked along burns all round it** (`LOOKED` in `loanerShow`, by its hold; `ALSO_ALONG`): three boxes a length, one down each flank and one over its top, so its whole outline is lit. With its fire
+  all on the far side the aim was clear, and "it looks like the particles come mostly from the right". Its flames lean out off the side and back to the player (`LEAN`, `BACK`). Part of it is hidden behind
+  the gun, so it burns more than the Guitar (`ALONG`) and what is SEEN of it is the Guitar's: 6 to 9% of the view. How it falls on the two sides is a number (`cover.py`: "of it left"), between 40 and 60%
+  on nearly all; `LEFTS` moves it for the few guns that hide more or less of their right flank. The right flank has tongues only where the left has: alone they were the big cubes on one side.
+- **Running, it is left behind in the world, as the Guitar's is**: the same length and the same cubes, filmed at 18 studs a second (`preview/running_guitar_against_ours.png`; `"Runs":18`).
+- **It keeps out of the aim by being low there, never by leaving a side bare** (`roomOf`): a flank slides down the weapon until its flames have their height under the middle of the view, near the crosshair they
+  leave slower and fewer, with no tongues or embers, and the top has none; what is lost there burns on the rest of the gun (`FILL`). A weapon that is no gun does the same with whatever
+  part of it passes under the aim (the lent Guitar's neck was bare). With the sights up none burns. Measured by
+  `Assets/effects/loaner/cover.py <a preview's folder> <seconds,...>`, which draws an instant with the fire, without it, and without the weapon. The yardstick is the Guitar at full charge: 49 to 58% of
+  itself covered, 0 to 5% of the view's middle. Held still, no weapon of the 36 is covered more than 56% on average (`AMOUNTS`, and `AMOUNTS_FIRST` by the lens alone), and the middle is at 6% or less on
+  average, up to 19% for an instant (Uzi, SCAR, Hand Crossbow). The Boulder is out of view.
+- **What is set for first person never reaches the outside look**: `AMOUNTS_FIRST` once held for both, and a teammate's Double Axe burned 60% more.
+- **A particle locked to its part is pulled in the part's own space** (`Acceleration` with `LockedToPart`), and the fire by the lens is locked, or it smears as the view turns: "up" is turned into the
+  weapon's space each time that has moved by `TURNED`. Written as the world's up, an axe's fire ran along its handle.
+- **Its own shots, whatever it is**: `WeaponController.FiredAt` for the front of the weapon (a swing leaves fire off its edge instead: `SWINGS`), `targetHits.Damaged` / `Killed` for where it lands. A
+  blow is this player's weapon's only within `HIT_WINDOW` of their last shot: abilities have looks of their own. The gun's own effects are untouched under it. Landings are capped by the frame and by
+  the second (`LANDINGS_FRAME`, `HITS_SECOND`, `KILLS_SECOND`), or a beam in a crowd is one white blot, and a kill near the eyes has no white heart.
+- **The fire costs no rebuild**: it is welded carriers (`heldRide`) in a folder of its own, never on the Tool or in the body's model. Rates are written when they change.
+- **What it costs**: 20 emitters a weapon's fire and one for a swing's edge, and 24 more for the flanks, which burn in first person alone. Four of them on screen on High: about 1,640 particles for the 0.2 s in which all four catch at once, 1,100 in the fight; on Low 480
+  and 335. `"Count":true` prints what stands by its rates (right) and what was asked of the bursts, before `fxBudget` thins them: read those off the recording.
+- **What is heard**: one thing at a time on its holder's body (`hear`): the `Held` loop from `HeldAt`, `Low` in its place over the last `LOW_SECONDS` (one file baked on `COUGHS` and on how long the fire is out at each:
+  another needs a new bake; who comes late takes it up part way), and whatever ends it lets it down in `LOOP_FADE`. A cue the bank does not hold is silence.
+- **Running out is a list of coughs** (`COUGHS`), closer and closer, each putting the fire out a little longer: the pauses say it, not only the smoke. By
+  the lens the smoke is two puffs at most (`SOOT_NEAR`): off a gun looked along nine were a ball that hid the throw.
+- **Cut short**: every state is met where it stands. Before it opens: it lands, waits, leaves shut. In the air or in hand: the weapon bursts where it is. Dry alone is thrown.
+- **Films**: `WORK=<folder> GUNS=<folder of local_guns.luau> MAP=<built map> Assets/effects/loaner/preview.sh <FossilDig|SpiderCave> <first|third> <out> <seconds> '"Ends":"Down","EndsAt":5.5'`
+  (`preview.luau` has the other fields: a late Tool, teammates, the Low tier, `FPS=20`). `"Use":true` fires it into a crowd that dies, with the shipped effects of the laser, the axe, the spatula and
+  the bodies. It records twice: a recording keeps no Attachment moved under a welded part, so the second run lays the fire where the first said it is. `"Fire":"House"` films the other colour,
+  `"Quiet":true` only holds it, `"Front":true` is the camera of the Guitar's blaze films, `"Gun":"Electric Guitar","Holds":[7,3]` films the real Guitar at full charge.

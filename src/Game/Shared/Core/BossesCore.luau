@@ -198,12 +198,95 @@ do
 	end
 	introShots.CrystalTRex = table.freeze(shots)
 end
+-- The Crystal Giant up out of the pool (his Rise clip), in one move with no cut: from a player's eye in front of him, on each hand
+-- as it comes down on the edge, up with him as he breaks out, in as his eyes and his Heart light, and back from his roar.
+do
+	-- A point of his own frame (ahead +Z, his left +X) in the keys'.
+	local function his(x: number, y: number, z: number): Vector3
+		return Vector3.new(-x, y, -z)
+	end
+	introShots.CrystalGiant = table.freeze({
+		{
+			key(0, his(16, 5, 44), his(0, 1, 6), 62),
+			key(2.3, his(14, 6, 42), his(9, 4, 13), 58, 1),
+			key(4.4, his(10, 7, 42), his(0, 6, 12), 60, -1),
+			key(6, his(11, 6, 44), his(0, 9, 4), 64),
+			key(7, his(12, 7, 46), his(0, 15, 3), 68, 1),
+			key(8.3, his(9, 12, 38), his(0, 18, 6), 50),
+			key(9.4, his(7, 11, 42), his(0, 18, 5), 58),
+			key(11, his(3, 9, 45), his(0, 18, 4), 66, -2),
+			key(12, his(14, 16, 56), his(0, 12, 2), 62),
+		},
+	})
+	-- The Molten Giant, in one move: low over the crust as his fan cuts round through it, still as it sinks, thrown back as he comes
+	-- out, by his claw and his hammer as each comes down, in on his Heart as it opens, and back from his roar.
+	introShots.MoltenGiant = table.freeze({
+		{
+			key(0, his(-14, 4.5, 42), his(0, 0, 4), 60),
+			key(1.7, his(-12, 4.5, 39), his(0, 1, 2), 55),
+			key(4.4, his(-6, 5, 38), his(0, 1, 2), 53, 1),
+			key(5.05, his(-5, 5, 39), his(0, 1, 3), 52),
+			key(5.5, his(-5, 6, 45), his(0, 4, 3), 62),
+			key(6.4, his(-6, 7, 57), his(0, 17, 4), 69, 2),
+			key(7.4, his(-4, 8, 57), his(4, 14, 7), 67, -1),
+			key(8.2, his(0, 9, 57), his(-5, 19, 6), 67),
+			key(8.8, his(2, 9, 59), his(-4, 13, 7), 67, -1),
+			key(9.7, his(1, 10, 45), his(0, 14, 9), 53),
+			key(10.15, his(2, 10, 59), his(0, 18, 4), 67, 2),
+			key(11.35, his(5, 10, 61), his(0, 17, 4), 66, -1),
+			key(12.6, his(14, 16, 61), his(0, 14, 3), 63),
+		},
+	})
+	-- The Shattered Giant: his core alone, small; cut to both his hands out of the floor, near, and in on him as he comes
+	-- together, whole for a moment, close as he strains to stay so, and thrown back as he bursts.
+	introShots.ShatteredGiant = table.freeze({
+		{
+			key(0, his(9, 6, 46), his(0, 1, 3), 56, 0, "Linear"),
+			key(1.7, his(7, 6.5, 43), his(0, 4, 2), 52, 0, "Linear"),
+			key(2.9, his(5, 7, 41), his(0, 11, 2), 52, 0, "Linear"),
+		},
+		{
+			key(2.9, his(2, 9, 76), his(0, 11, 10), 70, 0, "Linear"),
+			key(4.1, his(4, 8.5, 72), his(0, 11, 8), 68, 1, "Linear"),
+			key(5.5, his(9, 7.5, 60), his(0, 13, 4), 64, 0, "Linear"),
+			key(7, his(10, 7, 53), his(0, 18, 3), 63, -1, "Linear"),
+			key(8.1, his(7, 7.5, 50), his(0, 23, 3), 61, 0, "Linear"),
+			key(8.9, his(5, 8, 47), his(0, 26, 3), 57, 0, "Linear"),
+			key(9.95, his(3, 9, 42), his(0, 26, 4), 50, 0, "Linear"),
+			key(10.5, his(2, 9, 60), his(0, 24, 3), 66, 2, "Linear"),
+			key(11.6, his(5, 10, 62), his(0, 23, 3), 65, -1, "Linear"),
+			key(13, his(14, 16, 62), his(0, 17, 2), 61, 0, "Linear"),
+		},
+	})
+	-- The Core, in one move: down on the pool as it goes out, thrown back by what comes up out of it, up his height as he turns, in
+	-- on the fire between the two halves of his skull, and back from his roar.
+	introShots.TheCore = table.freeze({
+		{
+			key(0, his(-11, 7, 48), his(0, 1, 4), 60, 0, "Linear"),
+			key(1.2, his(-9, 6.5, 45), his(0, 0, 3), 56, 0, "Linear"),
+			key(2.5, his(-7, 7, 43), his(0, 1, 2), 52, 0, "Linear"),
+			key(3, his(-7, 6, 54), his(0, 21, 2), 70, 2, "Linear"),
+			key(3.8, his(-9, 6, 58), his(0, 16, 5), 70, 0, "Linear"),
+			key(4.7, his(-8, 7, 60), his(0, 17, 4), 69, -1, "Linear"),
+			key(5.8, his(-4, 9, 62), his(0, 25, 2), 66, 0, "Linear"),
+			key(7.05, his(-1, 13, 46), his(0, 24, 4), 50, 0, "Linear"),
+			key(7.6, his(0, 13, 43), his(0, 24, 4), 48, 0, "Linear"),
+			key(8.1, his(1, 10, 60), his(0, 24, 3), 66, 2, "Linear"),
+			key(9.2, his(4, 11, 60), his(0, 23, 2), 65, 0, "Linear"),
+			key(10, his(12, 16, 60), his(0, 18, 2), 61, 0, "Linear"),
+		},
+	})
+end
 BossesCore.INTRO_SHOTS = table.freeze(introShots)
 -- A key's studs at the size the boss is played: the T-Rex's are the delivered body's scale times the rig's (built at
 -- 0.7, ScaleTo'd 1.25 in the place); the spider's were authored on its rig.
 BossesCore.INTRO_KEY_SCALES = likeTRex({
 	TRex = 2.2859 * 0.875,
 	Spider = 1,
+	CrystalGiant = 1,
+	MoltenGiant = 1,
+	ShatteredGiant = 1,
+	TheCore = 1,
 })
 
 -- The T-Rex's fossil heap (Assets/models/Bosses/TRex/pixel/upload_heap.py; tools/maps/dress/FossilDig.luau lays it):

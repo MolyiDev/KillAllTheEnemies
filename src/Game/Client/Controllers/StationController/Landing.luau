@@ -55,6 +55,8 @@ local T = table.freeze({
 	TITLE_GAP = GameTitle.GAP,
 	TITLE_OUT = HIT + 2.5,
 	CUT_PUSH = HIT + 2.75,
+	-- WAVE 1 on the HUD's plate as the title lets go of the screen: what the rule counts.
+	WAVE = HIT + 2.8,
 	-- The first fists on the hull, heard from outside just before the cut inside.
 	KNOCK = CUT_INSIDE - 0.55,
 	CUT_INSIDE = CUT_INSIDE,
@@ -412,6 +414,7 @@ function Landing.Step(landing: TLanding, t: number, dt: number): (CFrame, number
 	end
 	if once(landing, "title2", T.TITLE + T.TITLE_GAP, t) then landing.Shake = math.max(landing.Shake, 1.5) end
 	if once(landing, "titleOut", T.TITLE_OUT, t) then stage.Title(false) end
+	if once(landing, "wave", T.WAVE, t) then stage.Wave() end
 	-- The first of them at the hull: their fists on it, heard from outside, each jolting the shot.
 	if once(landing, "knock", T.KNOCK, t) then knock(landing, 0.9) end
 	if once(landing, "knock2", T.KNOCK + 0.28, t) then knock(landing, 0.75) end

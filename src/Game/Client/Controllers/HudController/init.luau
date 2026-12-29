@@ -248,6 +248,7 @@ local state: Types.THudState = {
 	Countdown = source(0),
 	CountdownAt = source(-math.huge),
 	IsRestOpen = source(false),
+	IsGiantDown = source(false),
 	IsRestPaused = source(false),
 	RestClosedAt = source(-math.huge),
 	Votes = source(0),
@@ -446,6 +447,7 @@ local state: Types.THudState = {
 	Siege = EventPanels.Siege.NewState(),
 	Mission = EventPanels.Mission.NewState(),
 	EnemiesLeft = EventPanels.EnemiesLeft.NewState(),
+	Loaner = EventPanels.Loaner.NewState(),
 	GoldPack = {
 		Amount = source(0),
 		At = source(-math.huge),
@@ -747,6 +749,7 @@ local function updateRound(now: number, gameNow: number)
 		or (wayNeeded > 0 and MatchController.BossWayKills >= wayNeeded)
 		or MatchController.IsRestOwed
 		or RestController.IsWaiting
+		or RestController.IsFalling
 		or (siegeBar.IsStanding and siegeBar.Outcome < 0)
 	-- Nor while the wave still has bodies to come (RoundService waits for it to finish spawning).
 	local canSkip = phase == "Fighting"
@@ -792,7 +795,7 @@ local function updateRound(now: number, gameNow: number)
 	local coming = nextBoss.Of()
 	state.NextBossNumber(math.max(MatchController.BossWayNumber, 1))
 	state.NextBossName(if coming then coming.Name else "")
-	state.NextBossIcon(if coming and coming.Boss then coming.Boss.Icon else EIcons.BossSigil)
+	state.NextBossIcon(nextBoss.Icon())
 end
 
 -- One line of the boss's damage share: `damage` taken off a boss of `maxHealth` by `userId` (0 for nobody).
@@ -1165,7 +1168,9 @@ local toasts = {
 	UltTold = -math.huge,
 	-- One is on its way to its card, which answers as it lands.
 	IsLanding = false,
-	-- GOOBER is explaining a button (Lessons).
+	-- When a free revive was last told of.
+	FreeReviveAt = -math.huge,
+	-- GOOBER is telling of the next gun (Lessons).
 	IsLessonUp = false,
 }
 -- A gun not bought is told of once more, this long after the first time, and then no more.
@@ -1187,6 +1192,8 @@ function toasts.Next(now: number)
 	if #queue == 0 or now < toasts.GoneAt + Toast.NEXT then return end
 	local index = toasts.Pick()
 	if not index or now < (queue[index].From or 0) then return end
+	-- A loaner on its way into the hands is the one thing to look at; a weapon just bought is told as it lands.
+	if toasts.Loaner.IsArriving(now) and queue[index].Kind ~= "Weapon" then return end
 	-- The potions banner stands in the same place: one after the other, a weapon just bought sending it away.
 	if EventPanels.HudLine.IsBannerUp then
 		if queue[index].Kind == "Weapon" then EventPanels.HudLine.IsBannerCut = true end
@@ -1644,8 +1651,45 @@ local function isHudUp(): boolean
 	return not SettingsController.IsOpen() and not AdminController.IsOpen() and UiFade.IsUp()
 end
 
--- The first run's buttons, each brought in and explained in its turn. One thing told of at a time: a lesson waits for the
--- toasts, the banners, any line spoken and a boss, and a ready tag waits for the lesson (toasts.CanTell).
+-- GOOBER's loaners, off LoanerController alone: the next one's shape, the charge and what he says of both.
+do
+	local DialogueController = require(script.Parent.DialogueController)
+	local LoanerController = require(script.Parent.LoanerController)
+	local function noBar(): number
+		return 0
+	end
+
+	toasts.Loaner = EventPanels.Loaner.New(state, {
+		Loan = function(): Types.TLoan?
+			return LoanerController.Loans[LocalPlayer]
+		end,
+		Next = function()
+			return LoanerController.Next
+		end,
+		Charge = function(): number
+			return LoanerController.Charge(LocalPlayer)
+		end,
+		GameNow = function(): number
+			return TimeCore.GameClock
+		end,
+		Stir = stir,
+		Say = function(text: string, mood: any, hold: number, voice: string): number
+			DialogueController.Begin(noBar, true)
+			DialogueController.Goober(text, mood, hold, voice)
+			return DialogueController.LineId
+		end,
+		Hush = function(id: number)
+			if DialogueController.LineId == id then DialogueController.End() end
+		end,
+		IsSpeaking = DialogueController.IsSpeaking,
+		IsHidden = function(): boolean
+			return not isHudUp() or state.IsDown() or state.IsSquadOpen() or state.Phase() == "Ended"
+		end,
+	})
+end
+
+-- The first run's one line of GOOBER's, on a gun they could buy and have not. One thing told of at a time: it waits for the
+-- toasts, the banners, any line spoken and a boss, and a ready tag waits for it (toasts.CanTell).
 local lessons = require(script.Lessons).New(state, {
 	IsBusy = function(now: number): boolean
 		local phase = state.Phase()
@@ -1653,11 +1697,15 @@ local lessons = require(script.Lessons).New(state, {
 			or now < state.Announce.At() + Announce.SECONDS
 			or now < toasts.GoneAt
 			or toasts.Pick() ~= nil
+			or toasts.Loaner.IsBusy(now)
 			or MatchController.BossDataId ~= 0
 			or TimeCore.IsPaused
 	end,
 	IsHidden = function(): boolean
 		return not isHudUp() or state.IsDown() or state.IsSquadOpen() or state.Phase() == "Ended"
+	end,
+	GunToBuy = function(): number
+		return toasts.GunToBuy()
 	end,
 })
 
@@ -1976,6 +2024,8 @@ function toasts.CanTell(kind: string): boolean
 		and isHudUp()
 		and not BossController.IsExecutionOn()
 		and not toasts.IsLessonUp
+		-- With a loaner in hand nobody is buying: the tag comes once their own is back.
+		and not (kind == "GunReady" and toasts.Loaner.IsBusy(UiClock.Now()))
 end
 
 -- The ready tag up: its card answers as it lands. Until it sets off it is cut short once it is no longer so, or not seen.
@@ -2037,6 +2087,14 @@ local function update(dt: number)
 	debug.profilebegin("Hud.round")
 	updateRound(now, gameNow)
 	updateBoss(now, dt)
+	-- After the bar has its fall: it tucks by that.
+	if RestController.IsFalling then
+		state.IsGiantDown(true)
+	elseif state.IsGiantDown() then
+		state.IsGiantDown(
+			state.Phase() == "Resting" or (state.Phase() == "Fighting" and MatchController.BossDataId == 0)
+		)
+	end
 	debug.profileend()
 	debug.profilebegin("Hud.events")
 	updateHunt(now)
@@ -2047,6 +2105,7 @@ local function update(dt: number)
 	EventPanels.Siege.Sync(state, EventsController.Siege.Bar, now, dt, false, stamp, stir)
 	EventPanels.Mission.Sync(state, MissionsController.Goal(), MissionsController.Stage(), now, dt, false, stamp, stir)
 	local isBoulderHunting = EventPanels.Boulder.Sync(state, EventsController.Boulder.Bar, now, false, stamp, stir)
+	toasts.Loaner.Step(now)
 	-- A boss up or on its way is in the count (RoundService's countRemaining): the label waits for it to fall.
 	local wayNeeded = MatchController.BossWayNeeded
 	EventPanels.EnemiesLeft.Sync(
@@ -2848,9 +2907,18 @@ MatchController.OnHealedAll:Connect(function(buyer: Player)
 end)
 
 -- Once a revive, as the first body's blast lets the match go.
-MatchController.OnReviveBlast:Connect(function(_, _, isFirst: boolean)
+MatchController.OnReviveBlast:Connect(function(player: Player, _, isFirst: boolean)
 	local buyer = MatchController.ReviveBuyer
-	if isFirst and buyer then announce("Revive", buyer.DisplayName, 0) end
+	if isFirst and buyer then
+		announce("Revive", buyer.DisplayName, 0)
+	elseif not isFirst and not MatchController.IsReviveBuild() then
+		-- Nobody bought it: new players' free one (NewcomerCore), told of once for all the squad's blasts.
+		local now = UiClock.Now()
+		if now < toasts.FreeReviveAt + Announce.SECONDS then return end
+		toasts.FreeReviveAt = now
+		local isAlone = #Players:GetPlayers() == 1
+		announce("FreeRevive", if isAlone then player.DisplayName else Translate.Mark("YOUR SQUAD"), 0)
+	end
 end)
 
 -- The local player's own pack: its stamp goes up over the money plate, in the handler so it is on the frame the
@@ -3031,7 +3099,7 @@ HudController.OnStart = function()
 	local Conch = require(ReplicatedStorage.Packages.conch)
 	Conch.register("lessons", {
 		permissions = {},
-		description = "Bring the HUD's buttons in one at a time as in a first run, from now; `lessons off` shows them all",
+		description = "The HUD of a player's first run, from now: GOOBER tells of a gun not bought; `lessons off` ends it",
 		arguments = function()
 			return Conch.args.optional(Conch.args.literal("off"))
 		end,
@@ -3129,8 +3197,8 @@ HudController.OnStart = function()
 		local boulderPanel, boulderBottom = EventPanels.Boulder.Build(state, barBottom, clearOfSquare)
 		local siegePanel, siegeBottom = EventPanels.Siege.Build(state, barBottom, clearOfSquare)
 		local missionPanel = EventPanels.Mission.Build(state)
-		-- One event at a time: the banners stand under whichever panel is up.
-		local function middleBottom(): number
+		-- One event at a time, and a loaner's charge under whichever panel is up; the banners stand under both.
+		local function eventBottom(): number
 			return math.max(
 				huntBottom(),
 				meteorBottom(),
@@ -3140,6 +3208,12 @@ HudController.OnStart = function()
 				boulderBottom(),
 				siegeBottom()
 			)
+		end
+		local loaner, loanerBottom = EventPanels.Loaner.Build(state, function(): number
+			return math.max(barBottom(), eventBottom())
+		end, clearOfSquare)
+		local function middleBottom(): number
+			return math.max(eventBottom(), loanerBottom())
 		end
 		local items = Items.Build(state, actions, barReach, middleBottom)
 		local announceBanner, bannerBottom = Announce.Build(state, eventBarDrop, middleBottom, clearOfSquare)
@@ -3196,7 +3270,17 @@ HudController.OnStart = function()
 		-- PC) and each animates on its own condition: the wave's countdown and boss bar, the event panels, the
 		-- items' breathing while prompted, the ultimate while it is ready or its charge bar pulses, the Gold
 		-- counter while Gold pours in. In one root, any of them laid out all ~230 (performance/ingame-2026-12-12).
-		local live = hudRoot("HudLive", Tune.DISPLAY_ORDERS.Live, { stepsAside("Fight", { wave }), down })
+		-- Kept up through a scene as the abilities' cards are (the tutorial's wave count, which its landing brings in).
+		local live = hudRoot(
+			"HudLive",
+			Tune.DISPLAY_ORDERS.Live,
+			{ stepsAside("Fight", { wave }), down },
+			nil,
+			function()
+				return not SettingsController.IsOpen() and not AdminController.IsOpen() and UiFade.IsKeptUp()
+			end,
+			true
+		)
 		liveGui = live
 		-- The event panels beat, blink and roll on their own: beside the wave plate (~62 elements), every such step laid
 		-- it out too. Under HudLive's order, so Down paints over them; on only while a panel is up.
@@ -3256,6 +3340,10 @@ HudController.OnStart = function()
 					return isHudUp() and EventPanels.EnemiesLeft.IsUp(state)
 				end
 			),
+			-- The charge runs down every step while a loaner is in hand; the next one's shape knocks now and then.
+			hudRoot("HudLoaner", Tune.DISPLAY_ORDERS.Live, { stepsAside("Fight", { loaner }) }, nil, function()
+				return isHudUp() and EventPanels.Loaner.IsUp(state)
+			end),
 			-- Kept up through a scene that teaches a card in its place (UiFade.SetKept: the tutorial's Decoy in the pod).
 			hudRoot(
 				"HudAbilities",

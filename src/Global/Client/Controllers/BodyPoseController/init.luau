@@ -24,6 +24,7 @@ local frogAction = require(script.Parent.Parent.Utils.frogAction)
 local sharkAction = require(script.Parent.Parent.Utils.sharkAction)
 local hiddenBodies = require(script.Parent.Parent.Utils.hiddenBodies)
 local roarPose = require(script.Parent.Parent.Utils.roarPose)
+local wholeTool = require(script.Parent.Parent.Utils.wholeTool)
 local CharacterCore = require(ReplicatedStorage.GlobalShared.Core.CharacterCore)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
@@ -212,10 +213,10 @@ function BodyPoseController.WingbeatOf(model: Model): (Wingbeat.TWingbeat?, numb
 	return glide.Wings, glide.Share
 end
 
--- A held gun's handle: a Tool with a Muzzle under its Handle (buildGunTool's shape).
+-- A held gun's handle, once the whole gun is here: a Tool with a Muzzle under its Handle (buildGunTool's shape).
 local function findHandle(tool: Tool?): BasePart?
-	local handle = if tool then tool:FindFirstChild("Handle") else nil
-	if not handle or not handle:IsA("BasePart") or not handle:FindFirstChild("Muzzle") then return nil end
+	local handle = if tool then wholeTool(tool) else nil
+	if not handle or not handle:FindFirstChild("Muzzle") then return nil end
 	return handle
 end
 

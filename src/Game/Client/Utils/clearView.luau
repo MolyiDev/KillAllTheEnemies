@@ -52,6 +52,9 @@ local Tune = table.freeze({
 	LINE_HALF_WIDTH = 1.5,
 	LINE_HALF_HEIGHT = 0.75,
 	LINE_SHORT = 2,
+	-- A subject further than this is no subject yet: a body still parked (PARKED_X), whose line would ask the engine for half the
+	-- world every frame and fade whatever stands that way.
+	FAR = 3000,
 	-- A piece whose top is no higher than this over the scene's floor is ground: never faded, or a low shot along the
 	-- floor would open holes in it.
 	GROUND = 0.6,
@@ -354,6 +357,8 @@ function clearView.Step(view: TView, shot: TShot, dt: number, isCut: boolean)
 	farthest = 0
 	for i, subject in subjects do
 		local way = subject - shotEye
+		-- `not <`: a place that is no number is as far.
+		if not (way.Magnitude < Tune.FAR) then way = Vector3.zero end
 		local length = math.max(way.Magnitude, 1e-3)
 		ways[i] = way
 		lengths[i] = length

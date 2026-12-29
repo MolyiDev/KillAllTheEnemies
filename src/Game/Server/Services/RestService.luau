@@ -8,6 +8,9 @@
 -- The first rest with Rescue Bravo's four all out begins with their group hug (bravoHug, the clients' ReunionController):
 -- the match is held for it, and the pods and the stall come once it lets go, run out or skipped. A boss's own ending is
 -- long over by then: his rest is owed by his death, which waits for it (StoryScenesService).
+--
+-- After a giant (DeepCore) all of it waits until his death has been seen: his fall is the best of him, and the pods, the stall,
+-- the chests and PAUSE lay over it. The rest keeps its whole length.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -19,6 +22,8 @@ local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
 local AnalyticsEventsService = require(ServerScriptService.GlobalServer.Services.AnalyticsEventsService)
 local ChestsService = require(script.Parent.ChestsService)
 local CutsceneService = require(script.Parent.CutsceneService)
+local DeepService = require(script.Parent.DeepService)
+local EnemiesService = require(script.Parent.EnemiesService)
 local MissionsService = require(script.Parent.MissionsService)
 local PodService = require(script.Parent.PodService)
 local RoundService = require(script.Parent.RoundService)
@@ -27,9 +32,12 @@ local Troopers = require(script.Parent.MissionsService.Troopers)
 local arenaMap = require(script.Parent.Parent.Utils.arenaMap)
 local PodCore = require(ReplicatedStorage.Shared.Core.PodCore)
 local RestCore = require(ReplicatedStorage.Shared.Core.RestCore)
+local DeepCore = require(ReplicatedStorage.Shared.Core.DeepCore)
 local StallCore = require(ReplicatedStorage.Shared.Core.StallCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local bravoHug = require(ReplicatedStorage.Shared.Utils.bravoHug)
+local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
+local EnemyWorld = require(ReplicatedStorage.GlobalShared.ECS.Worlds.EnemyWorld)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 
 local ServerNetworkRest = Network.Server.Rest
@@ -75,9 +83,12 @@ local extracting: { Player }? = nil
 local hugIn: number? = nil
 local isHugging = false
 local hasHugged = false
+-- Game seconds a giant's death still takes, and whether a rest waits for it.
+local fallLeft = 0
+local isFallAwaited = false
 
 function RestService.IsResting(): boolean
-	return isResting or extracting ~= nil or hugIn ~= nil or isHugging
+	return isResting or extracting ~= nil or hugIn ~= nil or isHugging or isFallAwaited
 end
 
 -- Who may pause, the rest's timer and the whole match from Roblox's menu (PauseService): the pad's host while here,
@@ -132,11 +143,16 @@ function RestService.SetHost(userId: number)
 	if isResting then sendTimer() end
 end
 
+-- The run goes on: at once, or past wave 20 once the ground has changed under whoever stays (DeepService).
+local function goOn()
+	if not DeepService.Stay(RoundService.EndRest) then RoundService.EndRest() end
+end
+
 -- The run goes on for everybody here who is not leaving in a pod.
 local function resume(gone: { Player })
 	for _, player in Players:GetPlayers() do
 		if not table.find(gone, player) then
-			RoundService.EndRest()
+			goOn()
 			return
 		end
 	end
@@ -164,7 +180,7 @@ local function finish()
 	table.clear(choices)
 	if #leaving == 0 then
 		PodService.CloseRest()
-		RoundService.EndRest()
+		goOn()
 		return
 	end
 
@@ -185,6 +201,7 @@ function RestService.ExtractAll(): boolean
 	isPaused = false
 	-- Before the scene that takes them out ends the hug's: no rest opens under it.
 	hugIn, isHugging = nil, false
+	fallLeft, isFallAwaited = 0, false
 	table.clear(choices)
 
 	bossesBeaten = RoundService.BossesBeaten()
@@ -226,7 +243,9 @@ local function open()
 	PodService.OpenRest()
 	if not hasStall then hasStall = StallService.Open(true) end
 	ChestsService.OpenRest(StallService.Front(), PodService.RestPods())
-	secondsLeft = if hasStall then StallCore.Tune.REST_SECONDS else RestCore.SECONDS
+	-- With no boss left to come it is only the pods' quiet (DeepCore).
+	local isQuiet = DeepCore.IsOn(RoundService.MapName) and RoundService.Round > DeepCore.BossWave(DeepCore.STAGES)
+	secondsLeft = if hasStall and not isQuiet then StallCore.Tune.REST_SECONDS else RestCore.SECONDS
 	ServerNetworkRest.Started.FireAll(secondsLeft, bossesBeaten)
 	sendTimer()
 end
@@ -253,12 +272,25 @@ function RestService.ShowHug(): string?
 end
 
 local function start()
+	if fallLeft > 0 then
+		isFallAwaited = true
+		return
+	end
 	if Troopers.IsWhole() and not hasHugged and bravoHug.PLACES[arenaMap.Placed() or ""] then
 		hasHugged = true
 		hugIn = bravoHug.AFTER
 		return
 	end
 	open()
+end
+
+-- A giant's death runs out, and the rest that waited for it opens.
+local function stepFall(dt: number)
+	if fallLeft <= 0 then return end
+	fallLeft -= TimeCore.GetDeltaTime(dt)
+	if fallLeft > 0 or not isFallAwaited then return end
+	isFallAwaited = false
+	start()
 end
 
 -- The hug's turn, and the rest's once it is over. Asked of the scene each frame, never hung on its end: a scene the clocks
@@ -284,10 +316,12 @@ function RestService.Reset()
 	isResting = false
 	if isHugging then CutsceneService.Drop() end
 	hugIn, isHugging, hasHugged = nil, false, false
+	fallLeft, isFallAwaited = 0, false
 	extracting = nil
 	table.clear(choices)
 	StallService.Close()
 	PodService.CloseRest()
+	DeepService.Reset()
 end
 
 RestService.OnPlayerConnected = function(player: Player)
@@ -310,6 +344,17 @@ RestService.OnPlayerDisconnected = function(player: Player)
 	-- Leaving can be what makes the rest of them "everybody".
 	task.defer(checkChoices)
 end :: TPlayerEvents.OnPlayerDisconnected
+
+-- Killed, never cleared away: only then is there a death to see.
+EnemiesService.OnEnemyRemoving:Connect(function(entity: any, isKilled: boolean?)
+	if not isKilled then return end
+	local data = EnemyWorld:get(entity, Components.Data)
+	if not data or not data.Boss or not DeepCore.IsGiant(data.Id) or not DeepCore.IsOn(RoundService.MapName) then
+		return
+	end
+	-- And until the lava of his fight has run back: his pods would come down in it.
+	fallLeft = math.max(data.Boss.DeathLength, DeepService.FallSeconds(data.Id))
+end)
 
 RoundService.OnRestStarted:Connect(start)
 
@@ -357,6 +402,7 @@ end)
 
 -- On the game clock: an upgrade hand being picked holds it with the rest of the match.
 RunService.Heartbeat:Connect(function(dt: number)
+	stepFall(dt)
 	stepHug(dt)
 	if not isResting then return end
 	PodService.Step()

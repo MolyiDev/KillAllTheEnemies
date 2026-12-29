@@ -201,9 +201,15 @@ local jecs = H.require("ReplicatedStorage/Packages/jecs")
 local TimeCore = H.require("ReplicatedStorage/GlobalShared/Core/TimeCore")
 local DataCore = H.require("ReplicatedStorage/GlobalShared/Core/DataCore")
 local MapsCore = H.require("ReplicatedStorage/GlobalShared/Core/MapsCore")
+-- As the live game is without the giants past wave 20, for the index's bosses too.
+MapsCore.HasDeep = function()
+	return false
+end
 local BossesCore = H.require("ReplicatedStorage/Shared/Core/BossesCore")
 local EnemiesCore = H.require("ReplicatedStorage/Shared/Core/EnemiesCore")
 local RoundCore = H.require("ReplicatedStorage/Shared/Core/RoundCore")
+-- The mission's own bosses, wave after wave: with the ground after wave 20 on, its giants take over from the second.
+H.require("ReplicatedStorage/Shared/Core/DeepCore").Forced = false
 local EEnemiesIds = H.require("ReplicatedStorage/Types/Enums/Data/EEnemiesIds")
 local EnemiesService = H.require(SERVICES .. "EnemiesService")
 

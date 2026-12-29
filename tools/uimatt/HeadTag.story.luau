@@ -14,6 +14,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local BakedLooks = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.BakedLooks)
 local Tag = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.HeadTagController.Tag)
+local NameMarksCore = require(ReplicatedStorage.GlobalShared.Core.NameMarksCore)
 
 local source = vide.source
 local create = vide.create
@@ -118,6 +119,7 @@ return {
 	controls = {
 		Moment = {
 			"Rest",
+			"Marks",
 			"Arrive",
 			"LevelUp",
 			"Kills",
@@ -152,7 +154,12 @@ return {
 			})
 			local isVip = source(index == 1)
 			local donorTier = source(({ 1, 0, 6 })[index])
-			local tag = Tag.Build(spec.Name, public, isVip, donorTier, clock, live)
+			-- "Marks": an owner's and a YouTuber's beside a plain VIP, the owner's come late, as Roblox answers.
+			local marks = { false, NameMarksCore.OWNER, NameMarksCore.YOUTUBER }
+			local worn = if moment == "Marks" then marks[index] or nil else nil
+			local mark = source(if index == 2 then nil else worn)
+			if index == 2 and worn then task.delay(0.4, mark, worn) end
+			local tag = Tag.Build(spec.Name, public, isVip, mark, donorTier, clock, live)
 			tags[index] = { Tag = tag, Public = public, IsVip = isVip, DonorTier = donorTier }
 			frames[index] = create("Frame")({
 				AnchorPoint = Vector2.new(0.5, 0.5),

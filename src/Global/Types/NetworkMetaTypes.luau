@@ -171,6 +171,8 @@ export type Server_Mutation_Vec_Type = Vector3
 export type Server_Mutation_Lab = { Discovered: { number }, EnergyIds: { number }, EnergyCounts: { number }, PotionIds: { number }, PotionRecipes: { number }, PotionRarities: { number }, PotionMatches: { number }, Equipped: { number }, BagSlots: number, SlotKinds: { number }, SlotsOpen: { boolean }, BrewsLeft: number, BrewsPerDay: number, SecondsLeft: number, Luck: number, FoundIds: { number }, FoundCounts: { number }, FoundNew: { boolean }, Guide: number }
 export type Server_BlackMarket_Player_Type = Player
 export type Server_WeaponPads_Vec_Type = Vector3
+export type Server_Loaners_Player_Type = Player
+export type Server_Loaners_Vec_Type = Vector3
 export type Server_Stall_DataId_Type = number
 export type Server_Stall_Player_Type = Player
 export type Server_Stall_Vec_Type = Vector3
@@ -271,6 +273,12 @@ return {
 			},
 		},
 		WeaponPads = {
+			Vec = {
+			},
+		},
+		Loaners = {
+			Player = {
+			},
 			Vec = {
 			},
 		},

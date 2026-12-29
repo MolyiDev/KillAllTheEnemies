@@ -10,8 +10,11 @@ local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
+local DeepCore = require(ReplicatedStorage.Shared.Core.DeepCore)
 local RestCore = require(ReplicatedStorage.Shared.Core.RestCore)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
+
+local escapeWords = require(script.Parent.Parent.Parent.Utils.escapeWords)
 
 local create = vide.create
 local Palette = Theme.Palette
@@ -41,28 +44,50 @@ local Timing = table.freeze({
 
 -- A choice: its look and words (the title as source words, the line in the player's language). `Line` gets the bosses
 -- the run has beaten and the Gems of the run's mission this choice can cost (0: none): EXTRACT's while it is not done,
--- KEEP GOING's once it is.
+-- KEEP GOING's once it is; the stage staying brings after wave 20 (DeepCore; 0: none) and the Gems its boss pays.
 type TOption = {
 	Choice: number,
 	Kind: string,
-	Title: string,
-	Line: (bosses: number, missionGems: number) -> string,
+	Title: () -> string,
+	Line: (bosses: number, missionGems: number, stage: number, bossGems: number) -> string,
 }
 
 local function percent(share: number): string
 	return `{math.floor(share * 100 + 0.5)}%`
 end
 
+-- What staying brings by its stage, under its line with the warning sign.
+local DANGERS = table.freeze({
+	Translate.Mark("LAVA IS COMING"),
+	Translate.Mark("MORE LAVA"),
+	Translate.Mark("MORE LAVA"),
+	Translate.Mark("MORE LAVA"),
+	Translate.Mark("ENDLESS WAVES"),
+})
+
+-- What staying pays: with a stage coming, its waves' Gems and its giant's own too (the last has no boss after it).
+local function stayLine(bosses: number, stage: number, bossGems: number): string
+	local bonus = percent(RestCore.ExtractBonus(bosses + 1))
+	if stage <= 0 then return Translate.F("Leave your pod. Next boss: +{bonus} Gems", { bonus = bonus }) end
+	local times = DeepCore.GemsScale(stage * DeepCore.STAGE_WAVES + 1)
+	if stage >= DeepCore.STAGES then
+		return Translate.F("Leave your pod. Tougher every wave: x{times} Gems", { times = times })
+	end
+	return Translate.F(
+		"Leave your pod. Tougher waves: x{times} Gems. Next boss: {gems} Gems, then home with +{bonus}",
+		{ times = times, gems = Components.Commas(bossGems), bonus = bonus }
+	)
+end
+
 local OPTIONS: { TOption } = {
 	{
 		Choice = EChoices.Continue,
 		Kind = "Pink",
-		Title = Translate.Mark("KEEP GOING"),
-		Line = function(bosses: number, missionGems: number): string
-			local stay = Translate.F(
-				"Leave your pod. Next boss: +{bonus} Gems",
-				{ bonus = percent(RestCore.ExtractBonus(bosses + 1)) }
-			)
+		Title = function()
+			return Translate.Mark("KEEP GOING")
+		end,
+		Line = function(bosses: number, missionGems: number, stage: number, bossGems: number): string
+			local stay = stayLine(bosses, stage, bossGems)
 			if missionGems <= 0 then return stay end
 			local risk = Translate.F("Die and you lose the mission's {gems} Gems", {
 				gems = Components.Commas(missionGems),
@@ -73,7 +98,7 @@ local OPTIONS: { TOption } = {
 	{
 		Choice = EChoices.Extract,
 		Kind = "Go",
-		Title = Translate.Mark("EXTRACT"),
+		Title = escapeWords.Leave,
 		Line = function(bosses: number, missionGems: number): string
 			local bonus = RestCore.ExtractBonus(bosses)
 			local home = if bonus <= 0
@@ -225,15 +250,23 @@ function Panel.Build(state: TState, actions: TActions, scale: UIScale): Frame
 end
 
 -- What choosing `choice` pays with `bosses` beaten and the run's mission's `missionGems` it can cost (0: none), for the
--- tip beside its prompt: its title, its look's accent and its line; nil for a choice with no words.
-function Panel.Option(choice: number, bosses: number, missionGems: number): (string?, Color3?, string?)
+-- tip beside its prompt, `stage` the one staying brings after wave 20 (0: none) and `bossGems` what its boss pays: its
+-- title, its look's accent, its line and its danger's source words (nil: none); nil for a choice with no words.
+function Panel.Option(
+	choice: number,
+	bosses: number,
+	missionGems: number,
+	stage: number,
+	bossGems: number
+): (string?, Color3?, string?, string?)
 	for _, option in OPTIONS do
 		if option.Choice ~= choice then continue end
-		return option.Title,
+		return option.Title(),
 			if option.Kind == "Go" then Palette.Green else Palette.Pink,
-			option.Line(bosses, missionGems)
+			option.Line(bosses, missionGems, stage, bossGems),
+			if option.Choice == EChoices.Continue then DANGERS[stage] else nil
 	end
-	return nil, nil, nil
+	return nil, nil, nil, nil
 end
 
 return Panel

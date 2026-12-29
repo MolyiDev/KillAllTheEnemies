@@ -1,12 +1,13 @@
--- The game's name slammed over a scene (the tutorial's landing): KILL ALL, then THE MONSTERS, each falling at the
--- screen from far over its size and hitting on its own beat, lettered as the name card is (UI/LetterRows). A hit lands
--- white hot and cools, throws two echoes and pixels off its edges and shakes the whole title; a later hit knocks the
+-- The game's name slammed over a scene (the tutorial's landing): KILL ALL, then THE MONSTERS (or the run's rule: 20
+-- WAVES, then TO ESCAPE under it, as wide), each falling at the screen from far over its size and hitting on its own beat,
+-- lettered as the name card is (UI/LetterRows). A hit lands white hot and cools, throws two echoes and pixels off its edges and shakes the whole title; a later hit knocks the
 -- words already down and warms them again, and once all are down a light crosses them. The owner steps it from its
 -- scene's clock (`Step(age, out)`) and plays each hit's sound at `FALL + (beat - 1) * GAP`. Sizes are px of a
 -- 1080-tall screen.
 local StarterPlayer = game:GetService("StarterPlayer")
 local LetterRows = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.LetterRows)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local TypedLine = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TypedLine)
 
 type TRow = LetterRows.TRow
@@ -37,6 +38,11 @@ local Tune = table.freeze({
 	GAP = 0.28,
 	-- Between one word's block and the face of the word under it.
 	LINE_GAP = 8,
+	-- The rule's two lines are both RULE_WIDE, each as tall as that makes it within RULE_SIZE, the rest made up between its
+	-- letters; and this near each other.
+	RULE_WIDE = 1140,
+	RULE_SIZE = NumberRange.new(150, 240),
+	RULE_GAP = -54,
 	-- The widest the title runs before it is drawn smaller.
 	MAX_WIDTH = 1640,
 	BLOCK_SECONDS = 0.08,
@@ -99,6 +105,22 @@ local WORDS: { TWordSpec } = {
 	{ Text = "MONSTERS", Size = 236, Color = RED, Beat = 2 },
 }
 
+-- What the run is in two lines: the number to outlast in steel, then the way out. A rule, so in the player's language.
+local function ruleWords(waves: number): { TWordSpec }
+	-- `size` until its letters are measured (the first title of a visit): what comes to RULE_WIDE in English.
+	local function line(text: string, size: number, color: Color3, beat: number): TWordSpec
+		if TypedLine.Measure(text, LetterRows.FONT) then
+			local wide = TypedLine.Width(text, LetterRows.FONT, 1)
+			size = math.round(math.clamp(Tune.RULE_WIDE / wide, Tune.RULE_SIZE.Min, Tune.RULE_SIZE.Max))
+		end
+		return { Text = text, Size = size, Color = color, Beat = beat }
+	end
+	return {
+		line(Translate.F("{count} WAVES", { count = waves }), 236, STEEL, 1),
+		line(Translate.T("TO ESCAPE"), 212, RED, 2),
+	}
+end
+
 type TWord = {
 	Row: TRow,
 	Spec: TWordSpec,
@@ -122,9 +144,23 @@ local function hitOf(beat: number): number
 	return Tune.FALL + (beat - 1) * Tune.GAP
 end
 
--- Every word's rest under the card's middle, the whole stack centred on it; gives back the widest word.
-local function layOut(words: { TWord }): number
-	local height, widest = Tune.LINE_GAP * (#words - 1), 0
+-- Every word's rest under the card's middle, `gap` between them, the whole stack centred on it; gives back the widest
+-- word. With `isJustified` every one is as wide as that, the rest shared out between its letters.
+local function layOut(words: { TWord }, gap: number, isJustified: boolean): number
+	if isJustified then
+		local wide = 0
+		for _, word in words do
+			word.Row.Track = 0
+			LetterRows.Lay(word.Row)
+			wide = math.max(wide, word.Row.Width)
+		end
+		for _, word in words do
+			local row = word.Row
+			row.Track = (wide - row.Width) / math.max(#row.Glyphs - 1, 1)
+			LetterRows.Lay(row)
+		end
+	end
+	local height, widest = gap * (#words - 1), 0
 	for _, word in words do
 		height += word.Row.Size + word.Row.Deep
 		widest = math.max(widest, word.Row.Width)
@@ -135,7 +171,7 @@ local function layOut(words: { TWord }): number
 		local row = word.Row
 		row.BaseY = top
 		row.DrawnOffset = Vector2.new(math.huge, 0)
-		top += row.Size + row.Deep + Tune.LINE_GAP
+		top += row.Size + row.Deep + gap
 	end
 
 	return widest
@@ -227,10 +263,14 @@ local function stepWord(word: TWord, pose: LetterRows.TPose, age: number, out: n
 	echo(row, 2, Tune.ECHO2_GROW * grow * decelerate(e2), if second < 0 or e2 >= 1 then 0 else 0.45 * (1 - e2) ^ 2)
 end
 
-function GameTitle.new(zIndex: number?, centreY: number?): TTitle
+-- With `waves`, the run's rule (ruleWords) in place of the game's name.
+function GameTitle.new(zIndex: number?, centreY: number?, waves: number?): TTitle
 	local base = zIndex or 1
 	-- Measured long before the title shows, so its letters never move as it lands.
 	TypedLine.Warm(LetterRows.FONT)
+	local isRule = waves ~= nil
+	local specs: { TWordSpec } = if waves then ruleWords(waves) else WORDS
+	local gap = if isRule then Tune.RULE_GAP else Tune.LINE_GAP
 
 	local root = frame("GameTitle", base, nil)
 	root.Visible = false
@@ -241,10 +281,10 @@ function GameTitle.new(zIndex: number?, centreY: number?): TTitle
 	local fit = Instance.new("UIScale")
 	fit.Parent = card
 
-	local words: { TWord } = table.create(#WORDS)
+	local words: { TWord } = table.create(#specs)
 	-- The biggest word of each beat throws its sparks.
 	local biggestOfBeat: { TWord } = {}
-	for order, spec in WORDS do
+	for order, spec in specs do
 		-- Later beats in front: a falling word passes over the ones already down.
 		local row = LetterRows.Build(
 			card,
@@ -253,7 +293,7 @@ function GameTitle.new(zIndex: number?, centreY: number?): TTitle
 			0,
 			spec.Color,
 			base + 2 + spec.Beat * 10,
-			-- The game's name reads the same in every language.
+			-- The game's name reads the same in every language; the rule is translated already.
 			{ Echoes = 2, HasShine = true, HasHalves = false, IsVerbatim = true }
 		)
 		LetterRows.Lay(row)
@@ -262,7 +302,7 @@ function GameTitle.new(zIndex: number?, centreY: number?): TTitle
 		local biggest = biggestOfBeat[spec.Beat]
 		if not biggest or spec.Size > biggest.Spec.Size then biggestOfBeat[spec.Beat] = word end
 	end
-	local widest = layOut(words)
+	local widest = layOut(words, gap, isRule)
 	local isMeasured = false
 	-- Thrown from where the words rest, so made once they are measured (or at the first hit, whatever they are).
 	local sparksOfBeat: { { TSpark } }? = nil
@@ -289,7 +329,7 @@ function GameTitle.new(zIndex: number?, centreY: number?): TTitle
 				LetterRows.Lay(word.Row)
 				isMeasured = isMeasured and word.Row.IsMeasured
 			end
-			widest = layOut(words)
+			widest = layOut(words, gap, isRule)
 		end
 		if not sparksOfBeat and (isMeasured or age >= Tune.FALL) then
 			local made = {}

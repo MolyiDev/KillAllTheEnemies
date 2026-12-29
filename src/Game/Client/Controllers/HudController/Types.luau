@@ -387,6 +387,44 @@ export type TEnemiesLeftState = {
 	IsCleared: Source<boolean>,
 }
 
+-- A loan as LoanerController keeps it (its TLoan), what the HUD reads of it: times are the match clock's.
+export type TLoan = {
+	Gun: TData.TGun,
+	HeldAt: number,
+	EndsAt: number?,
+	EndedAt: number?,
+	Why: number?,
+}
+
+-- GOOBER's loaners (Loaner.NewState), stepped on a clock of their own. The charge: the UiClock times its card came and
+-- the loan ended (EndedAt before At while it is in hand), whether it ran dry, its weapon, what is left (0 to 1), whether
+-- it runs and is in its last seconds, and when the last of those was struck; SentAt, when the next one's shape went up
+-- for it. Next: the one coming and its wave, whether it is shown and since when (after another ran dry: IsReturn), when
+-- another took its place, how awake it is (Loaner's EWake) and since when, and its last knock.
+export type TLoanerState = {
+	Clock: Source<number>,
+	At: Source<number>,
+	EndedAt: Source<number>,
+	IsDry: Source<boolean>,
+	Gun: Source<TData.TGun?>,
+	Charge: Source<number>,
+	IsRunning: Source<boolean>,
+	IsLow: Source<boolean>,
+	TickAt: Source<number>,
+	SentAt: Source<number>,
+	Next: {
+		Gun: Source<TData.TGun?>,
+		Wave: Source<number>,
+		IsShown: Source<boolean>,
+		At: Source<number>,
+		IsReturn: Source<boolean>,
+		SwappedAt: Source<number>,
+		Wake: Source<number>,
+		WokeAt: Source<number>,
+		KnockAt: Source<number>,
+	},
+}
+
 export type TCrusherState = {
 	At: Source<number>,
 	EndedAt: Source<number>,
@@ -473,6 +511,8 @@ export type THudState = {
 	-- The rest (RestController): its choices still open (its timer running or paused), whether the host has paused it,
 	-- and the UiClock time it closed.
 	IsRestOpen: Source<boolean>,
+	-- A giant has fallen (RestController.IsFalling) and no countdown has begun since.
+	IsGiantDown: Source<boolean>,
 	IsRestPaused: Source<boolean>,
 	RestClosedAt: Source<number>,
 	Votes: Source<number>,
@@ -602,6 +642,8 @@ export type THudState = {
 	Mission: TMissionState,
 	-- The wave's last few under the middle (EnemiesLeft, from MatchController.Remaining).
 	EnemiesLeft: TEnemiesLeftState,
+	-- GOOBER's loaners (Loaner, from LoanerController).
+	Loaner: TLoanerState,
 
 	-- The Boulder Run's panel (BoulderPanel, from EventsController.Boulder.Bar): the UiClock times it landed and ended
 	-- (EndedAt before At while it runs), how it ended (-1 while it runs), who it hunts (a name, "" for nobody) and

@@ -487,3 +487,26 @@ timer).
   for.
 - Not played: a second player standing through a scene, her leap or backing off to throw, a real Robux purchase
   mid-scene. The crawl's body sounds were silent pending moderation when last checked.
+
+## The giants of the great pool (2026-12-28)
+
+Bosses of waves 40, 60, 80 and 100 for a squad that stays past wave 20: PlanDeep.md section 2 is their plan, Architecture.md
+("coreGiant") how they are built, `Assets/models/Bosses/{CoreGiant,MoltenGiant,ShatteredGiant}/moves/FIGHT.md` each fight.
+
+| | His question | What the squad breaks |
+| --- | --- | --- |
+| Crystal Giant (40) | whose turn is it, and what floor is still dry? | both hands off the pool's edge as he drinks |
+| Molten Giant (60) | where does the light go? | the prism his light goes through |
+| Shattered Giant (80) | where are his hands? | both hands, best at once |
+| The Core (100) | how much floor is left? | the same, before the floor is gone at 4:30 |
+
+- **Done**: the server of all four, checked headless (`tools/lune/giant.luau`); every blow leaves 0.54 s or more to whoever starts 0.3 s
+  after its mark.
+- **On platforms** (2026-12-28, PlanDeep.md section 8): all four fight on the tide's ring of them; no blow of theirs is made at somebody it
+  leaves no way out (Architecture.md, "coreGiant"). Checked headless on both maps' layouts, the players walking and jumping.
+- **In a squad** more comes at once, never sooner: lava up under others beside a blow at one, slabs together, more health a head. Average squads beat the first
+  three always and The Core about one time in two or three, by a tool (Balance.md section 8).
+- **Not done**: nobody has played one. Health is by a tool's median player (Balance.md section 8, "The great pool's giants").
+- **Changed from the papers while building**: a hand in a Drink holds 1.9% of his health, not 4% (the median player alone could not
+  break both in the 12 s); a prism the Lighthouse spends breaks 20 degrees after the light has passed, so nobody loses their shade under
+  it; The Core's light reaches 70 past its prism, and he shades from it himself.

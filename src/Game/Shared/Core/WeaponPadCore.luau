@@ -33,20 +33,20 @@ local TOO_PLAIN = table.freeze({ Common = true, Uncommon = true } :: { [string]:
 -- An offer is at least this many times as strong as the player's own weapon, so nobody pays for one that feels the same.
 local BETTER = 1.05
 
--- Each last-tier weapon's score in tools/lune/guns.luau at its first and its top loadout level (2026-12-16): copy them
--- again after changing one of these guns or the waves' health, or a pad can sell a weaker weapon as a better one. One
--- with no score is never offered.
+-- Each last-tier weapon's score in tools/lune/guns.luau at its first and its top loadout level (2026-12-28): copy them
+-- again after changing one of these guns, the waves' health or which monsters come on waves 23 to 45, or a pad can sell
+-- a weaker weapon as a better one. One with no score is never offered.
 WeaponPadCore.POWER = table.freeze({
-	["Minigun"] = { First = 4.51, Top = 6.39 },
-	["Heavy Sniper"] = { First = 5.33, Top = 6.49 },
-	["Machine Gun"] = { First = 5.66, Top = 7.83 },
-	["Rocket Launcher"] = { First = 7.00, Top = 8.38 },
-	["Harpoon Gun"] = { First = 7.38, Top = 8.47 },
-	["Laser Cannon"] = { First = 7.61, Top = 10.37 },
-	["Eye Book"] = { First = 8.49, Top = 9.79 },
-	["Double Axe"] = { First = 9.41, Top = 10.93 },
-	["Skull Staff"] = { First = 9.51, Top = 11.60 },
-	["Shark Launcher"] = { First = 10.41, Top = 12.42 },
+	["Minigun"] = { First = 4.52, Top = 6.45 },
+	["Heavy Sniper"] = { First = 5.36, Top = 6.51 },
+	["Machine Gun"] = { First = 5.67, Top = 7.81 },
+	["Rocket Launcher"] = { First = 7.00, Top = 8.46 },
+	["Harpoon Gun"] = { First = 7.42, Top = 8.59 },
+	["Laser Cannon"] = { First = 7.68, Top = 10.45 },
+	["Eye Book"] = { First = 8.42, Top = 9.70 },
+	["Double Axe"] = { First = 9.66, Top = 11.07 },
+	["Skull Staff"] = { First = 9.55, Top = 11.67 },
+	["Shark Launcher"] = { First = 10.74, Top = 12.97 },
 } :: { [string]: { First: number, Top: number } })
 
 -- How strong `gun` is at loadout `level`; nil with no score.

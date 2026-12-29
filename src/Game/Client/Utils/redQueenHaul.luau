@@ -730,6 +730,7 @@ local function roomFor(at: Vector3, unit: Vector3, want: number): (number, numbe
 	if not floor or floor.Position.Y - (at.Y - Tune.FEET) > Tune.RISE then return 0, 0 end
 	return move, math.max(floor.Position.Y + Tune.FEET - at.Y, 0)
 end
+redQueenHaul.RoomFor = roomFor
 
 -- This client's own body brought along its line by this frame's share of the haul, and held against its own run.
 local function dragSelf(drag: TDrag, root: BasePart, her: Vector3?, dt: number)

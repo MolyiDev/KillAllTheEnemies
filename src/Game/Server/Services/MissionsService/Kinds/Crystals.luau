@@ -505,6 +505,16 @@ function Crystals.Sink()
 	end
 end
 
+-- The ground goes under them: they are gone with nothing broken, and the pair comes again whole on other floor.
+function Crystals.Leave()
+	if next(standing) == nil then return end
+	local before = broken
+	-- Counted from nothing meanwhile: the last pair's leaving is not the mission's end, which takes the whole crowd with it.
+	broken = 0
+	Crystals.Sink()
+	broken = before
+end
+
 function Crystals.Reset()
 	for _, crystal in table.clone(standing) do
 		local entity = crystal.Entity

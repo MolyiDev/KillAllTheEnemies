@@ -41,6 +41,8 @@ local Tune = table.freeze({
 })
 
 type TCover = {
+	-- The whole screen, the notch's side with it, as the capture has it: the camera's ViewportSize leaves that out.
+	View: Vector2,
 	IsWhole: () -> boolean,
 	-- Whether every piece of its picture is in.
 	IsReady: () -> boolean,
@@ -50,13 +52,20 @@ type TCover = {
 local printShot = {}
 
 -- The flash and, from when it is whole, the picture over the whole screen.
-local function newCover(kind: SquadPrint.TKind, figure: Model, ratio: number): TCover
+local function newCover(kind: SquadPrint.TKind, figure: Model): TCover
 	local struckAt = UiClock.Now()
 	local now = source(struckAt)
 	local liftAt = source(math.huge)
 	local function isWhole(): boolean
 		return now() >= struckAt + Tune.STRIKE
 	end
+	local screen = Instance.new("ScreenGui")
+	screen.Name = "PrintShotSize"
+	screen.ScreenInsets = Enum.ScreenInsets.None
+	screen.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+	local view = screen.AbsoluteSize
+	screen:Destroy()
+
 	local gui: ScreenGui
 	local pieces: { ImageLabel } = {}
 	local unmount = vide.mount(function()
@@ -65,7 +74,7 @@ local function newCover(kind: SquadPrint.TKind, figure: Model, ratio: number): T
 			Size = UDim2.fromScale(1, 1),
 			BackgroundTransparency = 1,
 		}) :: Frame
-		SquadPrint.Figure(SquadPrint.Spread(sheet, ratio, kind), figure)
+		SquadPrint.Figure(SquadPrint.Spread(sheet, view.X / view.Y, kind), figure)
 		for _, piece in sheet:GetDescendants() do
 			if piece:IsA("ImageLabel") then table.insert(pieces, piece) end
 		end
@@ -106,6 +115,7 @@ local function newCover(kind: SquadPrint.TKind, figure: Model, ratio: number): T
 	end)
 
 	return {
+		View = view,
 		IsWhole = isWhole,
 		IsReady = function()
 			return HeldPictures.IsReady(pieces)
@@ -117,7 +127,7 @@ local function newCover(kind: SquadPrint.TKind, figure: Model, ratio: number): T
 end
 
 -- The picture on a sheet that fills the lens. Its SurfaceGui is in the PlayerGui, as the print's front is, or the
--- commander is not drawn; over everything, so the place's light and grade leave its colours alone.
+-- commander is not drawn; never AlwaysOnTop, which Roblox leaves out of a capture (a bare grey part, 2026-12-28).
 local function newStage(kind: SquadPrint.TKind, figure: Model, view: Vector2): (Part, SurfaceGui)
 	local ratio = view.X / view.Y
 	local tall = 2 * Tune.AWAY * math.tan(math.rad(Tune.FOV / 2)) * Tune.OVER
@@ -136,7 +146,6 @@ local function newStage(kind: SquadPrint.TKind, figure: Model, view: Vector2): (
 	gui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
 	gui.CanvasSize = view * math.min(Tune.MOST_PIXELS / math.max(view.X, view.Y), 1)
 	gui.LightInfluence = 0
-	gui.AlwaysOnTop = true
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	gui.Adornee = part
 	local sheet = Instance.new("Frame")
@@ -182,15 +191,14 @@ function printShot.TakeAsync(
 	figure: Model,
 	look: (lens: CFrame?, fov: number?) -> ()
 ): photoShare.TShot?
-	local view = Workspace.CurrentCamera.ViewportSize
-	local cover = newCover(kind, figure:Clone(), view.X / view.Y)
+	local cover = newCover(kind, figure:Clone())
 	while not cover.IsWhole() do
 		task.wait()
 	end
 	-- Drawn whole before the camera leaves.
 	task.wait()
 
-	local part, gui = newStage(kind, figure:Clone(), view)
+	local part, gui = newStage(kind, figure:Clone(), cover.View)
 	look(Tune.LENS, Tune.FOV)
 	standAsync(cover)
 	local shot = captureAsync()

@@ -75,7 +75,7 @@ def main():
             raise SystemExit(f"no picture {image}: python3 Assets/ui/store/make.py {icon}")
         plan.append((name, f"Gift: {title}", robux, f"Gift this to another player or a friend.\n\n{description}", image))
 
-    key = shop.api_key()
+    key = shop.api_key(not args.dry)
     products = shop.listed(shop.PRODUCT_API, "developerProducts", key)
     for name, title, robux, description, image in plan:
         print(f"{name} ({robux} Robux)")

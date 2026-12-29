@@ -212,6 +212,12 @@ function MissionsService.CrackArmor(): string?
 	return TRex.Crack()
 end
 
+-- The ground is about to change (DeepService): whatever of the mission stands on it leaves (TMissionKind.Leave).
+function MissionsService.LeaveGround()
+	local kind = running
+	if kind and kind.Leave then kind.Leave() end
+end
+
 -- What the run's mission pays each player a pod takes home now, Gems and percents of a level: 0 and 0 until it is done.
 function MissionsService.Prize(): (number, number)
 	local data = mission

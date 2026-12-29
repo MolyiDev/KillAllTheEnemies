@@ -23,6 +23,7 @@ local eyeBookFx = require(script.Parent.Parent.Utils.eyeBookFx)
 local eyeBookMotion = require(script.Parent.Parent.Utils.eyeBookMotion)
 local wornEquipment = require(script.Parent.Parent.Utils.wornEquipment)
 local wornLooks = require(script.Parent.Parent.Utils.wornLooks)
+local wholeTool = require(script.Parent.Parent.Utils.wholeTool)
 local EyeBookCore = require(ReplicatedStorage.GlobalShared.Core.EyeBookCore)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
@@ -393,7 +394,7 @@ local function track()
 			dropBook(character)
 			book = nil
 		end
-		if not book and tool and gun and gun.Hold == "Book" then
+		if not book and tool and gun and gun.Hold == "Book" and wholeTool(tool) then
 			book = newBook(character, tool, wornEquipment.Shape(gun, player))
 			book.IsQuietWake = not wasSeen
 			books[character] = book
@@ -491,7 +492,7 @@ local function cast(gun: TData.TGun, shooter: Model, target: Vector3, count: num
 	local book = books[shooter]
 	if not book then
 		local tool = shooter:FindFirstChildOfClass("Tool")
-		if not tool then return end
+		if not tool or not wholeTool(tool) then return end
 		book = newBook(shooter, tool, gun)
 		book.IsQuietWake = seenCharacters[shooter] ~= true
 		books[shooter] = book

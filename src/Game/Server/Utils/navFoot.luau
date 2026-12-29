@@ -17,6 +17,11 @@ local Foot = {}
 
 local reusableBodies: { any } = {}
 
+-- What each list of nodes Wall handed out walls: its circles, to be walled again on a grid baked anew (DeepService). A list
+-- its owner has dropped goes by itself.
+type TCircle = { At: vector, Radius: number }
+local walls: { [{ number }]: { TCircle } } = setmetatable({}, { __mode = "k" }) :: any
+
 -- The nodes on the floor at `at` that a circle of `radius` overlaps, not yet walled. Empty off a nav grid.
 function Foot.Nodes(at: vector, radius: number): { number }
 	local nodes = {}
@@ -99,18 +104,41 @@ function Foot.IsStoodOn(at: vector, radius: number): boolean
 	return isStoodOn
 end
 
--- Walls the floor a circle of `radius` at `at` covers, returning the nodes walled (for Free).
-function Foot.Wall(at: vector, radius: number): { number }
+-- Walls the floor a circle of `radius` at `at` covers, returning the nodes walled (for Free). `into`: the list of an
+-- earlier one it is to be freed with, which it is added to and returned.
+function Foot.Wall(at: vector, radius: number, into: { number }?): { number }
 	local nodes = Foot.Nodes(at, radius)
 	if #nodes > 0 then NavService.SetBlocked(nodes, true) end
-	return nodes
+	local list = into or nodes
+	if into then table.move(nodes, 1, #nodes, #into + 1, into) end
+	local circles = walls[list] or {}
+	table.insert(circles, { At = at, Radius = radius })
+	walls[list] = circles
+	return list
 end
 
 -- Opens what Wall walled. Safe to call twice: `nodes` is emptied.
 function Foot.Free(nodes: { number })
+	walls[nodes] = nil
 	if #nodes == 0 then return end
 	NavService.SetBlocked(nodes, false)
 	table.clear(nodes)
 end
+
+-- A grid baked in the middle of a run has nodes of its own and nothing walled (NavService.Reset, on the same signal: this
+-- comes after it): whatever still stands walls its floor again, its owner's list changed under them.
+ArenaCore.OnBaked:Connect(function()
+	task.defer(function()
+		for nodes, circles in walls do
+			table.clear(nodes)
+			for _, circle in circles do
+				local found = Foot.Nodes(circle.At, circle.Radius)
+				if #found == 0 then continue end
+				NavService.SetBlocked(found, true)
+				table.move(found, 1, #found, #nodes + 1, nodes)
+			end
+		end
+	end)
+end)
 
 return Foot

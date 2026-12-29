@@ -50,6 +50,7 @@ local WalkIn = require(script.WalkIn)
 local bore = require(script.Parent.Parent.Utils.bore)
 local boreFx = require(script.Parent.Parent.Utils.boreFx)
 local dropPodShow = require(script.Parent.Parent.Utils.dropPodShow)
+local escapeWords = require(script.Parent.Parent.Utils.escapeWords)
 local extractedPanel = require(script.Parent.Parent.Utils.extractedPanel)
 local meteorFx = require(script.Parent.Parent.Utils.meteorFx)
 local padPrompt = require(script.Parent.Parent.Utils.padPrompt)
@@ -838,7 +839,7 @@ local function addPrompts(rest: TRestPod)
 		Around = 0,
 		SubLead = if isPaid then EIcons.Gem else nil,
 	})
-	local extract = newPrompt(PodCore.PROMPT_EXTRACT, Translate.Mark("EXTRACT"), pays, door)
+	local extract = newPrompt(PodCore.PROMPT_EXTRACT, escapeWords.Leave(), pays, door)
 	local out = newPrompt(PodCore.PROMPT_GET_OUT, Translate.Mark("GET OUT"), "", door)
 	local send = newPrompt(PodCore.PROMPT_SEND_BACK, Translate.Mark("SEND IT BACK"), "", lever)
 	rest.ExtractPrompt, rest.OutPrompt, rest.SendPrompt = extract, out, send

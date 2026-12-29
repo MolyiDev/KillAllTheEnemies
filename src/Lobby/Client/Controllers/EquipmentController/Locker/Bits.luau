@@ -200,10 +200,11 @@ local function nonePicture(box: number, transparency: () -> number): Frame
 	})
 end
 
--- The look whose model draws `look` on a card: a movement's brought look (Wing Flight's wings), else itself.
+-- The look whose picture draws `look` on a card: a movement's brought look for one with no picture of its own, else
+-- itself.
 local function shownLook(look: EquipmentCore.TLook): EquipmentCore.TLook
 	local brings = if look.Cosmetic then look.Cosmetic.Brings else nil
-	return if brings then EquipmentCore.LookByName[brings] or look else look
+	return if brings and not look.Icon then EquipmentCore.LookByName[brings] or look else look
 end
 
 -- The picture of look `lookId` (a source; 0 is NONE, or `noneWord` WALK's mark), `box` px, in `paints` (a source of
@@ -282,7 +283,10 @@ function Bits.Picture(
 				Name = "Mark",
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				Position = UDim2.fromScale(0.5, 0.5),
-				Size = UDim2.fromScale(0.8, 0.8),
+				-- A look's picture as big as every other card's; WALK's mark with air round it.
+				Size = function()
+					return if look() then UDim2.fromScale(1, 1) else UDim2.fromScale(0.8, 0.8)
+				end,
 				ImageColor3 = tint,
 				ImageTransparency = alpha,
 				Visible = function()

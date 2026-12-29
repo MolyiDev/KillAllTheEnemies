@@ -231,9 +231,10 @@ end
 function Wreck.Break(wreck: TWreck)
 	local rex = wreck.Rex
 	if wreck.Frame or not rex then return end
-	local was = rex.Model.PrimaryPart :: BasePart
-	local wasRoot = was:FindFirstChild("Root")
-	if not wasRoot or not wasRoot:IsA("Bone") then return end
+	-- None once his body was taken away before the word of his death came.
+	local was = rex.Model.PrimaryPart
+	local wasRoot = if was then was:FindFirstChild("Root") else nil
+	if not was or not wasRoot or not wasRoot:IsA("Bone") then return end
 	wreck.Frame = rex.Frame
 	-- His Root as EnemiesController draws it (its ground lift, half his box), through each rig's own rest: the wreck's
 	-- box is another size.

@@ -4,6 +4,8 @@
     python3 tools/shop/update_icons.py              the dry run: what would change, prices against make.py's JUICE
     python3 tools/shop/update_icons.py --update     sends the pictures
     python3 tools/shop/update_icons.py --update pass_vip gems_small    those icons alone
+    python3 tools/shop/update_icons.py --update --changed-from Assets/ui/store/before_remade_icons
+                                                    those that no longer look as in that folder (kept before make.py ran)
 
 Each icon is matched to its pass or product by the id in EGamePasses or EProducts (ICONS below). Only the picture is
 sent: name, price, description and sale stay as they are. One off sale is left alone. Costs no Robux. The key is
@@ -19,6 +21,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import create_bundles as shop  # noqa: E402
+from PIL import Image, ImageChops  # noqa: E402
 
 sys.path.insert(0, str(shop.PICTURES))
 import make  # noqa: E402
@@ -165,6 +168,16 @@ def juice_of(icon):
     return make.JUICE[make.GIFTS.get(picture, picture)]
 
 
+def differs(picture, folder):
+    """Whether a picture was redrawn, past the noise of a rebuild (a few dozen pixels)."""
+    old = folder / f"{picture}.png"
+    if not old.exists():
+        return True
+    now, was = (Image.open(path).convert("RGBA") for path in (shop.PICTURES / f"{picture}.png", old))
+    changed = ImageChops.difference(now, was).convert("L").point(lambda v: 255 if v > 12 else 0)
+    return changed.histogram()[255] > 100
+
+
 def patch(url, key, image):
     body, content_type = shop.multipart({}, image)
     headers = {"x-api-key": key, "User-Agent": "shop-tool/1.0", "Content-Type": content_type}
@@ -180,14 +193,18 @@ def patch(url, key, image):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--update", action="store_true")
+    parser.add_argument("--changed-from", type=Path)
     parser.add_argument("icons", nargs="*")
     args = parser.parse_args()
+    if args.changed_from:
+        args.icons = [icon for icon in ICONS if differs(picture_of(icon), args.changed_from)]
+        print(f"{len(args.icons)} of {len(ICONS)} pictures changed since {args.changed_from}")
     wanted = args.icons or list(ICONS)
     unknown = [icon for icon in wanted if icon not in ICONS]
     if unknown:
         raise SystemExit(f"No such icon: {', '.join(unknown)}")
 
-    key = shop.api_key()
+    key = shop.api_key(args.update)
     passes = {item["gamePassId"]: item for item in shop.listed(shop.PASS_API, "gamePasses", key)}
     products = {item["productId"]: item for item in shop.listed(shop.PRODUCT_API, "developerProducts", key)}
     covered = set()

@@ -211,6 +211,7 @@ export type Server_Events_Player_Type = Player
 export type Server_Events_Vec_Type = Vector3
 export type Server_Chests_Player_Type = Player
 export type Server_Chests_Vec_Type = Vector3
+export type Server_Deep_Vec_Type = Vector3
 
 
 
@@ -387,6 +388,10 @@ return {
 		Chests = {
 			Player = {
 			},
+			Vec = {
+			},
+		},
+		Deep = {
 			Vec = {
 			},
 		},

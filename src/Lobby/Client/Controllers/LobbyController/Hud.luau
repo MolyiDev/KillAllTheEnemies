@@ -102,6 +102,9 @@ local Layout = table.freeze({
 	CARD_ROWS = 2,
 	WIDE_HEIGHT = 100,
 	TOUCH_RAIL_TOP = 40,
+	-- A tablet draws the HUD big under the same bar, so the top row reaches lower than the bar: the rail hangs this far
+	-- under the row there, the plate's Notice and a card's own (each half of 40) in it.
+	TOUCH_RAIL_ROW = 44,
 	-- A card's picture's longer side.
 	CARD_PICTURE = 80,
 	-- The cards' one-word names, bigger than a card's own (ItemCard's 21 read as small: the user, 2026-12-20).
@@ -583,6 +586,25 @@ Hud.TOP_ROW_BOTTOM = Layout.COUNTER_MIDDLE + Layout.PLUS_SIZE / 2
 -- The Gems counter's half width, and the level plate drawn at the row's height.
 local COUNTER_HALF = (Layout.PILL_SIZE.X + Layout.PLUS_GAP + Layout.PLUS_SIZE) / 2
 local ROW_SCALE = Layout.PLUS_SIZE / Layout.LEVEL_SIZE.Y
+-- Roblox's top bar in the HUD's px. The HUD's page starts at its bottom, the top row at the screen's top.
+function Hud.TopBar(state: Types.TLobbyState): number
+	return state.TopInset() / math.max(state.Scale(), 0.01)
+end
+
+-- The touch rail's top and its hand's, on the HUD's page.
+local function touchRailTop(state: Types.TLobbyState): number
+	local underRow = Hud.TOP_ROW_BOTTOM + Layout.TOUCH_RAIL_ROW - Hud.TopBar(state)
+	return math.round(math.max(Layout.TOUCH_RAIL_TOP, underRow))
+end
+
+-- For what stands at the top in the middle (TopNotice): where the rail and, on a touch screen, the emotes' hand beside it
+-- end across, and the hand's bottom on the HUD's page.
+Hud.RAIL_RIGHT = Layout.CARD_LEFT + RAIL_WIDTH
+Hud.HAND_RIGHT = Hud.RAIL_RIGHT + Layout.CARD_GAP + EmoteButton.SIDE
+function Hud.HandBottom(state: Types.TLobbyState): number
+	return touchRailTop(state) + EmoteButton.SIDE
+end
+
 -- What the plate keeps off Roblox's buttons: its Notice hangs half its size past its left edge.
 local PLATE_CLEAR = Layout.LEVEL_CLEAR + Layout.LEVEL_NOTICE_SIZE / 2 - Layout.LEVEL_NOTICE.X
 
@@ -1593,7 +1615,7 @@ local function railCard(
 		Size = size,
 		IsWide = isWide,
 		Position = function()
-			if Pad.IsTouch() then return UDim2.fromOffset(x, Layout.TOUCH_RAIL_TOP + y) + arrive() end
+			if Pad.IsTouch() then return UDim2.fromOffset(x, touchRailTop(state) + y) + arrive() end
 			return UDim2.new(0, x, 0.5, y - RAIL_HEIGHT / 2) + arrive()
 		end,
 		Hand = hand,
@@ -1889,7 +1911,7 @@ local function emoteHand(state: Types.TLobbyState): TextButton
 	local arrive = arrival(state, Arrive.CARDS[2], Vector2.new(-Arrive.FROM_RAIL - x, 0), "Covered", "Rail")
 	return EmoteButton.Build({
 		Position = function(): UDim2
-			return UDim2.fromOffset(x, Layout.TOUCH_RAIL_TOP + EmoteButton.SIDE / 2) + arrive()
+			return UDim2.fromOffset(x, touchRailTop(state) + EmoteButton.SIDE / 2) + arrive()
 		end,
 		IsShown = function(): boolean
 			return true

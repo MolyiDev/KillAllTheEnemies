@@ -1,7 +1,7 @@
 # Tutorial plan: "The Commander Goes Down"
 
 A new player's first session: an intro cinematic, about two and a half minutes of scripted play on the game's real
-systems told as one story (no wave count), an escape cinematic, results, and one step in the lobby. Proposed
+systems told as one story (its waves counted 1 to 20 since 2026-12-28: section 3a, off live), an escape cinematic, results, and one step in the lobby. Proposed
 2026-12-12, reframed 2026-12-13 (the player is the commander, the first map has a rescue, the run is a story; the pod
 in place of the aircraft, section 4b) and 2026-12-15 (what is happening and why: a meteor fell on the dig and its
 crystals woke the dead, sections 1 and 2) and 2026-12-18 (**nobody is saved in the tutorial**, so the mission's BRAVO
@@ -209,7 +209,7 @@ intro more than any other scene in the game: the radio is the story.
 | 3 | **The command deck.** Silence after the roar, then the radio again, small and far. The commander from behind, at the big screen, headset on, hands on the metal desk; four lines of vitals beating, a name on each. **GOOBER hovers beside them**, its face on the screen with the commander's: worried, and more scared with each line that goes. Over the radio: shouting, the T-Rex, screams cut short. **One line at a time goes flat and then dark**, SIGNAL LOST stamped red, a hard cut of the sound with each. The last voice: "Commander... anyone..." and static. All four dark, the headset's lamps red. A beat of silence; then **the commander punches the desk**: the metal tears hot round the fist, sparks, bits of it thrown, the picture jumps; the red alarm sweeps down the room from it; GOOBER flinches back on its thruster, then its face goes still. The commander takes the headset off and tosses it onto the broken desk. GOOBER, unasked and flat: "Your pod is ready." The light runs out of the desk and down the room behind them to a pod, and they straighten and turn to it. | 13.5 | The loss, heard; why it has to be you |
 | 4 | **The decision.** Down the bay past the empty racks (empty of troopers: the pods are there), not hurrying, while the station shakes. GOOBER says nothing more: it is the station's, and it has done its part. They step in, sit forward on its grips, head down, and look up into the lens. **A title card in the boss intro's style, for them:** their name, big, and "COMMANDER". | 10 | The aura beat (walking past GOOBER's raised hand); the player introduced like a boss; the plan, said, so going alone is brave and never foolish |
 | 5 | **The drop.** The door slams, the clamps let go, the hatch opens on the planet, the pod falls, GOOBER at the hatch growing small above it, and from space **meteors are coming down all over the planet, from every side, the crystals' light running out from each** in the planet's own pixels, the pod falling among them. Then through re-entry fire, speed lines, FOV wide, GOOBER's face over it: "Find them, Commander. Bring them home." | 10 | How bad it is, in one picture; the goal, said once |
-| 6 | **The landing.** The pod hits in the middle of the dead wandering through Bravo's camp, among the violet crystals, a short run from the pit where Bravo stood; its shockwave kills the whole ring for real and the coins burst toward them. The title slams across: **KILL ALL THE MONSTERS**. Then the rest walk in on it and surround it as they surround a player in a match (never climbing it), fists on the hull, the door still shut, the commander inside in the dark. The Decoy slot lights. | 12 | Straight into play: the first thing the player does is get out |
+| 6 | **The landing.** The pod hits in the middle of the dead wandering through Bravo's camp, among the violet crystals, a short run from the pit where Bravo stood; its shockwave kills the whole ring for real and the coins burst toward them. The title slams across: **KILL ALL THE MONSTERS** (**20 WAVES TO ESCAPE** with the waves counted, then WAVE 1/20 on the HUD's plate: section 3a). Then the rest walk in on it and surround it as they surround a player in a match (never climbing it), fists on the hull, the door still shut, the commander inside in the dark. The Decoy slot lights. | 12 | Straight into play: the first thing the player does is get out |
 
 **The title is how, Bravo is why**: GOOBER's one line joins them. The films show no RESCUE BRAVO counter (the user's,
 2026-12-15).
@@ -257,7 +257,7 @@ Rules for the scene:
 ## 3. The run (about 2.5 min): one story, no waves
 
 A tutorial run: solo, the dig, the Human class (the one with the Orbital Cannon), **the player cannot die** (health
-floor 1: hits land, flash and shake, the low health look shows). There is no wave count: the HUD's goal is **FIND
+floor 1: hits land, flash and shake, the low health look shows). There is no wave count (until 3a, which counts them): the HUD's goal is **FIND
 BRAVO** until the scan, then the shard; **RESCUE BRAVO 0/4** is never counted in it: the results say BREAK THE CRYSTALS 0/6 comes next, THE FIRST STEP TO BRAVO.
 **Nobody is saved** (section 1). Something new every 5 to 8 s, a kill every second, and every beat ends on a server timer
 if the player does not end it first. **No upgrade pod and no event** (the user's, 2026-12-19): the run is scripted, and
@@ -315,6 +315,39 @@ and then never again** (the user's, 2026-12-24: left on, the outlines "were ruin
 
 `lune run tools/lune/tutorial.luau "$PWD" <map.rbxm>` plays eighteen kinds of player through it on the real map: 121 s a
 run from the landing's pop for a masher, about 131 s for a normal player, 160 s for one who does nothing.
+
+---
+
+## 3a. The run told by its waves (2026-12-28; behind `TutorialCore.COUNTS_WAVES`)
+
+The user's, 2026-12-28: "if there is no title then the player doesn't really know that the lava cracks because of the wave 20 ... start at wave 1 and then go slowly to wave 3 on
+the first ones and then on the minigun part he gets faster to wave 20 until the boss appears on wave 20 and he kills it with the orbital cannon, then goober says something that it needs to go
+out of it right now because the crystals are getting mad". **On in Studio and the test places, off in the live game until the user has seen it**; off, the run is section 3's as it was. What a
+new player leaves with, read nowhere but on the plate and in GOOBER's lines: **20 waves, a boss at the 20th, then you escape; staying is a dare.**
+
+| Clock (from the pod's hit) | Beat | What says it |
+| --- | --- | --- |
+| +0.7 to +2.5 | **20 WAVES TO ESCAPE** slams in, in two lines as wide as each other (20 WAVES / TO ESCAPE, `UI/GameTitle`), in place of KILL ALL THE MONSTERS | the rule |
+| +2.75 | **WAVE 1/20** comes in, on the run's own plate (`HudController/Wave`), under the scene's bar while a scene has the HUD down and in its place after | the count |
+| the first six | **Wave 1**. GOOBER: "Wave 1 of 20. Clear them out." | |
+| Double Barrel bought | **Wave 2**: three to try it on, from one crystal | |
+| wave 2 cleared | **Wave 3**, the last slow one: six, the scan under it, then the crystal shot | |
+| the stand, 18 s | **Waves 4 to 19**, a crystal letting go at each: 2 s to the first, then one each 1.15 s closing to 0.6 (`TutorialCore.StandWaves`), up to 0.4 s sooner when they kill fast. Each: the number dropped in with the plate's flash and ring, a higher tick, a nudge of the view, the light a step more violet, the music a step up. 10 and 15 run the anger out over the field. 19 is held 2.3 s with the music drawn down: his steps | the climb |
+| 16.5 s into it | **WAVE 20/20**, in red, with the hardest hit; 1.5 s later the T-Rex's arrival, his own name card, as any boss's | the boss |
+| the Cannon | as section 3: WAVE 20/20 is over the prompt | |
+| the shard | "It broke! The lab can free Bravo with it." Then as the pod is called: **"The crystals are getting angry. Your pod is coming!"**, 2.9 s on **"If we stay, it gets a lot worse for your squad."**, 5.6 s on **"Let them calm down. Nobody stays past wave 20."** | leave now, and the dare |
+| the way to the pod to the lift-off | **The ground gives** (`TutorialController/Unrest`): the floor splits from the crystals round their way to the pod and round its dome. Its own studded bricks lift and tip, each its own way, in clumps with whole floor between, and the light comes up out of the gaps: violet, and a little orange deep down by the crystals at the last. Never a line of light on the floor (sent back 2026-12-28). The crystals shake, a rumble. More with each of three breaths (its place settled, landed, its door shut); two more run after the commander as it lands. No lava, no pool, nothing of what comes after wave 20 | what staying is |
+| off the planet | It goes out. Scene 13's dig is quiet again: they left, so it calmed down | why leaving works |
+| the results, the lobby's | ESCAPED; the lobby's cards open on WAVE REACHED 20 | what was done |
+
+**Old decisions of the user's this goes against** (their words of 2026-12-28 win): the run told as one story "with no wave count" (2026-12-13, 2026-12-15), the name of the game slammed
+over the landing (2026-12-19), 16 bodies in one second wave (2026-12-20: now 3 and 6), two of GOOBER's lines after the Cannon ("That's the sample we need.",
+"Take it home, so the lab can free Bravo.": said in one now), the lobby's results without a wave. **Kept**: no boss's bar (he takes nothing from the guns, a bar would lie), nobody saved, the
+commander cannot die, no beat waits on the player, no upgrade pod and no event, every scene and line of the story.
+Film, sheet and phone stills: `Assets/ui/tutorial_waves/preview/` (`film.sh` beside it makes them: the count over the Fossil Dig in this dusk; the crowd in it is the film's). What the
+publish that switches it on must change in the funnel: Analytics.md, "When the counted waves go live".
+The minutes, `lune run tools/lune/tutorial.luau` both ways (`WAVES=0`, `WAVES=1`): no longer than before, a normal player 135 s either way, a fast one 131 and 130, one who does nothing 160 and 159
+(whoever skips from the Cannon on, up to 1 s more).
 
 ---
 
@@ -530,7 +563,7 @@ Each phase is checked on touch, pad and keyboard, and reported as linted, played
 
 Decided: what is happening (the meteor on the dig, its crystals waking the dead; 2026-12-15), GOOBER, the station's AI, as its voice and the trader robot as its body (2026-12-18), the T-Rex as the boss (stunned by the Orbital Cannon, never killed in the
 tutorial), the dig as the first map, the player as the commander who never speaks, four troopers in Bravo and their
-rescue as the map's goal, the tutorial as one story with no wave count, the escape by the pod, the map of the planet
+rescue as the map's goal, the tutorial as one story (with no wave count then; counted 1 to 20 since 2026-12-28, section 3a), the escape by the pod, the map of the planet
 in a plan of its own (PlanMissions.md); the pod in place of the aircraft, one a player, extracting by getting in and refusing by leaving it
 (section 4b); the story of 2026-12-18 (section 1): the tutorial finds Bravo shut in crystal and saves nobody, the green crystal in the T-Rex and the shard from his armor, crystal rounds and the breaker made from it, one pod home.
 

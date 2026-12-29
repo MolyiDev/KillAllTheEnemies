@@ -336,7 +336,7 @@ mummy type is an R6 body. The T-Rex gets skeleton dinosaurs with his green cryst
 - No raptor: it would be the cat again. The Falcon's model is kept (a tomb map later).
 - **Both cave missions get every enemy, by wave** (`IntroRound`), never fewer in the first mission: the boards are shared by every map
   and mission, so an easier one would be where records are set. Proposed: Miner 1, Cave Scorpion 3, Burst Tick 4, Cart Crab 5,
-  Rock Worm 6, Crystal Eye 7, Bent Miner 9, Web Spinner 10, Nest Walker 15. For the same reason the two maps are to be about equally hard.
+  Rock Worm 6, Crystal Eye 7, Bent Miner 9, Web Spinner 10, Nest Walker 15 (**since 2026-12-28 spread to wave 41, the dig's to 50**: Balance.md section 9, "The monsters come in one by one"). For the same reason the two maps are to be about equally hard.
 - Proposed: the dig met again for Bravo is at dusk, violet crystals all over it, not the tutorial's sunny one.
 
 ### Infested (Spider Queen)

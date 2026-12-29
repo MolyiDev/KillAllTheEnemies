@@ -119,6 +119,15 @@ director.ByDifficulty = table.freeze({
 	}),
 })
 
+-- MapsCore's difficulties from the easiest on.
+local ORDER = table.freeze({ "Normal", "Hard", "Nightmare", "Hell" })
+
+-- The difficulty `steps` over `difficulty`, the hardest at most: what a stay after a boss makes of a run's (DeepCore).
+function director.Raised(difficulty: string, steps: number): string
+	local at = table.find(ORDER, difficulty)
+	return if at and steps > 0 then ORDER[math.min(at + steps, #ORDER)] else difficulty
+end
+
 -- How the crowd round a player hunts in each phase (crowdTactics): the run's own; resting, the difficulty under it,
 -- and on Normal none of it (it still walks in and swings, it only stops reading their run): the relief a rest gives
 -- at the cap, where the wave has no room to pour slower; and round a player the crowd is not troubling (a calm

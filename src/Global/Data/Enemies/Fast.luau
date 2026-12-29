@@ -41,7 +41,7 @@ local data: TData.TEnemy = {
 	IntroRound = 3,
 	SpawnWeight = 4,
 	GoldDrop = 3,
-	Shard = { Type = EShardsIds.Fast, Chance = 0.04 },
+	Shard = { Type = EShardsIds.Fast, Chance = 0.045 },
 }
 
 return table.freeze(data)

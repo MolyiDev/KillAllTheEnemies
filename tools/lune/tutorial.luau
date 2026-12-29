@@ -8,7 +8,8 @@
 -- The map comes out of the Game place open in Studio:
 --   python3 tools/maps/pull.py FossilDig <map.rbxm>
 --   lune run tools/lune/tutorial.luau "$PWD" <map.rbxm> [a policy, all, again, spots or hand] [another TutorialService/init.luau]
--- SEED sets the player's run and shots; LOG=1 prints every step told.
+-- SEED sets the player's run and shots; LOG=1 prints every step told; WAVES=0 plays the story with its waves not counted
+-- (TutorialCore.COUNTS_WAVES, as the live game has it until it is switched on there), 1 (as here without it) counted.
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
 local process = require("@lune/process")
@@ -21,6 +22,12 @@ local WANTED = process.args[3] or "all"
 local SEED = tonumber(process.env.SEED) or 1
 local IS_LOG = process.env.LOG == "1"
 local SERVICE = "ServerScriptService/Server/Services/TutorialService"
+local COUNTS_WAVES = process.env.WAVES ~= "0"
+H.Rewrite["ReplicatedStorage/Shared/Core/TutorialCore"] = function(source: string): string
+	local changed, count = string.gsub(source, "COUNTS_WAVES = [^\n]+\n", `COUNTS_WAVES = {COUNTS_WAVES}\n`, 1)
+	assert(count == 1, "TutorialCore has no COUNTS_WAVES")
+	return changed
+end
 local DT = 1 / 20
 -- The Game place's walk (StarterPlayer.CharacterWalkSpeed).
 local WALK = 22
@@ -34,6 +41,7 @@ local CEILING = {
 	Wave = 30,
 	Upgrade = 22,
 	More = 36,
+	Third = 36,
 	Stretch = 7,
 	Shoot = 14,
 	Stand = 19,
@@ -48,7 +56,7 @@ local CEILING = {
 }
 -- How far the T-Rex may be from them as the slow motion takes his burst: over them, the scene's frame.
 local REX_GAP = { Min = 18, Max = 38 }
-local FIGHTS = { Wave = true, More = true, Stand = true }
+local FIGHTS = { Wave = true, More = true, Third = true, Stand = true }
 
 -- The funnel's steps between the pod's landing and the tutorial's end, in order, off the service that logs them: every
 -- one must be told of every player, in that order. The client's own word (its scenes, a prompt up) never comes from one
@@ -1047,7 +1055,7 @@ local function play(name: string): boolean
 	for _, each in rows do
 		total += each.Seconds
 		local note = ""
-		local isTheirs = policy.IsSlow and (each.Phase == "Wave" or each.Phase == "More")
+		local isTheirs = policy.IsSlow and (each.Phase == "Wave" or each.Phase == "More" or each.Phase == "Third")
 		if each.Seconds > (CEILING[each.Phase] or math.huge) and not isTheirs then
 			note = "!"
 			table.insert(fails, `{each.Phase} lasts {string.format("%.0f", each.Seconds)} s`)

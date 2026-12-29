@@ -1,10 +1,10 @@
 --!nonstrict
--- One head tag with nothing behind it, so the world shows round it and the title has the room (the user's pick of
--- four mock-ups, 2026-12-13): the title worn on top, under it the class's shield, the username, VIP's slab and a
--- donor's bill in one row, and under that the level, the kills and the best wave reached (the leaderboards' marks
--- for each), all lined in ink. The title moves on its own clock, which the controller writes while the tag is near
--- and drawn (TitleText); every gesture runs on the tag's own clock (UiClock.Motion), written only while one plays,
--- so a tag at rest costs nothing.
+-- One head tag with nothing behind it, so the world shows round it and the title has the room (the user's pick of four
+-- mock-ups, 2026-12-13): the title worn on top, under it the class's shield, the username, an owner's or a YouTuber's
+-- mark, VIP's slab and a donor's bill in one row, and under that the level, the kills and the best wave reached (the
+-- leaderboards' marks for each), all lined in ink. The title moves on its own clock, which the controller writes while
+-- the tag is near and drawn (TitleText); every gesture runs on the tag's own clock (UiClock.Motion), written only while
+-- one plays, so a tag at rest costs nothing.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local TextService = game:GetService("TextService")
@@ -20,6 +20,7 @@ local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClo
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local DonationsCore = require(ReplicatedStorage.GlobalShared.Core.DonationsCore)
 local LeaderboardsCore = require(ReplicatedStorage.GlobalShared.Core.LeaderboardsCore)
+local NameMarksCore = require(ReplicatedStorage.GlobalShared.Core.NameMarksCore)
 local TitlesCore = require(ReplicatedStorage.GlobalShared.Core.TitlesCore)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
@@ -74,6 +75,8 @@ local Layout = table.freeze({
 	TAG_TEXT = 28,
 	TAG_TRACKING = 2,
 	TAG_PADDING = 14,
+	-- An owner's or a YouTuber's mark, straight after the name, lined in ink; the name gives up its room when long.
+	MARK = 56,
 	-- A donor's bill (their tier's picture) after VIP, lined in ink as the figures' marks are, a little taller than the
 	-- name so the notes read.
 	DONOR = 58,
@@ -398,14 +401,15 @@ local function stat(spec: TStat): Frame
 	})
 end
 
--- The tag of `name`, showing `public` (a source; nil until the server has said), VIP after the name while `isVip` and
--- the bill of the donation tier `donorTier` has reached (0 for none) after that, its title moving on `titleClock`
--- (seconds; one that stands draws it still) and its light and particles while `isTitleLive`. Sized BOX, held by its
--- middle. Drawn at rest until it is told to Arrive.
+-- The tag of `name`, showing `public` (a source; nil until the server has said), after the name the `mark` they wear
+-- (nil for none), VIP while `isVip` and the bill of the donation tier `donorTier` has reached (0 for none), its title
+-- moving on `titleClock` (seconds; one that stands draws it still) and its light and particles while `isTitleLive`.
+-- Sized BOX, held by its middle. Drawn at rest until it is told to Arrive.
 function Tag.Build(
 	name: string,
 	public: () -> TPublic?,
 	isVip: () -> boolean,
+	mark: () -> NameMarksCore.TMark?,
 	donorTier: () -> number,
 	titleClock: () -> number,
 	isTitleLive: () -> boolean
@@ -618,12 +622,23 @@ function Tag.Build(
 		if donorTier() <= 0 then return 0 end
 		return (Layout.ROW_GAP + Layout.DONOR) * donorDealt()
 	end
+	-- Theirs for the whole visit: dealt in with the tag, and no gesture of its own.
+	local markDealt = dealt(Timing.TAG_AT)
+	local function markRoom(): number
+		if not mark() then return 0 end
+		return (Layout.ROW_GAP + Layout.MARK) * markDealt()
+	end
 	local function nameShownWidth(): number
-		return math.min(nameWidth(), Layout.NAME_WIDTH)
+		local room = if mark() then Layout.NAME_WIDTH - Layout.ROW_GAP - Layout.MARK else Layout.NAME_WIDTH
+		return math.min(nameWidth(), room)
 	end
 	local function rowLeft(): number
-		local width = Layout.CLASS + Layout.ROW_GAP + nameShownWidth() + vipRoom() + donorRoom()
+		local width = Layout.CLASS + Layout.ROW_GAP + nameShownWidth() + markRoom() + vipRoom() + donorRoom()
 		return math.round(Layout.BOX.X / 2 - width / 2)
+	end
+	-- Where what stands after the name starts.
+	local function nameEnd(): number
+		return rowLeft() + Layout.CLASS + Layout.ROW_GAP + nameShownWidth() + Layout.ROW_GAP
 	end
 	local shieldGrown = dealt(Timing.CLASS_AT)
 
@@ -710,15 +725,48 @@ function Tag.Build(
 		}),
 	})
 
+	-- Built for who wears one alone: few do.
+	local markHolder = vide.show(mark, function()
+		local icon = (vide.untrack(mark) :: NameMarksCore.TMark).Icon
+		return create("Frame")({
+			Name = "Mark",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = function()
+				return UDim2.fromOffset(nameEnd() + Layout.MARK / 2, Layout.ROW_Y)
+			end,
+			Size = UDim2.fromOffset(Layout.MARK, Layout.MARK),
+			BackgroundTransparency = 1,
+			ZIndex = 4,
+			create("UIScale")({
+				Scale = function()
+					return math.max(markDealt(), 0.01)
+				end,
+			}),
+			Lettered.Picture({
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(0.5, 0.5),
+				Picture = icon,
+				Longest = Layout.MARK,
+				LetterSize = Layout.DONOR_LETTERS,
+				Color = Palette.Pink,
+				ZIndex = 4,
+			}),
+			-- The light crosses it with VIP's.
+			Components.PictureSheen(`{icon}White`, vipSweptSheen, {
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(0.5, 0.5),
+				Size = Components.PictureBox(Layout.MARK),
+				ZIndex = 7,
+			}),
+		})
+	end)
+
 	local vip = vipSlab(vipGrown, vipSheen, isVip)
 	local vipHolder = create("Frame")({
 		Name = "Vip",
 		AnchorPoint = Vector2.new(0, 0.5),
 		Position = function()
-			return UDim2.fromOffset(
-				rowLeft() + Layout.CLASS + Layout.ROW_GAP + nameShownWidth() + Layout.ROW_GAP,
-				Layout.ROW_Y
-			)
+			return UDim2.fromOffset(nameEnd() + markRoom(), Layout.ROW_Y)
 		end,
 		Size = function()
 			return UDim2.fromOffset(vipWidth() + 2 * Layout.TAG_PADDING, Layout.TAG_HEIGHT)
@@ -732,8 +780,7 @@ function Tag.Build(
 		Name = "Donor",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = function()
-			local left = rowLeft() + Layout.CLASS + Layout.ROW_GAP + nameShownWidth() + vipRoom() + Layout.ROW_GAP
-			return UDim2.fromOffset(left + Layout.DONOR / 2, Layout.ROW_Y)
+			return UDim2.fromOffset(nameEnd() + markRoom() + vipRoom() + Layout.DONOR / 2, Layout.ROW_Y)
 		end,
 		Size = UDim2.fromOffset(Layout.DONOR, Layout.DONOR),
 		BackgroundTransparency = 1,
@@ -946,6 +993,7 @@ function Tag.Build(
 		BackgroundTransparency = 1,
 		shield,
 		nameLabel,
+		markHolder,
 		vipHolder,
 		donorHolder,
 		stats,

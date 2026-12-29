@@ -318,7 +318,8 @@ local function slotRow(board: Types.TBoard, slot: Types.TSlot, index: number, wi
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				Position = UDim2.fromOffset(12, 4),
 				Size = UDim2.fromOffset(Layout.CROWN, Layout.CROWN),
-				Rotation = -18,
+				-- The picture leans by itself (about 13 degrees).
+				Rotation = -5,
 				ZIndex = 5,
 			})
 			else nil,

@@ -409,6 +409,9 @@ export type TProfile = {
 	-- an achievement is judged, so no command ever finishes one. Nil for whoever never used one.
 	Cheated: { [string]: number }?,
 	Records: { [string]: TRecord },
+	-- How many of their first real runs this player has begun, NewcomerCore.RUNS at most: what gives those runs softer waves
+	-- and a free revive. Nil until a run begins; a save from before it is judged by the rest (NewcomerCore.Begun).
+	EarlyRuns: number?,
 	-- How many times this player was in the run as a boss fell, by map Name: what opens the map after it (MapsCore).
 	-- Nil until the first, so adding it needed no store wipe.
 	BossKills: { [string]: number }?,

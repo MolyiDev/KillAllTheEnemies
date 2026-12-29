@@ -42,7 +42,7 @@ local scale = source(1)
 local now = source(UiClock.Now())
 local isOpen = source(false)
 local toggledAt = source(-math.huge)
-local picture = source(EIcons.LookMiniGoober :: string)
+local picture = source(EIcons.GooberPortrait :: string)
 local body = source("")
 local onSkip: (() -> ())? = nil
 -- When the hold went through, nil before it.

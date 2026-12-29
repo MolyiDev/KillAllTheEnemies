@@ -57,9 +57,11 @@ local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.
 local bravoSquad = require(script.Parent.Parent.Utils.bravoSquad)
 local parentInTurns = require(script.Parent.Parent.Utils.parentInTurns)
 local fossilHeap = require(script.Parent.Parent.Utils.fossilHeap)
+local storyRun = require(script.Parent.Parent.Utils.storyRun)
 local tutorialPrompt = require(script.Parent.Parent.Utils.tutorialPrompt)
 local fingerHands = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fingerHands)
 local hiddenBodies = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.hiddenBodies)
+local uiSounds = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.uiSounds)
 local warmAssets = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.warmAssets)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local BossesCore = require(ReplicatedStorage.Shared.Core.BossesCore)
@@ -605,6 +607,12 @@ local function begin(made: TStation, landing: CFrame): string?
 		Impact = Look.Impact,
 		Title = function(isShown: boolean)
 			Overlay.Title(overlay, isShown)
+		end,
+		Wave = function()
+			if not made.IsTutorial or not TutorialCore.COUNTS_WAVES then return end
+			-- The plate alone stays up over the scene, from here to the hand back.
+			UiFade.SetKept(true)
+			if storyRun.SetWave(1) then uiSounds.Play("Stamp") end
 		end,
 		Beat = function(number: number)
 			beat(made, number)

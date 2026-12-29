@@ -51,6 +51,9 @@ PHONE_TROUBLE = re.compile(r"Slow dispatch took|Slow delivery took|Long monitor 
                            r"skipped after a kill|triggerSource: TRIGGER_SOURCE_LMKD|No processes to kill with adj")
 TOUCH_LATEST = 150
 TOUCH_AT = "1200 300"
+# Touches the game may get beyond ours, a script's presses among them, before a run is stopped: past it something is on the
+# glass (the phone on its face, 2026-12-28), pressing buttons on the user's account and turning the camera.
+STRAY_TOUCHES = 12
 # GB free for a playtest to begin with (it adds up to 4 to Studio's own), and under which one is stopped: at 5% free
 # `earlyoom` closes the biggest program, which is a Studio, unsaved work and all. One left open for hours of playtests grows
 # (19.9 GB on 2026-12-24, 7.7 just opened): past OLD_GB it is to be saved and opened again.
@@ -162,7 +165,8 @@ def one_line(record):
     parts = [f"{p['Phase']} {p['Mean']:.1f}/{p['P99']:.1f}/{p['Max']:.0f}" for p in record["Phases"]]
     if record.get("Note"):
         parts.append(json.dumps(record["Note"]))
-    return "  " + "  ".join(parts) + (f"  ERROR {record['Error'][:160]}" if record.get("Error") else "")
+    return "  " + "  ".join(parts) + (f"  ERROR {record['Error'][:160]}" if record.get("Error") else "") + "".join(
+        f"\n  SCRIPT ERROR x{count:.0f}: {fault}" for fault, count in (record.get("Faults") or {}).items())
 
 
 # ============================== Studio ==============================
@@ -215,6 +219,10 @@ return 1""", "Server")
             events = json.loads(studio.luau('return game:GetService("ReplicatedStorage").BenchEvents.Value', "Server"))
         except (SystemExit, Exception) as error:
             print(f"the server's words were not counted: {error}")
+        try:
+            print(studio.luau(SERVER_FAULTS, "Server"))
+        except (SystemExit, Exception) as error:
+            print(f"the server's script errors were not read: {error}")
     finally:
         if not keep:
             try:
@@ -235,6 +243,16 @@ return 1""", "Server")
     path = save(label, place, records, {"Only": only}, events)
     studio.close()
     report(path)
+
+
+# The server's own (each case's are the client's: Runner).
+SERVER_FAULTS = """local seen, lines = {}, {}
+for _, entry in game:GetService("LogService"):GetLogHistory() do
+	if entry.messageType ~= Enum.MessageType.MessageError or seen[entry.message] then continue end
+	seen[entry.message] = true
+	if #lines < 20 then table.insert(lines, "SERVER SCRIPT ERROR: " .. string.sub(entry.message, 1, 200)) end
+end
+return if #lines == 0 then "no script error on the server" else table.concat(lines, "\\n")"""
 
 
 def pick_map(studio, name):
@@ -320,12 +338,14 @@ def phone_run(label, with_dumps, catch=False):
     is_done = is_cut = False
     trouble_at, stalled = -math.inf, set()
     touched_at = time.monotonic()
+    stray = 0
 
     def touch(after):
-        nonlocal touched_at
+        nonlocal touched_at, stray
         if time.monotonic() - touched_at < after:
             return
         touched_at = time.monotonic()
+        stray -= 1
         phone.adb("shell", f"input tap {TOUCH_AT}", check=False)
 
     def touch_long_cases():
@@ -360,6 +380,13 @@ def phone_run(label, with_dumps, catch=False):
                     print(f"DISCONNECTED ({gone[1].strip()}) in {case}: stopped here", flush=True)
                     is_cut = True
                     break
+                # Samsung's word for a finger put down on the game.
+                if start and "ViewPostIme pointer 0" in line:
+                    stray += 1
+                    if stray > STRAY_TOUCHES:
+                        print(f"TOUCHED {stray} times by something else in {case}: stopped here", flush=True)
+                        is_cut = True
+                        break
                 # The phone's own cap on the game's frames (SurfaceFlinger's word for it): 60 with none.
                 cap = re.match(r"DFS = (\d+)", line)
                 if cap and start and int(cap[1]) < 60:
@@ -495,6 +522,8 @@ def report(path, top=25):
             print(f"  ! {record['Case']}: {record.get('Error') or 'skipped, ' + record['Skipped']}")
         elif record.get("WasOpen") is False:
             print(f"  ! {record['Case']}: never opened (or never reached its end), so its numbers are not of it")
+        for fault, count in (record.get("Faults") or {}).items():
+            print(f"  ! {record['Case']}: SCRIPT ERROR x{count:.0f}, its numbers may be too low: {fault}")
     baseline(run)
     # A frame's length is held up by the 240 fps cap (or a phone's refresh): the engine's own CPU time is not.
     print("\nheaviest (CPU ms a frame, then the frame's length)")
