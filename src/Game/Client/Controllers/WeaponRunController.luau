@@ -24,6 +24,9 @@ local GraphicsQualityController =
 	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GraphicsQualityController)
 local GuitarController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GuitarController)
 local KeybindsController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.KeybindsController)
+local MeleeController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.MeleeController)
+local SpecialMeleeController =
+	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.SpecialMeleeController)
 local SpatulaController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.SpatulaController)
 local SkullStaffController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.SkullStaffController)
 local StaffController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.StaffController)
@@ -300,6 +303,8 @@ WeaponRunController.OnStart = function()
 	DiceController.GetDeltaTime = TimeCore.GetDeltaTime
 	WhipController.GetDeltaTime = TimeCore.GetDeltaTime
 	AxeController.GetDeltaTime = TimeCore.GetDeltaTime
+	MeleeController.GetDeltaTime = TimeCore.GetDeltaTime
+	SpecialMeleeController.GetDeltaTime = TimeCore.GetDeltaTime
 	HarpoonController.GetDeltaTime = TimeCore.GetDeltaTime
 	SharkController.GetDeltaTime = TimeCore.GetDeltaTime
 	FrogController.GetDeltaTime = TimeCore.GetDeltaTime

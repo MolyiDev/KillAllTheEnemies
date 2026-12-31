@@ -281,6 +281,8 @@ export type TStay = {
 	Skipped: number?,
 	Device: string?,
 	LoadSeconds: number?,
+	-- Their frame rate wave by wave, "1:58 2:55", a "/" between runs (VisitsCore.AddFps).
+	Fps: string?,
 	End: string?,
 	Last: string?,
 }
@@ -390,7 +392,8 @@ export type TProfile = {
 	-- has told, true (it is told once). Those owned when the profile first loads with Toasted nil are Seen and Toasted
 	-- at once: a title is news only when won in play. Nil until then, so adding it needed no store wipe.
 	Titles: TTitles?,
-	-- The free rewards' steps claimed (FreeRewardsCore.STEPS' Keys, and Grand for the prize after them all), each true.
+	-- The free rewards' steps claimed (FreeRewardsCore.STEPS' Keys, Grand for the prize after them all, and
+	-- ASKED_KEYS for a claim waiting on a later visit), each true.
 	-- Nil until the first, so adding it needed no store wipe.
 	FreeRewards: { [string]: boolean }?,
 	-- The achievements finished (AchievementsCore), by Name: the os.time() of it, or 0 for one the console gave
@@ -474,10 +477,11 @@ export type TProfile = {
 		IsAutoSkip: boolean,
 		CameraMode: number,
 		-- The settings screen's (SettingsCore): each is saved only while it is not its default, so nil is the default.
-		-- Volumes are whole percents.
+		-- Volumes are whole percents, the field of view whole degrees.
 		MusicVolume: number?,
 		SoundEffectsVolume: number?,
 		MenuSoundsVolume: number?,
+		FieldOfView: number?,
 		IsCameraShakeReduced: boolean?,
 		IsDragFireToAim: boolean?,
 		ShouldShowDamageNumbers: boolean?,

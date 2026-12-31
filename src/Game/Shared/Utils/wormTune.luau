@@ -12,6 +12,7 @@ wormTune.UNDER = 1
 wormTune.BURST = 1
 wormTune.STRIKE = 2
 wormTune.LUNGE = 3
+wormTune.THROW = 4
 
 -- Its Spawn clip breaks the floor this long after it starts.
 wormTune.BREAKS_AT = 0.5

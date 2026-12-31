@@ -5,7 +5,7 @@
 -- Moment: Rest (open and settled: the third cocoon owned, the fourth picked, shards for some), Poor (no shards), Own
 -- (the six are this player's restock, no RESTOCK slab), Refused (a BUY refused at 0.4 s: the shake), Sale (the first
 -- cocoon sold at 0.4 s: the cards stand aside, OWNED falls), Restock (six new at 0.4 s, dealt again), Last (the last
--- minute's red clock), All (the ALL page in the cave), Away (the same from a weapon's slab, no tabs, the fourth picked),
+-- minute's red clock), All (the ALL page in the cave), Away (the same from a weapon's slab, no tabs, the fourth picked), AwayLast (from a weapon's in the last row: the page opens scrolled to it),
 -- Switch (ALL picked at 0.4 s), Robux (the second bought for Robux at 0.4 s: OWNED falls), Rares (every Rare owned: its
 -- row in the odds says so), Open (opened at 0.2 s), Close (shut at 0.6 s), for `rur-native sequence`. It writes the
 -- controller's sources on BlackMarketController's timings. The lair behind the screen is the game's world, not drawn
@@ -100,6 +100,7 @@ return {
 			"Close",
 			"All",
 			"Away",
+			"AwayLast",
 			"Switch",
 			"Robux",
 			"Rares",
@@ -107,7 +108,8 @@ return {
 	},
 	story = function(props)
 		local moment = props.controls.Moment()
-		local isAll = moment == "All" or moment == "Away" or moment == "Robux"
+		local isAway = moment == "Away" or moment == "AwayLast"
+		local isAll = moment == "All" or isAway or moment == "Robux"
 		local stock = BlackMarketCore.Stock(WINDOW)
 		local levels = { [stock[3].Id] = 1 }
 		-- One of the weapons sold only here owned, on the ALL page.
@@ -150,8 +152,13 @@ return {
 			IsOwnStock = source(moment == "Own"),
 			Tab = source(if isAll then 2 else 1),
 			TabAt = source(-math.huge),
-			IsAway = source(moment == "Away"),
-			Focus = source(if moment == "Away" then BlackMarketCore.Exclusive[4].Id else 0),
+			IsAway = source(isAway),
+			Focus = source(
+				if moment == "Away"
+					then BlackMarketCore.Exclusive[4].Id
+					elseif moment == "AwayLast" then BlackMarketCore.Exclusive[#BlackMarketCore.Exclusive - 2].Id
+					else 0
+			),
 			RobuxGun = source(0),
 			RobuxAt = source(-math.huge),
 		}

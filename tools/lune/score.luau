@@ -20,6 +20,8 @@ return function(H, Crowd)
 	local FrogCore = H.require("ReplicatedStorage/GlobalShared/Core/FrogCore")
 	local SkullStaffCore = H.require("ReplicatedStorage/GlobalShared/Core/SkullStaffCore")
 	local BoulderCore = H.require("ReplicatedStorage/GlobalShared/Core/BoulderCore")
+	local EnemiesCore = H.require("ReplicatedStorage/Shared/Core/EnemiesCore")
+	local Specials = require("./specials")(H)
 	local DebuffsCore = H.require("ReplicatedStorage/GlobalShared/Core/DebuffsCore")
 	local Cards = require("./cards")(H)
 
@@ -135,6 +137,17 @@ return function(H, Crowd)
 		end
 		-- A crack on a boss kept at the lash's length: every cracker lands on it at its full Power.
 		if gun.Spell == "Crack" then return gun.Damage / gun.FireInterval * Crowd.CritFactor(gun) end
+		-- A plain melee weapon at a boss it stands at: every swing lands.
+		-- A special melee weapon at each boss it stands at: its own rule, run on it for half a minute.
+		if gun.Spell == "Special" then
+			local total = 0
+			for _, enemyData in bossBodies do
+				total += Specials.BossDps(gun, enemyData, EnemiesCore.AimShape(enemyData), Crowd.CritFactor(gun), 30)
+			end
+			return total / #bossBodies
+		end
+		-- A plain melee weapon at a boss it stands at: every swing lands.
+		if gun.Spell == "Swing" then return gun.Damage / gun.FireInterval * Crowd.CritFactor(gun) end
 		-- Swings at a boss it stands at, at full health: every sweep and every slam lands.
 		if gun.Spell == "Chop" then
 			local every = AxeCore.Tune.SLAM_EVERY

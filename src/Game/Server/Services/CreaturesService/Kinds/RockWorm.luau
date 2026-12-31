@@ -1,7 +1,8 @@
 -- The Rock Worm: it lives under the floor. There it hunts along the floor's own paths, out of every reach (Tags.Submerged,
 -- out of the hash), a trail of cracking rock over it; near a player the rock boils under a circle and it bursts up
 -- through it, strikes at whoever is in its reach, and goes under again. Its blows land on the crowd too, for whoever it
--- was after.
+-- was after. At most MOST_ON dig so at a time, over the whole map: the rest come up further off, with no trail over them, and
+-- throw rocks for as long as their target is in range (a trail apiece was what a phone paid for; the user, 2026-12-31).
 -- A WAVE NEVER HANGS ON IT: under for MAX_UNDER it comes up where it is, a target or none. AND IT PLUGS NO WAY IN: in a
 -- narrow place it comes up only where it reaches its target from, for one blow, the crowd walking past it.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -18,6 +19,7 @@ local TelegraphCore = require(ReplicatedStorage.Shared.Core.TelegraphCore)
 local setAimPieces = require(ReplicatedStorage.Shared.Utils.setAimPieces)
 local wormTune = require(ReplicatedStorage.Shared.Utils.wormTune)
 local CharacterCore = require(ReplicatedStorage.GlobalShared.Core.CharacterCore)
+local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
 local EnemyWorld = require(ReplicatedStorage.GlobalShared.ECS.Worlds.EnemyWorld)
@@ -36,15 +38,24 @@ local Tune = table.freeze({
 	-- Straight at a target this near with nothing between; the floor's paths past it.
 	STRAIGHT = 12,
 	-- It comes up under a target this near, by the floor's paths too (not through a wall), at the earliest after
-	-- MIN_UNDER. At most MOST_ON go at one target at a time.
+	-- MIN_UNDER. At most MOST_ON go at anybody at a time.
 	CATCH = 10,
 	CATCH_PATH = 18,
 	MIN_UNDER = 1.3,
 	MOST_ON = 2,
-	-- The rest go round them this far out (one on them too long comes up there, never in a heap under them), turning out
-	-- or in by how far off it they are.
-	RING = 26,
+	-- The rest go round them this far out, turning out or in by how far off it they are, and come up to throw this far from
+	-- them (least, most), where their mouth (this high) sees them.
+	RING = 28,
 	RING_EASE = 8,
+	STAND_LEAST = 22,
+	STAND_MOST = 36,
+	MOUTH_UP = 8,
+	-- Standing, it looks for its target this often, throws again its attack's Cooldown (times up to 1 + THROW_SPREAD) after the
+	-- last, and goes under once it has had nobody to throw at for LOSE. A throw is over this long after it starts.
+	LOOK_EVERY = 0.3,
+	THROW_SPREAD = 0.35,
+	LOSE = 1.6,
+	THROW_OVER = 1.8,
 	-- Under this long with nobody caught, it comes up on the first roomy floor; past LAST_UNDER, on any.
 	MAX_UNDER = 6.2,
 	LAST_UNDER = 7,
@@ -101,6 +112,11 @@ type TWorm = {
 	IsNarrow: boolean,
 	-- It is one of the MOST_ON that go at their target, until it goes under again.
 	HasTurn: boolean,
+	-- It came up to throw: when it last had its target in range, looks for them next and may throw next.
+	Stands: boolean,
+	SeenAt: number,
+	LookAt: number,
+	ThrowAt: number,
 }
 
 local worms: { [any]: TWorm } = {}
@@ -180,17 +196,28 @@ local function isTaken(attack: TData.TEnemyAttack, center: vector, yaw: number, 
 	return false
 end
 
--- How many worms are after target `id`, and how many of those are going at them.
-local function countOn(id: number): (number, number)
-	local after, at = 0, 0
+-- How many worms are after target `id`.
+local function countAfter(id: number): number
+	local after = 0
 	for _, worm in worms do
-		if worm.Target ~= id then continue end
-		after += 1
-		if not worm.HasTurn then continue end
-		at += 1
+		if worm.Target == id then
+			after += 1
+		end
 	end
 
-	return after, at
+	return after
+end
+
+-- How many dig at somebody now, whoever it is.
+local function countDigging(): number
+	local digging = 0
+	for _, worm in worms do
+		if worm.HasTurn then
+			digging += 1
+		end
+	end
+
+	return digging
 end
 
 -- Whom a worm with its head at `head` goes after: the lure that reaches it, else the nearest by path, the fewer worms
@@ -202,7 +229,7 @@ local function pickTarget(head: vector): number?
 	local bestScore = math.huge
 	for id, feet in EnemyMovementService.Feet() do
 		if EnemyMovementService.HasLure(id) then continue end
-		local score = (pathTo(id, head) or Shared.FlatDistance(feet, head) * 3) * (1 + 0.3 * (countOn(id)))
+		local score = (pathTo(id, head) or Shared.FlatDistance(feet, head) * 3) * (1 + 0.3 * countAfter(id))
 		if score >= bestScore then continue end
 		best, bestScore = id, score
 	end
@@ -252,12 +279,15 @@ local function goUnder(entity: any, worm: TWorm, now: number)
 	worm.Target = pickTarget(at)
 	worm.Blows = 0
 	worm.HasTurn = false
+	worm.Stands = false
 end
 
--- The rock boils at `spot`, its trail darting there: it comes up as its circle lands.
+-- The rock boils at `spot`, its trail (if it has one) darting there: it comes up as its circle lands.
 local function boil(entity: any, worm: TWorm, spot: vector, now: number)
-	sendLeg(entity, worm, now)
-	EnemiesService.Act(entity, ECreatureActs.WormTrail, worm.Head, spot, wormTune.DART_SECONDS, 0, true)
+	if worm.HasTurn then
+		sendLeg(entity, worm, now)
+		EnemiesService.Act(entity, ECreatureActs.WormTrail, worm.Head, spot, wormTune.DART_SECONDS, 0, true)
+	end
 	worm.Head = spot
 	EnemyWorld:set(entity, Components.Position, spot)
 
@@ -269,7 +299,14 @@ local function boil(entity: any, worm: TWorm, spot: vector, now: number)
 	worm.IsNarrow = not isRoomy(spot)
 end
 
--- Whether it comes up now, and it does: under its target once near enough, or wherever it is once its time is up.
+-- Whether one at `spot` could throw at somebody standing at `feet`.
+local function canThrow(spot: vector, feet: vector): boolean
+	local mouth = spot + vector.create(0, Tune.MOUTH_UP, 0)
+	return Shared.CanSee(mouth, feet + vector.create(0, 3, 0), 1)
+end
+
+-- Whether it comes up now, and it does: under its target once near enough, out of their reach to throw at them when it is not
+-- its turn, or wherever it is once its time is up.
 local function tryBoil(entity: any, worm: TWorm, id: number?, feet: vector?, now: number): boolean
 	local head = worm.Head
 	local under = now - worm.Since
@@ -285,11 +322,20 @@ local function tryBoil(entity: any, worm: TWorm, id: number?, feet: vector?, now
 		end
 	end
 
-	if under < Tune.MAX_UNDER then return false end
 	local floor = Shared.FloorAt(head) or head
+	if id and feet and not worm.HasTurn and under >= Tune.MIN_UNDER then
+		local away = Shared.FlatDistance(feet, floor)
+		local isApart = away >= Tune.STAND_LEAST and away <= Tune.STAND_MOST
+		if isApart and isRoomy(floor) and not isTaken(burst, floor, 0, floor) and canThrow(floor, feet) then
+			worm.Stands = true
+			boil(entity, worm, floor, now)
+			return true
+		end
+	end
+	if under < Tune.MAX_UNDER then return false end
 	if under < Tune.LAST_UNDER and (not isRoomy(floor) or isTaken(burst, floor, 0, floor)) then return false end
-	worm.HasTurn = false
 	boil(entity, worm, floor, now)
+	worm.HasTurn = false
 	return true
 end
 
@@ -308,7 +354,12 @@ local function hunt(entity: any, worm: TWorm, now: number)
 	if not feet or not Shared.FloorAt(feet) then
 		worm.HasTurn = false
 	elseif id and not worm.HasTurn then
-		worm.HasTurn = select(2, countOn(id)) < Tune.MOST_ON
+		worm.HasTurn = countDigging() < Tune.MOST_ON
+		-- Its trail starts where it is now: it had none.
+		if worm.HasTurn then
+			worm.LegFrom = worm.Head
+			worm.LegAt = now
+		end
 	end
 	if tryBoil(entity, worm, id, feet, now) then return end
 	-- Nobody to go after: it lies still until its time under is up.
@@ -339,7 +390,7 @@ local function hunt(entity: any, worm: TWorm, now: number)
 		worm.Head = to
 		EnemyWorld:set(entity, Components.Position, to)
 	end
-	if now - worm.LegAt >= wormTune.LEG_SECONDS then sendLeg(entity, worm, now) end
+	if worm.HasTurn and now - worm.LegAt >= wormTune.LEG_SECONDS then sendLeg(entity, worm, now) end
 end
 
 -- Up through the floor (its Spawn clip, which breaks it as the circle lands): the same body, back in everybody's reach.
@@ -449,6 +500,36 @@ local function strike(entity: any, worm: TWorm, now: number): boolean
 	return true
 end
 
+-- Up to throw, with nobody in reach of its jaws: its target looked for every LOOK_EVERY, and a rock thrown where they are going
+-- once it may. Returns whether it stays up.
+local function standAndThrow(entity: any, worm: TWorm, now: number): boolean
+	if now < worm.LookAt then return true end
+	worm.LookAt = now + Tune.LOOK_EVERY
+	local id = worm.Target
+	local feet = if id then EnemyMovementService.Feet()[id] else nil
+	local attack = attackOf(entity, wormTune.THROW)
+	local away = if feet then Shared.FlatDistance(feet, worm.Head) else math.huge
+	if not id or not feet or away > attack.Range or not canThrow(worm.Head, feet) then
+		return now - worm.SeenAt < Tune.LOSE
+	end
+	worm.SeenAt = now
+	local floor = Shared.FloorAt(feet)
+	if now < worm.ThrowAt or not floor then return true end
+	local spot = aimAt(id, floor, attack.Delay)
+	if isTaken(attack, spot, 0, feet) then return true end
+
+	worm.Yaw = flatYaw(worm.Head, spot)
+	EnemyWorld:set(entity, Components.Yaw, worm.Yaw)
+	EnemiesService.SignalAttackStarted(entity, wormTune.THROW)
+	EnemyAttacksService.Telegraph(entity, attack, spot, 0, attack.Delay)
+	worm.ThrowAt = now + attack.Delay + attack.Cooldown * random:NextNumber(1, 1 + Tune.THROW_SPREAD)
+	worm.State = EState.Striking
+	worm.Since = now
+	worm.Beat = 0
+	worm.Index = wormTune.THROW
+	return true
+end
+
 -- Its jaws in the floor (or out of it): what a gun hits of it, and how much more a blow does.
 local function setStuck(entity: any, isStuck: boolean)
 	setAimPieces(entity, if isStuck then wormTune.STUCK else nil)
@@ -474,18 +555,31 @@ local function stepUp(entity: any, worm: TWorm, now: number, dt: number)
 		if t < Tune.READY_AT then return end
 		worm.State = EState.Waiting
 		worm.Since = now
+		worm.SeenAt = now
 	elseif state == EState.Waiting then
 		local most = if worm.IsNarrow then 1 else Tune.MOST_BLOWS
-		if worm.Blows >= most or t >= Tune.WAIT then
+		local isOver = if worm.Stands then worm.Blows >= most else worm.Blows >= most or t >= Tune.WAIT
+		if isOver then
 			sink(entity, worm, now)
 			return
 		end
 		if strike(entity, worm, now) then return end
+		if worm.Stands and not standAndThrow(entity, worm, now) then
+			sink(entity, worm, now)
+			return
+		end
+		if worm.State ~= EState.Waiting then return end
 		local feet = inReach(entity, worm)
 		if not feet then return end
 		worm.Yaw = turned(worm.Yaw, flatYaw(worm.Head, feet), math.rad(Tune.UP_TURN) * dt)
 		EnemyWorld:set(entity, Components.Yaw, worm.Yaw)
 	elseif state == EState.Striking then
+		if worm.Index == wormTune.THROW then
+			if t < Tune.THROW_OVER then return end
+			worm.State = EState.Waiting
+			worm.Since = now
+			return
+		end
 		local attack = attackOf(entity, worm.Index)
 		local isStrike = worm.Index == wormTune.STRIKE
 		if worm.Beat == 0 and t >= attack.Delay then
@@ -500,6 +594,7 @@ local function stepUp(entity: any, worm: TWorm, now: number, dt: number)
 		if t < (if isStrike then Tune.STRIKE_OVER else attack.Delay + Tune.LUNGE_OVER) then return end
 		worm.State = EState.Waiting
 		worm.Since = now
+		worm.SeenAt = now
 	elseif t >= wormTune.SINK_LENGTH then
 		goUnder(entity, worm, now)
 	end
@@ -527,6 +622,10 @@ local RockWorm: Types.TCreatureKind = {
 			Side = if random:NextNumber() < 0.5 then 1 else -1,
 			IsNarrow = false,
 			HasTurn = false,
+			Stands = false,
+			SeenAt = 0,
+			LookAt = 0,
+			ThrowAt = 0,
 		}
 		-- What it hunts at is its kind's: the crowd's update walks it nowhere.
 		EnemyWorld:set(entity, Components.MovementSpeed, 0)
@@ -542,10 +641,13 @@ local RockWorm: Types.TCreatureKind = {
 		if not worm then return end
 		worms[entity] = nil
 		Shared.SetHitShare(entity, Tune.HIT_SOURCE, nil)
-		-- Killed under the floor (a nuke), nothing is left to come up through its circle.
-		if worm.State == EState.Boiling or worm.State == EState.Rising and worm.Beat == 0 then
-			EnemyAttacksService.Drop(entity)
-		end
+		-- Killed under the floor (a nuke), nothing is left to come up through its circle; killed with a rock still in its jaws,
+		-- nothing flies.
+		local isUnborn = worm.State == EState.Boiling or worm.State == EState.Rising and worm.Beat == 0
+		local throw = attackOf(entity, wormTune.THROW)
+		local letsGoAt = throw.Delay * (throw.ThrowShare :: number)
+		local isHeld = worm.State == EState.Striking and worm.Index == wormTune.THROW
+		if isUnborn or isHeld and TimeCore.EnemyClock - worm.Since < letsGoAt then EnemyAttacksService.Drop(entity) end
 	end,
 	Step = function(now: number, dt: number)
 		for entity, worm in worms do

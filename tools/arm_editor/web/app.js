@@ -13,7 +13,7 @@ const KEPT = "arm-editor"; // localStorage
 const START = "python3 tools/arm_editor/start.py";
 // What a hold may have that the game's THoldShape has not (README.md); nought when missing.
 const NOUGHTS = ["LeftAhead", "RightSide", "RightDrop", "RightAhead", "RightRoll", "LeftRoll", "Tilt", "Stand"];
-const NOT_IN_GAME = ["LeftAhead", "RightSide", "RightAhead", "RightRoll", "LeftArm", "ScopeDrop"];
+const NOT_IN_GAME = ["LeftArm"];
 
 let tune = {}, home = "";
 const seen = JSON.parse(localStorage.getItem(`${KEPT}-look`) ?? "{}");
@@ -60,7 +60,7 @@ function entry(name) {
 	if (!changes) return null;
 	const hold = Object.fromEntries(Object.entries({ ...weapon.hold, ...changes }).map(([k, v]) => [k, rounded(v, 6)]));
 	const still = pose(weapon, hold, 0, tune), aimed = pose(weapon, hold, 1, tune);
-	const newFields = Object.keys(changes).filter((k) => NOT_IN_GAME.includes(k) || (k === "Arm" && !hold.Fist) || (weapon.isPosed && /Side|Drop/.test(k)));
+	const newFields = Object.keys(changes).filter((k) => NOT_IN_GAME.includes(k) || (k === "Arm" && !hold.Fist) || (weapon.isPosed && /^Left(Side|Drop|Ahead)$/.test(k)));
 	const points = Object.fromEntries(SIDES.map((side) => {
 		const arm = still[side], inGun = sub(weapon.grips[side], ["Side", "Drop", "Ahead"].map((k) => hold[side + k] ?? 0));
 		return [side, {

@@ -193,6 +193,8 @@ export type Server_Admin_Held = { Key: string, Count: number }
 export type Server_Abuse_Start = { Kind: number, Seconds: number, By: string, ById: number, Amount: number, Players: { number }, IsLate: boolean }
 export type Server_Emotes_Player_Type = Player
 export type Server_Emotes_Vec_Type = Vector3
+export type Server_SpecialMelee_CharacterInstanceId_Type = number
+export type Server_SpecialMelee_Vec_Type = Vector3
 export type Client_Index_DataId_Type = number
 export type Client_Classes_DataId_Type = number
 export type Client_Mutation_DataId_Type = number
@@ -329,6 +331,12 @@ return {
 			},
 		},
 		Squad = {
+		},
+		SpecialMelee = {
+			CharacterInstanceId = {
+			},
+			Vec = {
+			},
 		},
 	},
 	Client = {

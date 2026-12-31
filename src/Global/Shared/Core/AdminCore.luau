@@ -881,6 +881,7 @@ local TRICKS = table.freeze({
 	Service = { Word = "goober", About = "Throws you what you need now." },
 	CrystalPull = { Word = "crystals", About = "Pulls its crystals home now." },
 	Hatch = { Word = "hatch", About = "Fills it: the spiderlings hatch." },
+	WarCall = { Word = "horn", About = "Fills it: it blows with a monster near." },
 }) :: { [string]: { Word: string, About: string } }
 
 -- The worn pieces' tricks, each set off on whoever presses: in a match, or in the lobby's shooting range.
@@ -939,7 +940,7 @@ local function tryOut(): TSection
 			{
 				Id = "Tutorial",
 				Name = "TUTORIAL",
-				About = "Plays the tutorial again. Your Revolver and your Decoy's levels go back to a new player's; its results alone change nothing.",
+				About = "Plays the tutorial again. Your Revolver, your Decoy's levels and your daily rewards go back to a new player's; its results alone change nothing.",
 				Verb = "PLAY",
 				Icon = EIcons.PlayCrest,
 				Accent = "Green",

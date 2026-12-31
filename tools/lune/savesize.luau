@@ -172,6 +172,7 @@ local function fullest(times: number, codes: number): { [string]: any }
 	end
 	local stay =
 		{ At = AT, Place = "Tutorial", Seconds = 99999, Log = {}, Skipped = 999, Device = "Computer 65535x65535" }
+	stay.Fps = string.rep("9", VisitsCore.Limits.FPS_CHARS)
 	for line = 1, VisitsCore.Limits.MAX_LINES do
 		VisitsCore.Add(stay, line * 60, string.rep("W", 200))
 	end
@@ -335,6 +336,7 @@ local function fullest(times: number, codes: number): { [string]: any }
 			MusicVolume = 100,
 			SoundEffectsVolume = 100,
 			MenuSoundsVolume = 100,
+			FieldOfView = 100,
 			IsCameraShakeReduced = false,
 			IsDragFireToAim = false,
 			ShouldShowDamageNumbers = false,

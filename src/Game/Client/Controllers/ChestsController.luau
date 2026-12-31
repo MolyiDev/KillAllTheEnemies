@@ -88,6 +88,9 @@ local Tune = table.freeze({
 	POP_PUNCH_SECONDS = 0.35,
 	-- A ward's push throwing the crowd off a chest.
 	WARD_SHAKE = 0.6,
+	-- With this player out of its prompt's reach a chest stands still, its light a steady column (the user, 2026-12-31), this
+	-- long after the last thing it did.
+	REST_AFTER = 2.5,
 	-- Its tag shows while this player stands within TAG_NEAR studs of it (flat): farther than its prompt reaches
 	-- (ChestsCore's REACH), so a buy is weighed on the way. It stands TAG_REACH_OVER studs (the Wooden Chest's round
 	-- reach, grown with a bigger chest) up the screen from the chest's middle. Its words TAG_TEXT px (the seconds
@@ -179,6 +182,8 @@ type TShown = {
 	-- Which of its nudge's knocks is heard next (past the last: none due) and the clock its nudge started at.
 	KnockNext: number,
 	NudgeFrom: number,
+	-- When it last did anything (Tune.REST_AFTER).
+	StirredAt: number,
 	-- Clock its rarity's build sound starts at (nil: none due).
 	BuildAt: number?,
 	-- Whether its tag is shown (this player near), and whether it is for anyone to open still.
@@ -541,8 +546,8 @@ end
 
 -- Waiting to be opened: a nudge now and then, its last seconds warned, its price and whether this player can pay it,
 -- and a refused press's flash.
-local function stepWaiting(chest: TShown, clock: number)
-	if chest.IsRaised and clock >= chest.NudgeAt then
+local function stepWaiting(chest: TShown, clock: number, isStill: boolean)
+	if chest.IsRaised and not isStill and clock >= chest.NudgeAt then
 		chest.NudgeAt = clock + random:NextNumber(Tune.NUDGE_MIN, Tune.NUDGE_MAX)
 		huntPieces.Nudge(chest.Piece, clock)
 		chest.NudgeFrom = clock
@@ -613,10 +618,21 @@ local function stepTag(chest: TShown, root: BasePart?)
 	tag.Gui.Enabled = isEnabled
 end
 
+-- Whether `chest` stands with nothing to do: up, nobody's yet, not in its last seconds and this player (at `root`) out of its
+-- prompt's reach, a moment after it last was otherwise.
+local function isAtRest(chest: TShown, clock: number, root: BasePart?): boolean
+	local isWaiting = chest.IsRaised and not chest.Opener and not chest.IsGone and not chest.IsWarned
+	local away = if root then root.Position - chest.Feet else nil
+	local isReached = away ~= nil and away:Dot(away) <= ChestsCore.REACH * ChestsCore.REACH
+	if not isWaiting or isReached then chest.StirredAt = clock end
+	return clock - math.max(chest.StirredAt, chest.NudgeFrom) > Tune.REST_AFTER
+end
+
 -- One frame of `chest` in `view`, this player at `root`. Returns false once it is gone (its owner lets it go).
 local function stepChest(chest: TShown, dt: number, view: chestBeam.TView, root: BasePart?): boolean
 	local clock = chestClock
-	local isStanding, isLanding = chestBeam.Step(chest.Beam, clock, dt, view)
+	local isStill = isAtRest(chest, clock, root)
+	local isStanding, isLanding = chestBeam.Step(chest.Beam, clock, dt, view, isStill)
 	if isLanding then
 		huntPieces.Raise(chest.Piece, false)
 		chest.IsRaised = true
@@ -629,7 +645,7 @@ local function stepChest(chest: TShown, dt: number, view: chestBeam.TView, root:
 
 	local popsAt = chest.PopsAt
 	if popsAt and not chest.IsPopped and clock >= popsAt then pop(chest) end
-	if not chest.Opener and not chest.IsGone then stepWaiting(chest, clock) end
+	if not chest.Opener and not chest.IsGone then stepWaiting(chest, clock, isStill) end
 	-- Its rarity's build under its rattle, timed so its beat lands on the pop (chestFx's BuildCue).
 	local buildAt = chest.BuildAt
 	if buildAt and clock >= buildAt then
@@ -637,6 +653,7 @@ local function stepChest(chest: TShown, dt: number, view: chestBeam.TView, root:
 		play(EVENTS, huntPieces.GradeOf(chest.Piece).BuildCue, mouthOf(chest))
 	end
 	stepTag(chest, root)
+	if isStill then return true end
 
 	local isPiece, isSinkStart = huntPieces.StepChest(chest.Piece, clock, dt)
 	if isSinkStart then play(EVENTS, "HuntChestSink", chest.Feet) end
@@ -690,6 +707,7 @@ ServerNetworkChests.ChestPlaced.On(
 			BuildAt = nil,
 			KnockNext = #huntPieces.NUDGE_LANDS + 1,
 			NudgeFrom = 0,
+			StirredAt = chestClock,
 			IsUp = true,
 			FlashUntil = 0,
 			Tag = nil :: any,

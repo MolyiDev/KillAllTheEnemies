@@ -118,9 +118,20 @@ local GUN_EXTRAS = table.freeze({
 	FreezeRay = { Sounds = { "Freeze" } },
 	FrogLauncher = { Models = { "LeapFrog", "LeapFrogBull" }, Effects = { "FrogFx" }, Sounds = { "Frog" } },
 	HarpoonGun = { Effects = { "HarpoonFx" } },
+	KnightSword = { Effects = { "KnightSwordFx" } },
+	Mace = { Effects = { "MaceFx" } },
 	PoisonFlask = { Effects = { "FlaskFx" } },
 	SharkLauncher = { Models = { "SwimShark", "SwimSharkBlack" }, Effects = { "SharkFx" }, Sounds = { "Shark" } },
 	SkullStaff = { Models = { "FlamingSkull" }, Effects = { "SkullFx" } },
+	Spear = { Effects = { "SpearFx" } },
+	YoYo = { Effects = { "YoYoFx" } },
+	BoxingGloves = { Effects = { "BoxingGlovesFx" } },
+	FryingPan = { Effects = { "FryingPanFx" } },
+	Katana = { Effects = { "KatanaFx" } },
+	Vacuum = { Effects = { "VacuumFx" } },
+	LawnMower = { Effects = { "LawnMowerFx" } },
+	Jackhammer = { Effects = { "JackhammerFx" } },
+	Scythe = { Effects = { "ScytheFx" } },
 } :: { [string]: TGunExtra })
 
 -- Sounds fetched ahead (hearOnce): this many asked for a frame (about 70 us each on a PC) and this many in flight,
@@ -725,6 +736,7 @@ local TRICK_EXTRAS = table.freeze({
 	Service = { Sounds = "Goober", Effects = { "GooberFx" }, Drawn = "MiniGooberGoods" },
 	CrystalPull = { Sounds = "CrystalHeart", Effects = {}, Drawn = "HeartCrystals" },
 	Hatch = { Sounds = "EggSac", Effects = {}, Drawn = "Hatchling" },
+	WarCall = { Sounds = "WarHorn", Effects = { "WarHornFx" } },
 } :: { [string]: TTrickExtra })
 
 -- PreloadAsync alone does not ready a model: it skips SurfaceAppearance (every model of ours is textured by one), and

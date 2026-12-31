@@ -1728,7 +1728,7 @@ else can bring one: their data is `Enabled = false`). Each design is `Assets/mod
   dry floor from 20 to 70 studs by `DeepService.DryFor`, looked at once as he stands (4 turns a step), and everybody it would strike
   has 0.4 s to spare to one. With no such pair the ring is not told and does not come. Real floors: `giant.luau` with
   `FIELD=.../field/<Map>_2.json`.
-- **Whatever of his stands between the eye and the player is seen through** (`coreLava/Engine/Sight`'s limbs, stepped by `Giant`): his arms are meshes of
+- **Whatever of his stands between the eye and the player is seen through** (`coreLava/Engine/Sight`'s limbs, stepped by `Giant`; **to be taken out, the user's word: PlanDeep.md section 10, the code for it waits in the overlay**): his arms are meshes of
   their own (`BoneArmL`, `CrystalArmR`..., split by `rig_fbx.py`), so an arm goes alone, his trunk alone, a loose hand alone, each found by the boxes of its
   bones (`GiantBoxes`, written by `boxes.py`: run both again for a new shape). A write rebuilds his whole cluster (0.5 ms an arm, 1.0 ms all of him on
   this PC), so it is one step to `Sight.CLEAR`, held 0.3 s at least; a hand that cages somebody only to `Sight.COVER`: its fingers are shot at.
@@ -1846,8 +1846,10 @@ clock (`EnemiesService.BindCreatures`, `EnemyMovementService.BindOwnMoves`: both
 - **State and acts**: `EnemiesService.SetState(entity, 0 to 255)` is sent at once (`Enemies.Acted`, act State) and again in `Enemies.Added`'s form to whoever is
   shown the body later; `EnemiesService.Act` is a moment. One event for all of it (it took the old `Burrowed`'s id).
 - **Under the floor** (the Rock Worm): `Tags.Submerged`, out of the hash, immune, moved by its own kind down the player's flowfield; never more than 7.5 s, two
-  at a player, never a plug in a narrow way (`Shared.SetPassable`).
-- **The eggs** (the Nest Walker) are bodies of their own riding it (`NestEgg`: scenery, a prop, cursed), so every gun and blast finds one by itself.
+  digging at a time on the whole map, never a plug in a narrow way (`Shared.SetPassable`). The rest hunt with no trail over them, come up 22 to 36 studs off where
+  their mouth sees the player and throw rocks (`wormTune.THROW`) until that player is out of range.
+- **The eggs** (the Nest Walker) on its back are its model's. It throws one toward the nearest player every 7 s, four in its life (`ECreatureActs.EggThrown`), and
+  three Cave Scorpions leap out; one not open yet goes with it when it dies. Its egg and the worm's rock are one kept part each on an arc (`Client/Utils/lobbedBlock`).
 - **The drag** (the Bent Miner) is laid on by the player's own client in small steps, never `Bosses.Knocked`, which would put them in freefall each heave.
 - **Fewer at once**: `TEnemy.MostAlive` through `EnemiesService.Room`, asked by the waves' draws and the crystals mission's.
 
@@ -1899,12 +1901,13 @@ weapon.
   with `Muzzle` and `Port` attachments. A new gun model: Models.md section 20 (a pack gun: one entry in
   `GunSources/BlockyPack/guns.py`), 18 and 21 (a new gun in the pack's style), 19 (the hand-painted pack).
 - **A skin** is the gun's own record with another model's look (`TGun.Skins`, `GunsCore.Look`; owned and picked per
-  player in `TProfile.Loadout.SkinsOwned` and `Skins`, on the weapons screen's skin strip): the Heavy Minigun is the
-  Starter Minigun's "Stylized". Its Tool is named `<gun> (<skin>)` so clients find its grips and kit
+  player in `TProfile.Loadout.SkinsOwned` and `Skins`, on the weapons screen's skin strip). Only the donors' gold is one
+  today: the Minigun's "Stylized" (the Heavy Minigun) was taken out on 2026-12-30. Its Tool is named `<gun> (<skin>)` so clients find its grips and kit
   (`GunsCore.FromToolName`), and its own `FlashOffset` and `CasingPort` say where its flash sits and its casing leaves.
 - **Effects and sounds from data**: `gunFx.KitFor` (VFX.md 46) works a gun's effects out of its data. Every gun's shot
   is its `TGun.Sound` bag under `Sounds.Guns`; a spell plays none of it: its own controller plays its sounds
-  (`EyeBookController` and `eyeBookFx`, `Sounds.Guns.EyeBook`). A player's area blow is dealt a little past and ahead of
+  (`EyeBookController` and `eyeBookFx`, `Sounds.Guns.EyeBook`). The book's eye is alive in every copy of it: whoever stands
+  one that is not a held Tool calls `shownBooks.Track(model)` (`GlobalClient/Utils`, by the PlayerScripts path). A player's area blow is dealt a little past and ahead of
   what is drawn (the Boombox's `BoomboxCore.Tune.GRACE`, VFX.md 30).
 - **Spells and posed tools.** A gun that fires no bullet names its spell (`TGun.Spell`): its shots are dealt by
   `WeaponService/Spells/<name>` (one module a `TGunSpell`, the Eye Book's `Eye`, the Spatula's swing `Smack`), drawn by
@@ -1912,6 +1915,18 @@ weapon.
   over a body an eye already up will burst on (`WeaponController`'s `spellPoint`; the balance tool aims the same,
   Balance.md section 3). A tool that poses itself (the book, the Spatula) is drawn in first person by
   `ViewmodelController` through its hold's Poser (`Posers`), never a view of its own (Viewmodel.md sections 4 and 11).
+- **The plain melee weapons** (Hold and Spell `"Swing"`: the Knight Sword, the Mace, the Spear; 2026-12-30). A weapon is DATA (`TGun.Swing`: its Shape `Arc`, `Circle` or `Line`, Reach, Width, HitAfter), a spec of keys
+  (`Client/Utils/meleeKinds/<ModelName>`, played by `meleeMotion`: both views, the hold, the view's kick, its sounds' times) and a kit (`Client/Utils/meleeFx/<ModelName>`, one instance a holder: `New`, `Swing`, `Blow`, `Bite`, `Step`, `Destroy`,
+  and `EndFrame` once a frame; templates `Effects.<ModelName>Fx`). `MeleeCore` says who is hit and when (`At`), for the server (`Spells/Swing`), the range and the client alike; `MeleeController` holds, swings, draws and sounds them, and
+  holds the swing a moment on a body (`Feel.Stop`). **A blow lands where its holder stands and faces THEN, never where they pressed** (`MeleeCore.Stand`, both sides; the Double Axe's slam too: at a walk of 22 the Mace's
+  0.42 s left it 9 studs behind). The server's copy of a walking player trails 0.14 s at any ping, so it strikes from `GlobalServer/Utils/strikeStand` (feet, way and head; measured: within 2 studs of the player's own screen at 0 and at 400 ms there and back). First person's shoulders move with the chest (a Poser's fourth and fifth values); the body's step, tilt and stride go through `BodyPoseController.AddSwing`, which any number of controllers can join;
+  the view is thrown by `viewPunch.Blow`. **A new one**: its data, a spec, a kit, `KINDS` in `MeleeController`, `OWN_HOLDS`, `warmAssets.GUN_EXTRAS`, `LoanerCore.ROWS`, `ShardsCore.GUN_KINDS`, its model's way (PackRemade/NIGHT.md), sounds in `Sounds.Guns.<ModelName>`.
+- **The special melee weapons** (Hold and Spell `"Special"`: the Yo-Yo, the Boxing Gloves, the Frying Pan, the Katana, the Vacuum, the Lawn Mower, the Jackhammer, the Scythe; 2026-12-30). Each has a RULE of its own,
+  `GlobalShared/Core/MeleeRules/<ModelName>` (`Cast`, `Step`, `Reach`, `Wait`, on the bodies `MeleeField` hands it), and that one file deals it everywhere: the match (`Spells/Special`), the range (`rangeSpecials`), and the tools (`tools/lune/specials.luau`
+  for `crowd` and `score`; `specials_server.luau` plays each on the real service). What a rule must show goes out as `SpecialMelee.Told` (the Meta network: the match's own is full). The client: `SpecialMeleeController` over `meleeKinds/<ModelName>` (the hold, the
+  pieces, the sounds' times, its loops) with a `...Motion` module for how it moves, and `meleeFx/<ModelName>` on `Effects.<ModelName>Fx`. How a body it kills leaves is the weapon's to say (`launches.Ask`: thrown, burst on the spot, swallowed), and one that hurts many
+  times a second throws no hit bricks (`launches.IsQuiet`). A big move is asked for by the client (`WeaponController.SpecialAsks`) and granted by the rule on its own count. A loop starts at a random place in itself (`Beat`: on one of its beats); takes that are steps
+  (the Scythe's cells) say `Steps`. **A new one**: its rule, spec, motion, kit and data, `PIECES` in `GunsCore` for its moving parts, and the plain ones' list above. The sources, films and notes: `Assets/effects/melee/specials/`.
 - **Melee.** A melee weapon (Hold "Melee", the Spatula) has a `Tip`, not a Muzzle, and poses itself
   (`SpatulaController`, `ViewmodelController.Posers`); the bodies it kills fly the server's flights through
   `Client/Utils/launches` (Models.md 26, VFX.md 52). Its first person is keyed on the screen on the swing's own clock,
@@ -2227,8 +2242,15 @@ boss's look and rarity, with no bonus (Balance.md 11). Console:
   the locker's every change sent as `Equipment.Dress` and checked by `CanWear`; `Equipment.Looks` answers with what is
   owned, worn, painted and saved as outfits.
 - **The Animal Box's looks** (`TCosmetic.Animal`, `GlobalClient/Utils/animalBox`; models `Models.AnimalBox`, templates `Effects.AnimalBox`, sounds `Sounds.Cosmetics.<look>`): each body read once a frame, each look's motion
-  (`Motions/`) moving its own joints (`Rig`, a Motor6D a part). A blow, a coin and a boss are told to it (`Cue`, `SetBoss`). The Ghost Fox, the Turtle Surf and the Snake Body are movements: their motion lays the whole
-  body out, handed to `BodyPoseController` as a seat (`AbilityController/Movements/AnimalRides`). How one is sent up again: `Assets/models/CosmeticBoxes/AnimalBox/README.md`, "In the game".
+  (`Motions/`) moving its own joints (`Rig`, a Motor6D a part). A blow, a coin and a boss are told to it (`Cue`, `SetBoss`). The Ghost Fox, the Turtle Surf, the Snake Body and the Mine Cart are movements: their motion lays the whole
+  body out, handed to `BodyPoseController` as a seat (`AbilityController/Movements/AnimalRides`). A motion whose hands hold its ride (`Motion.LaysArms`: the cart's) gives its
+  whole arms (`TSeatPose.Arms`, laid by `Aim.Lay`) in place of a hand's spot (`Aim.Grip`), and its trunk goes round with the ride while they are on it. How one is sent up again: `Assets/models/CosmeticBoxes/AnimalBox/README.md`, "In the game".
+- **A ride is seen in first person, with its rider's legs and never the torso** (the user, 2026-12-30; `GlobalClient/Utils/ownRide`, which alone decides what shows: the ride's code, the worn pieces and the legs' pose ask it).
+  The camera does not follow a ride's rise, so its own view damps it (`OWN`: a line a ride, `Steady`, `Move`, `Ducks`...; nobody else's screen changes): level, the crosshair is always clear. A new ride needs `Ride = "<Name>"` in its seat
+  pose and a line in `OWN`, tuned with `Assets/effects/firstperson_rides/` (`film.sh`, `measure.sh`, `third.sh`). **A seat belongs to the ride that has it**: one that goes lets it be when `rideFx.IsRidden` or `animalBox.IsRidden` (Toad
+  or Broom to Turtle left the body unseated, and unseen in first person: played in the Lobby through every change). **The PlayerModule hides the whole
+  character again every frame in full first person** (`TransparencyController`), so what stays shown is put back by a render step right after its own (`keepLegs`, Camera + 2), never from a hook that may run before it: the legs were gone
+  for a frame several times a second, and no offline film shows it. A pause keeps a ride (`animalBox.IsStopped`), and what is worn on limbs a ride stands in for goes with them (`showLimbs`: boots beside the snake).
 - **ADJUST** moves a Head or Extra look (`EquipmentCore.ADJUSTS`, the weld's C0 past its attachment and its size;
   `equipmentPieces.Attach`), saved by look, with the STYLE PASS (Paint and ADJUST, below). Up to nine **outfits** (`TEquipmentSave.Outfits`, never the class): one slot
   free, the rest bought one at a time with one developer product (`EProducts.OutfitSlot`,
@@ -2880,7 +2902,9 @@ the design; Models.md 100 the model; Animations.md 57 the clips.
   body sits first and gets up in the same blend, the door never shut. Out again, the body is held in the copy's pose until
   it takes its place and leaves that pose blended (`Riders.Return`). The view leaves from where it is, at rest
   (`SEAT_GLIDE`). **After any change to it run `tools/ree/podwalk.sh`** (a player's own screen and a teammate's, twelve starts).
-- **`Riders`**: a copy of the body with its root in the seat and an Animator playing `podClips`. **A clip that does
+- **`Riders`**: a copy of the body with its root in the seat and an Animator playing `podClips`. **The real body is hidden
+  again every frame** (`Riders.KeepHidden`): the PlayerModule's `TransparencyController` writes a hidden body's parts back, and one hidden
+  once was left sitting over the hole its pod had drilled (podwalk.sh checks it). **A clip that does
   not loop is kept on its own clock** (`ClipAt`): an animation that arrives late is caught up, never played from its
   start behind its beat (the first take walked out half a second late), and is held on its last pose. **The real
   body is held (`BodyPoseController.Hold`) while its copy stands in**, so a glide, the Stampede or a mount's seat eases
@@ -3590,10 +3614,13 @@ UI.md, "Kill All The Monsters: ACHIEVEMENTS"; Balance.md section 17).
 Gems once, and all four the SCAR, which no other way gives (`TGun.IsFreeReward`: its weapons slab reads FREE REWARD
 and opens the screen).
 
-- Roblox lets a game check only the group (on the server, from a fresh list of groups: `IsInGroupAsync` keeps its first
-  answer). The like is done as other games do it: its first press is written down (`FreeRewardsCore.LIKE_ASKED_KEY`)
-  and its claim opens only in a later visit (leave, like, come back); the favorite and notifications are Roblox's own
-  prompts answering on the client.
+- Roblox lets a server check the group (from a fresh list of groups: `IsInGroupAsync` keeps its first answer) and the
+  notifications (Open Cloud's `notification-opt-in`, with the experience secret `NOTIFY_READ_KEY`, scope
+  `user.user-notification:read`, and HTTP requests allowed). On = paid at once. Off or no answer (no key, HTTP off, an
+  outage) = asked for (`FreeRewardsCore.ASKED_KEYS`) and paid in a later visit, so under-13s, who get no prompt, still
+  reach the SCAR. `CanPromptOptInAsync` is never proof: it is also false for 30 days after the prompt was closed. The like is done as other games do it: its first press is written down (`ASKED_KEYS` too)
+  and its claim opens only in a later visit (leave, like, come back); nothing documented lets a game check one (looked up
+  2026-12-30). The favorite is Roblox's own prompt answering on the client: no server check either.
 - Opened by the plaza's gift (`Workspace.Lobby.Map.Extra.FreeRewards`, a pressed prompt, built by
   `tools/lobby/free_rewards_pad.luau` in the lobby and the AFK place) through `swapTo`. The gift is
   `Assets/models/Lobby/FreeRewards/Gift.bbmodel` (`make_gift.py`; `export.py`, `to_fbx.py`, `upload.py` beside it, the
@@ -4064,7 +4091,7 @@ CLAUDE.md keeps the short rules; this is the lore behind them.
   the game's either. A server probe that must read or wrap the game's own modules (a profile, a service's function) is a
   `Script` parented into `ServerScriptService` of the running playtest with its `Source` set (it requires the same
   copies), triggered from `execute_luau` through a BindableEvent in `ServerStorage`, printing tagged lines; it lives
-  only in the playtest. Instance reads and network fires work from `execute_luau` as they are. `execute_luau` runs on
+  only in the playtest (`require(...WeaponService).Equip(player, EWeaponsIds.M107)` from one arms the player with any gun). Instance reads and network fires work from `execute_luau` as they are. `execute_luau` runs on
   Studio's main thread and freezes it until it yields: keep waits short and yield (`task.wait()`) in long work.
 - **Studio's `screen_capture` draws no AlwaysOnTop BillboardGui**, though a plain one is drawn (2026-12-26, two red test
   boards side by side): words missing from a capture are no fault. For the picture, set `AlwaysOnTop = false` on them

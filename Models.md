@@ -792,7 +792,7 @@ feeder and its belt down to a can on one side, a motor on the other.
 
 A second style beside section 18's: the user's pack in `models/fbx` (four guns, each an FBX and a 1024 PNG):
 chamfered blocks, eight-sided barrels, one painted sheet with light lines along its edges. The Starter Minigun's parts
-were built in it as the **Heavy Minigun**, now the Minigun's "Stylized" skin (section 20). The next gun in this style is
+were built in it as the **Heavy Minigun**, the Minigun's "Stylized" skin until 2026-12-30 (out of the game; its files stay in `GunSources/HeavyMinigun`). The next gun in this style is
 one short file and one pass:
 
 ```sh
@@ -9733,6 +9733,7 @@ miniboss at a boss's detail about 1,700 (Long Neck, was 3,053); a boss's young 3
 and 20's "few plain boxes" for those twelve; their paint, scale (20 pixels a stud) and moving pieces stand.
 
 - **The photo's proportions, part by part, never stretched**: a height is at most a fifth over the photo's. A gun made taller "so it is not thin in the hand" was "too thick vertically, a lot" (1.6 times the photo) and held no better. `PackRemade/three.py` sets the gun in the game, the new one and the photo side by side and prints their thickness.
+- **Its width is held to the bought gun's** (2026-12-30, the Revolver "slim and tiny"): `PackRemade/bulk.py`, and shown in first person beside the bought one at the first showing; README.md, "Proportions" (which wider guns were liked and which refused), `BULK.md` (how a side is made wider). One finished gun into the game, step by step: `PackRemade/INTO_THE_GAME.md`.
 - **Flat sides, square shapes, one small bevel on every long edge**, sights and gas block too; round only the barrel.
 - **What is one flat side on the real gun is one here**, the line painted; a stock and its boot are one plate.
 - **Two sides that meet are level or half a pixel apart, never a sliver** (`tools/models/seams.py` says 0); what stands on a thing is narrower than it; a cut end is never seen. Every pair of parts is looked at (`PackRemade/joins.py`).
@@ -9747,7 +9748,7 @@ and 20's "few plain boxes" for those twelve; their paint, scale (20 pixels a stu
 **Sent back on 2026-12-27, the third set of comments** (the rules are in `GunSources/PackRemade/README.md`): a handle lies exactly over its painted slot; what the real gun has on one side is on one side; every muzzle shows its hole; a front sight is
 low and broad, a double barrel's a one-pixel bead; and a thread of another colour along an edge (`finish.py`'s `thread`), which reads as "the pixels don't connect" though `connected.py` passes it.
 
-**Our own weapons in the same style** (the night of 2026-12-28, previews, not reviewed by the user yet): `Assets/models/GunRemakes/<Name>/`, the brief `GunSources/PackRemade/OURS.md` (what a design keeps, what the style gives it, its list of what was
+**Our own weapons in the same style** (the night of 2026-12-28; all 36 in the game's files since 2026-12-30, `PackRemade/install.py`): `Assets/models/GunRemakes/<Name>/`, the brief `GunSources/PackRemade/OURS.md` (what a design keeps, what the style gives it, its list of what was
 sent back that night), the state and what each needs at its upload `GunSources/PackRemade/NIGHT.md`. One maker a weapon with that brief, each result looked at close from every side by the one who asked; about a third went back once.
 
 ## 143. A head worn over the head with the wearer's face in it (GOOBER's Head, the prize of his lesson on equipment): built, uploaded, in the game (2026-12-27)
@@ -9804,3 +9805,40 @@ weights, `look.py` says how its parts meet). Asked for by the user: "you cannot 
 - **The clothes**: classic shirt and pants, one drawing across the whole limb. A stripe right on a joint is bent with it.
 - **Test**: `bends.py` (each joint at five bends, the old body, Aeternum's and ours, a row each).
 - **Looking at it in Blender**: its window draws an outline round every object, which reads as seams the body has not got: the parts are joined there and the outline is off (`blend.py`). Open the window and look before saying it is seamless.
+
+## 146. The Dragon class: a set worn on the back and the whole beast, one skin (2026-12-30 and 31, in renders: the user "Good"; the head picked of three; not uploaded, not seen in Studio)
+
+Worn: `Equipment/blocky/make_dragon_{wings,tail,chest}.py` (1,672, 635 and 479 triangles; all three together: `dragon_set_preview.py`). The beast: `Assets/models/Abilities/Dragon` (`dragon.py`, `head.py`; 4,492 and 1,002 triangles, 47 bones).
+The brief for its makers: `Abilities/SLIME_DRAGON_BRIEF.md`; its colours in one file, `dragon_look.py`. Clips: Animations.md once they are passed, and `Assets/references/dragon/MOTION.md`.
+
+- **Leather in two sheets parts at the elbow** ("The wings cosmetic disconnect a little", the one thing sent back). The arm's skin and the sail each ended in a free point, and through the beat they slid apart by 4.3 pixels, with the
+  player's arm in the gap. Now one hem from the leading finger to the back: a strip on the last finger, and a small web of its own at the elbow (`Web`, driven every frame: min(1.8 x the last finger's opening, 56.5) degrees); the arm's skin
+  ends INSIDE the shoulder. **A wing is judged through its whole beat, joints close, never in its poses**: `dragon_wings_joins.py` measures hem against hem and daylight between neighbours over 90 poses.
+- **The parts a player wears are the beast's own parts**: same ramps, same scale (a blunt V with a keel), same horn, same leather recipe (a dark hem, light only in the middle of a field, stronger below). Decided before either was painted,
+  in the one file, and changed there for all (the horn's ramp turned to gold metal in the game's light: greyer for all five pieces the same hour).
+- **Judge a colour in the game's light before five makers use it** (ror with the place's Lighting): wine turns bright red there, warm horn turns to gold.
+- **Hide close up**: dark marks with no meaning are camouflage. Every dark mark is the root of a scale: whole scales in rows, a third dropped to plain skin in groups, plain skin in two or three clean steps where there is no room.
+- **A sail's light had saw teeth** until each field was laid along its own finger (135).
+- A scar over three tiles read as a broken texture, and was mirrored: left out.
+- `check.py` "through ... out of its far side" on one side only of a mirrored pair is a false reading: compare the two pieces' corners first.
+- ror adds a glassy shine to big flats; a white RoughnessMap takes it off there. Not taken: to be judged in Studio.
+
+## 147. The Slime class: CUTE is a face's proportions, and one baby at every size (2026-12-30 and 31, in renders: the user "Perfect, they look awesome"; not uploaded, not seen in Studio)
+
+`Assets/models/Abilities/Slime` (the Slimeling 184 triangles, the Ball 176, the Split 180, the Bounce Pad 694 with 18 bones, the Giant 1,375 with 30) and the hat (`Equipment/blocky/make_slime_hat.py`, 287). The look in words and colours:
+`slime_look.py`. The three designs it was picked from: `Slime/cute/`. The first class, finished and refused: `Slime/versions/class_1/`.
+
+- **The first class passed every check and was sent back whole: "I think I would want to see something more cute".** It had a heavy lid, slit eyes high on the face, a wide smug grin and lips: a villain. The brief had asked for "sure of itself,
+  never sweet": nobody had asked the user which. **What a creature should make you FEEL is asked, or shown in two or three quick designs, before a set of six is finished.**
+- **What cute is** (the baby schema, Lorenz): a round head with a HIGH forehead, so the eyes sit low; eyes very big, round, dark and far apart, one great glint and a small one across, a violet moon at the foot; a small open smile right between
+  them with the tongue's tip; a round rose cheek under and outside each. No brow, no lid, no lips, no corner, no folds. The skin calm: three bands, one shine.
+- **The smallest one is designed first and grown**: the giant, the hat, the ball and the pad are the little one bigger, on the head, thrown, sat on. A pick between designs shows the little one, the giant, the head and 48 pixels in one row.
+- **Of the three, the one that says what the class is**: the one with ears had the best face and was a puppy before it was a slime.
+- **A cheek and a glow are cut round** (a six-sided and an eight-sided patch, 4 to 8 triangles each): painted at 8 a stud they were a striped flag and a cross.
+- **Puffed cheeks as bumps are out**: cones with rose tips. A gulp is a small round mouth, a wider body and flat cheeks.
+- **A creature worn on a head is a mushroom if its foot ends in an edge**: the wall runs on down in three or four round drips of uneven length, and the hem's line follows them.
+- **What grows out of a soft body is the body drawn up**: the curl stood on the crown like a pumpkin's stem and on the pad like a horn, until its foot used the body's own corners.
+- **Jelly needs soft normals**: a worn piece asks for them with `soft` in attach.json (`Equipment/soft_normals.py`; every other piece's file stays the same byte for byte).
+- **A face on a thing players stand on goes on its front**: on the raised back the dome and the crowd hid it. A squint and an "aaah" are bones that sink what a pose does not show; a blink is a second picture on the same map, no part.
+- **Things swallowed are in their own colours**: seen through 0.42 of jelly they were pale ghosts, through 0.62 they read; four at most.
+

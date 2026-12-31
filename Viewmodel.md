@@ -1,8 +1,9 @@
 # First-person guns
 
 How a gun is held in first person (`ViewmodelController`), and how to add or fix one without a round of guessing. **Before
-touching any hold: sections 1, 27 (the method, step by step) and 28 (sights).** Section 7 is the gun worn across the back, 8 the
-same grips in third person, 9 the aim, 10 a model not yet in the game, 11 to 26 each self-posed or special hold. Base FOV 70.
+touching any hold: sections 1, 27 (the method, step by step) and 28 (sights); a melee weapon: 20 and 29.** Section 7 is the gun worn across the back, 8 the
+same grips in third person, 9 the aim, 10 a model not yet in the game, 11 to 26 each self-posed or special hold. Base FOV 70
+(the player's own is a setting, 60 to 100: section 4, "Another field of view").
 
 **Two kinds of hold live side by side until every gun has been redone** (state: `Assets/models/Guns/preview/viewmodel/round-rivals/
 README.md`). REDONE: it has a `Fist` (the Pistol in `OWN_HOLDS`, `Heavy`, `Launcher`); copy these. OLD: no `Fist` (`Rifle`, `Pistol`,
@@ -27,7 +28,8 @@ the photos of the real guns. Judge every gun held AND with the right click.
 - **Arms are one Minecraft box** (as BeACastleLord's: `ARM_LENGTH_RATIO` 3 times as long as thick), both of a gun the same, at the
   gun's own scale (`ARM_SCALE`): sized any other way the gun looks massive. On a thin gun that is too thick: about 1.5 to 2.2 times
   the gun's body is right, and the AK-47 at 2.8 was sent back (`Arm` 0.75 there).
-- **An arm is cut off, never endless, and its cut end stays under the bottom edge**, held and aimed.
+- **An arm is cut off, never endless: the same 1 : 3 box in every hold and every swing, as BeACastleLord's** (the user, 2026-12-30: "I want them to be cutted out ... I don't like them being super large"). At rest and aimed its cut end
+  sits under the bottom edge; in a swing or a stab it may come into the view, and that is right. Nothing hides it: no longer arm (`ArmLong` is gone from the code), no rig pulled nearer on a wide view.
 - **The gun leaves the crosshair and the crowd free**: its tip ends a little under and right of the crosshair. Too big on screen =
   further away (`Grip.Z` more negative) or a smaller `Scale`.
 - **Always held, as in Counter-Strike and Valorant**: no run pose, the gun ready at every moment. `Utils/viewMotion` has every move (raise,
@@ -79,7 +81,7 @@ Which grip each hand takes:
 6. Motion (raise, look, shots, walk, jump, a free cursor's aim, the upgrade flourish):
    `MESHES=Assets/models/Guns/meshes tools/ree/viewmodel.sh "<gun Name>" <model file> <out dir>`; a fifth argument
    `'"Debug":true'` prints how far each moving piece of the copy is off its rest. A skin is filmed by its Tool's name
-   (`"Minigun (Stylized)"`) and its own model file.
+   (`"<gun> (<skin>)"`) and its own model file.
 7. Measure it for the back (section 7) whenever its model or `Length` changes.
 8. Look at it in third person (section 8): `tools/ree/bodyposeall.sh "<gun Name>"`.
 9. Code that reads the held tool asks `wornLooks` (`ModelOf`, `ToolDescendants`, `CloneTool`), never `tool.Model`,
@@ -114,6 +116,11 @@ Welds; a `Scale` under 1 splits them), so a big thing is kept small on screen by
 drawn 4 to 5 studs out (`Reach` 2.67): near and shrunk, it hid its effects. `GetHandle()` is where the copy
 was drawn; `GetHandlePart()` is the copy's Handle, for effects that ride it (`Client/Utils/heldRide`, VFX.md section 6):
 an effect placed from `GetHandle()` alone trails the view when the copy is placed after it in the frame.
+
+**Another field of view** (the FIELD OF VIEW setting, `CameraController.BaseFov`, 2026-12-30): every hold is placed at 70 and judged there.
+On another one nothing is moved to make up for it: a wider view shows the weapon and its arms smaller, with the arms' cut ends in it, at rest too. That is what one camera for world and weapon does, as in BeACastleLord, and the user's pick (2026-12-30) over a rig
+brought nearer the eye, which kept the gun as big as at 70 and made the arms huge and run off the screen in a swing.
+Film a hold at both ends: `tools/ree/viewmodel.sh ... '"Fov":100'` and `'"Fov":60'`, held and aimed.
 
 How to move things (a hold with a `Fist`):
 
@@ -335,13 +342,13 @@ it. Touch has no aim button (the one-button rule).
 | The crosshair closes with it | `CrosshairController.spreadOf`: it draws the cone, so it cannot shrink unless the cone does | |
 | The gun comes to the middle | `ViewmodelController`: `Grip` to `FocusGrip`, `Cant` to `FocusCant`; with a `Sight` and a `SightReach`, the sight's tip to the exact middle (section 28) | per hold |
 | Barrels that turn wind up, cold | `gunSpin.Drive(tool)` each frame it is held: no heat, only a shot heats | full speed in 0.3 s |
-| The view pushes in | `WeaponController.FocusFov()`, subtracted by the match's `TweensController` and the lobby's `RangeController` (each its place's only FieldOfView writer) | 4.5 degrees off 70; 10 down a gun's sights |
+| The view pushes in | `WeaponController.FocusFov()`, subtracted by the match's `TweensController` and the lobby's `RangeController` (each its place's only FieldOfView writer) | 4.5 degrees off the player's own field of view (70 unless they set it); 10 down a gun's sights |
 | The screen's edges dim | `CrosshairController`'s `FocusDim` ScreenGui, four gradients under the HUD, off when not focused | 0.5 at the edge |
 | A stream shivers half as much | `WeaponController.shakeView` | `STREAM_SHAKE_FOCUS` 0.5 |
 
 - **Down the sights** (first person only; the guns that have them: section 28). The tip is on the middle in 0.22 s and the crosshair's corners
-  and dot fade out (`WeaponController.SightsUp`; the hit marks stay): the sights are then the crosshair, so they may not lie. A tenth of
-  the sway, step and lean is left (`SIGHTS_STEADY`), and the gun does not turn toward a near target (at a wall 9 studs away the tip was
+  and dot fade out (`WeaponController.SightsUp`; the hit marks stay): the sights are then the crosshair, so they may not lie. Little of
+  the sway, step and lean about the wrists is left (`SIGHTS_STEADY`): the rest is about the sight (section 31), and the gun does not turn toward a near target (at a wall 9 studs away the tip was
   9 px off until `stepAim` let go of it).
 - **Aiming is the camera's zoom, never the gun coming nearer**: it stays as far from the eye, in Rivals too (its world grows 2.9 times, its gun
   2.6). A gun that must feel closer gets more zoom. 10 degrees is the user's pick.
@@ -538,7 +545,7 @@ under and right of the crosshair.
 ## 20. A great axe in both hands (the Double Axe's "Axe", 2026-12-04)
 
 `AxeController` answers `Posers.Axe` from `axeMotion` (Animations.md 31), a `Tip` at the spike, both hands on it. Its
-lessons are for every melee weapon.
+lessons are for every melee weapon. Its hold and its swings were made again on 2026-12-30: how, in section 29's "A hold taken from another game" and Animations.md 89.
 
 ### The rules
 
@@ -561,7 +568,9 @@ lessons are for every melee weapon.
   not a cube: a cube over a tenth of a second lands half its way in the last frame), a follow-through carrying past and
   slowing, the way home even by way of a gather off the line, settling.
 - **A swing caught by the next starts from where the axe is**, so a held trigger is one figure.
-- **The working end is what the eye follows**: the fists swing low, mostly under the bottom edge, the haft rising out of
+- **For a one-handed weapon or a spear the ARM must be seen doing the swing** (the user, 2026-12-29: "you need to do the motion with the arm and just a little with the actual mace"): keyed as this
+  axe, fists under the edge, the mace turned 117 degrees while its arm turned 26. How a new melee weapon is held and swung: section 29.
+- **The working end is what the eye follows** (this axe, both hands, liked as it is): the fists swing low, mostly under the bottom edge, the haft rising out of
   it; the haft points up to its head (17 degrees at the blow) so the eye looks down ONTO the blades (level, they are a
   sliver). The axe slides a stud out through the fists on a swing.
 - **A sweep** winds behind the right shoulder (125 degrees off the aim), crosses the aim on the blow at the slash's
@@ -712,7 +721,11 @@ the left hand not tilted; the arms too thick on a thin gun. Go through that list
 The right click aims down a gun's own sights: they are the crosshair then. A model has them when its generator gives a `sight` point
 (the front tip), which `build_rbxm.luau` makes a `Sight` attachment, and its hold has a `SightReach`.
 
-In the game: the Pistol and the Rocket Launcher. Ready and shown: the AK-47, the Grenade Launcher and the Freeze Ray.
+In the game: every gun whose own hold has a `SightReach` (`OWN_HOLDS`, 2026-12-30).
+
+- **A scope is looked through** (the Sniper, the Heavy Sniper): their model has a `Front` (all that is ahead of the eyepiece), a `Dot` and a `Shade`
+  (`build_rbxm.luau`'s SCOPE). Aimed, `Front`, the bolt and the barrel clear over the last third of the aim (`ViewmodelController`'s `ScopeParts`), the left hand goes
+  down by the hold's `ScopeDrop`, and a shot kicks 0.3 of its own (`viewMotion`'s `SCOPE_KICK`).
 
 - **A sight is the gun's OWN, never one post put on every gun** (sent back on three guns at once). It grows out of the shapes the model
   has, is never wider than what it stands on, and is in the gun's own metal (the Freeze Ray's are its silver steel, not black).
@@ -729,3 +742,69 @@ In the game: the Pistol and the Rocket Launcher. Ready and shown: the AK-47, the
   every gun. It stays readable beside a glow (the Freeze Ray's line at full heat).
 - **Every box shows its underside unless it rests wholly on the gun**: a frame's top bar without one looks hollow from the eye.
 - The gun must clear itself: whatever stands between the eye and the tip and is taller than the tip hides the target.
+
+## 29. A new melee weapon in first person (the Knight Sword, the Mace, the Spear; 2026-12-29, in the game since 2026-12-30)
+
+Kit, numbers and tools: `Assets/effects/melee/` (`BRIEF.md`, "WHAT IS SETTLED"). The order that would have saved the first four:
+
+1. **RENDER the reference at rest first, and lay ours beside it at the same size.** The user, on the fourth send-back: "you've looked to the bemycastlelord code like 3 times now and you cannot get the same idle stance". Each time its
+   numbers were read, then the pose "adjusted" (tilted 38 degrees, rolled, other shoulders). BeACastleLord's sword: `../BeACastleLord/Assets/models/Weapons/Sword/Sword.blend`, camera `FirstPerson`, action `Idle` (its guard is not drawn there).
+2. **Carry it to our view by a rule, not by eye.** Theirs is 90 degrees tall, ours 70: every depth times tan(45) / tan(35) = 1.428, then every place times (our arm's thickness / theirs): the same picture. The weapon's `Scale` and `Arm` are worked out so its length and the arm come out in theirs' proportion.
+3. **The arms by `ViewmodelController`'s own code, sizes too** ("You should use the exact same code"): a posed hold with a `Fist`. A film lifts it (`shared/lift_arms.py`); arms drawn by a film's own code showed holds the game would never draw.
+4. **What a good rest is**: the weapon stands up out of the top of the fist, about square to the forearm; the arm runs forward from beside or behind the eye, its top seen; the hand is closed round the grip. Sent back: forearms rising from the bottom edge ("the arm points up and the
+   shoulders are in the floor"), a hand that touches the grip with its end ("the tip of the fingers").
+5. **Too big on the screen is mended with `Scale`** or by holding it further out, never by pushing the elbows down: that is what made 4's fault. Measure weapon and arms together, at rest and through the swing.
+6. **An arm is 3 thicknesses long: its cut end shows once the fist is much further from the shoulder than that**, which is fine in a swing, not at rest. A shoulder right by the eye suits a level sweep; for an overhead blow it puts the
+   raised arm across the screen, so the Mace's is lower and behind (0.75, -1.6, 0.78).
+7. As the weapon comes in line with the forearm (a blow straight ahead) the hand runs out to the grip's end, or the pommel shows through the arm.
+8. **Look at the frames of the whole swing with no bodies and no effects** (`"Empty":true,"NoFx":true,"NoShake":true`) before filming it whole: the arm's end, a pommel through it and a weapon gone from the view are all hidden by the bricks.
+
+- **The swing** (round 7): the hands cross the view and leave it; how, and Rivals' numbers, in Animations.md 89. The arms are the common box all through it, their cut ends in the picture as they cross.
+- **A shaft lies ON the arms, in view for its whole length** (the Spear): round 7 put the fist over it and the user sent it back ("almost entirely inside the arms", they liked the arms before). A stab's hands then travel less (2.2 studs), and that is right.
+
+### A hold taken from another game (the Double Axe from Rivals' Battle Axe, 2026-12-30: six takes, so in this order)
+
+1. **What a reference gives is where things are in the picture, never sizes, fields of view or shoulders.** Rivals is filmed at 120, ours is 70: match the picture, not the numbers. If it holds on the other side, turn its frame over first.
+2. **Fit it, do not turn it by eye.** Read about eight points off the frame (both tips of each blade, the collar, two places on the haft, where a blade leaves the view), take the same points off our model's own vertices, and let a search find the place, the three
+   turns and where on the haft each fist is. By eye it took five tries and was "too different still"; the fit put every point within 5% of the view on the first.
+3. **Lay ours half clear over theirs and send THAT picture** (`Assets/effects/axe/round3/idle.sh`). Side by side, both of us missed what one over the other shows at once.
+4. **Heavy is a head that lies flat, points ahead and has its near blade big and off the edge of the view.** Whole in the view and tipped up toward the middle it is light, however big.
+5. **The arms are ours: as thick and as long as on our other weapons** ("I care more about coherence"; "They don't are anywhere near like the other weapons"). The right arm at the fist is 9 to 13% of the view's width (10.9 in the middle of 33 weapons), and an arm is
+   3 times as long as wide (the Double Axe's too, since 2026-12-30). Shown on a sheet beside our weapons (`round3/beside_our_weapons.png`).
+6. **A cut end that comes into the view AT REST is mended in the hold, the fists lower or nearer, never with a longer arm; in a swing it is left.** `ENDS=1 Assets/effects/axe/round2/film.sh game <out> 4.4 ''` says how far in each ever comes: keep both under -0.1, for the sway (at 0.0 offline it was in the view in
+   97 of 3,461 frames of a playtest; at -0.14, in none of 3,597).
+7. **Asked to move the hands, move the hands**: the shoulders stay the game's. An arm that then crosses the weapon is answered by where on the haft the fists are.
+8. **Then give it to the user in the arm editor before it is in the game** (`tools/arm_editor/game.py`, `WAITING_MOTIONS`): they posed in minutes what five rounds had not. A tool that poses itself takes their hands into its own motion (`HOME` in `axeMotion`, blended out as a swing begins), their
+   shoulders and rolls into both the motion and its hold, and its `saved.json` entry is emptied.
+
+- **How a fist holds a haft**: across the arm, the haft goes THROUGH the fist, which reaches a little past it. Along the arm (a cut, a slam) it would come out through the arm's side, so there the fist stands under it from the eye and the haft lies on it. `axeMotion.FirstPersonArms` goes from one to the
+  other by how far the two are in line.
+
+## 30. The remade weapons and the user's arms in the game (2026-12-30)
+
+All 36 remade weapons are in `src` and the served files, each held as `Arm_editor.html` shows it.
+
+- **The numbers are the user's, set by hand** (`tools/arm_editor`): `OWN_HOLDS` is each gun over `LONG_GUN`, `HANDGUN` or its kind's hold (`like`). They are changed in the page, then `hold.py`, then
+  here, never here alone. The Potion Flask, the Skull Staff and the Spatula pose themselves and take only their arm's place from it.
+- **`python3 tools/arm_editor/in_game.py`** runs `src` and the served models as they are against the page: every arm and piece under 0.002 studs (all were 0.0000). Run it after any change to
+  `ViewmodelController`, a gun's `Hands`, `Barrel` or `Length`, or a gun's model.
+- **The film harnesses rename a gun's meshes**, so nothing finds one by its name there but a scope's `Front`, which they keep.
+- The UZI and the SCAR stay at the `Length` the page showed them at (2.7 and 3.9), though they were built at 2.525 and 3.92.
+
+## 31. Aimed, a gun moves about its sight (2026-12-30)
+
+The user, on the first remade guns in the game: the Double Barrel's right click "doesn't go where the crosshair is"; then the strafe, the recoil and the camera, against `references/RivalsReference2.mp4`. Films:
+`Assets/models/Guns/preview/viewmodel/round-rivals/films/aim_2026-12-30/`.
+
+- **The `sight` point is the front tip itself, never the air over it.** The Double Barrel's stood 0.25 studs over its bead so its barrels would show: 66 px off at 1080. A breech that hides the barrels is answered with `SightTilt` (degrees the gun is
+  tipped up about the tip; 3 there), which leaves the tip on the middle. **`python3 tools/models/aimed.py [Model ...] [--sheet out.png]` after any new sight or `SightReach`**: every gun within 3 px, no renderer.
+- **Turned about the grip, a shot throws the sight off the target** (72 px on the Double Barrel, 17 px on average through a SCAR's burst). Turned about the sight (`viewMotion.SightTurn`, laid on by `ViewmodelController`'s `SightAt`), it may
+  roll and jolt hard and the point stays: 2 to 9 px at a shot's peak, 17 on the Rocket Launcher. So a new move for an aimed gun goes in `SightTurn`; what moves it along the view (the push) is harmless as it is.
+- **Measured off Rivals, frame by frame**: strafing, the gun rolls 9.7 degrees INTO the way it goes, 13 at the most, there in 0.23 s (`SIGHTS_LEAN`, rate 15.5, damping 0.44). A shot is all there on its own frame: 12% nearer, 8 degrees of roll,
+  through to the other side 6 frames later, still by 0.25 s. Its view hardly moves.
+- **The view's own throw is `Utils/viewPunch`** (up and tipped, first person only): home before the gun's next shot (under 2 px, streams too), or the middle of the screen lies about where that shot goes.
+- **It is laid on UNDER every roll** (`CameraController`: `aimCFrame * tip`, then the strafe's roll, the recoil, the shake). The PlayerModule turns its next view from the camera as drawn; a tip laid over a roll swings the look sideways and comes
+  off as a turn of the player's own aim: 5 degrees in 4 s of strafing fire at 60 fps, 20 at 240. After a change there, compare `AimCFrame` before and after a long burst while strafing: the same to the last digit.
+- The kick's springs and each shot's side are `Utils/recoilSpring`, one for the gun and the view. What is worked out from how fast something changes forgets its last value when a gun comes to hand (`viewMotion.Raise`): swapped with the
+  right click held, the aim goes 0 to 1 in one frame, and the new gun flashed 41 degrees over.
+- `film.luau` takes `Trace` (the sight's place on the screen each frame, no pictures, 0.1 s a gun) and `StrafeEvery`.

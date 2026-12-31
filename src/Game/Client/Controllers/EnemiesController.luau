@@ -128,6 +128,9 @@ local Tune = table.freeze({
 	MAX_SWAP_TRIES_PER_FRAME = 16,
 	-- The radius never regrows from under this: squeezed to nothing by a full budget, it is back in a second or two.
 	MIN_FLASH_RADIUS = 20,
+	-- Below High a Highlight is worn only this near the camera (Low, Medium): swapping the bodies further off as the player
+	-- moves was 4 to 5 ms of a phone's frame, for a flash hardly seen there (the user, 2026-12-31).
+	FLASH_REACH = table.freeze({ 40, 60 }),
 	-- 12 a type held 131 slots idle in a crowd of a dozen types, leaving the living 100 (Studio, 2026-12-20).
 	PARKED_FLASH_PER_TYPE = 4,
 	-- The killing blow's shove, studs/s at the shoulders; the whole body gets BASE_SHARE of it. Spread is the
@@ -289,6 +292,8 @@ local Tune = table.freeze({
 	-- hops when a packet lands, and the far swarm stepped every frame cost a phone's script thread 1.5-3 ms a frame
 	-- (performance/phone, round 11).
 	FAR_STRIDE = 3,
+	-- A body out of view is looked at again one frame in this many (Low, Medium; every frame on High).
+	UNSEEN_STRIDES = table.freeze({ 3, 2 }),
 })
 
 local IDLE_PRIORITY = Enum.AnimationPriority.Idle
@@ -528,6 +533,8 @@ local isScriptedLast = false
 -- (Wears, Rig, Step) are defined below.
 local Swap = {
 	RadiusSq = Tune.MAX_RENDER_DISTANCE * Tune.MAX_RENDER_DISTANCE,
+	-- The furthest it ever grows, by the graphics tier (Tune.FLASH_REACH).
+	MostSq = Tune.MAX_RENDER_DISTANCE * Tune.MAX_RENDER_DISTANCE,
 	ToPlain = {} :: { number },
 	ToFlash = {} :: { number },
 	Queued = {} :: { [number]: boolean },
@@ -537,6 +544,8 @@ local Swap = {
 	-- Rigs waiting to be destroyed, and how many more may be this frame (destroyRig). Here for want of a local.
 	Doomed = {} :: { Model },
 	DestroysLeft = Tune.MAX_DESTROYED_PER_FRAME,
+	-- Tune.UNSEEN_STRIDES at the graphics tier now. Here for want of a local.
+	UnseenStride = 1,
 	-- When the reserves' refill may clone again (RESERVE_REST).
 	RefillAt = 0,
 }
@@ -649,6 +658,16 @@ end
 -- distance is parked, and GetCFrame has nothing for it. Every body drawn has one.
 function EnemiesController.GetPosition(instanceId: number): Vector3?
 	return positions[instanceId]
+end
+
+-- The bodies drawn within `radius` of `center` across the floor.
+function EnemiesController.IdsNear(center: Vector3, radius: number): { number }
+	local found = {}
+	for instanceId, at in positions do
+		local x, z = at.X - center.X, at.Z - center.Z
+		if x * x + z * z <= radius * radius then table.insert(found, instanceId) end
+	end
+	return found
 end
 
 -- Holds a body stiff in `color` (set in foam: its clips stop where they are, it keeps the way it faces, its own
@@ -1786,9 +1805,9 @@ function Swap.Step()
 			radiusSq *= free / wanted
 		elseif wanted < free * Tune.ANIMATED_REGROW then
 			local least = Tune.MIN_FLASH_RADIUS * Tune.MIN_FLASH_RADIUS
-			radiusSq = math.min(math.max(radiusSq, least) * Tune.ANIMATED_GROWTH, MAX_RENDER_DISTANCE_SQ)
+			radiusSq = math.max(radiusSq, least) * Tune.ANIMATED_GROWTH
 		end
-		Swap.RadiusSq = radiusSq
+		Swap.RadiusSq = math.min(radiusSq, Swap.MostSq)
 	end
 
 	local swaps, tries = Tune.MAX_SWAPS_PER_FRAME, Tune.MAX_SWAP_TRIES_PER_FRAME
@@ -2138,6 +2157,20 @@ local function removeEnemy(
 	local isShattered = killerId ~= nil and killerId ~= 0 and freezeFx.IsFrozen(instanceId, TimeCore.EnemyClock)
 	if isShattered then isOverkill = true end
 	if isMelt and not stiffYaws[instanceId] then isOverkill = false end
+	-- A weapon that says how what it kills leaves: thrown its own way, burst on the spot, or never burst.
+	local thrown, breaks, isEaten = nil :: launches.TLaunch?, nil :: boolean?, nil :: boolean?
+	if
+		killerId
+		and isOnScreen
+		and enemyData
+		and not enemyData.IsBoss
+		and not stiffYaws[instanceId]
+		and not isShattered
+	then
+		thrown, breaks, isEaten = launches.AskOf(killerId, (cframe :: CFrame).Position)
+		-- Into its bricks on the spot: a kill's burst and no corpse, never an overkill's.
+		if breaks ~= nil then isOverkill = false end
+	end
 	-- One blow over a whole crowd has more bodies to burst than a frame draws: the rest fall. None is ever only gone.
 	local isBurstLess = isOverkill
 		and isOnScreen
@@ -2207,7 +2240,7 @@ local function removeEnemy(
 				clipCorpse.toss, clipCorpse.ashColor = Tomb.Toss.Start(
 					cframe :: CFrame,
 					aim.y * 0.5,
-					launches.Take(feet),
+					launches.Take(feet) or thrown,
 					probeFloor,
 					killerPosition,
 					enemyData.Flight ~= nil
@@ -2238,7 +2271,7 @@ local function removeEnemy(
 				and isOnScreen
 				and not enemyData.IsBoss
 				and not stiffYaws[instanceId]
-			then launches.Take((cframe :: CFrame).Position)
+			then launches.Take((cframe :: CFrame).Position) or (if breaks then nil else thrown)
 			else nil
 		if launch then
 			isOverkill = false
@@ -2268,11 +2301,20 @@ local function removeEnemy(
 				and not clipCorpse
 				and not isOverkill
 				and isOnScreen
+				and not breaks
 				and #corpses < Tune.MAX_CORPSES
 			then startRagdoll(model, enemyData, killerPosition, cframe :: CFrame, launch)
 			else nil
 		if corpse and launch then launches.Fly(launch, corpse.body) end
-		if not corpse and not clipCorpse and isSomeones and not isOverkill and isOnScreen and isReusable(enemyData) then
+		if
+			not corpse
+			and not clipCorpse
+			and not breaks
+			and isSomeones
+			and not isOverkill
+			and isOnScreen
+			and isReusable(enemyData)
+		then
 			clipCorpse = Tomb.Topple(model, enemyData, cframe :: CFrame, killerPosition)
 			if clipCorpse then
 				local highlight = flashHighlights[instanceId]
@@ -2323,7 +2365,18 @@ local function removeEnemy(
 			if isShattered and isOverkill then freezeFx.Shatter(instanceId) end
 			if isOverkill then
 				EnemyImpacts.EmitOverkill(enemyData, chest, aim, killerPosition, model.Name)
-			else
+			elseif
+				not (isEaten and corpse)
+				and not launches.HoldBurst(
+					breaks,
+					EnemyImpacts.EmitKill,
+					enemyData,
+					chest,
+					aim,
+					killerPosition,
+					model.Name
+				)
+			then
 				EnemyImpacts.EmitKill(enemyData, chest, aim, killerPosition, model.Name)
 				if not corpse and not clipCorpse then EnemyImpacts.EmitVanish(enemyData, chest, aim) end
 				if isMelt then flaskFx.Melt(at :: Vector3) end
@@ -2548,7 +2601,10 @@ local function onDamaged(
 	if isCrit then
 		EnemyImpacts.EmitCrit(enemyData, at, aim, attackerPosition)
 	else
-		EnemyImpacts.EmitHit(enemyData, at, aim, attackerPosition)
+		local isQuiet = launches.IsQuiet
+		if not isQuiet or not attackerId or not isQuiet(instanceId, attackerId) then
+			EnemyImpacts.EmitHit(enemyData, at, aim, attackerPosition)
+		end
 	end
 	flinch(instanceId, at, cframe, attackerPosition)
 	return at
@@ -2625,6 +2681,7 @@ local function onKilled(
 	local enemyData = enemyDataOf(instanceId)
 	local chest, aim = hitPosition(instanceId)
 	local isTaken = Tomb.Taken[instanceId] == true
+	launches.KillDamage = damage
 	local at = removeEnemy(instanceId, killerId, isOverkill, killerPosition, isMelt)
 	if at then
 		-- Straight through its dozen listeners (none waits): a thread for each was half of what a kill cost a phone.
@@ -3019,6 +3076,10 @@ local function update(dt: number)
 		-- Shown and not animated is past the clip distance (a boss or treasure body always animates); a flinch is a
 		-- move of its own, stepped every frame.
 		local isHeldStill = not driven and isShown[instanceId] and not isAnimated[instanceId]
+		-- Parked out of view: whether it is back in it is asked by turns too (a boss's every frame).
+		if isFar and not driven and not enemyData.IsBoss and (instanceId + renderFrame) % Swap.UnseenStride ~= 0 then
+			continue
+		end
 		-- An entrance drives the boss himself: he is the one body its scene shows.
 		local hidden = if isCrowdHidden and not driven then true else hiddenIds[instanceId]
 		if
@@ -3638,6 +3699,9 @@ local function applyGraphicsScale()
 	animatedRadiusSq = animationDistanceSq
 	local render = math.clamp(Tune.RENDER_DISTANCE * scale, Tune.MIN_RENDER_DISTANCE, Tune.MAX_RENDER_DISTANCE)
 	renderDistanceSq = render * render
+	local reach = Tune.FLASH_REACH[GraphicsQualityController.Tier()] or Tune.MAX_RENDER_DISTANCE
+	Swap.MostSq = reach * reach
+	Swap.UnseenStride = Tune.UNSEEN_STRIDES[GraphicsQualityController.Tier()] or 1
 end
 
 EnemiesController.OnStart = function()
@@ -3645,6 +3709,7 @@ EnemiesController.OnStart = function()
 		return EnemiesController.HoldCorpse(feet, Tune.CORPSE_TAKE_REACH)
 	end)
 	EquipmentTricksController.SetBodyFinder(EnemiesController.GetCFrame)
+	EquipmentTricksController.SetBodiesNear(EnemiesController.IdsNear)
 	-- The bodies the abilities set and carry are these.
 	Bodies.GetCFrame = EnemiesController.GetCFrame
 	Bodies.SetStiff = EnemiesController.SetStiff

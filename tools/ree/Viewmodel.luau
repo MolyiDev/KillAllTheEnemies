@@ -2,7 +2,8 @@
 -- gun built by the server's buildGunTool, through a script of the things it answers (the raise, looking round, shots,
 -- a walk, a jump, a free cursor's aim swinging off the crosshair, an upgrade's flourish, the aim held and let go).
 --   tools/ree/viewmodel.sh "Pistol" Assets/models/Guns/Common/Glock19.rbxm Assets/models/Guns/preview/pistol
--- Context: Gun (a gun's Name), Model (the absolute path of its model file), Only (one act's name, for a closer look).
+-- Context: Gun (a gun's Name), Model (the absolute path of its model file), Only (one act's name, for a closer look),
+-- Fov (the player's field of view setting, 70).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -120,7 +121,8 @@ return function(Context)
 	for _, part in model:GetDescendants() do
 		if not part:IsA("MeshPart") then continue end
 		meshes += 1
-		part.Name = `m{meshes}`
+		-- A scope's Front keeps its name: ViewmodelController finds it by that.
+		if part.Name ~= "Front" then part.Name = `m{meshes}` end
 		local path = part.Name
 		local parent = part.Parent
 		while parent and parent ~= model do
@@ -171,7 +173,7 @@ return function(Context)
 
 	local camera = Workspace.CurrentCamera
 	camera.CameraType = Enum.CameraType.Scriptable
-	camera.FieldOfView = 70
+	camera.FieldOfView = Context.Fov or 70
 	camera.CFrame = CFrame.new(EYE)
 
 	local Viewmodel = require(running.Controllers.ViewmodelController)

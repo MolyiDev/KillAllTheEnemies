@@ -21,13 +21,31 @@ local Tune = table.freeze({
 type TMouth = { At: () -> Vector3?, Radius: number }
 
 local mouths: { [any]: TMouth } = {}
+-- What each mouth asked to be told of, by its `At`: a body may go down it after it has shut.
+-- What it takes, by its `At`: asked with where a body died, within its radius (nil: everything).
+local takes: { [() -> Vector3?]: (point: Vector3) -> boolean } = setmetatable({}, { __mode = "k" }) :: any
+local gulps: { [() -> Vector3?]: (at: Vector3) -> () } = setmetatable({}, { __mode = "k" }) :: any
 
 -- Called with where a body went down a mouth, to draw the gulp. skullFx sets it.
 swallows.OnGulp = nil :: ((at: Vector3) -> ())?
 
 -- A mouth `key` open at `at` (a function: it moves), taking what dies within `radius` across the floor of it.
-function swallows.Open(key: any, at: () -> Vector3?, radius: number)
+function swallows.Open(
+	key: any,
+	at: () -> Vector3?,
+	radius: number,
+	onGulp: ((at: Vector3) -> ())?,
+	taken: ((point: Vector3) -> boolean)?
+)
 	mouths[key] = { At = at, Radius = radius }
+	gulps[at] = onGulp :: any
+	takes[at] = taken :: any
+end
+
+-- A body went down `mouth` (Near's) at `at`.
+function swallows.Gulp(mouth: () -> Vector3?, at: Vector3)
+	local onGulp = gulps[mouth] or swallows.OnGulp
+	if onGulp then onGulp(at) end
 end
 
 function swallows.Close(key: any)
@@ -42,6 +60,8 @@ function swallows.Near(point: Vector3): (() -> Vector3?)?
 		if not at then continue end
 		local dx, dz = point.X - at.X, point.Z - at.Z
 		if dx * dx + dz * dz > mouth.Radius * mouth.Radius or math.abs(point.Y - at.Y) > Tune.HEIGHT then continue end
+		local taken = takes[mouth.At]
+		if taken and not taken(point) then continue end
 		return mouth.At
 	end
 	return nil
@@ -54,7 +74,7 @@ function swallows.Pull(body: any, mouth: () -> Vector3?, dt: number, age: number
 	if not at then return false, true end
 	local toMouth = at - body.center
 	if toMouth.Magnitude < Tune.GULP_DISTANCE or age > Tune.MOST_SECONDS then
-		if swallows.OnGulp then swallows.OnGulp(at) end
+		swallows.Gulp(mouth, at)
 		return true, false
 	end
 

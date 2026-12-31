@@ -21,6 +21,8 @@ local Empower = require(ServerScriptService.GlobalServer.Services.AbilityService
 local EquipmentService = require(ServerScriptService.GlobalServer.Services.EquipmentService)
 local bodySize = require(ServerScriptService.GlobalServer.Utils.bodySize)
 local buildGunTool = require(ServerScriptService.GlobalServer.Utils.buildGunTool)
+local strikeStand = require(ServerScriptService.GlobalServer.Utils.strikeStand)
+local rangeSpecials = require(ServerScriptService.Server.Utils.rangeSpecials)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local DebuffsCore = require(ReplicatedStorage.GlobalShared.Core.DebuffsCore)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
@@ -38,6 +40,7 @@ local BoomboxCore = require(ReplicatedStorage.GlobalShared.Core.BoomboxCore)
 local GuitarCore = require(ReplicatedStorage.GlobalShared.Core.GuitarCore)
 local WhipCore = require(ReplicatedStorage.GlobalShared.Core.WhipCore)
 local AxeCore = require(ReplicatedStorage.GlobalShared.Core.AxeCore)
+local MeleeCore = require(ReplicatedStorage.GlobalShared.Core.MeleeCore)
 local HarpoonCore = require(ReplicatedStorage.GlobalShared.Core.HarpoonCore)
 local FrogCore = require(ReplicatedStorage.GlobalShared.Core.FrogCore)
 local SharkCore = require(ReplicatedStorage.GlobalShared.Core.SharkCore)
@@ -446,8 +449,27 @@ local rangeCracks: {
 local rangeChops: {
 	{
 		InstanceId: number,
+		Caster: jecs.Entity<any>,
+		IsLanded: boolean,
 		Gun: TData.TGun,
 		Kind: AxeCore.TSwingKind,
+		Feet: Vector3,
+		Way: Vector3,
+		Damage: number,
+		CastAt: number,
+		IsCrit: boolean,
+		Struck: { [number]: true },
+	}
+} =
+	{}
+-- The plain melee weapons' swings on their way (MeleeCore), as the match's Swing deals them.
+local rangeSwings: {
+	{
+		InstanceId: number,
+		Caster: jecs.Entity<any>,
+		IsLanded: boolean,
+		Gun: TData.TGun,
+		Kind: MeleeCore.TKind,
 		Feet: Vector3,
 		Way: Vector3,
 		Damage: number,
@@ -1674,6 +1696,8 @@ local function shoot(
 		local kind = AxeCore.Kind(entry.ShotCount, gun)
 		rangeChops[#rangeChops + 1] = {
 			InstanceId = instanceId,
+			Caster = entry.CharacterEntity,
+			IsLanded = kind ~= "Slam",
 			Gun = gun,
 			Kind = kind,
 			Feet = origin - Vector3.yAxis * (3 + GunsTune.EYE_HEIGHT),
@@ -1685,6 +1709,34 @@ local function shoot(
 			Damage = LoadoutCore.Damage(gun, level)
 				* (if kind == "Slam" then AxeCore.Tune.SLAM_SCALE else 1)
 				* (if isCrit then GunsCore.CritMultiplier(gun) else 1),
+			CastAt = now,
+			IsCrit = isCrit,
+			Struck = {},
+		}
+		return
+	end
+	if gun.Spell == "Special" then
+		local shaped = table.clone(gun)
+		shaped.Damage = LoadoutCore.Damage(gun, level)
+		local aimPoint = origin + direction * aimDistance
+		rangeSpecials.Cast(entry.CharacterEntity, instanceId, shaped, aimPoint, entry.ShotCount, isFocused, now)
+		return
+	end
+	if gun.Spell == "Swing" then
+		local root = World:get(entry.CharacterEntity, Components.HumanoidRootPart)
+		rangeSwings[#rangeSwings + 1] = {
+			InstanceId = instanceId,
+			Caster = entry.CharacterEntity,
+			IsLanded = false,
+			Gun = gun,
+			Kind = MeleeCore.Kind(entry.ShotCount),
+			Feet = origin - Vector3.yAxis * (GunsTune.EYE_HEIGHT + MeleeCore.Tune.FEET_UNDER_ROOT),
+			Way = MeleeCore.Way(
+				origin,
+				origin + direction * aimDistance,
+				if root then root.CFrame.LookVector else -Vector3.zAxis
+			),
+			Damage = LoadoutCore.Damage(gun, level) * (if isCrit then GunsCore.CritMultiplier(gun) else 1),
 			CastAt = now,
 			IsCrit = isCrit,
 			Struck = {},
@@ -2255,6 +2307,38 @@ local function stepSharks(now: number)
 	end
 end
 
+-- Each plain swing's blows that are due, on every standing dummy it has reached.
+local function stepSwings(now: number)
+	gatherBodies(Workspace:GetServerTimeNow(), now)
+	for index = #rangeSwings, 1, -1 do
+		local swing = rangeSwings[index]
+		local age = now - swing.CastAt
+		local hitAfter = (swing.Gun.Swing :: TData.TGunSwing).HitAfter
+		-- It goes with its holder until its blow lands, and reaches nobody before it is about to.
+		if age < hitAfter - MeleeCore.Tune.SWEEP_SECONDS then continue end
+		if not swing.IsLanded and World:contains(swing.Caster) then
+			local root = World:get(swing.Caster, Components.HumanoidRootPart)
+			if root then
+				swing.Feet, swing.Way = strikeStand(root, swing.Way)
+			end
+			swing.IsLanded = age >= hitAfter
+		end
+		local feet, way = swing.Feet, swing.Way
+		for dummy, at in standingFeet do
+			if swing.Struck[dummy] or math.abs(at.Y - feet.Y) > MeleeCore.Tune.HEIGHT then continue end
+			local radius = dummies[dummy].Aim.z
+			local dueAt = MeleeCore.At(swing.Gun, swing.Kind, at.X - feet.X, at.Z - feet.Z, radius, way.X, way.Z)
+			if not dueAt or dueAt > age then continue end
+			swing.Struck[dummy] = true
+			hitDamage[dummy] = swing.Damage
+		end
+		if next(hitDamage) then payOut(swing.InstanceId, now, swing.IsCrit, swing.Gun) end
+		if age < MeleeCore.Ends(swing.Gun) then continue end
+		rangeSwings[index] = rangeSwings[#rangeSwings]
+		rangeSwings[#rangeSwings] = nil
+	end
+end
+
 -- Each swing's blows that are due: a sweep's on every standing dummy its slash has reached, the slam's on those its
 -- burst and its crack have reached.
 local function stepChops(now: number)
@@ -2263,6 +2347,14 @@ local function stepChops(now: number)
 		local chop = rangeChops[index]
 		local age = now - chop.CastAt
 		local isSlam = chop.Kind == "Slam"
+		-- The slam goes with its holder until its head hits the floor.
+		if not chop.IsLanded and age >= AxeCore.Tune.SLAM_AFTER and World:contains(chop.Caster) then
+			local root = World:get(chop.Caster, Components.HumanoidRootPart)
+			if root then
+				chop.Feet, chop.Way = strikeStand(root, chop.Way)
+			end
+			chop.IsLanded = true
+		end
 		local feet, way = chop.Feet, chop.Way
 		local reach = AxeCore.Reach(chop.Gun) + AxeCore.Tune.GRACE
 		for dummy, at in standingFeet do
@@ -2610,6 +2702,24 @@ RangeService.OnStart = function()
 		downUntil[index] = 0
 	end
 	sightParams = RangeCore.SightParams()
+	rangeSpecials.Bind({
+		Gather = function(now: number): { [number]: Vector3 }
+			gatherBodies(Workspace:GetServerTimeNow(), now)
+			return standingFeet
+		end,
+		Aim = function(index: number): vector
+			return dummies[index].Aim
+		end,
+		Health = function(index: number): (number, number)
+			return healths[index], dummies[index].MaxHealth
+		end,
+		Pay = function(instanceId, now, isCrit, gun, damage)
+			for index, blow in damage do
+				hitDamage[index] = blow
+			end
+			payOut(instanceId, now, isCrit, gun)
+		end,
+	})
 
 	RunService.Heartbeat:Connect(function(dt: number)
 		if #projectiles > 0 then stepProjectiles(os.clock()) end
@@ -2623,6 +2733,8 @@ RangeService.OnStart = function()
 		if #rangeWaves > 0 then stepWaves(os.clock()) end
 		if #rangeCracks > 0 then stepCracks(os.clock()) end
 		if #rangeChops > 0 then stepChops(os.clock()) end
+		if #rangeSwings > 0 then stepSwings(os.clock()) end
+		rangeSpecials.Step(os.clock(), dt)
 		if #rangeHarpoons > 0 then stepHarpoons(os.clock()) end
 		if #rangeSharks > 0 then stepSharks(os.clock()) end
 		if #rangeFrogs > 0 then stepFrogs(os.clock()) end

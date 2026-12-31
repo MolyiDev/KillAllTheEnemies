@@ -1037,11 +1037,13 @@ local function adjust(): Frame
 			Id = 0,
 			Label = pair[1],
 			Default = 50,
+			Min = 0,
+			Max = 100,
 			Value = source(value),
 			IsDragging = source(false),
 			ResetAt = source(-math.huge),
 		}
-		local actions = { DragVolume = function() end, ReleaseVolume = function() end, ResetVolume = function() end }
+		local actions = { DragSlider = function() end, ReleaseSlider = function() end, ResetSlider = function() end }
 		table.insert(
 			pieces,
 			Components.Card({ Accent = ROW_ACCENT, Face = ROW_FACE, Tint = 0.1, Edge = 2, Wide = true }, {

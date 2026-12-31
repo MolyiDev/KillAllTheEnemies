@@ -57,9 +57,6 @@ local Tune = table.freeze({
 	READY_DELAY = 0.55,
 	-- An answer that never came is given up after this long.
 	ANSWER_TIMEOUT = 8,
-	-- After the notifications prompt closes, whether they are on is asked this many times this far apart.
-	NOTIFY_CHECKS = 4,
-	NOTIFY_CHECK_SECONDS = 0.5,
 	-- A Roblox prompt that never answers (the favorite's draw nothing in Studio) lets its step go after this long.
 	PROMPT_TIMEOUT = 30,
 	-- The plaza's gift: it turns and bobs over its pad while the camera is near, and hops as its prompt is pressed.
@@ -84,14 +81,11 @@ local LID_PIECES = table.freeze({ Lid = true, LoopL = true, LoopR = true })
 
 local MESSAGES = table.freeze({
 	Hint = "EVERY STEP PAYS GEMS. DO THEM ALL FOR THE SCAR!",
-	Like = "LEAVE, LIKE THE GAME ON ITS PAGE, THEN COME BACK TO CLAIM",
-	Rejoin = "LIKE THE GAME, THEN REJOIN TO CLAIM IT",
 	Paid = "REWARD CLAIMED!",
 	Ready = "EVERY STEP DONE! CLAIM YOUR SCAR!",
 	Grand = "THE SCAR IS YOURS! FIND IT IN WEAPONS",
 	NotReady = "DO EVERY STEP FIRST",
 	FavoriteOff = "FAVORITE THE GAME TO CLAIM IT",
-	NotifyOff = "TURN THE NOTIFICATIONS ON TO CLAIM IT",
 	GroupOff = "JOIN THE GROUP TO CLAIM IT",
 	Pending = "YOUR JOIN REQUEST IS PENDING",
 	NoAnswer = "NO ANSWER, TRY AGAIN",
@@ -99,6 +93,16 @@ local MESSAGES = table.freeze({
 	[Status.NotReady] = "DO EVERY STEP FIRST",
 	[Status.Failed] = "SOMETHING WENT WRONG, TRY AGAIN",
 })
+
+-- What a step whose claim waits for a later visit says: as it is asked for, and pressed again in the same visit.
+local ASKED_MESSAGES = table.freeze({
+	[FreeRewardsCore.LIKE] = "LEAVE, LIKE THE GAME ON ITS PAGE, THEN COME BACK TO CLAIM",
+	[FreeRewardsCore.NOTIFY] = "TURN ON THE BELL ON THE GAME'S PAGE, THEN COME BACK TO CLAIM",
+}) :: { [number]: string }
+local REJOIN_MESSAGES = table.freeze({
+	[FreeRewardsCore.LIKE] = "LIKE THE GAME, THEN REJOIN TO CLAIM IT",
+	[FreeRewardsCore.NOTIFY] = "TURN ON THE BELL, THEN REJOIN TO CLAIM IT",
+}) :: { [number]: string }
 
 local function buildState(): Types.TFreeRewardsState
 	local steps = table.create(#STEPS)
@@ -287,7 +291,7 @@ end
 -- visit, it says so without asking.
 local function claimLike(index: number)
 	if state.Steps[index].Status() == "Asked" then
-		nudge(index, MESSAGES.Rejoin)
+		nudge(index, REJOIN_MESSAGES[index])
 		return
 	end
 	send(index)
@@ -350,8 +354,9 @@ local function claimFavorite(index: number)
 	favorite()
 end
 
--- Roblox's notifications prompt. One that cannot be shown (on already, or an account Roblox shows none to) claims on
--- the player's word, as the like does: the prize must stay in reach of everybody.
+-- Roblox's notifications prompt, when it can be shown (not when they are on already, when it was shown in the last 30
+-- days, or to an account Roblox shows none to). Either way the server is asked after it: only it can tell whether they
+-- are on (FreeRewardsService), so nothing here decides.
 local function canPromptNotify(): boolean
 	local isAnswered, canPrompt =
 		pcall(ExperienceNotificationService.CanPromptOptInAsync, ExperienceNotificationService)
@@ -360,7 +365,8 @@ end
 
 local function claimNotify(index: number)
 	prompting(index)
-	if not canPromptNotify() then
+	-- Asked for in an earlier visit: its claim is open, nothing left to ask.
+	if FreeRewardsCore.Has(mask, FreeRewardsCore.READY_BITS[index]) or not canPromptNotify() then
 		send(index)
 		return
 	end
@@ -368,18 +374,7 @@ local function claimNotify(index: number)
 	local connection: RBXScriptConnection? = nil
 	connection = ExperienceNotificationService.OptInPromptClosed:Connect(function()
 		if connection then connection:Disconnect() end
-		-- Turned on, it can no longer be asked for; Roblox says so a moment after the prompt closes (it still answered
-		-- true on the close in a playtest), so it is asked again a few times first.
-		task.spawn(function()
-			for _ = 1, Tune.NOTIFY_CHECKS do
-				task.wait(Tune.NOTIFY_CHECK_SECONDS)
-				if not canPromptNotify() then
-					send(index)
-					return
-				end
-			end
-			calm(index, MESSAGES.NotifyOff)
-		end)
+		send(index)
 	end)
 	local isAsked = pcall(ExperienceNotificationService.PromptOptIn, ExperienceNotificationService)
 	if isAsked then return end
@@ -442,9 +437,13 @@ local function applyMask()
 			if step.Status() == "Waiting" and (askedAt[index] or promptedAt[index]) then continue end
 			if FreeRewardsCore.Has(mask, index) then
 				step.Status("Done")
-			elseif index == FreeRewardsCore.LIKE and FreeRewardsCore.Has(mask, FreeRewardsCore.LIKE_READY_BIT) then
+			elseif
+				FreeRewardsCore.ASKED_KEYS[index] and FreeRewardsCore.Has(mask, FreeRewardsCore.READY_BITS[index])
+			then
 				step.Status("Ready")
-			elseif index == FreeRewardsCore.LIKE and FreeRewardsCore.Has(mask, FreeRewardsCore.LIKE_ASKED_BIT) then
+			elseif
+				FreeRewardsCore.ASKED_KEYS[index] and FreeRewardsCore.Has(mask, FreeRewardsCore.ASKED_BITS[index])
+			then
 				step.Status("Asked")
 			else
 				step.Status("Go")
@@ -490,13 +489,13 @@ end
 local function answer(index: number, status: number, gems: number)
 	askedAt[index] = nil
 	local now = UiClock.Now()
-	-- The like written down: its claim opens next visit.
+	-- Written down (the like, notifications not seen on): its claim opens next visit.
 	if status == Status.Asked or status == Status.Rejoin then
 		applyMask()
 		local step = state.Steps[index]
 		step.Status("Asked")
 		step.NudgedAt(now)
-		say(if status == Status.Asked then MESSAGES.Like else MESSAGES.Rejoin, "Hint")
+		say(if status == Status.Asked then ASKED_MESSAGES[index] else REJOIN_MESSAGES[index], "Hint")
 		stir(now + 0.6)
 		if state.IsOpen() then uiSounds.Play("Deal") end
 		return
@@ -526,12 +525,13 @@ local function answer(index: number, status: number, gems: number)
 
 	local picture = gunPicture
 	if index == GRAND and status == Status.Paid and picture and state.IsOpen() then
-		-- The gun is revealed out of the prize's card first, which is claimed as it slams back in.
+		-- The gun is revealed out of the prize's card first, which is claimed as it slams back in. Its grant has put it in
+		-- its tier (FreeRewardsCore.PrizesOf).
 		state.IsGunOut(true)
 		weaponReveal.Play(GRAND_GUN, picture, function()
 			state.IsGunOut(false)
 			paid(index, status, canFly)
-		end)
+		end, { IsWorn = true })
 		return
 	end
 	paid(index, status, canFly)

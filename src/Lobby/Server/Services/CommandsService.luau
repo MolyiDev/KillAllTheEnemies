@@ -792,14 +792,14 @@ local function registerTitles()
 	})
 end
 
--- `tutorial on` puts you back where the tutorial's run leaves a new player, its two gifts not had yet, and plays the
+-- `tutorial on` puts you back where the tutorial's run leaves a new player, its two gifts and day 1's reward not had yet, and plays the
 -- lobby's part of it, a made-up run's results first (LobbyTutorialService, ResultsService); `tutorial off` ends it.
 -- `tutorial run` plays all of it as a new player does: sent to its run from here, and back to the gifts. `tutorial
 -- results` only shows its results.
 local function registerTutorial()
 	Conch.register("tutorial", {
 		permissions = { PERMISSION_DEV },
-		description = "Play the lobby's part of the tutorial again (your Revolver and your Decoy's levels go back to a new player's), or end it.",
+		description = "Play the lobby's part of the tutorial again (your Revolver, your Decoy's levels and your daily rewards go back to a new player's), or end it.",
 		arguments = function()
 			return args.overload({
 				{
@@ -835,6 +835,7 @@ local function registerTutorial()
 					else LobbyTutorialCore.ALL_DONE
 				if not isOn then return end
 				profile.Tutorial.HasLanded = nil
+				profile.Daily = nil
 				local gun, class = LobbyTutorialCore.GUN, LobbyTutorialCore.CLASS
 				profile.Loadout.Owned[gun.Name] = nil
 				if profile.Loadout.Equipped[tostring(gun.Tier)] == gun.Name then

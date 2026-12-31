@@ -1743,6 +1743,7 @@ PodController.OnStart = function()
 		stepHanding()
 		stepRests(dt)
 		stepWatched()
+		Riders.KeepHidden()
 		stepAfter()
 	end))
 end

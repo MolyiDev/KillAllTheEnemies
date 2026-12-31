@@ -616,6 +616,7 @@ BlackMarketController.OnStart = function()
 		end,
 		Root = GamepadController.RootOf("BlackMarket"),
 		Gui = "BlackMarket",
+		ScrollRoom = Screen.SCROLL_ROOM,
 		Tabs = { First = "Tab1", Last = "Tab2" },
 	})
 	UserInputService.InputBegan:Connect(function(input: InputObject, isTaken: boolean)

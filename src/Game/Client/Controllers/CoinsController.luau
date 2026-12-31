@@ -18,7 +18,6 @@ local getCharacterEntityFromPlayer =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterEntityFromPlayer)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
-local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
 local ObjectPooler = require(ReplicatedStorage.GlobalShared.Utils.ObjectPooler)
 local MatchController = require(script.Parent.MatchController)
 local CoinFlight = require(script.Parent.Parent.Utils.coinFlight)
@@ -32,6 +31,7 @@ local nearView = require(script.Parent.Parent.Parent.GlobalClient.Utils.nearView
 local scaledEmitters = require(script.Parent.Parent.Parent.GlobalClient.Utils.scaledEmitters)
 local frameLabel = require(script.Parent.Parent.Parent.GlobalClient.Utils.frameLabel)
 local animalBox = require(script.Parent.Parent.Parent.GlobalClient.Utils.animalBox)
+local floorMap = require(script.Parent.Parent.Parent.GlobalClient.Utils.floorMap)
 local lootPieces = require(script.Parent.Parent.Parent.GlobalClient.Utils.lootPieces)
 -- By the StarterPlayer path: the copy SettingsController writes.
 local rewardFlights = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.rewardFlights)
@@ -969,9 +969,9 @@ local function scatterGems(chest: Vector3, amount: number)
 	local most = math.max(math.round(BossGems.GEMS * GraphicsQualityController.Scale()), BossGems.MIN)
 	local count = math.clamp(amount, 1, most)
 	local look = Vector3.new(0, BossGems.FLOOR_LOOK_UP, 0)
-	local search = Vector3.new(0, -(BossGems.FLOOR_LOOK_UP + BossGems.FLOOR_SEARCH), 0)
-	local under = sightCast(chest + look, search)
-	local feet = if under then under.Position.Y else chest.Y - BossGems.FLOOR_LOOK_UP
+	local search = BossGems.FLOOR_LOOK_UP + BossGems.FLOOR_SEARCH
+	local under = floorMap.Under(chest + look, search)
+	local feet = if under then under.Y else chest.Y - BossGems.FLOOR_LOOK_UP
 	local group: TScatterGroup = {
 		PullAt = showerClock + BossGems.PULL_AT,
 		IsRanked = false,
@@ -991,10 +991,8 @@ local function scatterGems(chest: Vector3, amount: number)
 		-- Where it would come down on the boss's own floor, and the floor found there.
 		local guess = CoinFlight.NewScatter(chest, velocity, feet + GEM_HALF_HEIGHT)
 		local spot = Vector3.new(guess.Rest.X, chest.Y, guess.Rest.Z)
-		local floor = sightCast(spot + look, search)
-		local scatter = if floor
-			then CoinFlight.NewScatter(chest, velocity, floor.Position.Y + GEM_HALF_HEIGHT)
-			else guess
+		local floor = floorMap.Under(spot + look, search)
+		local scatter = if floor then CoinFlight.NewScatter(chest, velocity, floor.Y + GEM_HALF_HEIGHT) else guess
 		local delay = if i <= count * BossGems.FIRST_SHARE then 0 else random:NextNumber(0, BossGems.POUR_SECONDS)
 		scatterBirths[#scatterBirths + 1] = { At = showerClock + delay, Scatter = scatter, Group = group }
 	end

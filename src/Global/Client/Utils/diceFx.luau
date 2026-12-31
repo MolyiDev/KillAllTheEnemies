@@ -10,7 +10,10 @@ local blasts = require(script.Parent.blasts)
 local burstLayers = require(script.Parent.burstLayers)
 local heldRide = require(script.Parent.heldRide)
 local kitLayers = require(script.Parent.kitLayers)
+local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local DiceCore = require(ReplicatedStorage.GlobalShared.Core.DiceCore)
+local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
+local EWeaponsIds = require(ReplicatedStorage.Types.Enums.Data.EWeaponsIds)
 local TData = require(ReplicatedStorage.Types.TData)
 
 local diceFx = {}
@@ -63,16 +66,16 @@ local CUBES: { [string]: CFrame } = table.freeze({
 		Vector3.new(0.0535, -0.3378, 0.9397)
 	),
 })
--- Others drawing a die of the cup (the upgrade pod's reroll face) square it by these.
-diceFx.CUBES = CUBES
+-- A die's corners are cut: what is left of each side's length at them.
+local SIDE_LEFT = 5 / 6
 local FACES = table.freeze({
 	Die1 = table.freeze({
 		[1] = Vector3.xAxis,
 		[6] = -Vector3.xAxis,
 		[3] = Vector3.yAxis,
 		[4] = -Vector3.yAxis,
-		[2] = Vector3.zAxis,
-		[5] = -Vector3.zAxis,
+		[2] = -Vector3.zAxis,
+		[5] = Vector3.zAxis,
 	}),
 	Die2 = table.freeze({
 		[6] = Vector3.xAxis,
@@ -366,6 +369,7 @@ local Tune = table.freeze({
 	RING_OUT = 0.2,
 	RING_IN = 0.07,
 	RING_LIFE = 0.6,
+	RING_STEPS = 40,
 	RING_LIFT = 0.12,
 	-- Doubles: both rise to FUSE_HEIGHT over the giant's spot, spinning, meeting as the fuse ends; the giant is
 	-- GIANT_SIZE a side, grows over GIANT_GROW as it starts its drop, lands with a hop of GIANT_HOP, sits GIANT_SIT and
@@ -424,6 +428,8 @@ type TPipDie = {
 	Sizes: { Vector3 },
 	Normals: { [number]: Vector3 },
 	IsShown: boolean,
+	-- The size its parts were last written at.
+	Scale: number,
 }
 
 -- A gold ribbon behind a die: its two ends (Attachments in Terrain) and the Trail between them.
@@ -467,6 +473,8 @@ type TFlyingDie = {
 	NumberLift: number,
 	Start: CFrame,
 	StartScale: number,
+	-- The scale its copy's size was last written at.
+	Drawn: number,
 	AirAxis: Vector3,
 	AirSpin: number,
 	Landing: CFrame,
@@ -529,6 +537,8 @@ type TLuckRing = {
 	ZipFrom: number,
 	IsPlaced: { boolean },
 	IsReady: boolean,
+	-- Each part's size as last written.
+	Sizes: { number },
 }
 
 -- How a ring is drawn: its parts' size, how far out and up off the mouth, its turn a second (and once ready), its
@@ -752,9 +762,17 @@ local function newCellFrame(name: string, at: Vector2, size: Vector2, zIndex: nu
 	return frame
 end
 
+-- Numbers done with, for the next dice: each is 60 frames to build.
+local spareNumbers: { TNumber } = {}
+
 -- A number of `pixel` studs a pixel, every cell made and none shown; set its digit with setDigit. A BillboardGui
 -- of pixel frames, unlit: drawn as lit parts, the shaded side of every pixel went olive and grey (2026-12-03).
 local function newNumber(pixel: number, isLucky: boolean): TNumber
+	local spare = table.remove(spareNumbers)
+	if spare then
+		spare.Pixel, spare.IsLucky = pixel, isLucky
+		return spare
+	end
 	local anchor = Instance.new("Attachment")
 	anchor.Name = "DiceNumber"
 	local gui = Instance.new("BillboardGui")
@@ -857,7 +875,11 @@ local function placeNumber(number: TNumber, at: Vector3, scale: number, tilt: nu
 end
 
 local function dropNumber(number: TNumber)
-	number.Anchor:Destroy()
+	number.Gui.Enabled = false
+	number.IsShown = false
+	-- Its next digit, size and shine are written whatever they are.
+	number.Digit, number.Scale, number.ShineAt = 0, 0, -math.huge
+	spareNumbers[#spareNumbers + 1] = number
 end
 
 -- Where a number's shine is now: the band's way across from before 0 to past 1, nil when none is crossing.
@@ -872,6 +894,10 @@ local function shineOf(number: TNumber): number?
 end
 
 -- ================================================================ Dice of parts
+
+-- What grows and shrinks (a die, its pips, the luck round the cup) has its Size written as it moves this much, not each
+-- frame.
+local SIZE_STEP = 0.01
 
 -- A die of parts `size` a side, `face` on top, the others round it (opposite faces adding up to seven): a gold foil
 -- body, ink pips, the one's red. Out of the place until placed.
@@ -917,15 +943,23 @@ local function newPipDie(face: number, size: number): TPipDie
 			offsets[#offsets + 1] = onFace * CFrame.new((spot[2] - 2) * spacing, 0.02, (spot[1] - 2) * spacing)
 		end
 	end
-	return { Parts = parts, Offsets = offsets, Sizes = sizes, Normals = normals, IsShown = false }
+	return { Parts = parts, Offsets = offsets, Sizes = sizes, Normals = normals, IsShown = false, Scale = 0 }
 end
 
 local function placePipDie(die: TPipDie, frame: CFrame, scale: number)
+	local isResized = math.abs(scale - die.Scale) >= SIZE_STEP
+	if isResized then
+		die.Scale = scale
+	else
+		scale = die.Scale
+	end
 	for index, part in die.Parts do
 		local offset = die.Offsets[index]
-		local size = die.Sizes[index]
-		-- A pip keeps its thickness, so it never sinks into the body.
-		part.Size = if index == 1 then size * scale else Vector3.new(size.X * scale, size.Y, size.Z * scale)
+		if isResized then
+			local size = die.Sizes[index]
+			-- A pip keeps its thickness, so it never sinks into the body.
+			part.Size = if index == 1 then size * scale else Vector3.new(size.X * scale, size.Y, size.Z * scale)
+		end
 		part.CFrame = frame * (offset - offset.Position + offset.Position * scale)
 		if not die.IsShown then part.Parent = Workspace end
 	end
@@ -1130,10 +1164,11 @@ local function stepRing(ring: TRing, dt: number): boolean
 		showRing(ring, true)
 	end
 
-	-- How shown it is: in over RING_IN, held, then out on a smooth curve; written only while it changes.
+	-- How shown it is: in over RING_IN, held, then out on a smooth curve; its 32 Beams written only as
+	-- it changes by one of RING_STEPS (a hundredth of a layer's light: under what is seen).
 	local fadeIn = math.min(age / Tune.RING_IN, 1)
 	local fadeOut = math.clamp((age - Tune.RING_OUT) / (Tune.RING_LIFE - Tune.RING_OUT), 0, 1)
-	local shown = fadeIn * (1 - fadeOut * fadeOut * (3 - 2 * fadeOut))
+	local shown = math.round(fadeIn * (1 - fadeOut * fadeOut * (3 - 2 * fadeOut)) * Tune.RING_STEPS) / Tune.RING_STEPS
 	if shown == ring.Shown then return true end
 	ring.Shown = shown
 	for name, sides in ring.Layers do
@@ -1191,6 +1226,7 @@ local function newLuckRing(slots: number, look: TRingLook): TLuckRing
 		ZipFrom = 0,
 		IsPlaced = table.create(slots, false),
 		IsReady = false,
+		Sizes = table.create(slots, 0),
 	}
 end
 
@@ -1284,7 +1320,10 @@ local function placeRing(
 		local angle = ring.Spin + (index - 1) / slots * 2 * math.pi
 		local bob = if look.IsDiamond then 0 else math.sin(clock * 3 + index * 1.7) * 0.06
 		local at = frame * Vector3.new(math.cos(angle) * orbit, look.Lift * (1 - zip) + bob, math.sin(angle) * orbit)
-		part.Size = Vector3.one * size
+		if math.abs(size - (ring.Sizes[index] or 0)) >= SIZE_STEP * look.Size then
+			ring.Sizes[index] = size
+			part.Size = Vector3.one * size
+		end
 		local placed = if look.IsDiamond
 			then CFrame.new(at) * CFrame.Angles(0, clock * 2 + index, 0) * CFrame.Angles(math.pi / 4, 0, math.pi / 4)
 			else CFrame.new(at) * CFrame.Angles(clock * 2.3 + index, clock * 3.1, 0)
@@ -1431,11 +1470,36 @@ local function restingTurn(normals: { [number]: Vector3 }, face: number, way: Ve
 	return world * cube:Inverse()
 end
 
--- How big a side of the cube in part `part` is: its box is the turned cube's.
-local function sideOf(part: BasePart, unturn: CFrame): number
-	local turn = unturn:Inverse()
-	local x, y, z = turn.XVector, turn.YVector, turn.ZVector
-	return part.Size.X / (math.abs(x.X) + math.abs(y.X) + math.abs(z.X))
+-- How big a side of the cube in part `part` is: its box is the turned cube's, less what its cut corners leave out.
+local function sideOf(part: BasePart, cube: CFrame): number
+	local x, y, z = math.abs(cube.XVector.X), math.abs(cube.YVector.X), math.abs(cube.ZVector.X)
+	local most = math.max(x, y, z)
+	return part.Size.X / (most + (x + y + z - most) * SIDE_LEFT)
+end
+
+-- One of the cup's own dice, `side` studs a side, still and with no parent, and the turn that squares its cube to what
+-- it is placed on: nil with no cup in the place. For whoever shows a die (the upgrade pod's reroll, the trader's stall).
+function diceFx.NewDie(side: number): (BasePart?, CFrame)
+	local cup = DataCore.Weapons.ById[EWeaponsIds.DiceCup]
+	local model = if cup then GunsCore.GetModel(cup) else nil
+	local found: BasePart? = nil
+	-- The part itself: other things in the cup bear its name (a group, the Handle's weld).
+	for _, part in if model then model:GetDescendants() else {} do
+		if part.Name == "Die1" and part:IsA("BasePart") then found = part end
+	end
+	if not found then return nil, CFrame.identity end
+
+	local die = found:Clone()
+	for _, child in die:GetChildren() do
+		if not child:IsA("SurfaceAppearance") then child:Destroy() end
+	end
+	die.Size *= side / sideOf(die, CUBES.Die1)
+	die.Anchored = true
+	die.CanCollide = false
+	die.CanQuery = false
+	die.CanTouch = false
+	die.CastShadow = false
+	return die, CUBES.Die1:Inverse()
 end
 
 -- What every die of one throw leaves the cup with: where the held tool's Handle is and where it is drawn (first
@@ -1450,7 +1514,7 @@ local function newFlyingDie(launch: TLaunch, index: number, look: TDieLook): TFl
 	local part = look.Part
 	local unturn = (CUBES[look.Name] or CFrame.identity):Inverse()
 	local partFrame = launch.Drawn * launch.Handle:ToObjectSpace(part.CFrame)
-	local side = sideOf(part, unturn)
+	local side = sideOf(part, unturn:Inverse())
 
 	-- A lucky throw's dice are gold, drawn of parts; any other a copy of the held one.
 	local copy, mesh, pipDie, host, normals
@@ -1494,6 +1558,7 @@ local function newFlyingDie(launch: TLaunch, index: number, look: TDieLook): TFl
 		-- The cube's own frame as it leaves.
 		Start = partFrame * (CUBES[look.Name] or CFrame.identity),
 		StartScale = side / DiceCore.Tune.DIE_SIZE,
+		Drawn = 0,
 		AirAxis = if airAxis.Magnitude > 1e-3 then airAxis.Unit else Vector3.xAxis,
 		AirSpin = random:NextNumber(Tune.SPIN_MIN, Tune.SPIN_MAX) * (if random:NextNumber() < 0.5 then -1 else 1),
 		Landing = CFrame.fromAxisAngle(axis, -quarters * QUARTER) * resting,
@@ -1617,6 +1682,8 @@ local function placeBody(flying: TFlyingDie, frame: CFrame, scale: number)
 	end
 	local copy = flying.Copy :: BasePart
 	copy.CFrame = frame * flying.Unturn
+	if math.abs(scale - flying.Drawn) < SIZE_STEP then return end
+	flying.Drawn = scale
 	setScale(copy, flying.Size, flying.Mesh, flying.MeshScale, scale / flying.StartScale)
 end
 

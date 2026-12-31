@@ -9,6 +9,7 @@
 -- rarity and a squash, its price slamming in after. A good the robot cannot bring drops onto its pad from over it.
 -- Bought, a vase stays and opens for what is in it (Open, Utils/vaseOpen, which draws it from then on); anything else
 -- hops off its pad. Swept (the dice), it is knocked off the counter. Plain functions over the goods they make.
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
@@ -19,6 +20,7 @@ local NameFit = require(script.Parent.NameFit)
 local relicShow = require(script.Parent.Parent.Parent.Utils.relicShow)
 local upgradeCard = require(script.Parent.Parent.Parent.Utils.upgradeCard)
 local upgradePodFx = require(script.Parent.Parent.Parent.Utils.upgradePodFx)
+local diceFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.diceFx)
 local vaseOpen = require(script.Parent.Parent.Parent.Utils.vaseOpen)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local StallCore = require(ReplicatedStorage.Shared.Core.StallCore)
@@ -78,7 +80,7 @@ local Tune = table.freeze({
 	-- An upgrade card stands this wide (its canvas' shape gives its height), its foot this far over the pad.
 	CARD_WIDTH = 2.3,
 	CARD_LIFT = 0.1,
-	-- The dice: a cube this big, its pips on each face.
+	-- The dice: a cube this big.
 	DIE = 1.1,
 	-- One its player holds the most of: what it shows is multiplied by DIM_BODY, its glass, light and jewel painted
 	-- DIM_GLASS, its name DIM_NAME, its glow out, standing still.
@@ -130,6 +132,8 @@ export type TGood = {
 	Rarity: number,
 	Color: Color3,
 	Root: BasePart,
+	-- How its mesh is turned in its part (the dice), taken off as it is placed.
+	Seat: CFrame,
 	-- Its model's own size, and the share of it last written (it pops in from small and shrinks away).
 	BaseSize: Vector3,
 	Scale: number,
@@ -227,47 +231,6 @@ function Goods.ColorOf(rarity: number): Color3
 	return (RARITIES[rarity] or RARITIES[ERarities.Common]).Accent
 end
 
--- The dice: a white cube with its pips (each face's count) drawn on it.
-local PIPS = table.freeze({
-	[Enum.NormalId.Front] = { { 0.5, 0.5 } },
-	[Enum.NormalId.Back] = { { 0.25, 0.25 }, { 0.75, 0.75 } },
-	[Enum.NormalId.Top] = { { 0.25, 0.25 }, { 0.5, 0.5 }, { 0.75, 0.75 } },
-	[Enum.NormalId.Bottom] = { { 0.25, 0.25 }, { 0.75, 0.25 }, { 0.25, 0.75 }, { 0.75, 0.75 } },
-	[Enum.NormalId.Left] = { { 0.25, 0.25 }, { 0.75, 0.25 }, { 0.5, 0.5 }, { 0.25, 0.75 }, { 0.75, 0.75 } },
-	[Enum.NormalId.Right] = {
-		{ 0.25, 0.2 },
-		{ 0.75, 0.2 },
-		{ 0.25, 0.5 },
-		{ 0.75, 0.5 },
-		{ 0.25, 0.8 },
-		{ 0.75, 0.8 },
-	},
-})
-
-local function newDie(parent: Instance, owned: { Instance }): BasePart
-	local die = part("Dice", Vector3.one * Tune.DIE, Color3.fromRGB(244, 240, 232), parent)
-	for face, pips in PIPS do
-		local gui = Instance.new("SurfaceGui")
-		gui.Face = face
-		gui.Adornee = die
-		gui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
-		gui.CanvasSize = Vector2.new(64, 64)
-		gui.LightInfluence = 1
-		for _, at in pips do
-			local pip = Instance.new("Frame")
-			pip.AnchorPoint = Vector2.new(0.5, 0.5)
-			pip.Position = UDim2.fromScale(at[1], at[2])
-			pip.Size = UDim2.fromOffset(12, 12)
-			pip.BackgroundColor3 = Color3.fromRGB(30, 26, 40)
-			pip.BorderSizePixel = 0
-			pip.Parent = gui
-		end
-		gui.Parent = die
-		table.insert(owned, gui)
-	end
-	return die
-end
-
 local function quiet(made: BasePart, parent: Instance): BasePart
 	made.Anchored = true
 	made.CanCollide = false
@@ -275,6 +238,14 @@ local function quiet(made: BasePart, parent: Instance): BasePart
 	made.CanTouch = false
 	made.Parent = parent
 	return made
+end
+
+-- The Dice Cup's own die, and the turn that squares it; a plain cube without the cup's model.
+local function newDie(parent: Instance): (BasePart, CFrame)
+	local die, unturn = diceFx.NewDie(Tune.DIE)
+	if not die then return part("Dice", Vector3.one * Tune.DIE, Color3.fromRGB(244, 240, 232), parent), unturn end
+	die.Name = "Dice"
+	return quiet(die, parent), unturn
 end
 
 -- The model `name` of ReplicatedStorage.Models' folder `folder`, nil without it.
@@ -547,6 +518,9 @@ function Goods.New(spec: TSpec): TGood
 	local shell: { TShellPart } = {}
 	local inside: BasePart? = nil
 	local tint: Color3? = nil
+	local seat = CFrame.identity
+	-- How tall it stands, where that is not its box (the dice, turned in theirs).
+	local tall: number? = nil
 	if kind == "Relic" then
 		local relic = data :: TData.TRelic
 		rarity, name, id = relic.Rarity, relic.Name, relic.Id
@@ -575,7 +549,8 @@ function Goods.New(spec: TSpec): TGood
 		root = newBottle(potion, spec.Folder)
 	else
 		rarity = ERarities.Epic
-		root = newDie(spec.Folder, owned)
+		root, seat = newDie(spec.Folder)
+		tall = Tune.DIE
 	end
 	table.insert(owned, root)
 	root.Transparency = 1
@@ -584,7 +559,7 @@ function Goods.New(spec: TSpec): TGood
 	end
 	-- Its middle's height over its foot: what is in a vase stands at the glass's middle.
 	local lift = if kind == "Card" then Tune.CARD_LIFT elseif kind == "Potion" then Tune.POTION_LIFT else 0.05
-	local height = middle or root.Size.Y / 2 + lift
+	local height = middle or (tall or root.Size.Y) / 2 + lift
 	-- A vase's lid stands about a fifth of its height over its glass' top.
 	local top = if middle then height * 2.2 else height * 2
 	local priceAt = spec.Rest.Position + UP * (top + Tune.TAG_OVER)
@@ -600,6 +575,7 @@ function Goods.New(spec: TSpec): TGood
 		Color = Goods.ColorOf(rarity),
 		Root = root,
 		BaseSize = root.Size,
+		Seat = seat,
 		Scale = 1,
 		Owned = owned,
 		Shell = shell,
@@ -994,7 +970,7 @@ local function stepModel(good: TGood, clock: number, camera: Vector3)
 	end
 	if good.Written ~= frame then
 		good.Written = frame
-		root.CFrame = frame
+		root.CFrame = frame * good.Seat
 	end
 end
 

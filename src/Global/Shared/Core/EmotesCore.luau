@@ -127,6 +127,19 @@ local function mark(save: TProfile.TEmotesSave, slot: number)
 	save.Bought = bought
 end
 
+-- Opens the slots of the levels up to `level`, whose rewards were claimed before they gave one (2026-12-29), in place.
+-- Whether any was closed.
+function EmotesCore.SettleRewards(save: TProfile.TEmotesSave, level: number): boolean
+	local hasChanged = false
+	for _, reward in EmotesCore.REWARD_SLOTS do
+		if reward.Level > level or EmotesCore.IsOpen(save, reward.Slot) then continue end
+		mark(save, reward.Slot)
+		hasChanged = true
+	end
+
+	return hasChanged
+end
+
 -- Opens the next of the levels' slots in `save`, in place. False with all of them open.
 function EmotesCore.OpenReward(save: TProfile.TEmotesSave): boolean
 	for _, reward in EmotesCore.REWARD_SLOTS do

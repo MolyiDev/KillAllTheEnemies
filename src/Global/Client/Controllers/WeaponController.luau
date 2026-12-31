@@ -40,8 +40,10 @@ local laserFx = require(script.Parent.Parent.Utils.laserFx)
 local lightningFx = require(script.Parent.Parent.Utils.lightningFx)
 local shotBend = require(script.Parent.Parent.Utils.shotBend)
 local tracers = require(script.Parent.Parent.Utils.tracers)
+local viewPunch = require(script.Parent.Parent.Utils.viewPunch)
 local wornEquipment = require(script.Parent.Parent.Utils.wornEquipment)
 local EnemyImpacts = require(script.Parent.Parent.Utils.enemyImpacts)
+local floorMap = require(script.Parent.Parent.Utils.floorMap)
 local CharacterCore = require(ReplicatedStorage.GlobalShared.Core.CharacterCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local AreaAimCore = require(ReplicatedStorage.GlobalShared.Core.AreaAimCore)
@@ -284,6 +286,8 @@ end
 WeaponController.GetFireRateBonus = function(): number
 	return 0
 end
+-- The local player's shot has flashed at `muzzle`: what a worn piece's trick throws with it (EquipmentTricksController).
+WeaponController.OnFlash = function(_character: Model, _muzzle: Attachment) end
 -- What a shot stops on: nil for sightCast's default, Workspace.Arena. The lobby has no arena, so its range names its
 -- own hall (RangeController); the server casts against the same.
 WeaponController.SightParams = nil :: RaycastParams?
@@ -310,6 +314,9 @@ WeaponController.OnPress = nil :: ((verdict: BoulderCore.TVerdict) -> ())?
 -- A spell whose next shot waits for its last one (the Harpoon Gun's, out until it is reeled home): whether the local
 -- player's may fire now. A spell with none fires on its gun's FireInterval alone.
 WeaponController.SpellReady = {} :: { [TData.TGunSpell]: (gun: TData.TGun) -> boolean }
+-- Whether the local player's next shot of a special melee weapon asks for its big move (SpecialMeleeController: the blade is
+-- full of souls). Said with the shot; the server's rule grants it.
+WeaponController.SpecialAsks = nil :: ((gun: TData.TGun) -> boolean)?
 -- Each shot of a gun whose hold poses itself and fires (Hold "Staff": StaffController), own or another's: the gun,
 -- its holder and the shot's count, for its motion.
 WeaponController.ShotKicks = {} :: { [TData.TGunHold]: (gun: TData.TGun, shooter: Model, count: number) -> () }
@@ -404,6 +411,8 @@ local assistedEntity: unknown = nil
 -- This frame's aimed body among the gathered ones (its index, 0 for none), which a shot is lined up on, and the shot
 -- GunsCore.LineUp lines up, filled for each one (lineUp).
 local aimBody = 0
+-- Whether the last frame's aim was kept from the one before (keptAim).
+local aimWasKept = false
 local lineUpShot: GunsCore.TLineUpShot = {
 	Bodies = bodies,
 	Owners = bodyEntities,
@@ -677,6 +686,16 @@ local function rankCandidate(entity: unknown, point: Vector3, score: number)
 	assistScores[at] = score
 end
 
+-- The crosshair's ray at `pointer`, through the camera before shake, recoil and bob (gatherAim has the why): the eye, a unit
+-- direction, and how many pixels a stud is a stud away.
+local function aimRay(camera: Camera, pointer: Vector2): (Vector3, Vector3, number)
+	local view = CameraController.AimCFrame
+	local center = camera.ViewportSize * 0.5
+	local focal = center.Y / math.tan(math.rad(camera.FieldOfView) * 0.5)
+	local toPointer = (pointer - center) / focal
+	return view.Position, (view.LookVector + view.RightVector * toPointer.X - view.UpVector * toPointer.Y).Unit, focal
+end
+
 -- One walk over the drawn bodies a frame for both halves of the aim: the bodies along the crosshair's ray, and the
 -- assist's best few by screen and by range from `origin`. Returns that ray (eye, unit direction). Bodies are projected
 -- here rather than through WorldToViewportPoint, an engine call per body.
@@ -691,13 +710,10 @@ local function gatherAim(
 	isAuto: boolean
 ): (Vector3, Vector3)
 	local view = CameraController.AimCFrame
-	local eye = view.Position
 	local look, right, up = view.LookVector, view.RightVector, view.UpVector
 	local size = camera.ViewportSize
 	local center = size * 0.5
-	local focal = center.Y / math.tan(math.rad(camera.FieldOfView) * 0.5)
-	local toPointer = (pointer - center) / focal
-	local direction = (look + right * toPointer.X - up * toPointer.Y).Unit
+	local eye, direction, focal = aimRay(camera, pointer)
 	local pull = size.Y * Tune.ASSIST_RADIUS
 	local pullSq = pull * pull
 	local nearSq = Tune.ASSIST_NEAR * Tune.ASSIST_NEAR
@@ -833,6 +849,14 @@ local function findAim(camera: Camera, pointer: Vector2, gun: TData.TGun, head: 
 	end
 
 	return point
+end
+
+-- The aim on a frame no shot can leave on, between two looked for: on the body it was on, or as far along the
+-- crosshair's ray as it was. The search walks every drawn body and casts the arena: 2 ms of a phone's frame.
+local function keptAim(camera: Camera, pointer: Vector2, last: Vector3): Vector3
+	if aimBody ~= 0 then return last end
+	local eye, direction = aimRay(camera, pointer)
+	return eye + direction * (last - eye).Magnitude
 end
 
 -- Where this frame's shot goes: lined up through the aimed body (GunsCore.LineUp). Only a shot is, not the aim the
@@ -1285,12 +1309,8 @@ local function drawShot(
 	local strike = gun.Strike
 	if not strike or not strikeAt or not GunsCore.IsStrike(gun, seed) then return end
 	local up = Vector3.yAxis * Tune.STRIKE_LOOK_UP
-	local floor = sightCast(
-		strikeAt + up,
-		-Vector3.yAxis * (Tune.STRIKE_LOOK_UP + Tune.STRIKE_SEARCH),
-		WeaponController.SightParams
-	)
-	lightningFx.Strike(if floor then floor.Position else strikeAt, strike.Delay, strike.Radius, strike.Sound)
+	local floor = floorMap.Under(strikeAt + up, Tune.STRIKE_LOOK_UP + Tune.STRIKE_SEARCH, WeaponController.SightParams)
+	lightningFx.Strike(floor or strikeAt, strike.Delay, strike.Radius, strike.Sound)
 end
 
 local function kickOf(gun: TData.TGun): (number, number)
@@ -1338,13 +1358,23 @@ local function punchView(degrees: number, isFocused: boolean, now: number)
 	shotFovAt = now
 end
 
+-- A blow's narrowing of the view (MeleeController): `degrees` for a blink.
+function WeaponController.PunchView(degrees: number)
+	punchView(degrees - Tune.SHOT_FOV_BASE, false, os.clock())
+end
+
 local function shoot(held: TData.TGun, character: Model, tool: Tool, head: Vector3, target: Vector3, isTimed: boolean)
 	-- As the server deals it: the record with this player's worn pieces laid on (PassivesCore.Shape).
 	local gun = wornEquipment.Shape(held, LocalPlayer)
 	local now = os.clock()
 	local isFocused = WeaponController.Focus >= Tune.FOCUS_SHOT
 	-- A Boulder's flag is a timed press's word, the aim's focus meaning nothing to it.
-	ClientNetworkWeapons.Fire.Fire(target, if held.Spell == "Boulder" then isTimed else isFocused)
+	local asks = WeaponController.SpecialAsks
+	if held.Spell == "Special" then isTimed = asks ~= nil and asks(gun) end
+	ClientNetworkWeapons.Fire.Fire(
+		target,
+		if held.Spell == "Boulder" or held.Spell == "Special" then isTimed else isFocused
+	)
 	shotCount = (shotCount + 1) % 65536
 	WeaponController.FiredAt = now
 	local spell = gun.Spell
@@ -1381,7 +1411,10 @@ local function shoot(held: TData.TGun, character: Model, tool: Tool, head: Vecto
 		drawShot(gun, character, from, head, target, shotCount, isClose, isFocused, muzzle)
 		debug.profileend()
 		debug.profilebegin("Weapon.muzzle")
-		if muzzle then muzzleFlash(gun, muzzle, isClose) end
+		if muzzle then
+			muzzleFlash(gun, muzzle, isClose)
+			WeaponController.OnFlash(character, muzzle)
+		end
 		debug.profileend()
 	end
 	-- A beam lighting punches the view as a heavy shot does; its ticks after are a stream's rumble.
@@ -1396,7 +1429,10 @@ local function shoot(held: TData.TGun, character: Model, tool: Tool, head: Vecto
 	CameraController.SetRecoilSpring(Tune.RECOIL_FREQUENCY, Tune.RECOIL_DAMPING, Tune.RECOIL_ROLL)
 	CameraController.AddRecoil(impulse, impulse * Tune.KICK_SIDE_SHARE * random:NextNumber(-1, 1))
 	shakeView(gun, kickDeg, isClose, isFocused, now)
-	if gun.FireInterval >= Tune.SHAKE_SECONDS then punchView(kickDeg, isFocused, now) end
+	local isStream = gun.FireInterval < Tune.SHAKE_SECONDS
+	-- A beam's ticks are no shots of their own: it rumbles.
+	if isClose and not gun.IsBeam then viewPunch.Shot(kickDeg, isStream, isFocused) end
+	if not isStream then punchView(kickDeg, isFocused, now) end
 
 	BodyPoseController.Kick(selfCharacter, poseKick)
 	ViewmodelController.Kick(poseKick)
@@ -1696,8 +1732,17 @@ local function step(dt: number)
 	end
 
 	local isAuto = WeaponController.IsAutoFire
+	local camera, pointer = Workspace.CurrentCamera, CameraController.Pointer()
+	local isHeld = isTriggerDown or WeaponController.IsTouchTriggerDown
+	local isShotDue = (isHeld and not wasPressed) or ((isHeld or isAuto) and now >= nextShotAt - 2 * dt)
+	local last = frameAim
+	-- Every other frame, but for one a shot may leave on: that one's aim is its own.
+	local keepsAim = last ~= nil and not aimWasKept and not isShotDue
+	aimWasKept = keepsAim
 	debug.profilebegin("Weapon.findAim")
-	local aimPoint = findAim(Workspace.CurrentCamera, CameraController.Pointer(), gun :: TData.TGun, head, isAuto)
+	local aimPoint = if keepsAim
+		then keptAim(camera, pointer, last :: Vector3)
+		else findAim(camera, pointer, gun :: TData.TGun, head, isAuto)
 	debug.profileend()
 	frameAim, frameHead = aimPoint, head
 	debug.profilebegin("Weapon.stepAim")

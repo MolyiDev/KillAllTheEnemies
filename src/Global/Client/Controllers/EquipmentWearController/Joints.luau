@@ -20,6 +20,7 @@ local MiniGoober = require(script.Parent.MiniGoober)
 local Phylactery = require(script.Parent.Phylactery)
 local Spitters = require(script.Parent.Spitters)
 local Trophies = require(script.Parent.Trophies)
+local WarHorn = require(script.Parent.WarHorn)
 local Wings = require(script.Parent.Wings)
 
 local Tune = table.freeze({
@@ -125,6 +126,8 @@ export type TRig = {
 	-- The Crystal Heart's beat and the Egg Sac's eggs, nil for none.
 	Heart: CrystalHeart.TRig?,
 	Eggs: EggSac.TRig?,
+	-- The War Horn (WarHorn), nil for none.
+	Horn: WarHorn.TRig?,
 	-- The Minotaur's tail (BullTail), nil for none.
 	Bull: BullTail.TRig?,
 	-- The Gargoyle's tail (GargoyleTail), nil for none.
@@ -207,6 +210,7 @@ function Joints.Rig(parts: { equipmentPieces.TPiece }): TRig?
 	local goober = MiniGoober.Rig(parts)
 	local heart = CrystalHeart.Rig(parts)
 	local eggs = EggSac.Rig(parts)
+	local horn = WarHorn.Rig(parts)
 	local crown = Crown.Rig(parts)
 	local wings = Wings.Rig(parts)
 	local spitters = Spitters.Rig(parts)
@@ -220,6 +224,7 @@ function Joints.Rig(parts: { equipmentPieces.TPiece }): TRig?
 		and not goober
 		and not heart
 		and not eggs
+		and not horn
 		and not bull
 		and not gargoyle
 		and not crown
@@ -251,6 +256,7 @@ function Joints.Rig(parts: { equipmentPieces.TPiece }): TRig?
 		Goober = goober,
 		Heart = heart,
 		Eggs = eggs,
+		Horn = horn,
 		Bull = bull,
 		Gargoyle = gargoyle,
 		Crown = crown,
@@ -483,6 +489,8 @@ function Joints.Step(rig: TRig, dt: number, now: number, root: BasePart, beat: W
 	if heart then CrystalHeart.Step(heart, dt, now) end
 	local eggs = rig.Eggs
 	if eggs then EggSac.Step(eggs, dt, now) end
+	local horn = rig.Horn
+	if horn then WarHorn.Step(horn, root, dt, now) end
 	local bull = rig.Bull
 	if bull then BullTail.Step(bull, dt, now, root) end
 	local gargoyle = rig.Gargoyle

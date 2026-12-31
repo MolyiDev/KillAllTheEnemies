@@ -43,11 +43,9 @@ local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local WorldWords = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.WorldWords)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
-local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local UpgradesCore = require(ReplicatedStorage.GlobalShared.Core.UpgradesCore)
-local EWeaponsIds = require(ReplicatedStorage.Types.Enums.Data.EWeaponsIds)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
 local NetworkTypes = require(ReplicatedStorage.Types.NetworkTypes)
@@ -856,15 +854,8 @@ end
 
 -- The Dice Cup's own die, for its reroll face (nil with no cup in the place: it makes its own).
 local function cupDie(): upgradePodPieces.TDie?
-	local cup = DataCore.Weapons.ById[EWeaponsIds.DiceCup]
-	local model = if cup then GunsCore.GetModel(cup) else nil
-	if not model then return nil end
-	-- The part itself: other things in the cup bear its name (a group, the Handle's weld).
-	for _, part in model:GetDescendants() do
-		if part.Name == "Die1" and part:IsA("BasePart") then return { Part = part, Cube = diceFx.CUBES.Die1 } end
-	end
-
-	return nil
+	local part, unturn = diceFx.NewDie(upgradePodPieces.DIE_SIDE)
+	return if part then { Part = part, Unturn = unturn } else nil
 end
 
 -- What rides `item`: its vase, what it throws and its name over its jewel.

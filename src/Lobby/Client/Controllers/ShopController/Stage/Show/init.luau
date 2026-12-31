@@ -315,7 +315,7 @@ export type TWorldSpec = {
 }
 
 -- A bundle's scene played in the world (the lobby's theatre) with the game's own effects, which the lobby's
--- controllers already step: the player's avatar dressed as the class, the match's zombies flashing when hit and
+-- controllers already step: the player's avatar (its caller has dressed it: Show.Dress), the match's zombies flashing when hit and
 -- falling in from Scene.Fall over their spots. Returns the show (Director's), its step to call once a frame and its
 -- end (its beats let go; the World is the caller's to clear). Nil when the place lacks the zombies' rigs or clips.
 function Show.InWorld(spec: TWorldSpec): (any?, () -> (), () -> ())
@@ -331,7 +331,6 @@ function Show.InWorld(spec: TWorldSpec): (any?, () -> (), () -> ())
 	if not zombies.IsReady then
 		return nil, function() end, function() end
 	end
-	Show.Dress(spec.Avatar, scene.Worn)
 	local gun = require(ReplicatedStorage.Data.Weapons:FindFirstChild(scene.Weapon))
 	local show, _, step = Director.New({
 		Scene = scene,

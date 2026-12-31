@@ -197,7 +197,7 @@ local function stepGleam(gleam: TGleam, stage: CFrame, t: number)
 	gleam.IsLit = true
 	-- Three stars and a few sparks, and the moment itself: never through the budget, which would thin it for its distance.
 	for _, star in gleam.Stars do
-		star.Emitter:Emit(star.Count)
+		fxBudget.Throw(star.Emitter, star.Count)
 	end
 end
 

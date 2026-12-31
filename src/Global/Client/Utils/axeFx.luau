@@ -175,7 +175,7 @@ local Tune = table.freeze({
 	-- SLASH_THICK studs deep inside its outer edge as the blade throws it, thinning and cooling to nothing over
 	-- SLASH_LIFE. Its outer edge is a line EDGE_WIDTH wide. Where it reaches the reach, the floor keeps a line REACH_WIDTH
 	-- wide for REACH_LINGER. First person's starts SLASH_FROM_CLOSE out, ahead of the hands, and is CLOSE_THICK as deep.
-	SLASH_SEGMENTS = 18,
+	SLASH_SEGMENTS = 9,
 	SLASH_HEIGHT = 2.4,
 	SLASH_FROM = 4,
 	SLASH_FROM_CLOSE = 6,
@@ -329,8 +329,8 @@ export type TBlow = {
 }
 
 -- A row of Beams end to end on a row of attachments (each Beam from its point to the next), the ribbon a slash, a
--- line, a ring or a crack is drawn with.
-type TRow = { Beams: { Beam }, Ends: { Attachment } }
+-- line, a ring or a crack is drawn with. Clears: the step of its fade each Beam was last written at (fadeBeam), none: hidden.
+type TRow = { Beams: { Beam }, Ends: { Attachment }, Clears: { [number]: number } }
 
 -- One sweep's slash: its band, its edge and its line on the floor (rows of SLASH_SEGMENTS), from the holder's `Feet`
 -- along `Way`, on `Kind`'s side first, to `Reach`, tinted by `Fury`, thrown at `StartAt` (os.clock of the press).
@@ -440,6 +440,11 @@ local slashes: { TSlash } = {}
 local slams: { TSlam } = {}
 -- Rows done with, their Beams off, taken again by the next of their template and length.
 local spareRows: { [string]: { TRow } } = {}
+-- A slash's rows of one look all along (dye).
+local EDGE_COLORS = ColorSequence.new(STEEL)
+local SHADE_COLORS = ColorSequence.new(TAIL, DEEP)
+local GLOW_COLORS = ColorSequence.new(FLAME, RED)
+local STAIN_COLORS = ColorSequence.new(STAIN)
 local souls: { TSoul } = {}
 local spareSouls: { TSoul } = {}
 local random = Random.new()
@@ -544,7 +549,7 @@ local function takeRow(name: string, count: number): TRow?
 		beam.Parent = Workspace.Terrain
 		beams[index] = beam
 	end
-	return { Beams = beams, Ends = ends }
+	return { Beams = beams, Ends = ends, Clears = {} }
 end
 
 local function giveRow(name: string, row: TRow?)
@@ -552,6 +557,7 @@ local function giveRow(name: string, row: TRow?)
 	for _, beam in row.Beams do
 		beam.Enabled = false
 	end
+	table.clear(row.Clears)
 	local key = name .. #row.Beams
 	local spares = spareRows[key]
 	if not spares then
@@ -571,6 +577,56 @@ local function paint(beam: Beam, t0: number, t1: number, c0: Color3, c1: Color3,
 	beam.Color = ColorSequence.new(c0, c1)
 	beam.Width0 = w0
 	beam.Width1 = w1
+end
+
+-- A row's fades are drawn in this many steps from solid to clear: a step is under what the eye tells apart, and a beam
+-- on the step it was on is not written. A slash is six rows and a squad has eight out: painted whole each frame they were
+-- most of the axe's 23 ms on the A13 (performance/bench/LOOP.md, 2026-12-30).
+local FADE_STEPS = 64
+local HIDDEN = FADE_STEPS * (FADE_STEPS + 1) + FADE_STEPS
+-- Every fade made, by its two ends' steps: as it is, and at the floor's heat (GLOW_ALPHA of it).
+local fades: { [number]: NumberSequence } = {}
+local glowFades: { [number]: NumberSequence } = {}
+
+-- Beam `index` of `row` from `t0` to `t1` clear along it, `lit` of that light at most (`made`: that lit's fades), hidden
+-- when both ends are clear. Whether it is shown: its colours and widths are the caller's.
+local function fadeBeam(
+	row: TRow,
+	index: number,
+	t0: number,
+	t1: number,
+	made: { [number]: NumberSequence },
+	lit: number
+): boolean
+	local from, to = math.round(t0 * FADE_STEPS), math.round(t1 * FADE_STEPS)
+	local step = from * (FADE_STEPS + 1) + to
+	local was = row.Clears[index] or HIDDEN
+	if step == was then return step ~= HIDDEN end
+	row.Clears[index] = step
+	local beam = row.Beams[index]
+	if step == HIDDEN then
+		beam.Enabled = false
+		return false
+	end
+	local sequence = made[step]
+	if not sequence then
+		sequence = NumberSequence.new(1 - lit + lit * from / FADE_STEPS, 1 - lit + lit * to / FADE_STEPS)
+		made[step] = sequence
+	end
+	beam.Transparency = sequence
+	if was == HIDDEN then beam.Enabled = true end
+	return true
+end
+
+-- What of a row never changes while it is out: its colours along each Beam and its width (nil: written as it moves).
+local function dye(row: TRow, colors: ColorSequence, width: number?)
+	for _, beam in row.Beams do
+		beam.Color = colors
+		if width then
+			beam.Width0 = width
+			beam.Width1 = width
+		end
+	end
 end
 
 -- ================================================================ The swing
@@ -600,19 +656,25 @@ local function arcFrame(slash: TSlash, bearing: number, radius: number, height: 
 end
 
 -- A new slash's rows put where they start: the band, its edge and its tail where they leave the blade, the floor's
--- line, its heat and the stain under them along the reach, where they stay.
+-- line, its heat and the stain under them along the reach, where they stay; and what of them never changes.
+-- (Their Attachments are Terrain's, at the origin: CFrame is world space, without WorldCFrame's walk up.)
 local function laySlash(slash: TSlash)
+	dye(slash.Edge, EDGE_COLORS, Tune.EDGE_WIDTH)
+	dye(slash.Shade, SHADE_COLORS)
+	dye(slash.Floor, ColorSequence.new(PALE, EMBER:Lerp(FLAME, slash.Fury)), Tune.REACH_WIDTH)
+	dye(slash.Glow, GLOW_COLORS, Tune.GLOW_WIDTH)
+	dye(slash.Stain, STAIN_COLORS, Tune.STAIN_WIDTH)
 	local reach = slash.Reach
 	local curve = ARC_CONTROL * reach
 	for index = 1, Tune.SLASH_SEGMENTS + 1 do
 		local bearing = -HALF + (index - 1) * ARC_STEP
 		local start = arcFrame(slash, bearing, slash.From, Tune.SLASH_HEIGHT)
-		slash.Band.Ends[index].WorldCFrame = start
-		slash.Edge.Ends[index].WorldCFrame = start
-		slash.Shade.Ends[index].WorldCFrame = start
-		slash.Floor.Ends[index].WorldCFrame = arcFrame(slash, bearing, reach, Tune.FLOOR_HEIGHT)
-		slash.Glow.Ends[index].WorldCFrame = arcFrame(slash, bearing, reach, Tune.FLOOR_HEIGHT - 0.03)
-		slash.Stain.Ends[index].WorldCFrame = arcFrame(slash, bearing, reach - 0.6, Tune.FLOOR_HEIGHT - 0.06)
+		slash.Band.Ends[index].CFrame = start
+		slash.Edge.Ends[index].CFrame = start
+		slash.Shade.Ends[index].CFrame = start
+		slash.Floor.Ends[index].CFrame = arcFrame(slash, bearing, reach, Tune.FLOOR_HEIGHT)
+		slash.Glow.Ends[index].CFrame = arcFrame(slash, bearing, reach, Tune.FLOOR_HEIGHT - 0.03)
+		slash.Stain.Ends[index].CFrame = arcFrame(slash, bearing, reach - 0.6, Tune.FLOOR_HEIGHT - 0.06)
 	end
 	for index, floorBeam in slash.Floor.Beams do
 		local glowBeam, stainBeam = slash.Glow.Beams[index], slash.Stain.Beams[index]
@@ -1327,8 +1389,6 @@ local function stepSlash(slash: TSlash, t: number): boolean
 	local flight = (reach - from) / AxeTune.WAVE_SPEED
 	local band, edge, shade = slash.Band, slash.Edge, slash.Shade
 	local floor, glow, stain = slash.Floor, slash.Glow, slash.Stain
-	local floorTail = EMBER:Lerp(FLAME, slash.Fury)
-	local glowLit, glowClear = Tune.GLOW_ALPHA, 1 - Tune.GLOW_ALPHA
 	local shadeLife = Tune.SLASH_LIFE * 1.15
 	local isAlive = false
 	local lastFloor, lastStain = 1, 1
@@ -1355,44 +1415,37 @@ local function stepSlash(slash: TSlash, t: number): boolean
 			else math.clamp(0.5 + 0.5 * (floorAge - Tune.STAIN_HOLD) / Tune.STAIN_FADE, 0.5, 1)
 		if age < 0 or isFlying or isShaded or stainAlpha < 1 then isAlive = true end
 		if isFlying then
-			band.Ends[index].WorldCFrame = arcFrame(slash, bearing, radius - thick / 2, Tune.SLASH_HEIGHT)
-			edge.Ends[index].WorldCFrame = arcFrame(slash, bearing, radius, Tune.SLASH_HEIGHT)
+			band.Ends[index].CFrame = arcFrame(slash, bearing, radius - thick / 2, Tune.SLASH_HEIGHT)
+			edge.Ends[index].CFrame = arcFrame(slash, bearing, radius, Tune.SLASH_HEIGHT)
 		end
-		if isShaded then
-			shade.Ends[index].WorldCFrame = arcFrame(slash, bearing, shadeRadius, Tune.SLASH_HEIGHT - 0.08)
-		end
+		if isShaded then shade.Ends[index].CFrame = arcFrame(slash, bearing, shadeRadius, Tune.SLASH_HEIGHT - 0.08) end
 
 		-- The tail breaking up where the band dies.
 		if age >= Tune.SLASH_LIFE * 0.5 and not slash.Crumbed[index] then
 			slash.Crumbed[index] = true
-			local frame = arcFrame(slash, bearing, radius - thick * 0.5, Tune.SLASH_HEIGHT)
-			burst("SlashCrumbs", Tune.SLASH_CRUMBS, frame.Position, frame.UpVector, slash.Scale)
+			-- Twice a Beam: on its point, and half way back to the last.
+			for half = 0, if index > 1 then 1 else 0 do
+				local frame = arcFrame(slash, bearing - half * ARC_STEP / 2, radius - thick * 0.5, Tune.SLASH_HEIGHT)
+				burst("SlashCrumbs", Tune.SLASH_CRUMBS, frame.Position, frame.UpVector, slash.Scale)
+			end
 		end
 
 		if index > 1 then
-			local bandBeam, edgeBeam, shadeBeam = band.Beams[index - 1], edge.Beams[index - 1], shade.Beams[index - 1]
-			paint(bandBeam, lastAlpha, alpha, lastColor, color, lastThick, thick)
-			paint(
-				edgeBeam,
-				lastAlpha * 0.6 + 0.4 * lastAlpha ^ 3,
-				alpha * 0.6 + 0.4 * alpha ^ 3,
-				STEEL,
-				STEEL,
-				Tune.EDGE_WIDTH,
-				Tune.EDGE_WIDTH
-			)
-			paint(shadeBeam, lastShadeAlpha, shadeAlpha, TAIL, DEEP, lastShadeThick, shadeThick)
-			paint(floor.Beams[index - 1], lastFloor, floorAlpha, PALE, floorTail, Tune.REACH_WIDTH, Tune.REACH_WIDTH)
-			paint(
-				glow.Beams[index - 1],
-				glowClear + glowLit * lastFloor,
-				glowClear + glowLit * floorAlpha,
-				FLAME,
-				RED,
-				Tune.GLOW_WIDTH,
-				Tune.GLOW_WIDTH
-			)
-			paint(stain.Beams[index - 1], lastStain, stainAlpha, STAIN, STAIN, Tune.STAIN_WIDTH, Tune.STAIN_WIDTH)
+			local before = index - 1
+			local bandBeam, edgeBeam, shadeBeam = band.Beams[before], edge.Beams[before], shade.Beams[before]
+			if fadeBeam(band, before, lastAlpha, alpha, fades, 1) then
+				bandBeam.Color = ColorSequence.new(lastColor, color)
+				bandBeam.Width0 = lastThick
+				bandBeam.Width1 = thick
+			end
+			fadeBeam(edge, before, lastAlpha * 0.6 + 0.4 * lastAlpha ^ 3, alpha * 0.6 + 0.4 * alpha ^ 3, fades, 1)
+			if fadeBeam(shade, before, lastShadeAlpha, shadeAlpha, fades, 1) then
+				shadeBeam.Width0 = lastShadeThick
+				shadeBeam.Width1 = shadeThick
+			end
+			fadeBeam(floor, before, lastFloor, floorAlpha, fades, 1)
+			fadeBeam(glow, before, lastFloor, floorAlpha, glowFades, Tune.GLOW_ALPHA)
+			fadeBeam(stain, before, lastStain, stainAlpha, fades, 1)
 			if isFlying or wasFlying then
 				local curve = ARC_CONTROL * (lastRadius + radius) / 2
 				bandBeam.CurveSize0, bandBeam.CurveSize1 = curve, curve

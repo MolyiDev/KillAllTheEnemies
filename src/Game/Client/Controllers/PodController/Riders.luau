@@ -60,9 +60,8 @@ local POD_FLOOR = Enum.Material.Metal
 export type TRider = {
 	-- Nil in a film, which has no players.
 	Player: Player?,
-	-- The real body, and whether it is hidden behind the copy now.
+	-- The real body.
 	Body: Model,
-	IsHidden: boolean,
 	Puppet: Model,
 	Root: BasePart,
 	Animator: Animator,
@@ -93,6 +92,8 @@ export type TRider = {
 
 local Riders = {}
 
+-- Those whose real bodies are hidden behind them (KeepHidden).
+local hidden: { [TRider]: true } = {}
 -- The copies whose clips are blended (StepBlends).
 local blended: { [TRider]: true } = {}
 -- Those whose hidden bodies are held in their pose, about to take their place back, and the blends of those that have.
@@ -284,7 +285,6 @@ function Riders.Build(player: Player?, body: Model, seat: CFrame, isActed: boole
 	return {
 		Player = player,
 		Body = body,
-		IsHidden = false,
 		Puppet = puppet,
 		Root = root,
 		Animator = animator :: Animator,
@@ -332,12 +332,22 @@ end
 
 -- The real body kept out of this client's view with all that is drawn on it, or shown again.
 function Riders.Hide(rider: TRider, isHidden: boolean)
-	if rider.IsHidden == isHidden then return end
-	rider.IsHidden = isHidden
+	if (hidden[rider] ~= nil) == isHidden then return end
 	if isHidden then
+		hidden[rider] = true
 		hiddenBodies.Hide(rider.Body)
 	else
+		hidden[rider] = nil
 		hiddenBodies.Show(rider.Body)
+	end
+end
+
+-- Every hidden body hidden again, once a frame after the camera: the PlayerModule's TransparencyController writes its
+-- parts back (something added to it, a new zoom), and it was left sitting over the hole its pod had drilled.
+function Riders.KeepHidden()
+	for rider in hidden do
+		-- Its player may have left the server under the scene.
+		if rider.Body.Parent then hiddenBodies.Hide(rider.Body) end
 	end
 end
 

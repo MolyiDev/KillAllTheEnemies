@@ -1198,24 +1198,38 @@ end
 -- Asks Roblox what this player pays for each offer: it prices them by region (and Plus), and its prompt asks that, so
 -- the slab says it too. One it does not answer for keeps its listed price, as every sum in Gems does. A pass Roblox has
 -- off sale is taken off every screen until a later join finds it on.
+-- All are asked at once: one after another the last answer came 26 s after the join on a phone, by when the shop was
+-- built, and a pass off sale had it thrown away whole and built again, a frame of 594 ms (LOOP.md, 2026-12-30).
+local arePricesIn = source(false)
 local function fetchPrices()
 	local prices: { [string]: number } = {}
+	local asked = {}
 	for _, offer in ShopCore.OFFERS do
-		local isPass = offer.ProductId == 0
-		local id = if isPass then offer.GamePassId else offer.ProductId
-		if id == 0 then continue end
-		local infoType = if isPass then Enum.InfoType.GamePass else Enum.InfoType.Product
-		local ok, info = pcall(MarketplaceService.GetProductInfoAsync, MarketplaceService, id, infoType)
-		if not ok or type(info) ~= "table" then continue end
-		if isPass and info.IsForSale == false then ShopCore.OffSale[offer.Name] = true end
-		local robux = info.PriceInRobux
-		if type(robux) == "number" and robux > 0 then prices[offer.Name] = robux end
+		if offer.ProductId ~= 0 or offer.GamePassId ~= 0 then table.insert(asked, offer) end
 	end
-	state.Prices(prices)
+
+	local left = #asked
+	for _, offer in asked do
+		task.spawn(function()
+			local isPass = offer.ProductId == 0
+			local id = if isPass then offer.GamePassId else offer.ProductId
+			local infoType = if isPass then Enum.InfoType.GamePass else Enum.InfoType.Product
+			local ok, info = pcall(MarketplaceService.GetProductInfoAsync, MarketplaceService, id, infoType)
+			if ok and type(info) == "table" then
+				if isPass and info.IsForSale == false then ShopCore.OffSale[offer.Name] = true end
+				local robux = info.PriceInRobux
+				if type(robux) == "number" and robux > 0 then prices[offer.Name] = robux end
+			end
+			left -= 1
+			if left > 0 then return end
+			state.Prices(prices)
+			arePricesIn(true)
+		end)
+	end
 end
 
 ShopController.OnStart = function()
-	task.spawn(fetchPrices)
+	fetchPrices()
 	Stage.Avatar = avatarCopy
 	-- On a pad: the selection on its first card as it opens, B shuts it, LB / RB turn its sections. Over it, the gift
 	-- list (B shuts the list first) and the receipt (its own keys continue it).
@@ -1372,7 +1386,7 @@ ShopController.OnStart = function()
 						return Screen.Build(state, actions)
 					end, function(): string
 						return Parts.OnShow(state)
-					end, true),
+					end, arePricesIn),
 				}),
 				-- Over every piece of the screen while Roblox's dialog is up, taking the clicks meant for them.
 				create("TextButton")({

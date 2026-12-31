@@ -1,6 +1,7 @@
 -- Getting into a rest's pod, frame by frame (tools/ree/podwalk.sh): the real WalkIn, Riders, BodyPoseController and the
 -- clips over a walking body, from several starts, as its own player sees it and as a teammate does. Whichever body is
--- drawn may never step, turn or throw a limb further in a frame than a walk does, and one of the two is always there.
+-- drawn may never step, turn or throw a limb further in a frame than a walk does, and one of the two is
+-- always there, never both.
 local KeyframeSequenceProvider = game:GetService("KeyframeSequenceProvider")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -226,7 +227,7 @@ return function(Context)
 		local frame, walk, taken, began = 0, nil, nil, nil
 		local before: any = nil
 		local worst = { Step = 0, Turn = 0, Limb = 0, StepAt = 0, TurnAt = 0, LimbAt = 0 }
-		local gone = 0
+		local gone, double = 0, 0
 		local driving = nil
 
 		local function stepMate()
@@ -290,6 +291,16 @@ return function(Context)
 			local isCopy = rider ~= nil and rider.IsUp
 			if rider and rider.IsUp then Riders.Step(rider, seat) end
 			if rider then Riders.Hide(rider, rider.IsUp) end
+			-- As the PlayerModule's TransparencyController does whenever something is added to the body.
+			if isCopy then
+				for _, part in model:GetChildren() do
+					if part:IsA("BasePart") then part.LocalTransparencyModifier = 0 end
+				end
+			end
+			Riders.KeepHidden()
+			if isCopy and (model :: any).Head.LocalTransparencyModifier < 1 then
+				double += 1
+			end
 			local shown = if isCopy then (rider :: any).Puppet else model
 			if hiddenBodies.Is(shown) then
 				gone += 1
@@ -324,13 +335,18 @@ return function(Context)
 		checks += 1
 		-- On its legs all the way, unless it could not.
 		local hasSat = start.Cancel ~= nil or (taken ~= nil and (start.IsStuck or taken - began < 80))
-		local isRight = hasSat and gone == 0 and worst.Step <= STEP and worst.Turn <= TURN and worst.Limb <= LIMB
+		local isRight = hasSat
+			and gone == 0
+			and double == 0
+			and worst.Step <= STEP
+			and worst.Turn <= TURN
+			and worst.Limb <= LIMB
 		if not isRight then
 			failed += 1
 		end
 		print(
 			string.format(
-				"%s %s, %s: step %.2f at %d, turn %.0f at %d, limb %.2f at %d, the clip has it at %s%s",
+				"%s %s, %s: step %.2f at %d, turn %.0f at %d, limb %.2f at %d, the clip has it at %s%s%s",
 				if isRight then "ok    " else "FAILED",
 				start.Name,
 				if isMate then "a teammate's screen" else "their own",
@@ -341,7 +357,8 @@ return function(Context)
 				worst.Limb,
 				worst.LimbAt,
 				if taken and began then string.format("%.2f s", (taken - began) / 60) else "never",
-				if gone > 0 then `, nobody drawn for {gone} frames` else ""
+				if gone > 0 then `, nobody drawn for {gone} frames` else "",
+				if double > 0 then `, the body drawn beside its copy for {double} frames` else ""
 			)
 		)
 		stepping:Disconnect()

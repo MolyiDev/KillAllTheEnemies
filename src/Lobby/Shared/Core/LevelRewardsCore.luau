@@ -153,6 +153,34 @@ function LevelRewardsCore.ClaimedOf(profile: TProfile.TProfile): (number, number
 	return math.max(claimed.Free, none), math.max(claimed.Premium, none)
 end
 
+-- Gives a profile the slots of the levels it claimed before their rewards gave them (2026-12-29), which can never be
+-- claimed again, in place. False with nothing to put right.
+function LevelRewardsCore.Settle(profile: TProfile.TProfile): boolean
+	local claimed = LevelRewardsCore.ClaimedOf(profile)
+	local outfits = 0
+	for _, reward in EquipmentCore.REWARD_OUTFITS do
+		if reward.Level <= claimed then
+			outfits += 1
+		end
+	end
+	local hasChanged = profile.Equipment ~= nil and EquipmentCore.SettleOutfits(profile.Equipment, outfits)
+
+	local emotes = profile.Emotes or {}
+	if EmotesCore.SettleRewards(emotes, claimed) then
+		profile.Emotes = emotes
+		hasChanged = true
+	end
+
+	local mutation = profile.Mutation or PotionsCore.Empty()
+	if claimed >= PotionsCore.SLOT_LEVEL and not mutation.HasGemSlot then
+		mutation.HasGemSlot = true
+		profile.Mutation = mutation
+		hasChanged = true
+	end
+
+	return hasChanged
+end
+
 function LevelRewardsCore.HasPremium(profile: TProfile.TProfile): boolean
 	return ShopCore.HasPass(profile, LevelRewardsCore.PASS)
 end

@@ -34,8 +34,8 @@ local data: TData.TGun = {
 	IsPixelArt = true,
 	Hold = "Pistol",
 	-- On the bird's-head grip (BlockyPack/bake.py, make_flaregun.py's `grips`), the left a little lower: the Pistol hold.
-	Hands = { Right = Vector2.new(0.165, 0.326), Left = Vector2.new(0.143, 0.276) },
-	Barrel = 0.727,
+	Hands = { Right = Vector2.new(0.165, 0.339), Left = Vector2.new(0.143, 0.287) },
+	Barrel = 0.745,
 	RecoilDeg = 2.6,
 	PoseKick = 2,
 	-- Sounds.Guns (Assets/sounds/Review/FlareGun): the shot, and the break-open cycle as one take on flareAction's own

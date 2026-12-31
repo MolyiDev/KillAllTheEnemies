@@ -53,6 +53,9 @@ This is the part that makes the game: keep its rules when the enemies change. Ar
   enemy**: ask `EnemiesCore.EnemiesSpatialHash`.
 - **A boss is a giant under fire** (VFX.md 41), **never spins on idle feet** (Animations.md 16), and **every boss
   warning is a dodge for a player who looks and a hit for one who doesn't**, measured, not felt (PlanBosses.md).
+  **His mark lies where the blow truly lands and is as big as what lands**, and what he throws is as many as what falls (VFX.md 144).
+- **A limb that a shot can hit stands on the server where it is drawn**, through every move (the Shattered Giant's hands: `GiantCore.HandSpot`, Animations.md 88): a clip that moves it far
+  changes the server's place in the same work. **Ground told as safe is safe at every moment it shows**, tested by points against the server's shapes, and seen 0.6 s ahead.
 - **ArenaCore** bakes `Workspace.Arena` into a LAYERED nav grid once per match; **NavService** floods one flowfield per
   living character plus one for all barricades, "nearest" being path cost.
 - **The crowd stays spaced and surrounds** (the user's, 2026-12-14; Architecture.md, "The crowd's spacing" and on):

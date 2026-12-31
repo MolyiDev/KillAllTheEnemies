@@ -252,35 +252,35 @@
       "name": "Monster Expert",
       "description": "Discover every monster. You know them by their bite.",
       "icon": "Assets/ui/achievements/badges/MonsterExpert.png",
-      "badgeId": 0
+      "badgeId": 3871483295968364
     },
     {
       "name_in_code": "OldSchool",
       "name": "Old School",
       "description": "Clear wave 10 alone with only the Pistol. No Robux items. Aim well.",
       "icon": "Assets/ui/achievements/badges/OldSchool.png",
-      "badgeId": 0
+      "badgeId": 4203132182849922
     },
     {
       "name_in_code": "PotionMaster",
       "name": "Potion Master",
       "description": "Brew every potion. One of each. Label the bottles.",
       "icon": "Assets/ui/achievements/badges/PotionMaster.png",
-      "badgeId": 0
+      "badgeId": 1767631033428784
     },
     {
       "name_in_code": "WebCollector",
       "name": "Web Collector",
       "description": "Own every weapon only the Web of Fortune sells. The Queen knows your name now.",
       "icon": "Assets/ui/achievements/badges/WebCollector.png",
-      "badgeId": 0
+      "badgeId": 1994416066640853
     },
     {
       "name_in_code": "InAHurry",
       "name": "In a Hurry",
       "description": "Defeat the first boss in 6 minutes on Hard or harder. No Robux items. Skip everything.",
       "icon": "Assets/ui/achievements/badges/InAHurry.png",
-      "badgeId": 0
+      "badgeId": 11766560785935
     },
     {
       "name_in_code": "BoneToPick",

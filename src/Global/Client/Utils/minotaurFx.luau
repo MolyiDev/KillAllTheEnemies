@@ -11,9 +11,11 @@ local Workspace = game:GetService("Workspace")
 local brokenFloor = require(script.Parent.brokenFloor)
 local builtAhead = require(script.Parent.builtAhead)
 local burstLayers = require(script.Parent.burstLayers)
+local floorMap = require(script.Parent.floorMap)
 local fxBudget = require(script.Parent.fxBudget)
 local fxLater = require(script.Parent.fxLater)
 local kitLayers = require(script.Parent.kitLayers)
+local motorParts = require(script.Parent.motorParts)
 local paintedShapes = require(script.Parent.paintedShapes)
 local thrownPieces = require(script.Parent.thrownPieces)
 local wornLooks = require(script.Parent.wornLooks)
@@ -35,6 +37,39 @@ minotaurFx.PALE = Color3.fromRGB(255, 222, 170)
 minotaurFx.EMBER = Color3.fromRGB(255, 132, 64)
 minotaurFx.FLAME = Color3.fromRGB(244, 86, 40)
 minotaurFx.RED = Color3.fromRGB(214, 40, 30)
+
+-- What one Ghost Axe takes past the floor and bricks (as lichFx's). A Bull Rush's own gained nothing (`p91-ahead`).
+local SHAPES_AHEAD: { [string]: number } = table.freeze({
+	Spike1 = 8,
+	Spike2 = 8,
+	Spike3 = 12,
+	Spike4 = 6,
+	Spike5 = 4,
+	Cube1 = 3,
+	Cube2 = 3,
+	Cube3 = 3,
+	Arc1 = 3,
+	Arc2 = 3,
+	Arc3 = 3,
+	Arc4 = 3,
+	Deep1 = 1,
+	Deep2 = 2,
+	Deep3 = 2,
+	Axe = 1,
+	AxeHot = 1,
+	Piece1 = 1,
+	Piece2 = 1,
+	Piece3 = 1,
+	Piece4 = 1,
+	Piece5 = 1,
+	Piece6 = 1,
+	Piece7 = 1,
+	Piece8 = 1,
+	Piece9 = 1,
+	Piece10 = 1,
+	Piece11 = 1,
+	Piece12 = 1,
+})
 
 local Tune = table.freeze({
 	-- A blow's burst (the `Slam` template, the Double Axe's, drawn SLAM_DRAWN studs out at a size of 1), thrown at the
@@ -331,10 +366,9 @@ end
 
 -- The floor under `at` and its colour, or `at` and a plain floor's over none.
 function minotaurFx.Floor(at: Vector3): (Vector3, Color3)
-	local result = sightCast(at + UP * Tune.FLOOR_LOOK_UP, -UP * (Tune.FLOOR_LOOK_UP + Tune.FLOOR_SEARCH), floorParams)
-	if not result then return at, Tune.FLOOR_COLOR end
-	local hit = result.Instance
-	return result.Position, if hit:IsA("BasePart") then hit.Color else Tune.FLOOR_COLOR
+	local floor, _, part =
+		floorMap.Under(at + UP * Tune.FLOOR_LOOK_UP, Tune.FLOOR_LOOK_UP + Tune.FLOOR_SEARCH, floorParams)
+	return floor or at, if part then part.Color else Tune.FLOOR_COLOR
 end
 
 -- The kit's parts under folder `name`, in name order, kept in `into` once found (empty while the place lacks them).
@@ -390,9 +424,15 @@ function minotaurFx.PushSlab(
 	brokenFloor.Push(slabs, chunk, color, at, facing, delay, hold)
 end
 
+-- One more of those built, true once they all stand ready.
+local function buildShapes(): boolean
+	local wants = motorParts.WantsOf(minotaurFx.Template("Shapes"), SHAPES_AHEAD)
+	return wants ~= nil and motorParts.WarmSet(shapes.Parts, wants, 1)
+end
+
 builtAhead.Add("MinotaurFx", slabs, bricks, function()
 	return partsOf("Rubble", rubble), partsOf("Debris", debris)
-end)
+end, buildShapes)
 
 -- `count` of the floor's bricks (in `color`) thrown out of `at`: all round it, or within `fanDeg` either side of the
 -- flat unit `way`; in `into` (another world's pools: TRubble) or the match's.

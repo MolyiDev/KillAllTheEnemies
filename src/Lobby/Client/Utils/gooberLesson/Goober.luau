@@ -253,7 +253,7 @@ function Goober.New(spec: {
 				end,
 				ZIndex = 1,
 			}),
-			Components.Panel({ Stroke = CYAN, Glow = CYAN, GlowTransparency = 0.72 }, {
+			Components.Panel({ Stroke = CYAN, Glow = CYAN, GlowTransparency = 0.72, HasInsetLine = false }, {
 				Name = "Bubble",
 				Size = UDim2.fromScale(1, 1),
 				ZIndex = 2,

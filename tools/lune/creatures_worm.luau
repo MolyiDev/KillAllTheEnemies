@@ -372,8 +372,121 @@ do
 	check(longest <= 8.3, "none under more than 8 s")
 	stage.Clean()
 end
+print("8. Six at one player: two dig, the rest stand off and throw")
+do
+	for _, kind in { "still", "dodge" } do
+		local player = stage.Player(v(0, 0, 0))
+		stage.Run(0.3)
+		for i = 1, 6 do
+			stage.Spawn(Ids.RockWorm, v(math.cos(i) * 45, 0, math.sin(i) * 45))
+		end
+		local digging, standing, throws, tooNear, seen, was = 0, 0, 0, 0, {}, {}
+		stage.Run(40, function(clock)
+			local dig, stand = 0, 0
+			for worm, one in worms do
+				if one.HasTurn then
+					dig += 1
+				end
+				if one.Stands and not isUnder(worm) then
+					stand += 1
+				end
+				local isThrow = one.State == 5 and one.Index == 4
+				if isThrow and not was[worm] then
+					throws += 1
+					if vector.magnitude(one.Head - player.Feet) < 13 then
+						tooNear += 1
+					end
+				end
+				was[worm] = isThrow
+			end
+			digging, standing = math.max(digging, dig), math.max(standing, stand)
+			if kind == "still" then return end
+			local best, bestAt = nil, math.huge
+			for _, warning in stage.Attacks.GetWarnings() do
+				local x, z = TelegraphCore.ToLocal(warning.Center, warning.Yaw, player.Feet)
+				if TelegraphCore.Distance(warning.Kind, warning.Size, warning.Width, x, z) > 1 then continue end
+				seen[warning] = seen[warning] or clock
+				if clock - seen[warning] < 0.35 then continue end
+				for i = 0, 15 do
+					local way = v(math.sin(i * math.pi / 8), 0, math.cos(i * math.pi / 8))
+					for step = 1, 16 do
+						local isClear = true
+						for _, other in stage.Attacks.GetWarnings() do
+							local ax, az = TelegraphCore.ToLocal(other.Center, other.Yaw, player.Feet + way * step)
+							local off = TelegraphCore.Distance(other.Kind, other.Size, other.Width, ax, az)
+							if off <= 1.5 then isClear = false end
+						end
+						if not isClear then continue end
+						if step < bestAt then
+							best, bestAt = way, step
+						end
+						break
+					end
+				end
+			end
+			player.Velocity = if best then best * 22 else vector.zero
+		end)
+		print(
+			string.format(
+				"  %-6s at most %d dig, %d stand; %d throws in 40 s; %d hits",
+				kind,
+				digging,
+				standing,
+				throws,
+				hitsOn(player)
+			)
+		)
+		check(digging <= 2, "never more than two dig")
+		check(standing >= 3, "the others stand up")
+		check(throws >= 7, "and throw")
+		check(tooNear == 0, "never at one in reach of their jaws")
+		if kind == "still" then
+			check(hitsOn(player) > 0, "who stands is hit")
+		else
+			check(hitsOn(player) <= 2, "who steps out of the circles is not")
+		end
+		stage.Clean()
+		stage.Run(0.1)
+		check(next(worms) == nil, "nothing left of them")
+	end
+
+	-- Killed with the rock in its jaws, and once it has left them.
+	for _, case in { { At = 0.4, Lands = false }, { At = 1.1, Lands = true } } do
+		local player = stage.Player(v(0, 0, 0))
+		stage.Run(0.3)
+		for i = 1, 6 do
+			stage.Spawn(Ids.RockWorm, v(math.cos(i) * 45, 0, math.sin(i) * 45), 100)
+		end
+		local thrower = nil
+		until_(20, function()
+			for worm, one in worms do
+				if one.State == 5 and one.Index == 4 then
+					thrower = worm
+					return true
+				end
+			end
+			return false
+		end)
+		stage.Run(case.At)
+		local center = nil
+		for _, warning in stage.Attacks.GetWarnings() do
+			if warning.Size == 6 then center = warning.Center end
+		end
+		stage.Enemies.Kill(player.Entity, thrower, 1e9)
+		stage.Run(0.05)
+		local stands = false
+		for _, warning in stage.Attacks.GetWarnings() do
+			if warning.Size == 6 and center and vector.magnitude(warning.Center - center) < 0.1 then stands = true end
+		end
+		check(
+			stands == case.Lands,
+			`killed {case.At} s into its throw, its rock {if case.Lands then "lands" else "is dropped"}`
+		)
+		stage.Clean()
+	end
+end
 if process.args[2] then
-	print("8. The real map: a player in the corner of the cave's far end, where one worm held the only way in")
+	print("9. The real map: a player in the corner of the cave's far end, where one worm held the only way in")
 	local floorsOf = require("../maps/floors")
 	local floors = floorsOf.Of(H, floorsOf.Read(process.args[2]))
 	local open = ArenaCore.Nav

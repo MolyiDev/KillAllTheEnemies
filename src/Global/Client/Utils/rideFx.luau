@@ -10,9 +10,11 @@
 -- clatters onto the floor and lies there until her next body shows, when it wakes and flies back under her. Said when
 -- by the MidnightRide kind; a broom is kept by its owner (her player), whatever body she has.
 local Lighting = game:GetService("Lighting")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local witchFx = require(script.Parent.witchFx)
+local ownRide = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.ownRide)
 local WitchCore = require(ReplicatedStorage.GlobalShared.Core.WitchCore)
 
 local rideFx = {}
@@ -302,6 +304,7 @@ export type TSeatPose = {
 	RightHand: Vector3,
 	LeftHand: Vector3,
 	HandUp: Vector3,
+	Ride: string?,
 }
 
 local SEAT_PIVOT = CFrame.new(0, -Tune.SEAT_DOWN, 0)
@@ -323,6 +326,8 @@ type TBroom = {
 	SeatC0: CFrame,
 	Weld: Motor6D?,
 	SeatWritten: CFrame?,
+	-- How far its rider's own first person has it moved (ownRide), nil for not at all.
+	Shift: CFrame?,
 	-- Half its length along its X and half its thickness, and its brush's end (in its own space).
 	Half: number,
 	Thick: number,
@@ -488,7 +493,8 @@ end
 local function placeSeat(entry: TBroom)
 	local weld = entry.Weld
 	if not weld then return end
-	local seat = seatC0(entry)
+	local shift = entry.Shift
+	local seat = if shift then shift * seatC0(entry) else seatC0(entry)
 	if seat == entry.SeatWritten then return end
 	entry.SeatWritten = seat
 	weld.Transform = seat
@@ -628,6 +634,7 @@ local function newBroom(owner: any, at: CFrame, stage: Instance?): TBroom?
 			RightHand = at.Position,
 			LeftHand = at.Position,
 			HandUp = UP,
+			Ride = "BroomRide",
 		},
 		At = at,
 		Fly = Vector3.zero,
@@ -880,6 +887,7 @@ function rideFx.SeatPose(character: Model, legTurn: number, isHolding: boolean?)
 		if entry.Mode ~= "Seated" and entry.Mode ~= "Coming" then return nil end
 		entry.LegTurn = legTurn
 		entry.IsHolding = isHolding == true
+		entry.Shift = ownRide.Shift(character)
 		stepHover(entry)
 		placeSeat(entry)
 		return entry.Pose

@@ -137,7 +137,7 @@ local function throw(burst: TBurst)
 		if share <= 0 then continue end
 		if burst.Data.IsWhole then
 			-- The one the scene is about: the kits' own going off in the same frame would leave nothing of the budget for it.
-			emitter:Emit(math.max(math.round(share * fxBudget.Share()), 1))
+			fxBudget.Throw(emitter, math.max(math.round(share * fxBudget.Share()), 1))
 			continue
 		end
 		fxBudget.Emit(emitter, share, at)

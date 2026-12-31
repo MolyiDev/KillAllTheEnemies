@@ -4,12 +4,10 @@
 -- outward with the blow's shock, the inner ring the biggest; a single slab is a crack's edge or a wave lifting the
 -- floor as it passes. Pooled GlobalClient/Utils/motorParts, never simulated: Step writes each joint. An owner makes
 -- its own pool, which is its cap, and steps it once a frame on its own clock.
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-
 local floorGaps = require(script.Parent.floorGaps)
+local floorMap = require(script.Parent.floorMap)
 local motorParts = require(script.Parent.motorParts)
 local nearView = require(script.Parent.nearView)
-local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
 
 local brokenFloor = {}
 
@@ -182,18 +180,14 @@ local function floorAt(pool: TPool, at: Vector3): (Vector3?, Vector3, BasePart?)
 	if flat then return Vector3.new(at.X, flat, at.Z), Vector3.yAxis, nil end
 	-- Nothing is pushed up out of an open hole.
 	if floorGaps.IsOver(at) then return nil, Vector3.yAxis, nil end
-	local params = pool.Params
-	local result = sightCast(
-		at + Vector3.yAxis * Tune.FLOOR_LOOK_UP,
-		-Vector3.yAxis * (Tune.FLOOR_LOOK_UP + Tune.FLOOR_SEARCH),
-		params
-	)
-	if not result then return nil, Vector3.yAxis, nil end
-	return result.Position, result.Normal, result.Instance :: BasePart
+	local from = at + Vector3.yAxis * Tune.FLOOR_LOOK_UP
+	return floorMap.Under(from, Tune.FLOOR_LOOK_UP + Tune.FLOOR_SEARCH, pool.Params)
 end
 
 -- `part` in the material of the floor it breaks out of: a map whose floor has a material of its own (the Fossil Dig's
 -- studs are a MaterialVariant) shows a slab in plain plastic as another stone. On any other floor, its template's own.
+brokenFloor.FloorAt = floorAt
+
 local function dress(part: BasePart, template: BasePart, floor: BasePart?)
 	local variant = if floor and not floor:IsA("Terrain") then floor.MaterialVariant else ""
 	local material = if floor and variant ~= "" then floor.Material else template.Material
@@ -521,5 +515,8 @@ function brokenFloor.Step(pool: TPool, timeScale: number?)
 		slab.Mover.Joint.Transform = slab.Rest - slab.Down * drop
 	end
 end
+
+-- What else is broken out of a floor (brokenPatch) wears it the same way.
+brokenFloor.Dress = dress
 
 return brokenFloor

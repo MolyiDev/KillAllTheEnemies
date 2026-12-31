@@ -40,7 +40,10 @@ export type TStand = {
 }
 
 type TShape = {
-	Mover: motorParts.TMover,
+	-- nil until it rises: a wave of them asked for at once is taken as it goes, not in one frame.
+	Mover: motorParts.TMover?,
+	Template: BasePart,
+	Color: Color3?,
 	Foot: CFrame,
 	Scale: Vector3,
 	StartsAt: number,
@@ -106,14 +109,12 @@ end
 -- out.
 function paintedShapes.Stand(pool: TPool, template: Instance?, foot: CFrame, scale: Vector3, how: TStand)
 	if not template or not template:IsA("BasePart") then return end
-	local mover = motorParts.Take(pool.Parts, template)
-	if not mover then return end
-	local color = how.Color
-	if color then mover.Part.Color = color end
 	local startsAt = pool.Clock + (how.Delay or 0)
 	local rise = how.Rise or Tune.RISE
 	table.insert(pool.Shapes, {
-		Mover = mover,
+		Mover = nil,
+		Template = template,
+		Color = how.Color,
 		Foot = foot,
 		Scale = scale,
 		StartsAt = startsAt,
@@ -275,10 +276,20 @@ end
 
 -- ================================================================ The frame
 
+-- The piece `shape` rises with, off the pool; nil with none to spare.
+local function rise(pool: TPool, shape: TShape): motorParts.TMover?
+	local mover = motorParts.Take(pool.Parts, shape.Template)
+	local color = shape.Color
+	if mover and color then mover.Part.Color = color end
+	shape.Mover = mover
+	return mover
+end
+
 local function stepShape(pool: TPool, shape: TShape, now: number): boolean
 	local age = now - shape.StartsAt
 	if age < 0 then return true end
-	local mover = shape.Mover
+	local mover = shape.Mover or rise(pool, shape)
+	if not mover then return false end
 	local mesh = mover.Mesh
 	local share, wide = 1, 1
 	if age < shape.Rise then

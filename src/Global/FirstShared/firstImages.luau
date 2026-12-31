@@ -1,8 +1,8 @@
 -- Written by tools/uimatt/first_images.py: the images of the first screen of any place (the baked faces, the flat
 -- glyphs, the pictures named there), which the loading screen asks for before anything else and waits for.
 return table.freeze({
-	"rbxassetid://118868438297641",
-	"rbxassetid://98306666639543",
+	"rbxassetid://125340053027135",
+	"rbxassetid://86369546372312",
 	"rbxassetid://128777165997482",
 	"rbxassetid://85673167496481",
 	"rbxassetid://92059454409550",
@@ -10,7 +10,7 @@ return table.freeze({
 	"rbxassetid://82204742712400",
 	"rbxassetid://87488982908593",
 	"rbxassetid://88265901823567",
-	"rbxassetid://131985816567601",
+	"rbxassetid://134042789871249",
 	"rbxassetid://88462237894115",
 	"rbxassetid://135466205267954",
 	"rbxassetid://79884383379023",

@@ -9,6 +9,10 @@ Funnel, Economy and Custom (Explore); "View Events" there lists the last ones in
 **Nothing Roblox already tracks is logged**: sessions, retention, devices, where players come from, Robux. **A name is
 always a name** (`Witch`, `Hard`), never an id. At most three fields an event.
 
+**One day picked in a funnel's date range is one hour of it**: the address gets `minTime` = `maxTime`, midnight UTC (21:00 the evening before in
+Argentina), so a handful of players from before that day's update (2026-12-29: 24 sessions, 29% past wave 10, where the day after the update
+had 157 new players and 56%). Set `maxTime` in the address to the last hour wanted, and `filter_CustomField3=First` for new players.
+
 ## The run funnel
 
 `Run`, one session a player a run (PLAY AGAIN is a new one). **Where do runs end, wave by wave, and do new players get
@@ -212,6 +216,9 @@ go?" by name, the moment they leave: each save keeps its last ones (`TProfile.Vi
   trials, what they could not afford), and at its end the cause and how they were just then (seconds since a press, FPS,
   ping, memory, the screen open, Roblox's menu open, seconds since a teleport set off). Stays joined by a teleport are
   one visit.
+- **How it ran** (since 2026-12-30): `FPS by wave: 1:58 2:55 / 1:40`, each wave's mean, a `/` between runs (the last 60 waves
+  or so), and a line for each graphics they had, `Graphics: Automatic, drawing 70%` (100% is a phone's or a PC's norm on
+  Automatic, 70 and 40 what a low frame rate brought it down to, any other the player's own level).
 - **Read them** with `python3 tools/visits.py` (everybody of the last 24 hours, or by username; needs the Lobby place
   open in Studio) or the console's `visits <username>`. Written every 2 minutes as they play, and as they leave.
 - **What the client says** (`VisitController`: every 10 s and as a screen opens) is only written down, never acted on.

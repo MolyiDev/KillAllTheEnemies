@@ -21,6 +21,7 @@ local SilkTrail = require(script.Tricks.SilkTrail)
 local SoulJar = require(script.Tricks.SoulJar)
 local Stomp = require(script.Tricks.Stomp)
 local Trophies = require(script.Tricks.Trophies)
+local WarCall = require(script.Tricks.WarCall)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local TricksCore = require(ReplicatedStorage.GlobalShared.Core.TricksCore)
 local ESystems = require(ReplicatedStorage.Types.Enums.ESystems)
@@ -42,6 +43,7 @@ local TRICKS: { [TData.TEquipmentTrick]: Types.TTrick } = table.freeze({
 	Service = Service,
 	CrystalPull = CrystalPull,
 	Hatch = Hatch,
+	WarCall = WarCall,
 })
 -- The order a blow meets them in: a shield takes it whole before a skull or a roar halves it (a skull breaks only on a
 -- blow that reaches it).
@@ -132,6 +134,7 @@ local function forget(player: Player)
 	Service.Forget(player)
 	CrystalPull.Forget(player)
 	Hatch.Forget(player)
+	WarCall.Forget(player)
 end
 
 -- Where tricks play in this place, set once as it starts: until then nothing plays.
@@ -222,6 +225,8 @@ function EquipmentTricksService.Force(player: Player, trick: TData.TEquipmentTri
 		CrystalPull.Force(wearer, now)
 	elseif trick == "Hatch" then
 		Hatch.Force(wearer)
+	elseif trick == "WarCall" then
+		WarCall.Force(wearer, now)
 	else
 		return false
 	end

@@ -8,6 +8,7 @@ function fxBudget.Alive(): number
 end
 
 function fxBudget.Emit(_: ParticleEmitter, _: number, _: Vector3?) end
+function fxBudget.Throw(_: ParticleEmitter, _: number) end
 
 -- An emitter's Rate thinned by it: to nothing.
 function fxBudget.Scale(): number

@@ -141,7 +141,7 @@ Open:
 - **Names stay**: Molten Giant, Shattered Giant, The Core. **The Index asks for the giants**: "finishing the index is finishing the entire index". Other bosses' cards show their real health too.
 - **Equipment (the wave 100 prize, the burning Heart worn on the back, and any of the giants' own) comes later.** Until then a giant pays **more Gems than a boss before him**, by how hard he is: 450, 550, 750 and 1,000 against 74 (Balance.md section 9, "What a giant pays").
 - **Gems of deep runs**: about double an hour is fine as long as "the difficulty pays the price" (Balance.md). NUKE ALL's 25% is fine.
-- **His fist and whatever of his stands between the lens and the player turns see-through**, as the crystals do.
+- ~~His fist and whatever of his stands between the lens and the player turns see-through, as the crystals do.~~ Taken back by the user the same day: no part of a boss does (section 10).
 - **The fight is a boss fight and an obstacle course**: "the entire map is full of lava outside of close to the boss platforms", parts placed on purpose to jump between, so there is limited room and the squad is forced to stay close
   to him. "This needs to be balanced to give player always escape room." **When he dies more platforms show**, so that in the ordinary waves nobody is always in the middle.
 - **Monsters are let in progressively**: all of them shown between waves 1 and 60; the Nest Walker for one starts in 20 to 40, not before. In `src` since the same day, not behind the gate (Balance.md section 9, "The monsters come in one by one").
@@ -173,3 +173,25 @@ back**, from him outward, the map's own floor comes up out of it again and more 
 field: `Course` for the four giants on both maps, first a picture from above of each, then the checks. run: `DeepService` (the tide's rise and fall, burn, bake, throw), `DeepController`. fight: the blows on platforms, `giant.luau`. lava: how it all looks and comes.
 body: whatever of a giant's stands before the lens turns see-through; ships the sounds; the only one in Studio. sounds: C of the Crystal Giant made ready for the game, then the other three giants in the same family. waves: which monster starts when; a giant's Gems. story: the tutorial by its waves.
 - **Sounds picked, 2026-12-28**: C for everything, all four giants, THE END, the ground, the tide, and round 2 for what the fights became. All in the bank; the cues are in the client's code, not yet heard in a playtest (`Assets/sounds/Review/DeepGiants/TABLE.md`).
+
+## 10. The giants' films approved, 2026-12-29 (this replaces what is said otherwise above)
+
+**The user judged all 32 films of the Crystal, Molten and Shattered Giant "GOOD"** (attacks, entrances, deaths; five rounds in one day). None of it is in `src`, uploaded or played: it waits in the overlays and folders below. How they move: Animations.md 88. How they look: VFX.md 144. Their words, round by round: `Assets/effects/core/style/BRIEF.md`.
+
+**Decided on the way**
+- His light is violet. The eyes light as the T-Rex's. The word over the Crystal Giant's death is DEMOLISHED; the Molten's EXTINGUISHED and the Shattered's OBLITERATED are in the approved films.
+- **No part of a boss goes see-through** ("I Don't like how the transparency on the boss works, remove it"). This undoes section 7's line on his fist.
+- **He holds himself up by his hands**: both off the edge at once and he sinks or tips. The Shattered Giant and The Core are held up by their core.
+- Safe ground is a yellow green telegraph with the pads' arrow, the user's design. The exact tone was asked apart and not answered in words; every film that shows it is approved in yellow green.
+
+- **The Core's cracks: A, as they are** (2026-12-29, shown beside B, a few big ones, and C, almost none). Its model is not touched, back crystal and claws included. Its ten films were made on the user's go (2026-12-30), wait for their yes: `style/core/REPORT.md`.
+- **The rising lava's signs: the new ones** (2026-12-29, `style/molten/tide/tide_sign_pick.png`): platforms that stay are yellow green with the pads' arrow, in all four fights; one about to sink fills with the enemies' violet (the Shattered Giant's, 5 s stood on; The Core's, for good). Green = go here, violet = get out, everywhere.
+
+**What goes into `src`, together, with the user's yes**
+1. The code: `~/Documents/Headless/overlay`, then `overlay_scenes`, then `overlay_style`, then `overlay_core`, then **`overlay_r6`** (2026-12-30: The Core sent back, and the same faults in all four; `Assets/effects/core/style/r6/BRIEF.md` and each maker's `REPORT.md`; all 42 films approved 2026-12-31, waits for the sounds of `DeepGiants/round3` and a yes to put it in) over it, with TOGETHER: server patches 1 to 7 (`ShatteredGiant/patches`; 7 is needed by the new hands), `r6/rise/patches/crowd-leaves-under-the-glide.patch`, and the new clips (`ShatteredGiant/moves/v9`, `CoreGiant/moves/v8`, `MoltenGiant/moves/v8`) (the later one wins; `overlay_style`'s `coreGiantFx` never beside `overlay_scenes`' older `coreGiantShow`). `src` has moved since: merge file by file.
+2. The server's patches: `Assets/models/Bosses/ShatteredGiant/patches/` 1, 2, 3, 4 in this order; `Assets/effects/core/style/moves/patches/1-enemies-soften-blend.patch` (without it a giant's death errors); the Molten's hammer head (`Assets/models/Bosses/MoltenGiant/patches/1-hammer-head.patch`), measured again first.
+3. The deaths' and entrances' seconds on the server, and the platforms that break under them: `Assets/cinematics/giants/SERVER.md`, written, not built.
+4. Clips, pictures and meshes to upload (the user's account, `tools/asset_owner.py`): the lists at the end of each `style/*/REPORT.md`. **Never apart**: `Lock`, `LockHands_L/_R` and `LockUp`, and those with the new `GiantHands.luau`. `Backfire`, `BackfireL`, `BackfireR` need rows in `Data/Enemies/MoltenGiant.luau`.
+5. Then `giant.luau`, the fights, the test game. Never checked so far: Studio, a phone, the cost of a frame, Low, two players, first person, a skip half way, the sounds by ear.
+
+Known and left: a shot at a drawn hand misses for about a second as the Lock begins; the Crystal Giant's arm is 2.4 studs in his shoulder at 5.4 to 6 s of his entrance; the beats with no sound are listed in the REPORT files.

@@ -21,6 +21,7 @@ local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Tra
 local fxBudget = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fxBudget)
 local gargoyleFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.gargoyleFx)
 local Aura = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.championAura)
+local viewEdges = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.viewEdges)
 local voxels = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.voxels)
 local LeaderboardsCore = require(ReplicatedStorage.GlobalShared.Core.LeaderboardsCore)
 local Crown = require(script.Parent.Crown)
@@ -47,6 +48,8 @@ local Tune = table.freeze({
 	HOVER = 0.45,
 	BOB = 0.14,
 	BOB_SECONDS = 3.2,
+	-- A body, its crown and its aura all stand within this of its plinth (at an avatar's size).
+	REACH = 12,
 	SINK = 4,
 	SINK_SECONDS = 0.9,
 	-- The loop starts this far before its peak as it lands, so the first thing it does is its blow.
@@ -523,24 +526,26 @@ function Statue.Step(statue: TStatue, now: number, dt: number, isNear: boolean)
 	end
 	if not isNear then return end
 
-	-- Up off the plinth after landing, then a slow bob.
-	local risen = Motion.Decelerate(math.clamp((now - statue.LandAt) / Tune.RISE, 0, 1))
-	local bob = Tune.BOB * math.sin(now * 2 * math.pi / Tune.BOB_SECONDS) * risen
-	place(model, statue.Spot + UP * ((Tune.HOVER * risen + bob) * statue.Scale))
-
 	local kind = statue.Look
 	local cue, seconds = Pose.Cue(kind)
 	local before = statue.Clock % seconds
 	statue.Clock += dt
 	local after = statue.Clock % seconds
-	local joints = statue.Joints
-	if joints then Pose.Apply(joints, kind, statue.Clock) end
 	local aura = statue.Aura
 	if aura then
 		Aura.Feed(aura, dt)
 		local isCued = if before <= after then before < cue and after >= cue else before < cue or after >= cue
 		if isCued then flare(statue, now) end
 	end
+	-- Off the screen its loop runs on, and it stands where that has got to as it comes back into view.
+	if viewEdges.IsOff(statue.Spot.Position, Tune.REACH * statue.Scale) then return end
+
+	-- Up off the plinth after landing, then a slow bob.
+	local risen = Motion.Decelerate(math.clamp((now - statue.LandAt) / Tune.RISE, 0, 1))
+	local bob = Tune.BOB * math.sin(now * 2 * math.pi / Tune.BOB_SECONDS) * risen
+	place(model, statue.Spot + UP * ((Tune.HOVER * risen + bob) * statue.Scale))
+	local joints = statue.Joints
+	if joints then Pose.Apply(joints, kind, statue.Clock) end
 	stepCrown(statue, model, now)
 	if statue.Shades then Shades.Step(statue.Shades, now) end
 end

@@ -6,6 +6,8 @@
 -- several carry invisible effect parts far bigger than the gun. A gun not measured yet is fitted by its visible parts'
 -- boxes, which is close but can stand it off the back.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterPlayer = game:GetService("StarterPlayer")
+local bookEye = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.bookEye)
 local backGunFits = require(script.Parent.backGunFits)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local TData = require(ReplicatedStorage.Types.TData)
@@ -169,6 +171,17 @@ function backGunModel.Build(gun: TData.TGun): (Model?, TFit?)
 		part.Massless = true
 		part.CastShadow = false
 		if part == handle then continue end
+
+		-- A book's eye moves in its cover (shownBooks): its pieces are on Welds of their own, in the piece, as the
+		-- Handle's own Weld is what holds the gun.
+		if table.find(bookEye.PIECES, part.Name) then
+			local joint = Instance.new("Weld")
+			joint.Part0 = handle
+			joint.Part1 = part
+			joint.C0 = handle.CFrame:ToObjectSpace(part.CFrame)
+			joint.Parent = part
+			continue
+		end
 
 		local weld = Instance.new("WeldConstraint")
 		weld.Part0 = handle

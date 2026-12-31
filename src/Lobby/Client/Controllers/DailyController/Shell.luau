@@ -15,6 +15,7 @@ local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.
 local TabBar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TabBar)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local Types = require(script.Parent.Types)
+local lobbyGuide = require(script.Parent.Parent.Parent.Utils.lobbyGuide)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
 local create = vide.create
@@ -145,8 +146,10 @@ function Shell.Build(
 	local corner = derive(function(): Vector2
 		return Vector2.new(Layout.PANEL_X + math.round(pages.Shake()), math.round(top() + drop()))
 	end)
-	-- How far EXIT still has to come, 1 to 0: it drops in last and shrinks away as the screen shuts.
+	-- How far EXIT still has to come, 1 to 0: it drops in last and shrinks away as the screen shuts. GOOBER speaks in its
+	-- place while the tutorial has the screen up.
 	local exitGone = derive(function(): number
+		if lobbyGuide.IsOn() then return 1 end
 		return ScreenMotion.Gone(state.IsOpen(), elapsed())
 	end)
 	local tabBar = TabBar.Build({

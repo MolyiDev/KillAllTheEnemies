@@ -104,9 +104,9 @@ local Layout = table.freeze({
 	ROW_MARGIN = 28,
 })
 
--- The sections, top to bottom: the first holds the volumes, the last the keybinds, each other the toggles naming it
--- (TToggleRow.Section). A section with no rows (a place or a device that has none of its toggles, a touch screen's
--- keybinds) is left out.
+-- The sections, top to bottom: the last holds the keybinds, each other the sliders and then the toggles naming it
+-- (TSliderRow.Section, TToggleRow.Section). A section with no rows (a place or a device that has none of its toggles,
+-- a touch screen's keybinds) is left out.
 local SECTIONS = table.freeze({
 	table.freeze({ Text = "AUDIO", Icon = EIcons.Music }),
 	table.freeze({ Text = "CAMERA", Icon = EIcons.Camera }),
@@ -181,35 +181,40 @@ local function rule(position: UDim2, width: number, drawn: () -> number): Frame
 	return Heading.Rule({ Width = width, Drawn = drawn }, { Position = position, ZIndex = 2 })
 end
 
--- Where each section's header and each row stands down the panel, from the rows there are (by section, by volume, by
+-- Where each section's header and each row stands down the panel, from the rows there are (by section, by slider, by
 -- toggle and by keybind), and the height of the scroll's canvas under them.
 local function placeRows(
 	state: Types.TSettingsState
 ): ({ [number]: number }, { number }, { number }, { number }, number)
 	local sectionYs: { [number]: number } = {}
-	local volumeYs = table.create(#state.Volumes)
+	local sliderYs = table.create(#state.Sliders)
 	local toggleYs = table.create(#state.Toggles)
 	local keybindYs = table.create(#state.Keybinds)
 	-- The row above the first header, as if there were one.
 	local lastY = Layout.FIRST_SECTION_Y - Layout.SECTION_GAP
-	for index in SECTIONS do
-		local isVolumes = index == 1
-		local isKeybinds = index == KEYBINDS_SECTION
-		local members: { any } = if isVolumes then state.Volumes elseif isKeybinds then state.Keybinds else state.Toggles
-		local rowYs = if isVolumes then volumeYs elseif isKeybinds then keybindYs else toggleYs
-		for rowIndex, member in members do
-			if not isVolumes and not isKeybinds and member.Section ~= index then continue end
-			if sectionYs[index] then
-				lastY += Layout.ROW_PITCH
-			else
-				sectionYs[index] = lastY + Layout.SECTION_GAP
-				lastY = sectionYs[index] + Layout.SECTION_ROW
-			end
-			rowYs[rowIndex] = lastY
+	local function placeRow(section: number, rowYs: { number }, index: number)
+		if sectionYs[section] then
+			lastY += Layout.ROW_PITCH
+		else
+			sectionYs[section] = lastY + Layout.SECTION_GAP
+			lastY = sectionYs[section] + Layout.SECTION_ROW
 		end
+		rowYs[index] = lastY
 	end
 
-	return sectionYs, volumeYs, toggleYs, keybindYs, lastY + Layout.ROW_SIZE.Y + Layout.LIST_END - Layout.LIST_TOP
+	for section in SECTIONS do
+		for index, slider in state.Sliders do
+			if slider.Section == section then placeRow(section, sliderYs, index) end
+		end
+		for index, toggle in state.Toggles do
+			if toggle.Section == section then placeRow(section, toggleYs, index) end
+		end
+	end
+	for index in state.Keybinds do
+		placeRow(KEYBINDS_SECTION, keybindYs, index)
+	end
+
+	return sectionYs, sliderYs, toggleYs, keybindYs, lastY + Layout.ROW_SIZE.Y + Layout.LIST_END - Layout.LIST_TOP
 end
 
 function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions): Frame
@@ -237,7 +242,7 @@ function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions):
 	end
 
 	local hasChanges = derive(function(): boolean
-		for _, row in state.Volumes do
+		for _, row in state.Sliders do
 			if row.Value() ~= row.Default then return true end
 		end
 		for _, row in state.Toggles do
@@ -250,7 +255,7 @@ function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions):
 		return false
 	end)
 
-	local sectionYs, volumeYs, toggleYs, keybindYs, canvasHeight = placeRows(state)
+	local sectionYs, sliderYs, toggleYs, keybindYs, canvasHeight = placeRows(state)
 	-- The scroll between the header's rule and the footer's, as tall as the panel leaves it.
 	local listHeight = derive(function(): number
 		return state.Height() - Layout.LIST_TOP - Layout.FOOTER_RULE_UP
@@ -312,7 +317,7 @@ function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions):
 	end
 
 	-- Each row's card, by its order: the pad's stops, walked top to bottom (wired once the screen is built).
-	local cards: { GuiObject } = table.create(#state.Volumes + #state.Toggles + #state.Keybinds)
+	local cards: { GuiObject } = table.create(#state.Sliders + #state.Toggles + #state.Keybinds)
 
 	-- One row: his violet card with its words on the left and its controls on the right. `spec` is Order (its place in
 	-- the deal), Y, Text, Description (nil for none), Room (how wide they run), ResetAt (the UiClock time its reset last
@@ -450,26 +455,27 @@ function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions):
 		return UDim2.new(0, x, 0.5, 0)
 	end
 
-	local volumeCount, toggleCount = #state.Volumes, #state.Toggles
-	local rows = table.create(volumeCount + toggleCount + #state.Keybinds)
-	for index, volume in state.Volumes do
+	local sliderCount, toggleCount = #state.Sliders, #state.Toggles
+	local rows = table.create(sliderCount + toggleCount + #state.Keybinds)
+	for index, slider in state.Sliders do
 		rows[index] = row({
 			Order = index,
-			Y = volumeYs[index],
-			Text = volume.Label,
+			Y = sliderYs[index],
+			Text = slider.Label,
+			Description = slider.Description,
 			Room = Layout.SLIDER_ROOM,
-			ResetAt = volume.ResetAt,
+			ResetAt = slider.ResetAt,
 			Build = function(counted: () -> number, isPicked: () -> boolean)
 				return {
-					Controls.Slider(volume, actions, counted, { Position = middle(Layout.SLIDER_X) }, isPicked),
+					Controls.Slider(slider, actions, counted, { Position = middle(Layout.SLIDER_X) }, isPicked),
 					Controls.Reset(
 						state,
 						function()
-							return volume.Value() ~= volume.Default
+							return slider.Value() ~= slider.Default
 						end,
-						volume.ResetAt,
+						slider.ResetAt,
 						function()
-							actions.ResetVolume(volume)
+							actions.ResetSlider(slider)
 						end,
 						{ Position = middle(Layout.RESET_X) },
 						isPicked
@@ -480,8 +486,8 @@ function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions):
 	end
 
 	for index, toggle in state.Toggles do
-		rows[volumeCount + index] = row({
-			Order = volumeCount + index,
+		rows[sliderCount + index] = row({
+			Order = sliderCount + index,
 			Y = toggleYs[index],
 			Text = toggle.Label,
 			Description = toggle.Description,
@@ -509,8 +515,8 @@ function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions):
 	end
 
 	for index, keybind in state.Keybinds do
-		rows[volumeCount + toggleCount + index] = row({
-			Order = volumeCount + toggleCount + index,
+		rows[sliderCount + toggleCount + index] = row({
+			Order = sliderCount + toggleCount + index,
 			Y = keybindYs[index],
 			Text = keybind.Label,
 			Description = keybind.Description,
@@ -547,8 +553,8 @@ function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions):
 	end)
 	-- A slider under the hand holds the scroll, or a finger dragging it sideways scrolls the page as well.
 	local isSliding = derive(function(): boolean
-		for _, volume in state.Volumes do
-			if volume.IsDragging() then return true end
+		for _, slider in state.Sliders do
+			if slider.IsDragging() then return true end
 		end
 
 		return false

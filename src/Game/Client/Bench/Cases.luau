@@ -78,6 +78,7 @@ local Tune = table.freeze({
 	DAP_SECONDS = 9,
 	-- The fight things are turned off and on in (turns/), and with (true) or without in this order.
 	TURNS_CROWD = 255,
+	TURNS_FEW = 60,
 	TURNS = table.freeze({ true, false, false, true, true, false, false, true }),
 	-- The blows of a fight at its worst with nothing else on (turns/storm): bodies hit and killed a frame, how far before the
 	-- camera they stand and how wide, and every how many kills are overkills. enemyImpacts' caps a frame do the rest.
@@ -711,9 +712,10 @@ end
 -- A fight that goes on, one thing (Parts.TURNS) turned off and on in it by turns: with, without, without, with, twice over,
 -- so what the crowd does meanwhile falls on both alike. Two runs of one crowd are up to a third apart on a phone; two
 -- halves of one fight are not. Read by tools/bench/turns.py.
-local function addTurns(cases: { Types.TCase })
+local function addTurnsOf(cases: { Types.TCase }, family: string, crowd: number, isFiring: boolean)
 	for _, part in Parts.Turns(Workspace:FindFirstChild("Arena")) do
 		local undo: (() -> ())? = nil
+		local finish: (() -> ())? = nil
 		local function turn(isWith: boolean)
 			if isWith == (undo == nil) then return end
 			if undo then
@@ -724,12 +726,19 @@ local function addTurns(cases: { Types.TCase })
 			end
 		end
 		local phases: { Types.TPhase } = {
-			{ Name = "arrive", Seconds = 7, Run = command(`horde {Tune.TURNS_CROWD}`) },
+			{
+				Name = "arrive",
+				Seconds = 7,
+				Run = function()
+					if part.Start then finish = part.Start() end
+					command(`horde {crowd}`)()
+				end,
+			},
 			{
 				Name = "close in",
 				Seconds = 5,
 				Run = function()
-					Kit.Trigger(true)
+					Kit.Trigger(isFiring)
 				end,
 			},
 		}
@@ -743,11 +752,56 @@ local function addTurns(cases: { Types.TCase })
 			})
 			table.insert(phases, { Name = `{if isWith then "with" else "without"} {index}`, Seconds = 3 })
 		end
-		add(cases, `turns/{part.Name}`, emptied, phases, function()
+		add(cases, `{family}/{part.Name}`, emptied, phases, function()
 			turn(true)
+			if finish then finish() end
+			finish = nil
 			Kit.Trigger(false)
 		end)
 	end
+end
+
+-- turns60/: a crowd as an early wave leaves standing, not fired at (it would be gone half way). At 255 the frame waits for
+-- the scripts and hides what the drawing costs; there it does not.
+local function addTurns(cases: { Types.TCase })
+	addTurnsOf(cases, "turns", Tune.TURNS_CROWD, true)
+	addTurnsOf(cases, "turns60", Tune.TURNS_FEW, false)
+end
+
+-- As turns/, for what costs a few ms (Common.Quick).
+local function addQuickOf(
+	cases: { Types.TCase },
+	parts: { Common.TPart },
+	family: string,
+	crowd: number,
+	isFiring: boolean
+)
+	for _, part in parts do
+		local lead: { Types.TPhase } = {
+			{ Name = "arrive", Seconds = 7, Run = command(`horde {crowd}`) },
+			{
+				Name = "close in",
+				Seconds = 5,
+				Run = function()
+					Kit.Trigger(isFiring)
+				end,
+			},
+		}
+		table.insert(
+			cases,
+			Common.Quick(`{family}/{part.Name}`, part, emptied, lead, function()
+				Kit.Trigger(false)
+			end)
+		)
+	end
+end
+
+local function addQuick(cases: { Types.TCase })
+	local parts = Parts.Turns(Workspace:FindFirstChild("Arena"))
+	addQuickOf(cases, parts, "quick", Tune.TURNS_CROWD, true)
+	addQuickOf(cases, parts, "quick60", Tune.TURNS_FEW, false)
+	addQuickOf(cases, Parts.Hooks(), "quick60", Tune.TURNS_FEW, false)
+	addQuickOf(cases, Parts.THROWN, "quick60", Tune.TURNS_FEW, false)
 end
 
 -- A full ultimate waiting to be used: its card breathes for as long as it does, so its ScreenGui is laid out again at every
@@ -2378,6 +2432,7 @@ function Cases.Build(): { Types.TCase }
 	addMass(cases)
 	addParts(cases)
 	addTurns(cases)
+	addQuick(cases)
 	addStorm(cases)
 	addUltimate(cases)
 	addAsks(cases)

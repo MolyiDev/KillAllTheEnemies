@@ -103,8 +103,6 @@ local Timing = table.freeze({
 	-- A changed row's flash and the struck own row's.
 	FLASH = 0.7,
 	FOUND = 0.9,
-	-- DONATE's bill thumps as the board's Beat (the controller's) thumps, swelling by BEAT of its size.
-	BEAT = 0.16,
 })
 
 -- The podium: gold, silver and bronze slabs, words in ink.
@@ -509,9 +507,9 @@ local function ownRow(board: Types.TBoard, actions: Types.TActions, width: numbe
 	}) :: TextButton
 end
 
--- DONATE, the donations board's way to the donate screen: the gold slab with the thumping bill, growing under the hand
--- as something to take.
-local function donateButton(board: Types.TBoard, actions: Types.TActions, width: number, top: number): TextButton
+-- DONATE, the donations board's way to the donate screen: the gold slab with the bill, still until it is pointed at (the
+-- user: nothing on it moves while idle), growing under the hand as something to take.
+local function donateButton(actions: Types.TActions, width: number, top: number): TextButton
 	local hand = Hand.React("Take")
 	local grown = hoverScale(hand, "Take", width)
 	return create("TextButton")({
@@ -548,7 +546,7 @@ local function donateButton(board: Types.TBoard, actions: Types.TActions, width:
 					Padding = UDim.new(0, 16),
 					SortOrder = Enum.SortOrder.LayoutOrder,
 				}),
-				-- The bill in a box of its own, so its beat swells it from its middle and moves nothing round it.
+				-- The bill in a box of the glyph's size: its picture stands out past it and moves nothing round it.
 				create("Frame")({
 					Name = "BillBox",
 					LayoutOrder = 1,
@@ -561,11 +559,6 @@ local function donateButton(board: Types.TBoard, actions: Types.TActions, width:
 						Position = UDim2.fromScale(0.5, 0.5),
 						Size = Components.PictureBox(Layout.DONATE_GLYPH),
 						ZIndex = 7,
-						create("UIScale")({
-							Scale = function()
-								return 1 + Timing.BEAT * board.Beat()
-							end,
-						}),
 					}),
 				}),
 				Lettered.Tracked({
@@ -746,7 +739,7 @@ function Board.Build(board: Types.TBoard, actions: Types.TActions, canvas: Vecto
 			}),
 		}),
 		ownRow(board, actions, slabWidth, ownTop),
-		if isDonations then donateButton(board, actions, slabWidth, ownTop + Layout.OWN_H + Layout.DONATE_GAP) else nil,
+		if isDonations then donateButton(actions, slabWidth, ownTop + Layout.OWN_H + Layout.DONATE_GAP) else nil,
 		-- Said here, where the boards are read, never as something is bought (LeaderboardService: from a purchase on,
 		-- the run posts nothing).
 		if isDonations

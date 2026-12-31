@@ -148,6 +148,8 @@ return function(Context)
 	if own then
 		for _, module in running.Utils:GetChildren() do
 			local name = module.Name
+			-- A folder of kits (meleeFx) is no script: those who use it are left out of the editor.
+			if not module:IsA("ModuleScript") then continue end
 			if not name:match("Fx$") and not name:match("Sounds$") then continue end
 			Context.StandIn(module, string.format(QUIET, ANSWERS[name] or ""))
 		end

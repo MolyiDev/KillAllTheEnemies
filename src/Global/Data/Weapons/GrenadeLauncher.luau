@@ -35,8 +35,8 @@ local data: TData.TGun = {
 	Length = 4.4,
 	IsPixelArt = true,
 	Hold = "Rifle",
-	Hands = { Right = Vector2.new(0.334, 0.325), Left = Vector2.new(0.716, 0.278) },
-	Barrel = 0.584,
+	Hands = { Right = Vector2.new(0.334, 0.254), Left = Vector2.new(0.764, 0.216) },
+	Barrel = 0.541,
 	-- The cases stay in the drum.
 	HasCasing = false,
 	Sound = "GrenadeLauncher",

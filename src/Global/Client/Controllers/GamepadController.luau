@@ -180,6 +180,9 @@ export type TScreen = {
 	-- True for a screen whose view turns what it shows with the right stick (the guns', the avatar's turntables): the
 	-- stick scrolls no list under it.
 	OwnsStick: boolean?,
+	-- The room its lists keep round a selected card (px at 1080), where they are cut nearer to their rows than the usual
+	-- one (Scroll.ROOM): with more, each step stops short of a row and shows a strip of the next.
+	ScrollRoom: number?,
 	-- How the benchmark (GlobalClient/Bench) opens it, turns it (its Next, Pages times when Tabs does not say how many)
 	-- and what else it presses on it, each a case of its own. A screen without one is named in the bench's log.
 	Bench: TScreenBench?,
@@ -232,6 +235,8 @@ type TSticker = {
 }
 local stickers: { TSticker } = {}
 local stickerPollAt = 0
+-- Each screen's ScrollRoom, by its ScreenGui's name.
+local scrollRooms: { [string]: number } = {}
 -- How many screens up own the right stick (OwnsStick).
 local stickOwners = 0
 -- The list the right stick scrolls, found once for each selection.
@@ -971,6 +976,7 @@ end
 -- selection goes back to where it was before it opened.
 function GamepadController.Screen(spec: TScreen)
 	table.insert(GamepadController.Screens, spec)
+	if spec.Gui and spec.ScrollRoom then scrollRooms[spec.Gui] = spec.ScrollRoom end
 	-- Set once the screen's layers are pushed: a page change in the batch that opens it is the opening, not a turn.
 	local isUp = false
 	vide.root(function()
@@ -1145,7 +1151,9 @@ local function scrollToSelection(selected: GuiObject, list: ScrollingFrame, from
 	elseif bottom > range + window - edge then
 		goal = range
 	else
-		local low, high = bottom + Scroll.ROOM - window, top - Scroll.ROOM
+		local layer = list:FindFirstAncestorWhichIsA("LayerCollector")
+		local room = if layer then scrollRooms[layer.Name] or Scroll.ROOM else Scroll.ROOM
+		local low, high = bottom + room - window, top - room
 		if low > high then
 			low, high = bottom - window, top
 		end

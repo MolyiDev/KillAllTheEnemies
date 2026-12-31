@@ -34,9 +34,13 @@ local Tune = table.freeze({
 	GUTTER_HZ = 17,
 	LIGHT_SETTLES = 0.7,
 	LIGHT_SPIKES = 0.35,
-	-- How it beats at rest: meteorPieces draws it as a fuse of FUSE seconds with this much of it left.
+	-- How bright it stands at rest: meteorPieces draws it as a fuse of FUSE seconds with this much of it left.
 	FUSE = 13,
 	REST_LEFT = 11.5,
+	-- One standing untouched is stepped one frame in this many; as one breaks, one of this many of its prisms flies and the rest
+	-- go in the flash (the user, 2026-12-31).
+	REST_STRIDE = 4,
+	SHATTER_EVERY = 3,
 	-- Growing, its light climbs to DAWN by the time its tallest is out, and spikes as it stands.
 	DAWN = 0.42,
 	-- Shaking before it lets go: the same fuse's last moment.
@@ -96,6 +100,8 @@ local isHiddenAt: ((middle: Vector3) -> boolean)? = nil
 local slabs = brokenFloor.NewPool("MapCrystalSlabs", Tune.SLABS)
 local slabTemplates: { BasePart } = {}
 local clock = 0
+-- Frames stepped, for the turns of those at rest (Tune.REST_STRIDE).
+local stepped = 0
 local random = Random.new()
 local reusableParts: { BasePart } = {}
 local reusableFrames: { CFrame } = {}
@@ -182,6 +188,7 @@ local function newDrawn(show: TShow, instanceId: number, maxHealth: number): met
 		meteorPieces.NewCrystal(instanceId, spot.Slot, anchor.Position, anchor.Rotation, maxHealth, spot.Scale, PALETTE)
 	-- Its light is the lamp's: one on its rock lights nothing but the rock.
 	drawn.Light.Enabled = false
+	drawn.IsSteady = true
 	-- A map stands dozens at once: below High they glow and twinkle without the climbing shine.
 	if GraphicsQualityController.Tier() < GraphicsQualityController.HIGH then meteorPieces.DropShine(drawn) end
 	drawn.Model.Parent = if isHiddenAt and isHiddenAt(spot.Middle) then nil else meteorFx.Folder()
@@ -322,7 +329,7 @@ end
 
 -- What stands where one was: its rock, dull.
 local function finish(show: TShow, drawn: meteorPieces.TCrystal)
-	meteorPieces.Shatter(drawn, clock)
+	meteorPieces.Shatter(drawn, clock, Tune.SHATTER_EVERY)
 	meteorPieces.Spend(drawn)
 	setLight(show, "Die")
 	show.Light.Range = Tune.SPIKE_RANGE
@@ -513,8 +520,9 @@ function mapCrystalsShow.Step(dt: number, scale: number)
 	end
 
 	local count = 0
+	stepped += 1
 	meteorFx.Dress(true)
-	for _, show in shows do
+	for slot, show in shows do
 		-- A drop may just have ended it.
 		local drawn = show.Drawn
 		if not drawn then continue end
@@ -524,11 +532,14 @@ function mapCrystalsShow.Step(dt: number, scale: number)
 		end
 		-- Dark glass has nothing left to beat with.
 		if show.Left and not show.Drop then continue end
+		-- Standing with nothing to do, they take turns.
+		local isResting = drawn.IsCalm and not drawn.IsAwake
+		if isResting and (slot + stepped) % Tune.REST_STRIDE ~= 0 then continue end
 		local isCracking = show.Drop ~= nil and not show.Drop.IsLoose
 		count = meteorPieces.Step(
 			drawn,
 			clock,
-			dt,
+			if isResting then dt * Tune.REST_STRIDE else dt,
 			if isCracking then Tune.CRACK_LEFT else Tune.REST_LEFT,
 			Tune.FUSE,
 			reusableParts,

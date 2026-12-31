@@ -15,10 +15,10 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local BoulderCore = require(ReplicatedStorage.GlobalShared.Core.BoulderCore)
 local blasts = require(script.Parent.blasts)
+local floorMap = require(script.Parent.floorMap)
 local fxBudget = require(script.Parent.fxBudget)
 local gargoyleFx = require(script.Parent.gargoyleFx)
 local heldRide = require(script.Parent.heldRide)
-local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
 
 local boulderFx = {}
 
@@ -773,9 +773,8 @@ local function floorDown(from: Vector3, length: number): (Vector3?, number)
 		if from.Y < flat or from.Y - length > flat then return nil, 0 end
 		return Vector3.new(from.X, flat, from.Z), 1
 	end
-	local result = sightCast(from, -UP * length, floorParams)
-	if not result then return nil, 0 end
-	return result.Position, result.Normal.Y
+	local floor, normal = floorMap.Under(from, length, floorParams)
+	return floor, if floor then normal.Y else 0
 end
 
 -- The floor under `feet`, or nil.

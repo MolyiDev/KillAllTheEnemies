@@ -1,7 +1,7 @@
 -- The Double Axe's motion in code, sampled each frame (Animations.md 31, Viewmodel.md 20): the carry, and each swing of
 -- its combo (AxeCore.Kind), a full sweep to the left, one back to the right, and the slam. Two tracks run on one clock
 -- and land on the same beats: the body's (KEYS, in torso space: both rigid arms on the haft, the torso's twist, lean
--- and drop for BodyPoseController.SwingOf) and first person's (VIEW_KEYS, authored on the screen: the camera never
+-- and drop for BodyPoseController.AddSwing) and first person's (VIEW_KEYS, authored on the screen: the camera never
 -- turns or leans with the torso, so the body's pose seen from the eye is not a swing). The blow lands at AxeCore's
 -- moment at any pace: the wind-up and the blow are fixed seconds, only the follow-through and the way home are quicker
 -- on a faster axe. Pure: it owns no instance, so the game's body, the viewmodel and a preview pose the same numbers.
@@ -190,8 +190,9 @@ local CUTS: { [AxeCore.TSwingKind]: Vector2 } = table.freeze({
 -- when (the body keys' clock), the right fist, the haft's yaw (0 pointing ahead, + to the left), its pitch (0 level,
 -- 90 straight up, past it leaning back over the shoulder) and its roll about itself (180 the blades standing, edge
 -- on to an eye behind it; 270 lying flat), all degrees, how far the axe has slid out through both fists toward its
--- head (studs: the fists end at the haft's end, the head further out in the view and the pommel out of the eye), and
--- how the stretch up to it is eased. Channels run straight from key to key, each stretch on its own curve: the hands
+-- head (studs; under 0 they hold it nearer the head), the chest's turn, which takes the shoulders with it (degrees, + to
+-- the left), how much the fists are the carry's own (HOME: 1 at rest, 0 in a blow), and how the stretch up to it is
+-- eased. Channels run straight from key to key, each stretch on its own curve: the hands
 -- lead and the head follows (every turn has hand travel under it), a wind-up is thrown out and settles, a cut speeds
 -- up all the way to its blow, a follow-through carries past it and slows, the way home is even and its last stretch
 -- settles.
@@ -202,9 +203,11 @@ type TViewKey = {
 	Pitch: number,
 	Roll: number,
 	Choke: number,
+	Chest: number,
+	Home: number,
 	Ease: (number) -> number,
 }
-type TViewPose = { Palm: Vector3, Yaw: number, Pitch: number, Roll: number, Choke: number }
+type TViewPose = { Palm: Vector3, Yaw: number, Pitch: number, Roll: number, Choke: number, Chest: number, Home: number }
 
 local function thrown(u: number): number
 	local left = 1 - u
@@ -227,74 +230,89 @@ local function view(
 	pitch: number,
 	roll: number,
 	choke: number,
-	ease: (number) -> number
+	ease: (number) -> number,
+	chest: number?,
+	home: number?
 )
-	return table.freeze({ At = at, Palm = palm, Yaw = yaw, Pitch = pitch, Roll = roll, Choke = choke, Ease = ease })
+	return table.freeze({
+		At = at,
+		Palm = palm,
+		Yaw = yaw,
+		Pitch = pitch,
+		Roll = roll,
+		Choke = choke,
+		Ease = ease,
+		Chest = chest or 0,
+		Home = home or 0,
+	})
 end
 
--- The carry: the palm low on the right four studs out (ViewmodelController's HOLDS.Axe Grip), the haft rising to the
--- head over the right corner, its blades turned a little to the eye.
-local VIEW_REST = view(0, V(1.405, -0.89, -4.04), -83, 44.7, 216.5, 0, even)
+-- The carry: the haft across the bottom of the view and the head flat, pointing ahead, its near blade big and off the
+-- right edge (Rivals' Battle Axe turned over, fitted by Assets/effects/axe/round3/idle.sh).
+local VIEW_REST = view(0, V(0.077, -1.206, -3.601), -74, 24, 266, -0.6, even, 0, 1)
 local function viewRest(at: number)
-	return view(at, VIEW_REST.Palm, VIEW_REST.Yaw, VIEW_REST.Pitch, VIEW_REST.Roll, 0, thrown)
+	return view(at, VIEW_REST.Palm, VIEW_REST.Yaw, VIEW_REST.Pitch, VIEW_REST.Roll, VIEW_REST.Choke, thrown, 0, 1)
 end
 
 -- `pose` as a pose of its own (a state's, written each frame).
 local function poseOf(pose: TViewPose): TViewPose
-	return { Palm = pose.Palm, Yaw = pose.Yaw, Pitch = pose.Pitch, Roll = pose.Roll, Choke = pose.Choke }
+	return {
+		Palm = pose.Palm,
+		Yaw = pose.Yaw,
+		Pitch = pose.Pitch,
+		Roll = pose.Roll,
+		Choke = pose.Choke,
+		Chest = pose.Chest,
+		Home = pose.Home,
+	}
 end
+
 -- FIRST PERSON SHOWS WHAT THIRD PERSON DOES, where it goes and how far: a sweep goes right to left and back and
 -- leaves the view at both ends, and the slam comes to the MIDDLE of the view, goes up the middle and comes down the
 -- middle. Carried on the right, or kept inside the view, each was sent back.
+-- AN ARM IS NO LONGER THAN ANY OTHER WEAPON'S: in a swing its cut end may come into the view, and nothing hides it.
 -- THE HEAD IS WHAT THE EYE FOLLOWS, and two things keep it worth seeing while it is in the view. The fists swing low,
--- most of the way under the view's bottom edge, the haft rising out of it: held up in the view, the swings were two
--- arm blocks and a pole, and a fallen axe on the eye's own line was its pommel's end and nothing else (with the fists
--- well under the eye, the eye looks down along the haft to the head). And the haft points up to its head through a
+-- never over the crosshair but in the slam: held up in the view, the swings were two arm blocks and a pole, and a fallen
+-- axe on the eye's own line was its pommel's end and nothing else (with the fists well under the eye, the eye looks down
+-- along the haft to the head). And the haft points up to its head through a
 -- sweep (the eye then looks down ONTO the flat blades: level or pointing down, they are a sliver, edge on).
 local VIEW_KEYS: { [AxeCore.TSwingKind]: { TViewKey } } = table.freeze({
-	-- As far as the body swings it: the hands go out to the right and back and the axe lies over and lifts, its head
-	-- gone behind the right shoulder, out of the view; they come across low and the head crosses the aim on the blow at
-	-- the slash's own height, flat, seen from above, still speeding up; it carries on out of the left edge to behind
-	-- the left shoulder and is held there for the sweep back; unanswered, it comes home on its own shorter way and
-	-- settles.
+	-- The arms are what crosses: they reach out ahead as the blow lands, so the axe goes by small and far off, under the
+	-- crosshair (Rivals' Battle Axe, measured by Assets/effects/axe/cover.py), and the chest turns less than they do.
 	Left = table.freeze({
-		view(0.12, V(3.1, -2.3, -2.5), -125, 28, 280, 0.9, thrown),
-		view(HIT, V(0.9, -3.1, -3.7), 6, 17, 278, 1, falling),
-		view(HIT + 0.13, V(-2.0, -3.0, -2.9), 118, 8, 275, 1, thrown),
-		view(HIT + 0.27, V(-2.1, -3.0, -2.8), 126, 7, 275, 1, even),
-		view(HIT + 0.58, V(1.0, -1.2, -3.85), -55, 36, 225, 0.1, even),
+		view(0.1, V(3.7, -1.9, -2.9), -108, 14, 280, 0.3, thrown, -26),
+		view(HIT, V(0.35, -1.75, -4.2), 6, 16, 278, 0.7, falling, 4),
+		view(HIT + 0.11, V(-3.9, -2.75, -2.9), 108, 10, 275, 0.7, thrown, 38),
+		view(HIT + 0.27, V(-5.4, -3.7, -2.0), 124, 6, 275, 0.7, thrown, 52),
+		view(HIT + 0.56, V(0.4, -1.75, -3.2), -40, 14, 264, -0.7, even, 4, 0.7),
 		viewRest(HIT + 0.75),
 	}),
-	-- The same sweep back from behind the left shoulder, the other blade leading, to behind the right.
 	Right = table.freeze({
-		view(0.12, V(-2.3, -2.3, -2.5), 132, 28, 262, 0.9, thrown),
-		view(HIT, V(0.5, -3.1, -3.7), -6, 17, 262, 1, falling),
-		view(HIT + 0.13, V(3.3, -3.0, -2.7), -118, 8, 265, 1, thrown),
-		view(HIT + 0.27, V(3.4, -3.0, -2.6), -126, 7, 265, 1, even),
-		view(HIT + 0.58, V(1.7, -1.2, -3.9), -95, 25, 228, 0.1, even),
+		view(0.1, V(-3.9, -2.5, -2.8), 110, 14, 260, 0.3, thrown, 34),
+		view(HIT, V(0.2, -1.75, -4.2), -6, 16, 262, 0.7, falling, -2),
+		view(HIT + 0.11, V(4.2, -2.0, -2.9), -108, 10, 265, 0.7, thrown, -30),
+		view(HIT + 0.27, V(5.6, -3.7, -2.0), -124, 6, 265, 0.7, thrown, -44),
+		view(HIT + 0.56, V(1.1, -1.75, -3.2), -80, 14, 263, -0.7, even, -4, 0.7),
 		viewRest(HIT + 0.75),
 	}),
-	-- As the body does it: the axe comes to the middle of the view and is hauled straight up it, the fists going up
-	-- past the eye and out of the top of the view; it tips back over the eye a beat (20 degrees past upright, as the
-	-- body's) and falls straight down the middle onto the floor where the blow lands; it sinks a little into the floor,
-	-- then home. Its blades are turned 25 degrees off the plane it falls in: dead in it, a head seen from behind is a
-	-- line.
+	-- The axe comes to the middle, goes up it and tips back over the head, the fists no higher than an arm of a common
+	-- length reaches with its cut end under the view, and falls straight down the middle onto the floor on the blow. Its
+	-- blades are turned 25 degrees off the plane it falls in: dead in it, a head seen from behind is a line.
 	Slam = table.freeze({
-		view(0.1, V(0.5, -1.4, -3.4), -10, 62, 195, 0.6, thrown),
-		view(0.2, V(0, 0.5, -2.7), 0, 86, 155, 1.2, thrown),
-		view(0.265, V(0, 1.1, -2.3), 0, 110, 155, 1.2, even),
-		view(SLAM, V(0, -3.2, -3.4), 0, 2, 155, 1.2, falling),
-		view(SLAM + 0.12, V(0, -3.3, -3.35), 0, 0, 155, 1.2, thrown),
-		view(SLAM + 0.3, V(0, -3.28, -3.35), 0, 0, 155, 1.2, even),
-		view(SLAM + 0.62, V(1.2, -1.4, -3.9), -55, 30, 210, 0.2, even),
+		view(0.1, V(0.5, -0.9, -3.2), -10, 58, 195, 0.4, thrown),
+		view(0.2, V(0.2, 0.5, -3.1), 0, 96, 155, 0.6, thrown),
+		view(0.265, V(0.15, 0.9, -3.0), 0, 126, 155, 0.6, even),
+		view(SLAM, V(0.1, -2.0, -3.9), 0, -2, 155, 1.0, falling),
+		view(SLAM + 0.12, V(0.1, -2.15, -3.85), 0, -4, 155, 1.0, thrown),
+		view(SLAM + 0.3, V(0.1, -2.12, -3.85), 0, -4, 155, 1.0, even),
+		view(SLAM + 0.62, V(0.5, -1.7, -3.3), -46, 14, 258, -0.7, even, 0, 0.7),
 		viewRest(SLAM + 0.85),
 	}),
 })
--- A sweep to the right thrown with the axe on the right (not caught out of a sweep to the left) takes it over the
--- top to its wind-up on the left, its head passing up through the view. Straight across, the wind-up was itself a
--- sweep through the view, the wrong way.
+-- A sweep to the right thrown with the axe on the right (not caught out of a sweep to the left) takes it to its wind-up
+-- on the left low, under most of the view. Straight across, the wind-up was itself a sweep through the view, the wrong way.
 local VIEW_VIA: { [AxeCore.TSwingKind]: TViewKey } = table.freeze({
-	Right = view(0.06, V(0.7, -2.2, -3.4), 5, 70, 240, 0.5, even),
+	Right = view(0.05, V(0.6, -2.6, -3.8), 5, 34, 250, 0.5, even),
 })
 -- Further right than this yaw, a sweep to the right goes by its VIEW_VIA.
 local VIEW_VIA_YAW = 30
@@ -482,7 +500,8 @@ local function stepView(state: TState, at: number?, breath: number)
 	local keys = state.ViewKeys
 	if not at or at >= keys[#keys].At then
 		pose.Palm = VIEW_REST.Palm + Vector3.new(0, breath, 0)
-		pose.Yaw, pose.Pitch, pose.Roll, pose.Choke = VIEW_REST.Yaw, VIEW_REST.Pitch, VIEW_REST.Roll, 0
+		pose.Yaw, pose.Pitch, pose.Roll, pose.Choke = VIEW_REST.Yaw, VIEW_REST.Pitch, VIEW_REST.Roll, VIEW_REST.Choke
+		pose.Chest, pose.Home = 0, 1
 		return
 	end
 
@@ -499,6 +518,8 @@ local function stepView(state: TState, at: number?, breath: number)
 	pose.Pitch = from.Pitch + (to.Pitch - from.Pitch) * u
 	pose.Roll = from.Roll + (to.Roll - from.Roll) * u
 	pose.Choke = from.Choke + (to.Choke - from.Choke) * u
+	pose.Chest = from.Chest + (to.Chest - from.Chest) * u
+	pose.Home = from.Home + (to.Home - from.Home) * u
 end
 
 function axeMotion.Step(state: TState, dt: number)
@@ -548,11 +569,38 @@ function axeMotion.LeftFist(state: TState, grip: Vector3): Vector3
 	return grip + Vector3.new(0, 0, state.Left)
 end
 
--- Both fists in the held frame as first person draws them, off the rest palm: the right, and the left (`grip` as
--- LeftFist's), each as far down the haft as the axe has slid out through them.
-function axeMotion.FirstPersonFists(state: TState, grip: Vector3): (Vector3, Vector3)
-	local slid = Vector3.new(0, 0, state.View.Choke)
-	return slid, grip + slid
+-- The haft goes through the fists. Where it runs along the arm (a cut, the slam) it would come out through the arm's own
+-- side, so there the fists stand UNDER behind it from the eye and it lies on them: by how much the two are in line.
+local FIST_UNDER, IN_LINE_FROM, IN_LINE_OVER = 0.5, 0.35, 0.35
+-- Closed round the haft, a fist goes on this far past it.
+local FIST_PAST = 0.1
+-- Where the two close at rest, and the shoulders, by the user's hand (the arm editor, 2026-12-30; HOLDS.Axe has the same
+-- shoulders). The chest turns them about the neck: the arms are carried round, not only aimed.
+local HOME = table.freeze({ Right = V(-0.0153, -0.1826, -0.2740), Left = V(-0.0084, -0.1988, 1.4137) })
+local SHOULDERS = table.freeze({ Right = V(1.3295, -1.8808, 0.0396), Left = V(-1.2035, -2.2096, -0.7674) })
+-- First person's arms with the axe at `held` (HeldFirstPerson): both fists in the held frame, off the rest palm (the left
+-- one's `grip` as LeftFist's), each as far down the haft as the axe has slid out through them, then both shoulders (view
+-- space).
+function axeMotion.FirstPersonArms(state: TState, held: CFrame, grip: Vector3): (Vector3, Vector3, Vector3, Vector3)
+	local pose = state.View
+	local chest = CFrame.Angles(0, math.rad(pose.Chest), 0)
+	local rightShoulder, leftShoulder = chest * SHOULDERS.Right, chest * SHOULDERS.Left
+	if pose.Home >= 1 then return HOME.Right, HOME.Left, rightShoulder, leftShoulder end
+
+	local slid = Vector3.new(0, 0, pose.Choke)
+	local arm = (rightShoulder - held * slid).Unit
+	local inLine = math.clamp((math.abs(arm:Dot(held.LookVector)) - IN_LINE_FROM) / IN_LINE_OVER, 0, 1)
+	local toEye = held:PointToObjectSpace(Vector3.zero) * V(1, 1, 0)
+	if toEye.Magnitude > 1e-3 then
+		slid -= toEye.Unit * (FIST_UNDER * inLine)
+	end
+	local left = grip + slid
+	local past = FIST_PAST * (1 - inLine)
+	local leftArm = (leftShoulder - held * left).Unit
+	return (slid - held:VectorToObjectSpace(arm) * past):Lerp(HOME.Right, pose.Home),
+		(left - held:VectorToObjectSpace(leftArm) * past):Lerp(HOME.Left, pose.Home),
+		rightShoulder,
+		leftShoulder
 end
 
 -- The torso's twist (radians, + to the left), the chest's lean (+ back) and how far the torso has sunk over the legs
@@ -614,5 +662,8 @@ function axeMotion.Heart(state: TState): number
 	local beat = (state.Clock * rate) % 1
 	return fury * (math.exp(-((beat - 0.1) / 0.06) ^ 2) + 0.6 * math.exp(-((beat - 0.32) / 0.06) ^ 2))
 end
+
+-- How each blow throws its holder's view in first person (viewPunch.Blow).
+axeMotion.KICKS = table.freeze({ Left = V(-1.4, 2.4, 2.8), Right = V(-1.4, -2.4, -2.8), Slam = V(-6.5, 0, 1.2) })
 
 return axeMotion

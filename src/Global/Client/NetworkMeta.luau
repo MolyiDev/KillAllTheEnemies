@@ -303,6 +303,7 @@ Queue.Reliable[136] = table.create(256)
 Queue.Reliable[137] = table.create(256)
 Queue.Reliable[138] = table.create(256)
 Queue.Reliable[139] = table.create(256)
+Queue.Reliable[140] = table.create(256)
 export type Server_Profile_Player_Type = Player
 export type Server_Lobby_PadMember = { UserId: number, Vote: number }
 export type Server_Lobby_MissionRecord = { DifficultyBests: { number }, Shown: number, IsDone: boolean, IsBought: boolean, IsShown: boolean }
@@ -348,6 +349,8 @@ export type Server_Admin_Held = { Key: string, Count: number }
 export type Server_Abuse_Start = { Kind: number, Seconds: number, By: string, ById: number, Amount: number, Players: { number }, IsLate: boolean }
 export type Server_Emotes_Player_Type = Player
 export type Server_Emotes_Vec_Type = Vector3
+export type Server_SpecialMelee_CharacterInstanceId_Type = number
+export type Server_SpecialMelee_Vec_Type = Vector3
 export type Client_Index_DataId_Type = number
 export type Client_Classes_DataId_Type = number
 export type Client_Mutation_DataId_Type = number
@@ -613,19 +616,20 @@ function SerdesFunctions.Server_Console_ReadEVENT_Bench(): ({ IsOn: boolean, Fil
 	return Value
 end
 
-function SerdesFunctions.Server_Settings_ReadEVENT_Sync(): (number, number, number, boolean, boolean, boolean, boolean, boolean, boolean)
-	-- Read BLOCK: 9 bytes
-	local BLOCK_START = Read(9)
+function SerdesFunctions.Server_Settings_ReadEVENT_Sync(): (number, number, number, number, boolean, boolean, boolean, boolean, boolean, boolean)
+	-- Read BLOCK: 10 bytes
+	local BLOCK_START = Read(10)
 	local Value1 = buffer.readu8(RecieveBuffer, BLOCK_START + 0)
 	local Value2 = buffer.readu8(RecieveBuffer, BLOCK_START + 1)
 	local Value3 = buffer.readu8(RecieveBuffer, BLOCK_START + 2)
-	local Value4 = (buffer.readu8(RecieveBuffer, BLOCK_START + 3) == 1)
+	local Value4 = buffer.readu8(RecieveBuffer, BLOCK_START + 3)
 	local Value5 = (buffer.readu8(RecieveBuffer, BLOCK_START + 4) == 1)
 	local Value6 = (buffer.readu8(RecieveBuffer, BLOCK_START + 5) == 1)
 	local Value7 = (buffer.readu8(RecieveBuffer, BLOCK_START + 6) == 1)
 	local Value8 = (buffer.readu8(RecieveBuffer, BLOCK_START + 7) == 1)
 	local Value9 = (buffer.readu8(RecieveBuffer, BLOCK_START + 8) == 1)
-	return Value1, Value2, Value3, Value4, Value5, Value6, Value7, Value8, Value9
+	local Value10 = (buffer.readu8(RecieveBuffer, BLOCK_START + 9) == 1)
+	return Value1, Value2, Value3, Value4, Value5, Value6, Value7, Value8, Value9, Value10
 end
 
 function SerdesFunctions.Server_Settings_ReadEVENT_SyncKeybinds(): ({[string]: { Primary: number, Alt: number }}, {[string]: { Primary: number, Alt: number }})
@@ -2356,9 +2360,9 @@ function SerdesFunctions.Server_Afk_ReadEVENT_Failed(): (number)
 end
 
 function SerdesFunctions.Server_FreeRewards_ReadEVENT_State(): (number)
-	-- Read BLOCK: 1 bytes
-	local BLOCK_START = Read(1)
-	local Value = buffer.readu8(RecieveBuffer, BLOCK_START + 0)
+	-- Read BLOCK: 2 bytes
+	local BLOCK_START = Read(2)
+	local Value = buffer.readu16(RecieveBuffer, BLOCK_START + 0)
 	return Value
 end
 
@@ -3970,29 +3974,47 @@ function SerdesFunctions.Server_Squad_ReadEVENT_FirstRun(): (boolean)
 	return Value
 end
 
+function SerdesFunctions.Server_SpecialMelee_ReadEVENT_Told(): (number, number, number, Vector3?)
+	-- Read BLOCK: 6 bytes
+	local BLOCK_START = Read(6)
+	local Value1 = buffer.readu16(RecieveBuffer, BLOCK_START + 0)
+	local Value2 = buffer.readu8(RecieveBuffer, BLOCK_START + 2)
+	local Value3 = buffer.readu16(RecieveBuffer, BLOCK_START + 3)
+	local Value4
+	if buffer.readu8(RecieveBuffer, BLOCK_START + 5) == 1 then
+		-- Read BLOCK: 12 bytes
+		local BLOCK_START = Read(12)
+		local X = buffer.readf32(RecieveBuffer, BLOCK_START + 0)
+		local Y = buffer.readf32(RecieveBuffer, BLOCK_START + 4)
+		local Z = buffer.readf32(RecieveBuffer, BLOCK_START + 8)
+		Value4 = Vector3.new(X, Y, Z)
+	end
+	return Value1, Value2, Value3, Value4
+end
+
 function SerdesFunctions.Client_Lobby_WriteEVENT_LeavePad(Value: nil): ()
 	-- Allocate BLOCK: 1 bytes
 	local BLOCK_START = Allocate(1)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 140)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 141)
 end
 
 function SerdesFunctions.Client_Lobby_WriteEVENT_StepOnPad(Value1: number): ()
 	-- Allocate BLOCK: 2 bytes
 	local BLOCK_START = Allocate(2)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 141)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 142)
 	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value1)
 end
 
 function SerdesFunctions.Client_Lobby_WriteEVENT_Play(Value: nil): ()
 	-- Allocate BLOCK: 1 bytes
 	local BLOCK_START = Allocate(1)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 142)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 143)
 end
 
 function SerdesFunctions.Client_Lobby_WriteEVENT_PickParty(Value1: number, Value2: number, Value3: number, Value4: boolean, Value5: boolean): ()
 	-- Allocate BLOCK: 6 bytes
 	local BLOCK_START = Allocate(6)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 143)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 144)
 	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value1)
 	buffer.writeu8(SendBuffer, BLOCK_START + 2, Value2)
 	buffer.writeu8(SendBuffer, BLOCK_START + 3, Value3)
@@ -4003,28 +4025,28 @@ end
 function SerdesFunctions.Client_Lobby_WriteEVENT_VoteMission(Value: number): ()
 	-- Allocate BLOCK: 2 bytes
 	local BLOCK_START = Allocate(2)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 144)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 145)
 	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value)
 end
 
 function SerdesFunctions.Client_Lobby_WriteEVENT_ChangeCountdown(Value: boolean): ()
 	-- Allocate BLOCK: 2 bytes
 	local BLOCK_START = Allocate(2)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 145)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 146)
 	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value and 1 or 0)
 end
 
 function SerdesFunctions.Client_Lobby_WriteEVENT_InvitePlayer(Value: number): ()
 	-- Allocate BLOCK: 9 bytes
 	local BLOCK_START = Allocate(9)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 146)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 147)
 	buffer.writef64(SendBuffer, BLOCK_START + 1, Value)
 end
 
 function SerdesFunctions.Client_Lobby_WriteEVENT_AnswerInvite(Value1: number, Value2: boolean): ()
 	-- Allocate BLOCK: 3 bytes
 	local BLOCK_START = Allocate(3)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 147)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 148)
 	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value1)
 	buffer.writeu8(SendBuffer, BLOCK_START + 2, Value2 and 1 or 0)
 end
@@ -4032,14 +4054,14 @@ end
 function SerdesFunctions.Client_Lobby_WriteEVENT_TutorialSeen(Value: number): ()
 	-- Allocate BLOCK: 2 bytes
 	local BLOCK_START = Allocate(2)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 148)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 149)
 	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value)
 end
 
 function SerdesFunctions.Client_Lobby_WriteEVENT_DifficultyShown(Value1: number, Value2: number): ()
 	-- Allocate BLOCK: 3 bytes
 	local BLOCK_START = Allocate(3)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 149)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 150)
 	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value1)
 	buffer.writeu8(SendBuffer, BLOCK_START + 2, Value2)
 end
@@ -4047,21 +4069,21 @@ end
 function SerdesFunctions.Client_Lobby_WriteEVENT_BuyMission(Value: number): ()
 	-- Allocate BLOCK: 2 bytes
 	local BLOCK_START = Allocate(2)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 150)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 151)
 	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value)
 end
 
 function SerdesFunctions.Client_Lobby_WriteEVENT_MissionShown(Value: number): ()
 	-- Allocate BLOCK: 2 bytes
 	local BLOCK_START = Allocate(2)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 151)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 152)
 	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value)
 end
 
-function SerdesFunctions.Client_Settings_WriteEVENT_SetVolume(Value1: number, Value2: number): ()
+function SerdesFunctions.Client_Settings_WriteEVENT_SetSlider(Value1: number, Value2: number): ()
 	-- Allocate BLOCK: 3 bytes
 	local BLOCK_START = Allocate(3)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 152)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 153)
 	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value1)
 	buffer.writeu8(SendBuffer, BLOCK_START + 2, Value2)
 end
@@ -4069,7 +4091,7 @@ end
 function SerdesFunctions.Client_Settings_WriteEVENT_SetToggle(Value1: number, Value2: boolean): ()
 	-- Allocate BLOCK: 3 bytes
 	local BLOCK_START = Allocate(3)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 153)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 154)
 	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value1)
 	buffer.writeu8(SendBuffer, BLOCK_START + 2, Value2 and 1 or 0)
 end
@@ -4077,14 +4099,14 @@ end
 function SerdesFunctions.Client_Settings_WriteEVENT_ResetAll(Value: number): ()
 	-- Allocate BLOCK: 2 bytes
 	local BLOCK_START = Allocate(2)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 154)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 155)
 	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value)
 end
 
 function SerdesFunctions.Client_Settings_WriteEVENT_SetKeybind(Value1: number, Value2: string, Value3: number, Value4: number): ()
 	-- Allocate BLOCK: 6 bytes
 	local BLOCK_START = Allocate(6)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 155)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 156)
 	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value1)
 	local Length = #Value2
 	buffer.writeu8(SendBuffer, BLOCK_START + 2, Length)
@@ -4097,14 +4119,14 @@ end
 function SerdesFunctions.Client_Loadout_WriteEVENT_Buy(Value: number): ()
 	-- Allocate BLOCK: 2 bytes
 	local BLOCK_START = Allocate(2)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 156)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 157)
 	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value)
 end
 
 function SerdesFunctions.Client_Loadout_WriteEVENT_Equip(Value1: number, Value2: number): ()
 	-- Allocate BLOCK: 3 bytes
 	local BLOCK_START = Allocate(3)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 157)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 158)
 	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value1)
 	buffer.writeu8(SendBuffer, BLOCK_START + 2, Value2)
 end
@@ -4112,28 +4134,28 @@ end
 function SerdesFunctions.Client_Loadout_WriteEVENT_Upgrade(Value: number): ()
 	-- Allocate BLOCK: 2 bytes
 	local BLOCK_START = Allocate(2)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 158)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 159)
 	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value)
 end
 
 function SerdesFunctions.Client_Loadout_WriteEVENT_Show(Value: number): ()
 	-- Allocate BLOCK: 2 bytes
 	local BLOCK_START = Allocate(2)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 159)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 160)
 	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value)
 end
 
 function SerdesFunctions.Client_Loadout_WriteEVENT_Claim(Value: number): ()
 	-- Allocate BLOCK: 2 bytes
 	local BLOCK_START = Allocate(2)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 160)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 161)
 	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value)
 end
 
 function SerdesFunctions.Client_Loadout_WriteEVENT_Paint(Value1: number, Value2: { number }): ()
 	-- Allocate BLOCK: 4 bytes
 	local BLOCK_START = Allocate(4)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 161)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 162)
 	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value1)
 	-- START ARRAY
 	buffer.writeu16(SendBuffer, BLOCK_START + 2, #Value2)
@@ -4152,26 +4174,26 @@ end
 function SerdesFunctions.Client_DailyRewards_WriteEVENT_Claim(Value: nil): ()
 	-- Allocate BLOCK: 1 bytes
 	local BLOCK_START = Allocate(1)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 162)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 163)
 end
 
 function SerdesFunctions.Client_Comeback_WriteEVENT_Take(Value: nil): ()
 	-- Allocate BLOCK: 1 bytes
 	local BLOCK_START = Allocate(1)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 163)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 164)
 end
 
 function SerdesFunctions.Client_Spins_WriteEVENT_Spin(Value: number): ()
 	-- Allocate BLOCK: 2 bytes
 	local BLOCK_START = Allocate(2)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 164)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 165)
 	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value)
 end
 
 function SerdesFunctions.Client_Boxes_WriteEVENT_Open(Value1: number, Value2: number): ()
 	-- Allocate BLOCK: 3 bytes
 	local BLOCK_START = Allocate(3)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 165)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 166)
 	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value1)
 	buffer.writeu8(SendBuffer, BLOCK_START + 2, Value2)
 end
@@ -4179,20 +4201,20 @@ end
 function SerdesFunctions.Client_Results_WriteEVENT_Dismiss(Value: nil): ()
 	-- Allocate BLOCK: 1 bytes
 	local BLOCK_START = Allocate(1)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 166)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 167)
 end
 
 function SerdesFunctions.Client_Orders_WriteEVENT_Seen(Value: number): ()
 	-- Allocate BLOCK: 2 bytes
 	local BLOCK_START = Allocate(2)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 167)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 168)
 	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value)
 end
 
 function SerdesFunctions.Client_Codes_WriteEVENT_Redeem(Value: string): ()
 	-- Allocate BLOCK: 3 bytes
 	local BLOCK_START = Allocate(3)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 168)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 169)
 	local Length = #Value
 	buffer.writeu16(SendBuffer, BLOCK_START + 1, Length)
 	Allocate(Length)
@@ -4200,24 +4222,6 @@ function SerdesFunctions.Client_Codes_WriteEVENT_Redeem(Value: string): ()
 end
 
 function SerdesFunctions.Client_Index_WriteEVENT_Seen(Value: { number }): ()
-	-- Allocate BLOCK: 3 bytes
-	local BLOCK_START = Allocate(3)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 169)
-	-- START ARRAY
-	buffer.writeu16(SendBuffer, BLOCK_START + 1, #Value)
-		-- Allocate BLOCK: 2 bytes
-	local ARRAY_START_1 = Allocate(2 * #Value)
-	for Index = 1, #Value do
-		local Item_1 = Value[Index]
-		-- Allocate 2
-		local OPERATION_OFFSET_0 = ARRAY_START_1
-		ARRAY_START_1 += 2
-		buffer.writeu16(SendBuffer, OPERATION_OFFSET_0, Item_1)
-	end
-	-- END ARRAY
-end
-
-function SerdesFunctions.Client_Index_WriteEVENT_EventsSeen(Value: { number }): ()
 	-- Allocate BLOCK: 3 bytes
 	local BLOCK_START = Allocate(3)
 	buffer.writeu8(SendBuffer, BLOCK_START + 0, 170)
@@ -4235,7 +4239,7 @@ function SerdesFunctions.Client_Index_WriteEVENT_EventsSeen(Value: { number }): 
 	-- END ARRAY
 end
 
-function SerdesFunctions.Client_Index_WriteEVENT_RelicsSeen(Value: { number }): ()
+function SerdesFunctions.Client_Index_WriteEVENT_EventsSeen(Value: { number }): ()
 	-- Allocate BLOCK: 3 bytes
 	local BLOCK_START = Allocate(3)
 	buffer.writeu8(SendBuffer, BLOCK_START + 0, 171)
@@ -4253,7 +4257,7 @@ function SerdesFunctions.Client_Index_WriteEVENT_RelicsSeen(Value: { number }): 
 	-- END ARRAY
 end
 
-function SerdesFunctions.Client_Index_WriteEVENT_PassivesSeen(Value: { number }): ()
+function SerdesFunctions.Client_Index_WriteEVENT_RelicsSeen(Value: { number }): ()
 	-- Allocate BLOCK: 3 bytes
 	local BLOCK_START = Allocate(3)
 	buffer.writeu8(SendBuffer, BLOCK_START + 0, 172)
@@ -4271,17 +4275,35 @@ function SerdesFunctions.Client_Index_WriteEVENT_PassivesSeen(Value: { number })
 	-- END ARRAY
 end
 
+function SerdesFunctions.Client_Index_WriteEVENT_PassivesSeen(Value: { number }): ()
+	-- Allocate BLOCK: 3 bytes
+	local BLOCK_START = Allocate(3)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 173)
+	-- START ARRAY
+	buffer.writeu16(SendBuffer, BLOCK_START + 1, #Value)
+		-- Allocate BLOCK: 2 bytes
+	local ARRAY_START_1 = Allocate(2 * #Value)
+	for Index = 1, #Value do
+		local Item_1 = Value[Index]
+		-- Allocate 2
+		local OPERATION_OFFSET_0 = ARRAY_START_1
+		ARRAY_START_1 += 2
+		buffer.writeu16(SendBuffer, OPERATION_OFFSET_0, Item_1)
+	end
+	-- END ARRAY
+end
+
 function SerdesFunctions.Client_Index_WriteEVENT_Claim(Value: number): ()
 	-- Allocate BLOCK: 2 bytes
 	local BLOCK_START = Allocate(2)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 173)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 174)
 	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value)
 end
 
 function SerdesFunctions.Client_Classes_WriteEVENT_Upgrade(Value1: number, Value2: number): ()
 	-- Allocate BLOCK: 4 bytes
 	local BLOCK_START = Allocate(4)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 174)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 175)
 	buffer.writeu16(SendBuffer, BLOCK_START + 1, Value1)
 	buffer.writeu8(SendBuffer, BLOCK_START + 3, Value2)
 end
@@ -4289,35 +4311,35 @@ end
 function SerdesFunctions.Client_Classes_WriteEVENT_Buy(Value: number): ()
 	-- Allocate BLOCK: 3 bytes
 	local BLOCK_START = Allocate(3)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 175)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 176)
 	buffer.writeu16(SendBuffer, BLOCK_START + 1, Value)
 end
 
 function SerdesFunctions.Client_Classes_WriteEVENT_Equip(Value: number): ()
 	-- Allocate BLOCK: 3 bytes
 	local BLOCK_START = Allocate(3)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 176)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 177)
 	buffer.writeu16(SendBuffer, BLOCK_START + 1, Value)
 end
 
 function SerdesFunctions.Client_Equipment_WriteEVENT_Equip(Value: number): ()
 	-- Allocate BLOCK: 2 bytes
 	local BLOCK_START = Allocate(2)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 177)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 178)
 	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value)
 end
 
 function SerdesFunctions.Client_Equipment_WriteEVENT_Unequip(Value: number): ()
 	-- Allocate BLOCK: 2 bytes
 	local BLOCK_START = Allocate(2)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 178)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 179)
 	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value)
 end
 
 function SerdesFunctions.Client_Equipment_WriteEVENT_Dress(Value: { number }): ()
 	-- Allocate BLOCK: 3 bytes
 	local BLOCK_START = Allocate(3)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 179)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 180)
 	-- START ARRAY
 	buffer.writeu16(SendBuffer, BLOCK_START + 1, #Value)
 		-- Allocate BLOCK: 1 bytes
@@ -4335,28 +4357,10 @@ end
 function SerdesFunctions.Client_Equipment_WriteEVENT_ClearColors(Value: nil): ()
 	-- Allocate BLOCK: 1 bytes
 	local BLOCK_START = Allocate(1)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 180)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 181)
 end
 
 function SerdesFunctions.Client_Equipment_WriteEVENT_PutOn(Value: { number }): ()
-	-- Allocate BLOCK: 3 bytes
-	local BLOCK_START = Allocate(3)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 181)
-	-- START ARRAY
-	buffer.writeu16(SendBuffer, BLOCK_START + 1, #Value)
-		-- Allocate BLOCK: 1 bytes
-	local ARRAY_START_1 = Allocate(1 * #Value)
-	for Index = 1, #Value do
-		local Item_1 = Value[Index]
-		-- Allocate 1
-		local OPERATION_OFFSET_0 = ARRAY_START_1
-		ARRAY_START_1 += 1
-		buffer.writeu8(SendBuffer, OPERATION_OFFSET_0, Item_1)
-	end
-	-- END ARRAY
-end
-
-function SerdesFunctions.Client_Equipment_WriteEVENT_Seen(Value: { number }): ()
 	-- Allocate BLOCK: 3 bytes
 	local BLOCK_START = Allocate(3)
 	buffer.writeu8(SendBuffer, BLOCK_START + 0, 182)
@@ -4374,31 +4378,49 @@ function SerdesFunctions.Client_Equipment_WriteEVENT_Seen(Value: { number }): ()
 	-- END ARRAY
 end
 
-function SerdesFunctions.Client_Equipment_WriteEVENT_SaveOutfit(Value: number): ()
-	-- Allocate BLOCK: 2 bytes
-	local BLOCK_START = Allocate(2)
+function SerdesFunctions.Client_Equipment_WriteEVENT_Seen(Value: { number }): ()
+	-- Allocate BLOCK: 3 bytes
+	local BLOCK_START = Allocate(3)
 	buffer.writeu8(SendBuffer, BLOCK_START + 0, 183)
-	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value)
+	-- START ARRAY
+	buffer.writeu16(SendBuffer, BLOCK_START + 1, #Value)
+		-- Allocate BLOCK: 1 bytes
+	local ARRAY_START_1 = Allocate(1 * #Value)
+	for Index = 1, #Value do
+		local Item_1 = Value[Index]
+		-- Allocate 1
+		local OPERATION_OFFSET_0 = ARRAY_START_1
+		ARRAY_START_1 += 1
+		buffer.writeu8(SendBuffer, OPERATION_OFFSET_0, Item_1)
+	end
+	-- END ARRAY
 end
 
-function SerdesFunctions.Client_Equipment_WriteEVENT_DeleteOutfit(Value: number): ()
+function SerdesFunctions.Client_Equipment_WriteEVENT_SaveOutfit(Value: number): ()
 	-- Allocate BLOCK: 2 bytes
 	local BLOCK_START = Allocate(2)
 	buffer.writeu8(SendBuffer, BLOCK_START + 0, 184)
 	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value)
 end
 
-function SerdesFunctions.Client_Equipment_WriteEVENT_Guide(Value: number): ()
+function SerdesFunctions.Client_Equipment_WriteEVENT_DeleteOutfit(Value: number): ()
 	-- Allocate BLOCK: 2 bytes
 	local BLOCK_START = Allocate(2)
 	buffer.writeu8(SendBuffer, BLOCK_START + 0, 185)
 	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value)
 end
 
+function SerdesFunctions.Client_Equipment_WriteEVENT_Guide(Value: number): ()
+	-- Allocate BLOCK: 2 bytes
+	local BLOCK_START = Allocate(2)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 186)
+	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value)
+end
+
 function SerdesFunctions.Client_Shop_WriteEVENT_Gift(Value1: number, Value2: number): ()
 	-- Allocate BLOCK: 10 bytes
 	local BLOCK_START = Allocate(10)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 186)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 187)
 	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value1)
 	buffer.writef64(SendBuffer, BLOCK_START + 2, Value2)
 end
@@ -4406,48 +4428,48 @@ end
 function SerdesFunctions.Client_Shop_WriteEVENT_GetPlus(Value: number): ()
 	-- Allocate BLOCK: 2 bytes
 	local BLOCK_START = Allocate(2)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 187)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 188)
 	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value)
 end
 
 function SerdesFunctions.Client_Shop_WriteEVENT_Asked(Value: number): ()
 	-- Allocate BLOCK: 9 bytes
 	local BLOCK_START = Allocate(9)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 188)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 189)
 	buffer.writef64(SendBuffer, BLOCK_START + 1, Value)
 end
 
 function SerdesFunctions.Client_Shop_WriteEVENT_CheckTrials(Value: nil): ()
 	-- Allocate BLOCK: 1 bytes
 	local BLOCK_START = Allocate(1)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 189)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 190)
 end
 
 function SerdesFunctions.Client_Shop_WriteEVENT_Try(Value: number): ()
-	-- Allocate BLOCK: 2 bytes
-	local BLOCK_START = Allocate(2)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 190)
-	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value)
-end
-
-function SerdesFunctions.Client_Shop_WriteEVENT_TrialAsked(Value: number): ()
 	-- Allocate BLOCK: 2 bytes
 	local BLOCK_START = Allocate(2)
 	buffer.writeu8(SendBuffer, BLOCK_START + 0, 191)
 	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value)
 end
 
-function SerdesFunctions.Client_Shop_WriteEVENT_TrialDeclined(Value: number): ()
+function SerdesFunctions.Client_Shop_WriteEVENT_TrialAsked(Value: number): ()
 	-- Allocate BLOCK: 2 bytes
 	local BLOCK_START = Allocate(2)
 	buffer.writeu8(SendBuffer, BLOCK_START + 0, 192)
 	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value)
 end
 
+function SerdesFunctions.Client_Shop_WriteEVENT_TrialDeclined(Value: number): ()
+	-- Allocate BLOCK: 2 bytes
+	local BLOCK_START = Allocate(2)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 193)
+	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value)
+end
+
 function SerdesFunctions.Client_Mutation_WriteEVENT_Brew(Value1: number, Value2: number, Value3: number): ()
 	-- Allocate BLOCK: 6 bytes
 	local BLOCK_START = Allocate(6)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 193)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 194)
 	buffer.writeu16(SendBuffer, BLOCK_START + 1, Value1)
 	buffer.writeu16(SendBuffer, BLOCK_START + 3, Value2)
 	buffer.writeu8(SendBuffer, BLOCK_START + 5, Value3)
@@ -4456,21 +4478,21 @@ end
 function SerdesFunctions.Client_Mutation_WriteEVENT_Equip(Value: number): ()
 	-- Allocate BLOCK: 3 bytes
 	local BLOCK_START = Allocate(3)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 194)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 195)
 	buffer.writeu16(SendBuffer, BLOCK_START + 1, Value)
 end
 
 function SerdesFunctions.Client_Mutation_WriteEVENT_Unequip(Value: number): ()
 	-- Allocate BLOCK: 3 bytes
 	local BLOCK_START = Allocate(3)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 195)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 196)
 	buffer.writeu16(SendBuffer, BLOCK_START + 1, Value)
 end
 
 function SerdesFunctions.Client_Mutation_WriteEVENT_Dissolve(Value: { number }): ()
 	-- Allocate BLOCK: 3 bytes
 	local BLOCK_START = Allocate(3)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 196)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 197)
 	-- START ARRAY
 	buffer.writeu16(SendBuffer, BLOCK_START + 1, #Value)
 		-- Allocate BLOCK: 2 bytes
@@ -4488,20 +4510,20 @@ end
 function SerdesFunctions.Client_Mutation_WriteEVENT_Guide(Value: boolean): ()
 	-- Allocate BLOCK: 2 bytes
 	local BLOCK_START = Allocate(2)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 197)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 198)
 	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value and 1 or 0)
 end
 
 function SerdesFunctions.Client_Mutation_WriteEVENT_BuyBagSlot(Value: nil): ()
 	-- Allocate BLOCK: 1 bytes
 	local BLOCK_START = Allocate(1)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 198)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 199)
 end
 
 function SerdesFunctions.Client_Mutation_WriteEVENT_Seen(Value: { number }): ()
 	-- Allocate BLOCK: 3 bytes
 	local BLOCK_START = Allocate(3)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 199)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 200)
 	-- START ARRAY
 	buffer.writeu16(SendBuffer, BLOCK_START + 1, #Value)
 		-- Allocate BLOCK: 1 bytes
@@ -4519,13 +4541,13 @@ end
 function SerdesFunctions.Client_Invites_WriteEVENT_DeclineGift(Value: nil): ()
 	-- Allocate BLOCK: 1 bytes
 	local BLOCK_START = Allocate(1)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 200)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 201)
 end
 
 function SerdesFunctions.Client_LevelRewards_WriteEVENT_Claim(Value1: number, Value2: number): ()
 	-- Allocate BLOCK: 4 bytes
 	local BLOCK_START = Allocate(4)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 201)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 202)
 	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value1)
 	buffer.writeu16(SendBuffer, BLOCK_START + 2, Value2)
 end
@@ -4533,48 +4555,30 @@ end
 function SerdesFunctions.Client_Afk_WriteEVENT_Rejoin(Value: nil): ()
 	-- Allocate BLOCK: 1 bytes
 	local BLOCK_START = Allocate(1)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 202)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 203)
 end
 
 function SerdesFunctions.Client_Afk_WriteEVENT_Leave(Value: nil): ()
 	-- Allocate BLOCK: 1 bytes
 	local BLOCK_START = Allocate(1)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 203)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 204)
 end
 
 function SerdesFunctions.Client_FreeRewards_WriteEVENT_Claim(Value: number): ()
-	-- Allocate BLOCK: 2 bytes
-	local BLOCK_START = Allocate(2)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 204)
-	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value)
-end
-
-function SerdesFunctions.Client_Titles_WriteEVENT_Wear(Value: number): ()
 	-- Allocate BLOCK: 2 bytes
 	local BLOCK_START = Allocate(2)
 	buffer.writeu8(SendBuffer, BLOCK_START + 0, 205)
 	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value)
 end
 
-function SerdesFunctions.Client_Titles_WriteEVENT_Seen(Value: { number }): ()
-	-- Allocate BLOCK: 3 bytes
-	local BLOCK_START = Allocate(3)
+function SerdesFunctions.Client_Titles_WriteEVENT_Wear(Value: number): ()
+	-- Allocate BLOCK: 2 bytes
+	local BLOCK_START = Allocate(2)
 	buffer.writeu8(SendBuffer, BLOCK_START + 0, 206)
-	-- START ARRAY
-	buffer.writeu16(SendBuffer, BLOCK_START + 1, #Value)
-		-- Allocate BLOCK: 1 bytes
-	local ARRAY_START_1 = Allocate(1 * #Value)
-	for Index = 1, #Value do
-		local Item_1 = Value[Index]
-		-- Allocate 1
-		local OPERATION_OFFSET_0 = ARRAY_START_1
-		ARRAY_START_1 += 1
-		buffer.writeu8(SendBuffer, OPERATION_OFFSET_0, Item_1)
-	end
-	-- END ARRAY
+	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value)
 end
 
-function SerdesFunctions.Client_Titles_WriteEVENT_Toasted(Value: { number }): ()
+function SerdesFunctions.Client_Titles_WriteEVENT_Seen(Value: { number }): ()
 	-- Allocate BLOCK: 3 bytes
 	local BLOCK_START = Allocate(3)
 	buffer.writeu8(SendBuffer, BLOCK_START + 0, 207)
@@ -4592,41 +4596,59 @@ function SerdesFunctions.Client_Titles_WriteEVENT_Toasted(Value: { number }): ()
 	-- END ARRAY
 end
 
+function SerdesFunctions.Client_Titles_WriteEVENT_Toasted(Value: { number }): ()
+	-- Allocate BLOCK: 3 bytes
+	local BLOCK_START = Allocate(3)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 208)
+	-- START ARRAY
+	buffer.writeu16(SendBuffer, BLOCK_START + 1, #Value)
+		-- Allocate BLOCK: 1 bytes
+	local ARRAY_START_1 = Allocate(1 * #Value)
+	for Index = 1, #Value do
+		local Item_1 = Value[Index]
+		-- Allocate 1
+		local OPERATION_OFFSET_0 = ARRAY_START_1
+		ARRAY_START_1 += 1
+		buffer.writeu8(SendBuffer, OPERATION_OFFSET_0, Item_1)
+	end
+	-- END ARRAY
+end
+
 function SerdesFunctions.Client_BlackMarket_WriteEVENT_Buy(Value: number): ()
 	-- Allocate BLOCK: 2 bytes
 	local BLOCK_START = Allocate(2)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 208)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 209)
 	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value)
 end
 
 function SerdesFunctions.Client_BlackMarket_WriteEVENT_Enter(Value: nil): ()
 	-- Allocate BLOCK: 1 bytes
 	local BLOCK_START = Allocate(1)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 209)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 210)
 end
 
 function SerdesFunctions.Client_BlackMarket_WriteEVENT_Visit(Value: nil): ()
 	-- Allocate BLOCK: 1 bytes
 	local BLOCK_START = Allocate(1)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 210)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 211)
 end
 
 function SerdesFunctions.Client_BlackMarket_WriteEVENT_Leave(Value: nil): ()
 	-- Allocate BLOCK: 1 bytes
 	local BLOCK_START = Allocate(1)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 211)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 212)
 end
 
 function SerdesFunctions.Client_WeaponPads_WriteEVENT_Ask(Value: nil): ()
 	-- Allocate BLOCK: 1 bytes
 	local BLOCK_START = Allocate(1)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 212)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 213)
 end
 
 function SerdesFunctions.Client_Stall_WriteEVENT_Buy(Value1: number, Value2: number): ()
 	-- Allocate BLOCK: 3 bytes
 	local BLOCK_START = Allocate(3)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 213)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 214)
 	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value1)
 	buffer.writeu8(SendBuffer, BLOCK_START + 2, Value2)
 end
@@ -4634,32 +4656,32 @@ end
 function SerdesFunctions.Client_Stall_WriteEVENT_Roll(Value: nil): ()
 	-- Allocate BLOCK: 1 bytes
 	local BLOCK_START = Allocate(1)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 214)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 215)
 end
 
 function SerdesFunctions.Client_Stall_WriteEVENT_Sell(Value: number): ()
 	-- Allocate BLOCK: 3 bytes
 	local BLOCK_START = Allocate(3)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 215)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 216)
 	buffer.writeu16(SendBuffer, BLOCK_START + 1, Value)
 end
 
 function SerdesFunctions.Client_Stall_WriteEVENT_AskChest(Value: nil): ()
 	-- Allocate BLOCK: 1 bytes
 	local BLOCK_START = Allocate(1)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 216)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 217)
 end
 
 function SerdesFunctions.Client_Achievements_WriteEVENT_Seen(Value: nil): ()
 	-- Allocate BLOCK: 1 bytes
 	local BLOCK_START = Allocate(1)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 217)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 218)
 end
 
 function SerdesFunctions.Client_Analytics_WriteEVENT_CannotAfford(Value1: number, Value2: number): ()
 	-- Allocate BLOCK: 3 bytes
 	local BLOCK_START = Allocate(3)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 218)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 219)
 	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value1)
 	buffer.writeu8(SendBuffer, BLOCK_START + 2, Value2)
 end
@@ -4667,28 +4689,30 @@ end
 function SerdesFunctions.Client_Analytics_WriteEVENT_Device(Value1: number, Value2: number, Value3: number): ()
 	-- Allocate BLOCK: 6 bytes
 	local BLOCK_START = Allocate(6)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 219)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 220)
 	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value1)
 	buffer.writeu16(SendBuffer, BLOCK_START + 2, Value2)
 	buffer.writeu16(SendBuffer, BLOCK_START + 4, Value3)
 end
 
-function SerdesFunctions.Client_Analytics_WriteEVENT_Pulse(Value1: number, Value2: number, Value3: number, Value4: number, Value5: boolean, Value6: boolean): ()
-	-- Allocate BLOCK: 10 bytes
-	local BLOCK_START = Allocate(10)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 220)
+function SerdesFunctions.Client_Analytics_WriteEVENT_Pulse(Value1: number, Value2: number, Value3: number, Value4: number, Value5: boolean, Value6: boolean, Value7: number, Value8: number): ()
+	-- Allocate BLOCK: 12 bytes
+	local BLOCK_START = Allocate(12)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 221)
 	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value1)
 	buffer.writeu16(SendBuffer, BLOCK_START + 2, Value2)
 	buffer.writeu16(SendBuffer, BLOCK_START + 4, Value3)
 	buffer.writeu16(SendBuffer, BLOCK_START + 6, Value4)
 	buffer.writeu8(SendBuffer, BLOCK_START + 8, Value5 and 1 or 0)
 	buffer.writeu8(SendBuffer, BLOCK_START + 9, Value6 and 1 or 0)
+	buffer.writeu8(SendBuffer, BLOCK_START + 10, Value7)
+	buffer.writeu8(SendBuffer, BLOCK_START + 11, Value8)
 end
 
 function SerdesFunctions.Client_Admin_WriteEVENT_Run(Value: { Id: number, Action: string, Players: { number }, Amount: number, Choice: number, Text: string, IsTaking: boolean }): ()
 	-- Allocate BLOCK: 19 bytes
 	local BLOCK_START = Allocate(19)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 221)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 222)
 	buffer.writeu32(SendBuffer, BLOCK_START + 1, Value.Id)
 	local Length = #Value.Action
 	buffer.writeu8(SendBuffer, BLOCK_START + 5, Length)
@@ -4718,21 +4742,21 @@ end
 function SerdesFunctions.Client_Admin_WriteEVENT_Look(Value: number): ()
 	-- Allocate BLOCK: 9 bytes
 	local BLOCK_START = Allocate(9)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 222)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 223)
 	buffer.writef64(SendBuffer, BLOCK_START + 1, Value)
 end
 
 function SerdesFunctions.Client_Admin_WriteEVENT_Open(Value: boolean): ()
 	-- Allocate BLOCK: 2 bytes
 	local BLOCK_START = Allocate(2)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 223)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 224)
 	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value and 1 or 0)
 end
 
 function SerdesFunctions.Client_Console_WriteEVENT_BenchStep(Value: { Kind: ("Class" | "Looks" | "Done" | "Tutorial" | "Undo" | "Show"), Names: string }): ()
 	-- Allocate BLOCK: 4 bytes
 	local BLOCK_START = Allocate(4)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 224)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 225)
 	if Value.Kind == "Class" then
 		buffer.writeu8(SendBuffer, BLOCK_START + 1, 0)
 	elseif Value.Kind == "Looks" then
@@ -4757,40 +4781,40 @@ end
 function SerdesFunctions.Client_Profile_WriteEVENT_RecoveryTold(Value: nil): ()
 	-- Allocate BLOCK: 1 bytes
 	local BLOCK_START = Allocate(1)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 225)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 226)
 end
 
 function SerdesFunctions.Client_Missions_WriteEVENT_StoryReady(Value: number): ()
-	-- Allocate BLOCK: 2 bytes
-	local BLOCK_START = Allocate(2)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 226)
-	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value)
-end
-
-function SerdesFunctions.Client_Emotes_WriteEVENT_Play(Value: number): ()
 	-- Allocate BLOCK: 2 bytes
 	local BLOCK_START = Allocate(2)
 	buffer.writeu8(SendBuffer, BLOCK_START + 0, 227)
 	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value)
 end
 
+function SerdesFunctions.Client_Emotes_WriteEVENT_Play(Value: number): ()
+	-- Allocate BLOCK: 2 bytes
+	local BLOCK_START = Allocate(2)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 228)
+	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value)
+end
+
 function SerdesFunctions.Client_Emotes_WriteEVENT_Answer(Value: Player): ()
 	-- Allocate BLOCK: 1 bytes
 	local BLOCK_START = Allocate(1)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 228)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 229)
 	table.insert(SendInstances, Value or Null)
 end
 
 function SerdesFunctions.Client_Emotes_WriteEVENT_Stop(Value: nil): ()
 	-- Allocate BLOCK: 1 bytes
 	local BLOCK_START = Allocate(1)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 229)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 230)
 end
 
 function SerdesFunctions.Client_Emotes_WriteEVENT_Place(Value1: number, Value2: number): ()
 	-- Allocate BLOCK: 3 bytes
 	local BLOCK_START = Allocate(3)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 230)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 231)
 	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value1)
 	buffer.writeu8(SendBuffer, BLOCK_START + 2, Value2)
 end
@@ -4798,21 +4822,21 @@ end
 function SerdesFunctions.Client_Emotes_WriteEVENT_Want(Value: number): ()
 	-- Allocate BLOCK: 2 bytes
 	local BLOCK_START = Allocate(2)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 231)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 232)
 	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value)
 end
 
 function SerdesFunctions.Client_Emotes_WriteEVENT_Told(Value: number): ()
 	-- Allocate BLOCK: 2 bytes
 	local BLOCK_START = Allocate(2)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 232)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 233)
 	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value)
 end
 
 function SerdesFunctions.Client_Emotes_WriteEVENT_Seen(Value: number): ()
 	-- Allocate BLOCK: 2 bytes
 	local BLOCK_START = Allocate(2)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 233)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 234)
 	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value)
 end
 
@@ -5373,6 +5397,15 @@ if not RunService:IsRunning() then
 				On = NOOP
 			},
 		},
+		SpecialMelee = {
+			CharacterInstanceId = {
+			},
+			Vec = {
+			},
+			Told = {
+				On = NOOP
+			},
+		},
 	},
 	Client = {
 		Lobby = {
@@ -5414,7 +5447,7 @@ if not RunService:IsRunning() then
 			},
 		},
 		Settings = {
-			SetVolume = {
+			SetSlider = {
 				Fire = NOOP
 			},
 			SetToggle = {
@@ -5758,7 +5791,7 @@ RunService.Heartbeat:Connect(StepReplication)
 -- Added by blink/postprocess.py: what each event costs while a benchmark runs (see there).
 local Costs = {
 	Frame = require(ReplicatedStorage.GlobalShared.Utils.frameCosts),
-	Reliable = { [0] = "Net.ConfigsLoaded", [1] = "Net.ConfigChanged", [2] = "Net.Sync", [3] = "Net.Public", [4] = "Net.Recovered", [5] = "Net.PadState", [6] = "Net.PadMembers", [7] = "Net.PadJoined", [8] = "Net.PadFriends", [9] = "Net.PadRefused", [10] = "Net.TutorialStep", [11] = "Net.Invited", [12] = "Net.InviteAnswered", [13] = "Net.MapRecords", [14] = "Net.AccessGranted", [15] = "Net.Bench", [16] = "Net.Sync", [17] = "Net.SyncKeybinds", [18] = "Net.Sync", [19] = "Net.Worn", [20] = "Net.Painted", [21] = "Net.State", [22] = "Net.Claimed", [23] = "Net.State", [24] = "Net.Taken", [25] = "Net.State", [26] = "Net.Landed", [27] = "Net.State", [28] = "Net.Shown", [29] = "Net.Announced", [30] = "Net.Opened", [31] = "Net.Show", [32] = "Net.FriendGems", [33] = "Net.State", [34] = "Net.Completed", [35] = "Net.Redeemed", [36] = "Net.Sync", [37] = "Net.EventsSync", [38] = "Net.RelicsSync", [39] = "Net.PassivesSync", [40] = "Net.ClaimedSync", [41] = "Net.Claimed", [42] = "Net.Sync", [43] = "Net.Equipped", [44] = "Net.Sync", [45] = "Net.Looks", [46] = "Net.Unseen", [47] = "Net.Worn", [48] = "Net.Dropped", [49] = "Net.State", [50] = "Net.Granted", [51] = "Net.Undelivered", [52] = "Net.GiftResult", [53] = "Net.Vips", [54] = "Net.Plus", [55] = "Net.Trials", [56] = "Net.TrialStarted", [57] = "Net.Sync", [58] = "Net.Brewed", [59] = "Net.Dissolved", [60] = "Net.EnergyDropped", [61] = "Net.Drunk", [62] = "Net.Rewarded", [63] = "Net.Gift", [64] = "Net.State", [65] = "Net.Claimed", [66] = "Net.Session", [67] = "Net.Paid", [68] = "Net.Failed", [69] = "Net.State", [70] = "Net.Claimed", [71] = "Net.Board", [72] = "Net.Own", [73] = "Net.Crowned", [74] = "Net.Donated", [75] = "Net.Donors", [76] = "Net.Sync", [77] = "Net.Sync", [78] = "Net.Bought", [79] = "Net.Sold", [80] = "Net.Stocked", [81] = "Net.Grab", [82] = "Net.Let", [83] = "Net.Offer", [84] = "Net.Bought", [85] = "Net.Next", [86] = "Net.Dropped", [87] = "Net.Started", [88] = "Net.Ended", [89] = "Net.Opened", [90] = "Net.Rolled", [91] = "Net.DiceGone", [92] = "Net.Bought", [93] = "Net.Sold", [94] = "Net.ChestBought", [95] = "Net.ChestAbility", [96] = "Net.ChestPaid", [97] = "Net.Closed", [98] = "Net.Charges", [99] = "Net.Upgrades", [100] = "Net.Charges", [101] = "Net.State", [102] = "Net.StoryScene", [103] = "Net.StoryGo", [104] = "Net.CrystalFalling", [105] = "Net.CrystalLanded", [106] = "Net.CrystalHealth", [107] = "Net.CrystalRaised", [108] = "Net.CrystalBroken", [109] = "Net.DrillFalling", [110] = "Net.DrillLanded", [111] = "Net.DrillState", [112] = "Net.DrillFuel", [113] = "Net.DrillDone", [114] = "Net.BravoSet", [115] = "Net.BravoCarriers", [116] = "Net.BravoPiece", [117] = "Net.BravoOpening", [118] = "Net.BravoRaised", [119] = "Net.BravoFreed", [120] = "Net.BravoHug", [121] = "Net.Stood", [122] = "Net.Cracked", [123] = "Net.Broken", [124] = "Net.State", [125] = "Net.Shares", [126] = "Net.DifficultyOpened", [127] = "Net.Completed", [128] = "Net.Answer", [129] = "Net.Holdings", [130] = "Net.Started", [131] = "Net.Ended", [132] = "Net.Announced", [133] = "Net.Coming", [134] = "Net.Sync", [135] = "Net.Started", [136] = "Net.Paired", [137] = "Net.Ended", [138] = "Net.Behind", [139] = "Net.FirstRun" } :: { [number]: string },
+	Reliable = { [0] = "Net.ConfigsLoaded", [1] = "Net.ConfigChanged", [2] = "Net.Sync", [3] = "Net.Public", [4] = "Net.Recovered", [5] = "Net.PadState", [6] = "Net.PadMembers", [7] = "Net.PadJoined", [8] = "Net.PadFriends", [9] = "Net.PadRefused", [10] = "Net.TutorialStep", [11] = "Net.Invited", [12] = "Net.InviteAnswered", [13] = "Net.MapRecords", [14] = "Net.AccessGranted", [15] = "Net.Bench", [16] = "Net.Sync", [17] = "Net.SyncKeybinds", [18] = "Net.Sync", [19] = "Net.Worn", [20] = "Net.Painted", [21] = "Net.State", [22] = "Net.Claimed", [23] = "Net.State", [24] = "Net.Taken", [25] = "Net.State", [26] = "Net.Landed", [27] = "Net.State", [28] = "Net.Shown", [29] = "Net.Announced", [30] = "Net.Opened", [31] = "Net.Show", [32] = "Net.FriendGems", [33] = "Net.State", [34] = "Net.Completed", [35] = "Net.Redeemed", [36] = "Net.Sync", [37] = "Net.EventsSync", [38] = "Net.RelicsSync", [39] = "Net.PassivesSync", [40] = "Net.ClaimedSync", [41] = "Net.Claimed", [42] = "Net.Sync", [43] = "Net.Equipped", [44] = "Net.Sync", [45] = "Net.Looks", [46] = "Net.Unseen", [47] = "Net.Worn", [48] = "Net.Dropped", [49] = "Net.State", [50] = "Net.Granted", [51] = "Net.Undelivered", [52] = "Net.GiftResult", [53] = "Net.Vips", [54] = "Net.Plus", [55] = "Net.Trials", [56] = "Net.TrialStarted", [57] = "Net.Sync", [58] = "Net.Brewed", [59] = "Net.Dissolved", [60] = "Net.EnergyDropped", [61] = "Net.Drunk", [62] = "Net.Rewarded", [63] = "Net.Gift", [64] = "Net.State", [65] = "Net.Claimed", [66] = "Net.Session", [67] = "Net.Paid", [68] = "Net.Failed", [69] = "Net.State", [70] = "Net.Claimed", [71] = "Net.Board", [72] = "Net.Own", [73] = "Net.Crowned", [74] = "Net.Donated", [75] = "Net.Donors", [76] = "Net.Sync", [77] = "Net.Sync", [78] = "Net.Bought", [79] = "Net.Sold", [80] = "Net.Stocked", [81] = "Net.Grab", [82] = "Net.Let", [83] = "Net.Offer", [84] = "Net.Bought", [85] = "Net.Next", [86] = "Net.Dropped", [87] = "Net.Started", [88] = "Net.Ended", [89] = "Net.Opened", [90] = "Net.Rolled", [91] = "Net.DiceGone", [92] = "Net.Bought", [93] = "Net.Sold", [94] = "Net.ChestBought", [95] = "Net.ChestAbility", [96] = "Net.ChestPaid", [97] = "Net.Closed", [98] = "Net.Charges", [99] = "Net.Upgrades", [100] = "Net.Charges", [101] = "Net.State", [102] = "Net.StoryScene", [103] = "Net.StoryGo", [104] = "Net.CrystalFalling", [105] = "Net.CrystalLanded", [106] = "Net.CrystalHealth", [107] = "Net.CrystalRaised", [108] = "Net.CrystalBroken", [109] = "Net.DrillFalling", [110] = "Net.DrillLanded", [111] = "Net.DrillState", [112] = "Net.DrillFuel", [113] = "Net.DrillDone", [114] = "Net.BravoSet", [115] = "Net.BravoCarriers", [116] = "Net.BravoPiece", [117] = "Net.BravoOpening", [118] = "Net.BravoRaised", [119] = "Net.BravoFreed", [120] = "Net.BravoHug", [121] = "Net.Stood", [122] = "Net.Cracked", [123] = "Net.Broken", [124] = "Net.State", [125] = "Net.Shares", [126] = "Net.DifficultyOpened", [127] = "Net.Completed", [128] = "Net.Answer", [129] = "Net.Holdings", [130] = "Net.Started", [131] = "Net.Ended", [132] = "Net.Announced", [133] = "Net.Coming", [134] = "Net.Sync", [135] = "Net.Started", [136] = "Net.Paired", [137] = "Net.Ended", [138] = "Net.Behind", [139] = "Net.FirstRun", [140] = "Net.Told" } :: { [number]: string },
 	Unreliable = { [0] = "Net.ChestFacing", [1] = "Net.BravoMoves", [2] = "Net.BravoShots" } :: { [number]: string },
 	Name = nil :: string?,
 	At = 0,
@@ -5956,14 +5989,14 @@ Reliable.OnClientEvent:Connect(function(Buffer: buffer, Instances: {Instance})
 				table.insert(Queue.Reliable[15], {Value} :: {any})
 			end
 		elseif Index == 16 then
-			local Value1: number, Value2: number, Value3: number, Value4: boolean, Value5: boolean, Value6: boolean, Value7: boolean, Value8: boolean, Value9: boolean = SerdesFunctions.Server_Settings_ReadEVENT_Sync()
+			local Value1: number, Value2: number, Value3: number, Value4: number, Value5: boolean, Value6: boolean, Value7: boolean, Value8: boolean, Value9: boolean, Value10: boolean = SerdesFunctions.Server_Settings_ReadEVENT_Sync()
 			if Events.Reliable[16] ~= nil then
-				task.spawn(Events.Reliable[16], Value1, Value2, Value3, Value4, Value5, Value6, Value7, Value8, Value9)
+				task.spawn(Events.Reliable[16], Value1, Value2, Value3, Value4, Value5, Value6, Value7, Value8, Value9, Value10)
 			else
 				if #Queue.Reliable[16] > 256 then
 					warn("[Blink]: Event queue of \"Sync\" exceeded 256, did you forget to implement a listener?")
 				end
-				table.insert(Queue.Reliable[16], {Value1, Value2, Value3, Value4, Value5, Value6, Value7, Value8, Value9} :: {any})
+				table.insert(Queue.Reliable[16], {Value1, Value2, Value3, Value4, Value5, Value6, Value7, Value8, Value9, Value10} :: {any})
 			end
 		elseif Index == 17 then
 			local Value1: {[string]: { Primary: number, Alt: number }}, Value2: {[string]: { Primary: number, Alt: number }} = SerdesFunctions.Server_Settings_ReadEVENT_SyncKeybinds()
@@ -7271,6 +7304,16 @@ Reliable.OnClientEvent:Connect(function(Buffer: buffer, Instances: {Instance})
 				end
 				table.insert(Queue.Reliable[139], {Value} :: {any})
 			end
+		elseif Index == 140 then
+			local Value1: number, Value2: number, Value3: number, Value4: Vector3? = SerdesFunctions.Server_SpecialMelee_ReadEVENT_Told()
+			if Events.Reliable[140] ~= nil then
+				task.spawn(Events.Reliable[140], Value1, Value2, Value3, Value4)
+			else
+				if #Queue.Reliable[140] > 256 then
+					warn("[Blink]: Event queue of \"Told\" exceeded 256, did you forget to implement a listener?")
+				end
+				table.insert(Queue.Reliable[140], {Value1, Value2, Value3, Value4} :: {any})
+			end
 		end
 	end
 	if Costs.Name then Costs.Next(nil) end
@@ -7556,7 +7599,7 @@ local Returns = table.freeze({
 		},
 		Settings = {
 			Sync = {
-				On = function(Listener: (Value1: number, Value2: number, Value3: number, Value4: boolean, Value5: boolean, Value6: boolean, Value7: boolean, Value8: boolean, Value9: boolean) -> ()): () -> ()
+				On = function(Listener: (Value1: number, Value2: number, Value3: number, Value4: number, Value5: boolean, Value6: boolean, Value7: boolean, Value8: boolean, Value9: boolean, Value10: boolean) -> ()): () -> ()
 					Events.Reliable[16] = Listener
 					for Index, Arguments in Queue.Reliable[16] do
 						task.spawn(Listener, table.unpack(Arguments))
@@ -9434,6 +9477,26 @@ local Returns = table.freeze({
 				end
 			},
 		},
+		SpecialMelee = {
+			CharacterInstanceId = {
+			},
+			Vec = {
+			},
+			Told = {
+				On = function(Listener: (Value1: number, Value2: number, Value3: number, Value4: Vector3?) -> ()): () -> ()
+					Events.Reliable[140] = Listener
+					for Index, Arguments in Queue.Reliable[140] do
+						task.spawn(Listener, table.unpack(Arguments))
+					end
+					Queue.Reliable[140] = {}
+					return function (): ()
+						if Events.Reliable[140] == Listener then
+							Events.Reliable[140] = nil
+						end
+					end
+				end
+			},
+		},
 	},
 	Client = {
 		Lobby = {
@@ -9499,9 +9562,9 @@ local Returns = table.freeze({
 			},
 		},
 		Settings = {
-			SetVolume = {
+			SetSlider = {
 				Fire = function(Value1: number, Value2: number): ()
-					SerdesFunctions.Client_Settings_WriteEVENT_SetVolume(Value1, Value2)
+					SerdesFunctions.Client_Settings_WriteEVENT_SetSlider(Value1, Value2)
 				end
 			},
 			SetToggle = {
@@ -9894,8 +9957,8 @@ local Returns = table.freeze({
 				end
 			},
 			Pulse = {
-				Fire = function(Value1: number, Value2: number, Value3: number, Value4: number, Value5: boolean, Value6: boolean): ()
-					SerdesFunctions.Client_Analytics_WriteEVENT_Pulse(Value1, Value2, Value3, Value4, Value5, Value6)
+				Fire = function(Value1: number, Value2: number, Value3: number, Value4: number, Value5: boolean, Value6: boolean, Value7: number, Value8: number): ()
+					SerdesFunctions.Client_Analytics_WriteEVENT_Pulse(Value1, Value2, Value3, Value4, Value5, Value6, Value7, Value8)
 				end
 			},
 		},

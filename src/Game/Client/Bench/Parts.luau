@@ -4,13 +4,21 @@ local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
+local GraphicsQualityController =
+	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GraphicsQualityController)
+local Common = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Bench.Common)
+local brokenFloor = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.brokenFloor)
+local creatureFx = require(script.Parent.Parent.Utils.creatureFx)
 local enemyImpacts = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.enemyImpacts)
+local fxBudget = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fxBudget)
+local silkLine = require(script.Parent.Parent.Utils.silkLine)
+local thrownPieces = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.thrownPieces)
 local warmAssets = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.warmAssets)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 
 local Parts = {}
 
-export type TPart = { Name: string, Off: () -> () -> () }
+type TPart = Common.TPart
 
 local function of(roots: { Instance }, class: string): { any }
 	local list = {}
@@ -77,6 +85,13 @@ Parts.BURSTS = table.freeze({
 
 -- What `turns/` turns off and on again in a fight that goes on: what is not a picture, or is written every frame.
 Parts.TURNS = table.freeze({
+	{
+		-- Nothing at all: what the measuring itself reads where there is nothing to read.
+		Name = "nothing",
+		Off = function()
+			return function() end
+		end,
+	},
 	Parts.BURSTS,
 	{
 		-- Without it a phone's sounds are fetched at full pace through the fight.
@@ -115,6 +130,23 @@ Parts.TURNS = table.freeze({
 			local before = SoundsCore.SetCrowdVoices(0)
 			return function()
 				SoundsCore.SetCrowdVoices(before)
+			end
+		end,
+	},
+	{
+		-- What a phone on Automatic gains once it is two steps down for its frame rate. The slider at Automatic, or the
+		-- engine's own share of the drawing stays where the player put it.
+		Name = "quality",
+		Start = function()
+			GraphicsQualityController.Hold(0)
+			return function()
+				GraphicsQualityController.Hold(nil)
+			end
+		end,
+		Off = function()
+			GraphicsQualityController.Hold(2)
+			return function()
+				GraphicsQualityController.Hold(0)
 			end
 		end,
 	},
@@ -218,6 +250,95 @@ function Parts.Of(arena: Instance): { TPart }
 				end,
 			})
 		end
+	end
+	return list
+end
+
+-- The per-frame hooks `quick60/` holds still, by their labels (frameLabel): what our code costs a crowd's frame, the engine's
+-- share of it too. Several in a row are one thing.
+local HOOKS = table.freeze({
+	{ "EnemiesController" },
+	{ "EnemiesRender" },
+	{ "Enemies.rigs", "Enemies.swaps" },
+	{ "Enemies.blends" },
+	{ "CreaturesController" },
+	{ "Creature.BentMiner" },
+	{ "Creature.BurstTick" },
+	{ "Creature.CartCrab" },
+	{ "Creature.LongNeck" },
+	{ "Creature.NestWalker" },
+	{ "Creature.RockWorm" },
+	{ "Creature.SkullCrawler" },
+	{ "Creature.WebSpinner" },
+	{ "TelegraphController" },
+	{ "WeaponController" },
+	{ "BodyPoseController1", "BodyPoseController2" },
+	{ "WarmAssetsHear", "WarmAssetsStage", "WarmAssetsTurns" },
+	{ "UiClock" },
+	{ "MapCrystalsController", "ChestsController", "WeaponPadController", "EventsController", "BossController1" },
+})
+
+local function none() end
+
+-- What the monsters' moves throw about, a kind of thing at a time. An emitter's Enabled does not stop a burst (`effects`):
+-- fxBudget.Emit does.
+Parts.THROWN = table.freeze({
+	{
+		Name = "thrown bursts",
+		Off = function()
+			return swap(fxBudget, { Emit = none })
+		end,
+	},
+	{
+		Name = "thrown floor",
+		Off = function()
+			return swap(brokenFloor, { Crater = none, Push = none })
+		end,
+	},
+	{
+		Name = "thrown pieces",
+		Off = function()
+			return swap(thrownPieces, { Throw = none })
+		end,
+	},
+	{
+		Name = "thrown silk",
+		Off = function()
+			return swap(silkLine, { Lay = none, Fly = none })
+		end,
+	},
+	{
+		-- The chunks out stand still where they are: what their moving costs, which a new one's not coming does not show.
+		Name = "thrown floor moving",
+		Off = function()
+			return swap(brokenFloor, { Step = none })
+		end,
+	},
+	{
+		Name = "thrown pieces moving",
+		Off = function()
+			return swap(thrownPieces, { Step = none })
+		end,
+	},
+	{
+		Name = "thrown shakes",
+		Off = function()
+			return swap(creatureFx, { Shake = none })
+		end,
+	},
+	{
+		Name = "thrown later",
+		Off = function()
+			return swap(creatureFx, { Later = none })
+		end,
+	},
+}) :: { TPart }
+
+-- A part for each of HOOKS.
+function Parts.Hooks(): { TPart }
+	local list = {}
+	for _, labels in HOOKS do
+		table.insert(list, Common.Held(labels))
 	end
 	return list
 end

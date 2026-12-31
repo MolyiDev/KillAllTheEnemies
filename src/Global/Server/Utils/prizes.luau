@@ -148,10 +148,25 @@ function prizes.Grant(profile: TProfile.TProfile, list: { PrizesCore.TPrize }, c
 			end
 			table.insert(given, prize)
 		elseif kind == "Equipment" then
-			-- A piece has no Gems price, so one held already is nothing more. EquipmentService sends the new one.
+			-- A piece has no Gems price, so one held already is nothing more, unless the prize says what it pays then.
+			-- EquipmentService sends the new one.
+			local instead = prize.GemsIfOwned
+			local save = profile.Equipment
+			if instead and save and EquipmentCore.IsOwned(save, EquipmentCore.ByName[prize.Name :: string]) then
+				gems += instead
+				refund += instead
+				continue
+			end
 			EquipmentService.GivePiece(profile, prize.Name :: string)
 			table.insert(given, prize)
 		elseif kind == "Cosmetic" then
+			local instead = prize.GemsIfOwned
+			local save = profile.Equipment
+			if instead and save and save.CosmeticsOwned and save.CosmeticsOwned[prize.Name :: string] then
+				gems += instead
+				refund += instead
+				continue
+			end
 			EquipmentService.GiveCosmetic(profile, prize.Name :: string)
 			table.insert(given, prize)
 		elseif kind == "Emote" then

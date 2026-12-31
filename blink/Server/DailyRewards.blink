@@ -1,6 +1,6 @@
 -- To one player: where their streak stands, once their profile loads, after every change to it, and as a new UTC day
 -- starts. (the day of the cycle they are on, whether it is still to be claimed, seconds until the next UTC day, the
--- gun days whose gun they own already and so pay Gems, the day a streak that slipped back would be on: 0 for none)
+-- days whose top prize they own already and so pay Gems, the day a streak that slipped back would be on: 0 for none)
 event State {
 	from: Server,
 	type: Reliable,
@@ -9,7 +9,7 @@ event State {
 }
 
 -- To one player, after every Claim and after the State it changed: the day claimed (0: refused), the Gems it paid and
--- the gun it gave (0: none).
+-- the Id of the top prize it gave, a gun's, a piece's or a cosmetic's (DailyRewardsCore.TopOf; 0: none).
 event Claimed {
 	from: Server,
 	type: Reliable,

@@ -5,12 +5,12 @@ local EShardsIds = require(ReplicatedStorage.Types.Enums.Data.EShardsIds)
 local MapFamilies = require(ReplicatedStorage.Types.Enums.MapFamilies)
 local TData = require(ReplicatedStorage.Types.TData)
 
--- The cave's miniboss: four eggs on its back hatch Cave Scorpions, and a player can run under it. Shoot the eggs first.
+-- The cave's miniboss: it throws up to four eggs off its back, each full of Cave Scorpions, and a player can run under it.
 local data: TData.TEnemy = {
 	Id = EEnemiesIds.NestWalker,
 	Name = "Nest Walker",
 	Enabled = true,
-	Description = "A walking nest, tall enough to run under. The eggs on its back hatch more monsters until you pop them.",
+	Description = "A walking nest, tall enough to run under. It throws eggs full of monsters off its back.",
 	ModelName = "NestWalker",
 	IndexIcon = EIcons.EnemyNestWalker,
 	IndexSilhouette = EIcons.EnemyNestWalkerSilhouette,
@@ -33,8 +33,8 @@ local data: TData.TEnemy = {
 	-- No wider than 4: a body is held off walls by half of it, and the cave's narrowest ways are 4 studs (at 5 it wedged in
 	-- them for good, tools/maps/crowd.luau).
 	CollisionSize = Vector3.new(4, 13, 4),
-	-- Its body and its head; a shot goes by between its legs, and its eggs are bodies of their own (NestEgg). With its
-	-- belly on the floor its kind swaps these for walkerTune.DOWN.
+	-- Its body and its head; a shot goes by between its legs. With its belly on the floor its kind swaps these for
+	-- walkerTune.DOWN.
 	AimPieces = {
 		{ Ahead = 0, Bottom = 6, Height = 5, Radius = 4.2 },
 		{ Ahead = 6, Bottom = 6.2, Height = 4.2, Radius = 2 },

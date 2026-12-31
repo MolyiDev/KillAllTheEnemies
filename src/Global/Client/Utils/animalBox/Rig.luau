@@ -40,15 +40,22 @@ type TLink = {
 export type TRig = {
 	Name: string,
 	Model: Model,
+	-- The torso as it is drawn, where that is not the one its motion worked from; what hangs on the torso is held by this one.
+	Torso: CFrame?,
 	Joints: { [string]: TJoint },
 	Parts: { [string]: MeshPart },
 	-- A link hangs on one before it in this list.
 	Links: { TLink },
+	-- The one that hangs on a limb and carries the rest (a ride's trunk), and where that joint stands off the root at rest.
+	Trunk: TLink?,
+	TrunkRest: CFrame,
 	Local: { [string]: CFrame },
 	World: { [string]: CFrame },
 	Moved: { [string]: CFrame },
 	Poses: { [string]: { [string]: CFrame } },
 	Scale: number,
+	-- What a joint or a bone is moved by after its own move (its rider's own first person: ownRide.Ducks), nil for none.
+	Ducks: { [string]: CFrame }?,
 }
 
 -- Where each limb is on a body that stands with its feet at y = 0: what the looks were built on.
@@ -86,6 +93,8 @@ function Rig.New(model: Model, told: TTold, body: { [string]: BasePart }, scale:
 		Joints = told.Joints,
 		Parts = {},
 		Links = {},
+		Trunk = nil,
+		TrunkRest = CFrame.identity,
 		Local = {},
 		World = {},
 		Moved = {},
@@ -152,6 +161,10 @@ function Rig.New(model: Model, told: TTold, body: { [string]: BasePart }, scale:
 			end
 			rig.Parts[name] = part
 			table.insert(rig.Links, link)
+			if on == limb and not rig.Trunk then
+				rig.Trunk = link
+				rig.TrunkRest = LIMBS.HumanoidRootPart:ToObjectSpace(link.Rest)
+			end
 			-- Built at rest on the standing body, a joint hung on another's bone starts from where that stands.
 			local hung = (rests[on] or CFrame.identity) * link.Rest
 			rests[name] = hung * link.Source
@@ -241,26 +254,47 @@ end
 -- themselves are, when that is not the same (a ride goes where the legs do, and hangs on a root that faces the aim).
 function Rig.Place(rig: TRig, limbs: { [string]: CFrame }, holders: { [string]: CFrame }?)
 	local byLimb = holders or limbs
-	local world, moved, own, scale = rig.World, rig.Moved, rig.Local, rig.Scale
+	local world, moved, own, scale, ducks = rig.World, rig.Moved, rig.Local, rig.Scale, rig.Ducks
 	for name, undo in UNREST do
 		moved[name] = limbs[name] * undo
 	end
 	for _, link in rig.Links do
 		local name = link.Name
 		local at = moved[link.On] * link.Rest * (own[name] or CFrame.identity)
+		if ducks and ducks[name] then
+			at *= ducks[name]
+		end
 		world[name] = at
 		moved[name] = at * link.Source
-		local held = link.Unstands * byLimb[link.Limb]:ToObjectSpace(at * CFrame.new(link.Mid * link.Stretch))
+		-- (There its motor stands still and its first bone takes the difference: a motor's Transform can be drawn a frame after the
+		-- bones', and the body jumped as the legs turned about.)
+		local drawn = if rig.Torso and link.Limb == "Torso" then rig.Torso else nil
+		local hung = if drawn and #link.Bones > 0 then drawn * UNREST.Torso * link.Rest else at
+		local held = link.Unstands
+			* (drawn or byLimb[link.Limb]):ToObjectSpace(hung * CFrame.new(link.Mid * link.Stretch))
 		link.Motor.Transform = if scale == 1 then held else held.Rotation + held.Position * scale
 		for _, bone in link.Bones do
 			local key = bone.Key
 			local turn = own[key] or CFrame.identity
+			if ducks and ducks[key] then
+				turn *= ducks[key]
+			end
 			local last = (if bone.Parent then world[bone.Parent] else at) * bone.Offset * turn
 			world[key] = last
 			moved[key] = last * bone.Undo
-			bone.Bone.Transform = if scale == 1 then turn else turn.Rotation + turn.Position * scale
+			local shown = if drawn and not bone.Parent then (hung * bone.Offset):ToObjectSpace(last) else turn
+			bone.Bone.Transform = if scale == 1 then shown else shown.Rotation + shown.Position * scale
 		end
 	end
+end
+
+-- Where the rig's trunk will be placed by `limbs`, against `home`.
+function Rig.Back(rig: TRig, limbs: { [string]: CFrame }, home: CFrame): CFrame?
+	local trunk = rig.Trunk
+	if not trunk then return nil end
+	return home:ToObjectSpace(
+		limbs[trunk.Limb] * UNREST[trunk.Limb] * trunk.Rest * (rig.Local[trunk.Name] or CFrame.identity)
+	)
 end
 
 -- Part `name`'s own middle at `frame`, whatever its joint says, until the next Place.

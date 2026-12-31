@@ -5,8 +5,8 @@ local EShardsIds = require(ReplicatedStorage.Types.Enums.Data.EShardsIds)
 local MapFamilies = require(ReplicatedStorage.Types.Enums.MapFamilies)
 local TData = require(ReplicatedStorage.Types.TData)
 
--- Hunts from under the floor behind a trail of cracking rock, then bursts up. Keep moving, and lead it under the crowd: it
--- hurts them too.
+-- Two at a time hunt from under the floor behind a trail of cracking rock, then burst up: keep moving, and lead them under the
+-- crowd, which they hurt too. The rest stand further off and throw rocks (the user, 2026-12-31).
 local data: TData.TEnemy = {
 	Id = EEnemiesIds.RockWorm,
 	Name = "Rock Worm",
@@ -41,7 +41,7 @@ local data: TData.TEnemy = {
 	-- How fast it hunts under the floor (CreaturesService's kind): up out of it, it never walks. Slower than a player
 	-- (22), who gets away by running.
 	BaseMovementSpeed = 16,
-	-- All three are its kind's to start (wormTune has their order).
+	-- All four are its kind's to start (wormTune has their order).
 	Attacks = {
 		-- Up through the floor: warned from the moment the rock boils.
 		{
@@ -85,15 +85,33 @@ local data: TData.TEnemy = {
 			Sound = "Lunge",
 			BlowSound = "WormLunge",
 		},
+		-- A rock out of its jaws onto wherever its target is going, from out of their reach, as often and as hard as the Cursed
+		-- Priest's curse: its Lunge clip lets it go.
+		{
+			Kind = "Own",
+			Range = 42,
+			MinRange = 13.5,
+			Delay = 1.6,
+			Cooldown = 6.5,
+			DamageScale = 0.6,
+			Radius = 6,
+			AtTarget = true,
+			AnimationName = "Lunge",
+			ClipImpact = 0.7,
+			Sound = "Lunge",
+			BlowSound = "ColossusRockLand",
+			Thrown = "Own",
+			ThrowShare = 0.5,
+		},
 	},
-	IndexTags = { "DIGS", "BURSTS UP", "STRIKES" },
+	IndexTags = { "DIGS", "BURSTS UP", "THROWS" },
 	-- Its Spawn and Burrow clips. Its kind takes it under and up; it is never on foot for the crowd's flow to take.
 	RiseSeconds = 1.4,
 	BurrowSeconds = 1,
 	Maps = MapFamilies.CAVE,
 	IntroRound = 10,
 	SpawnWeight = 1.2,
-	MostAlive = 4,
+	MostAlive = 6,
 	GoldDrop = 12,
 	Shard = { Type = EShardsIds.Heavy, Chance = 0.07 },
 }

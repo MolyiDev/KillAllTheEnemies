@@ -312,6 +312,8 @@ round was sent back for a reason that could have been known in round 1: these, i
 | "those same step sounds are all over the place in other parts" | One helper (a tick on a palm) made three bodies' steps and filled 100 other takes | A foot, a click, a stone and a crack of its own for each body; a foot is heard only where one lands; count what two share before showing (`Review/Infested/cave_round2.py --shared`) |
 | "you forgot to give me the leather wings option" | A material offered in one move only | Each version in every move (8) |
 | "why most of them sound like muffled or like underwater?" (the Animal Box, 63 moments) | A low pass at 1.3 to 3.4 kHz on every layer, to keep small sounds soft | No `low=` on a layer: soft is level, length and the recording chosen. `Review/Shared/bright.py` before showing: over 4 kHz the game's sounds hold -10 to -17 dB, that round held -37 |
+| "this is a long sword and sounds like a knife" (Knight Sword); "I'm impacting with a metal plate" (Mace) | The pack's SHORT swings, a layer pitched 4 semitones up; bullets on heavy metal, energy at 1 to 4 kHz that rings | A big weapon's size is its low air and its length: the LONG swings, never pitched up. A heavy blow leads with a thud (`Impact_Powerful`), no metal in it |
+| "the leather sounds like rubber" (the Mace's grip) | A leather couch stretched, slowed 4 semitones, for a hand on a handle | A grip or a strain is ROPE, and a DEEP one: the old ropes (2.7 to 4.5 kHz) came back as "too acute". `rope_med_fast_single_rub_scrape_pull_over_wood` is at 0.3 to 0.6 kHz as recorded; measure the stretch that is used |
 
 **The order.**
 
@@ -624,6 +626,14 @@ printing each call with `debug.traceback()` for the first 25 s. A clean load pri
   own reach (50 for the decoy and foam, 150 for the beam).
 - **Echo and poor recording sink a candidate whatever its material** ("they have some echo in it, they weren't
   recorded that good"): measure ring-out and noise floor before offering. Dry close-mic foley replaced them.
+- **Takes vary a little, always** (the user, 2026-12-30: "when you hear them again and again you start to see patterns and its bothersome"): a bag is never copies of one
+  recording. On `Assets/sounds/Review/MeleeSpecials/together.py`'s measure short takes stand 2.0 to 3.5 from each other (0.8 to 2.1 was "exactly the same", 3.0 to 6.3
+  "really different from one another"), a long start or stop 3.4 to 5.0; 8 takes for what is heard over 3 times a second, 6 at 1 to 3, 4 below. The variety is in the
+  recordings, never a pitch set from code.
+- **A paid weapon is measured as it plays, beside the loved ones, over what is round it** (the user, 2026-12-31, in the game: the Vacuum's run, all of the Jackhammer and the Katana's finish "super underwhelming having in mind their
+  rarities", each of them picked "D" on a page a day before). Heard alone all were good; as played the Vacuum ran 7 to 9 dB under the Laser Cannon's beam and hardly moved, a pound had 25 dB of nothing under it (the Minigun 9), the Break's slabs
+  were never heard to land, and the Katana's reward stood 3 dB over the cuts before it and began 0.045 s after its flash. `Review/MeleeSpecials/round6/why.py` measures that. **A machine that works harder has a second loop that comes in with the
+  work** (`Load`, the Vacuum's bag), not only its volume and pace. **A louder loop covers the cues over it**: they are raised with it (Gulp, Full, Blast). The page shows what is in the game now as a row of its own (N). All eight new ones: D.
 - **A take that stands out in pitch spoils its bag** ("too acute"): compare each take's dominant frequency.
 - **A foley file often holds several events**: split a file into its events (gaps 40 dB down) before layering it.
 - **"A little bit" gets two amounts** (light, 9 dB under the head, and more, 5 dB under): it saved a round.
@@ -1729,6 +1739,19 @@ stone grinding open over a deep thump and a dark swell, and a wet stab (each one
 - `make_round2.py` is the page for **one thing on one film with no kit to load** (its cues off the film's `.cues`, its
   layers as `p(file, lane, speed, seconds, dB under)`): copy it for the next movement. `test_page7.mjs` drives it.
 
+### The Mine Cart (`Review/MineCart/`, 20 moments, 68 files shipped, C for all in round 1)
+
+- **What rolls is one long loop with no beat in it, its knocks a cue of their own, one an axle**: the clack-clack then keeps time with
+  the wheels that are seen, at any speed. The loop is told how loud and how fast by steps (`animalBox.OnRoll`), never each frame.
+- **A loop that follows a motion ends wherever that motion stops being stepped**, not only at the motion's own "off": out of sight, put
+  away (down, a pod's seat), a paused match, another ride, out of hearing. And it is told again every half second while it goes, or it
+  stays silent for whoever comes back into hearing at a steady speed. Each of those is played headless with the voices' `IsPlaying` read.
+- **A loop is banked as a bag of one** (`Roll/Roll1`): `SoundsCore.FindTakes` finds no takes for a clip that is no folder, and says nothing.
+- **A thing put on says nothing until it has stood on the floor half a second** (`Tune.SETTLED`): or a player who joins falling hears it land.
+- **A ride's sounds are played on a wall, a stair and a quick strafe before they are done** (found in Studio, 2026-12-31; the films only ever rode an open field). A body pushed at a wall stops and starts four to ten times a second, and each said
+  its set off and its brake; a stair's step was a whole landing, the heaviest cue there is. So: a count of late stops and starts that hushes both (`FLUTTER`), no tip under 8 studs a second, and under 0.2 s off the floor is a `Bump`. A new ride
+  needs the same three.
+
 ### The Stone Colossus's throw (`Review/ColossusThrow/`, round 1 out)
 
 - **A new attack of a creature already voiced is built on its round's kit**: `make_round1.py` loads the Mummies' round 6
@@ -2082,6 +2105,13 @@ Rescue Bravo's machine opening a crystal: three charges and three strikes, the r
 - **A fight still being changed is read again before its sounds ship**: five of 84 moments no longer matched what is seen.
   A round 2 on films of the code as it is that day mended them, from the picked version's own layers.
 - **What lasts as long as the server says is a loop and an end** (`WakeBody`, `WakeStops`): one long take was too short once the hand could go on. What is baked past the loop's length is folded over its start, and the seam is measured on Roblox's own copy, downloaded back.
+
+### Their films made again: keeping picked sounds on a move that changes (2026-12-29, 32 films approved; no sound made)
+
+- **A picked sound stays; the beat that moved takes its cue with it.** Each maker lists which cue goes to which second and which new beats are silent (`Assets/effects/core/style/*/REPORT.md`): a silent beat is listed for a sound round, never filled on the way.
+- **The new film's level is laid beside the old one's each half second**: the same within 1 dB but where a cue was meant to change. It finds a dropped or doubled cue in seconds, before anybody listens.
+- **A landing with no sound of its own is lent the family's** (his last hand's slap is the Crystal Giant's `HandRests`), and the user is told that it is lent.
+- Not heard by ear by anybody but the user, on the films.
 
 ### GOOBER's loaners (`Review/Loaner/`, all 14 picked, in the bank 2026-12-29, not heard in a match)
 

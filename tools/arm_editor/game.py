@@ -13,8 +13,12 @@ REMADE = ["Scar", "M16", "Ak47", "Ump45", "Spas12", "DoubleBarrel", "Dragunov", 
 MADE_IN = ("GunRemakes", "GunSources")
 # The other guns' holds that wait for the game, and the models of those whose sights do
 WAITING = f"{KIT}/round47_src/holds.py"
+# The tools that pose themselves with a new pose that waits for the game: their motion (in place of the one of its name in src) and their hold.
+# By weapon: dict(util="axeMotion", file=<its motion>, hold=dict(<a THoldShape: Grip its right fist, at the depth its arms are sized by>)). Taken out once it is in src.
+WAITING_MOTIONS = {}
 # The tools whose pose offline is not the game's, and why
 LEFT_OUT = {
+    "Swing": "the plain melee weapons are held and swung by keys of their own (Client/Utils/meleeKinds), not by a hold set here",
     "Book": "its covers and pages are opened by its own controller, which does not run offline: it would show shut in an open hand",
     "Whip": "its lash is bent every frame by its own controller, which does not run offline: it would show as a stiff stick",
     "Rock": "its rock is drawn by its own effects, which do not run offline: it would show an empty hand",
@@ -63,6 +67,8 @@ def weapons():
     for weapon in found:
         if weapon["model_name"] in remade_tools.NAMES:
             weapon["remade"] = dict(folder=weapon["model_name"], hold=None, model=remade_tools.model(weapon["model_name"], weapon["rarity"], f"{ARMS}/data"), bake=None, tried=None)
+            waiting = WAITING_MOTIONS.get(weapon["name"])
+            if waiting: weapon["remade"].update(hold=waiting["hold"], motion=waiting)
     made = {"__file__": WAITING}
     exec(open(WAITING).read(), made)
     for name, hold in made["HOLDS"].items():
@@ -77,7 +83,14 @@ def harness(folder):
     text = open(f"{KIT}/film.luau").read()
     mark = "\t\tlocal eye = Workspace.CurrentCamera.CFrame\n"
     assert text.count(mark) == 1, "film.luau has changed: tools/arm_editor/game.py cannot find its DUMP"
+    hidden = "part.Transparency >= 1 then"
+    assert text.count(hidden) == 1, "film.luau has changed: tools/arm_editor/game.py cannot find what its DUMP leaves out"
+    text = text.replace(hidden, "isUnseen(part) then")
     text = text.replace(mark, mark + """
+		local function isUnseen(part: BasePart): boolean
+			local scoped = (Viewmodel :: any).EditorScoped
+			return part.Transparency >= 1 and not (scoped and scoped(part))
+		end
 		local editor, motion = Viewmodel :: any, require(running.Utils.viewMotion) :: any
 		local function say(name: string, ...: number)
 			print(`{name} {table.concat({ ... }, ",")}`)
@@ -107,7 +120,7 @@ def harness(folder):
 			say("SIGHT", at.X, at.Y, at.Z)
 		end
 		for _, part in view:GetDescendants() do
-			if not part:IsA("BasePart") or part.Name == "Handle" or part.Transparency >= 1 then continue end
+			if not part:IsA("BasePart") or part.Name == "Handle" or isUnseen(part) then continue end
 			print(`LOOK {part.Color.R},{part.Color.G},{part.Color.B} {part.Transparency} {part.Material.Name}`)
 		end
 """)
@@ -129,6 +142,7 @@ def client(folder, weapon, hold=None, fields=True, still=True):
     else:
         shutil.copytree("src/Global/Client", f"{folder}/GlobalClient")
         shutil.copytree("src/Global/Data", f"{folder}/Data")
+    if remade and remade.get("motion"): shutil.copy(remade["motion"]["file"], f"{folder}/GlobalClient/Utils/{remade['motion']['util']}.luau")
     if fields: client_fields.patch(f"{folder}/GlobalClient")
     client_fields.tell(f"{folder}/GlobalClient")
     if still: client_fields.still(f"{folder}/GlobalClient")

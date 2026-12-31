@@ -35,9 +35,9 @@ weapons (PlanWeapons.md). **Every class bundle's weapon is its tier's Mythic** (
 
 | Tier | Starter (free) | Paid guns (Uncommon) and specials | Gems band |
 | --- | --- | --- | --- |
-| 1 | Pistol | UZI, Revolver; Rare Multi Pistol, Epic Fireball, Legendary Hand Crossbow, Mythic Spatula, Mythic Potion Flask (the Witch Bundle's) | 700-900, specials 1,200-2,100 |
-| 2 | Double Barrel | SMG, Pump Shotgun (the daily rewards' day 2); Rare Auto Shotgun, Epic Whip, Legendary Boombox, Mythic Dice Cup, Mythic Frog Launcher (the Mandrake's) | 1,800-2,600, specials 3,400-5,000 |
-| 3 | Assault Rifle | AK-47, Sniper; Rare SCAR (the free rewards' prize, section 14), Rare Grenade Launcher, and the specials of section 3's table | 4,000-4,700, specials 5,000-9,700 (a third less since 2026-12-25) |
+| 1 | Pistol | UZI, Knight Sword, Revolver; Rare Multi Pistol, Epic Fireball, Legendary Hand Crossbow, Mythic Spatula, Mythic Potion Flask (the Witch Bundle's) | 700-900, specials 1,200-2,100 |
+| 2 | Double Barrel | SMG, Mace, Pump Shotgun (the daily rewards' day 2); Rare Auto Shotgun, Epic Whip, Legendary Boombox, Mythic Dice Cup, Mythic Frog Launcher (the Mandrake's) | 1,800-2,600, specials 3,400-5,000 |
+| 3 | Assault Rifle | AK-47, Spear, Sniper; Rare SCAR (the free rewards' prize, section 14), Rare Grenade Launcher, and the specials of section 3's table | 4,000-4,700, specials 5,000-9,700 (a third less since 2026-12-25) |
 | 4 | Starter Minigun | Heavy Sniper, Machine Gun, and the specials of section 3's table | 12,000-13,000, specials 25,000-28,000 |
 
 Each gun's price and rarity are in its data file.
@@ -86,9 +86,9 @@ The scores (2026-12-16), with each gun's damage a second into a boss in brackets
 
 | Tier | Starter | Paid guns, by price |
 | --- | --- | --- |
-| 1 | Pistol 0.73 (33) | UZI 1.30 (53), Revolver 1.45 (80), Multi Pistol 1.56 (55), Fireball 1.60 (50), Flare Gun 1.63 (69, Plus members' own), Hand Crossbow 1.65 (79), Spatula 1.70 (56), Potion Flask 1.75 (88, the Witch's) |
-| 2 | Double Barrel 2.34 (150) | SMG 2.60 (154), Pump Shotgun 2.87 (159), Auto Shotgun 2.99 (152), Whip 3.07 (284), Boombox 3.06 (230), Dice Cup 3.12 (233), Frog Launcher 3.17 (235, the Mandrake's) |
-| 3 | Assault Rifle 2.75 (315) | AK-47 3.17 (371), Sniper 3.49 (370), SCAR 3.71 (440), Grenade Launcher 4.16 (322), Freeze Ray 4.32 (330), Lightning Staff 4.50 (573), Electric Guitar 4.65 (438), Boulder 4.80 (322, every press timed, the Gargoyle bundle's) |
+| 1 | Pistol 0.73 (33) | UZI 1.30 (53), Knight Sword 1.42 (37), Revolver 1.45 (80), Multi Pistol 1.56 (55), Fireball 1.60 (50), Flare Gun 1.63 (69, Plus members' own), Hand Crossbow 1.65 (79), Spatula 1.70 (56), Potion Flask 1.75 (88, the Witch's) |
+| 2 | Double Barrel 2.34 (150) | SMG 2.60 (154), Mace 2.97 (176; the SMG 2.95 the same day, 2026-12-30), Pump Shotgun 2.87 (159), Auto Shotgun 2.99 (152), Whip 3.07 (284), Boombox 3.06 (230), Dice Cup 3.12 (233), Frog Launcher 3.17 (235, the Mandrake's) |
+| 3 | Assault Rifle 2.75 (315) | AK-47 3.17 (371), Spear 3.37 (385), Sniper 3.49 (370), SCAR 3.71 (440), Grenade Launcher 4.16 (322), Freeze Ray 4.32 (330), Lightning Staff 4.50 (573), Electric Guitar 4.65 (438), Boulder 4.80 (322, every press timed, the Gargoyle bundle's) |
 | 4 (2026-12-28) | Minigun 4.52 (968) | Heavy Sniper 5.36 (1,137), Machine Gun 5.67 (1,496), Rocket Launcher 7.00 (1,100), Harpoon Gun 7.42 (1,647), Laser Cannon 7.68 (1,870), Eye Book 8.42 (2,092), Double Axe 9.66 (970, the Minotaur bundle's), Skull Staff 9.55 (2,017, the Lich bundle's), Shark Launcher 10.74 (1,796, its own bundle's) |
 
 **A score is compared inside its tier only**: each tier's crowds are its own waves. Between tiers read the step. On the
@@ -1820,6 +1820,13 @@ day 7 of week 2):
   Gems and a BOX SNACK** (the user's, 2026-12-29: whoever comes seven days running may hold a better gun by then; a regular has made some 36,000
   Gems and the Harpoon Gun is 18,500). So the four day 7s climb 2,500, 5,000, 7,500, 10,000. The gun owned already (the 28 days over again) pays
   2,500 more in its place: 5,000 in all, as before, never past week 2's. A first week pays 5,900 Gems (3,400).
+- **Days 14 and 21 are what Gems cannot buy** (2026-12-30): the **War Horn** (a worn piece, Epic) over day 14's 5,000 Gems and the **Mine Cart** (a ride, Legendary) over day 21's 7,500 and a Boss shard. Held already (the 28 days over again), each pays
+  2,500 more in its place, as day 7's does (the user's yes, 2026-12-31). Whoever claimed those days while they paid Gems alone is given them on load (`DailyRewardsCore.Owed`).
+  **The horn**: 30 kills fill it, reach 22 studs, shove 17 to 10, +40% attack speed for 6 s: 0.080 s of the held gun a kill (the Phylactery 0.080, the Crystal Heart 0.075). In a rough fight (`Assets/effects/warhorn/worth.luau`) a rifle
+  kills 12% more and a rocket 3% fewer, and its wearer is hit 12% to 32% less: its worth is the room it makes. `RATE` stays under 0.43 or a Freeze Ray's charge does not fit between its shots.
+- **Day 28 is the Scythe** (tier 4 Mythic, `IsDailyPrize`: no other way, never a pass or a bundle; the user's, 2026-12-30), over that day's 10,000 Gems and
+  2 Boss shards. **The 28 days over again pay 5,000 more in its place** (15,000 in all): it is worth 26,500, so about a sixth of it, as the Rocket Launcher's
+  2,500 is; 179 a day, +2.6% for a regular. The other day 7s climb on under it.
 - **Only week 1's day 7 gives a snack**: a month's free ones go from about 13 to 14, a Legendary by day 30 from 43% to 47% of regulars. One on every
   day 7 is 18 and 93% (`Assets/models/CosmeticBoxes/AnimalBox/snacks.py`): nobody could brag.
 - **Days missed cost a week, never the streak** (the owner's, 2026-12-22): a gap over 2 days puts it 7 days back, never
@@ -2396,7 +2403,8 @@ never finish one).
 
 **Robux, any time** (`BlackMarketCore.ROBUX`, 2026-12-15; the user asked for other games' prices): tier 1 Fireball 49,
 Hand Crossbow 79, Spatula 99; tier 2 Whip 129, Boombox 149, Dice Cup 199; tier 3 Freeze Ray 299, Lightning Staff 349,
-Electric Guitar 449; tier 4 Harpoon Gun 499, Laser Cannon 649, Eye Book 799. The dearest stays under a class bundle (Lich
+Electric Guitar 449; tier 4 Harpoon Gun 499, Laser Cannon 649, Eye Book 799. Since 2026-12-31 the melee weapons too, each at its tier's other weapon of its rarity (the user's yes):
+Boxing Gloves 49, Katana 299, Vacuum 349, Jackhammer 499. The dearest stays under a class bundle (Lich
 899) and the Harpoon Gun under the Arsenal Bundle (599), which holds it. Looked up that day: Grow a Garden 2's seeds about
 34 (Uncommon) to 899-1,199 (Mythic) and 1,499-1,599 for its Robux-only Super, from one fan wiki; Grow a Garden's restock
 79; Survive a Million Monkeys' class bundles 899 and 949, no single gun for Robux found.

@@ -8,7 +8,6 @@ local EnemiesController = require(script.Parent.Parent.Parent.EnemiesController)
 local creatureFx = require(script.Parent.Parent.Parent.Parent.Utils.creatureFx)
 local mummyFx = require(script.Parent.Parent.Parent.Parent.Utils.mummyFx)
 local silkLine = require(script.Parent.Parent.Parent.Parent.Utils.silkLine)
-local fxBudget = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fxBudget)
 local viewEdges = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.viewEdges)
 local targetHits = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.targetHits)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
@@ -38,7 +37,6 @@ local HANDS = table.freeze({
 local Tune = table.freeze({
 	-- Its own thread runs this far over it: into the roof's rock, 45 to 66 studs up.
 	SKY = 70,
-	SKY_LENGTHS = 5,
 	-- Its long hands reach this far out from under its thread (studs), and a little over.
 	REACH = 12,
 	SKY_THICK = 0.1,
@@ -53,14 +51,10 @@ local Tune = table.freeze({
 	GATHER = 0.3,
 	THROW = 0.8,
 	CAST = 1.6,
-	-- A puppet's thread: its lengths, how thick, how slack; the knot over its head, and the cords to its head and hands.
-	LENGTHS = 8,
+	-- A puppet's thread, straight to its head: how thick, and that place over its Head bone, or over its feet with no rig.
 	THICK = 0.085,
-	CORD = 0.05,
-	SLACK = 0.03,
-	KNOT_UP = 1.5,
-	-- Hands on a miner's arm bones, and over its feet with no posed rig.
-	HAND = Vector3.new(0, -1.55, 0),
+	CROWN = Vector3.new(0, 1.3, 0),
+	CROWN_REST = Vector3.new(0, 5, 0),
 	-- The Tend clip's pulls: when, whose hand, how hard.
 	TEND = 2.4,
 	PULLS = table.freeze({
@@ -93,8 +87,7 @@ local Tune = table.freeze({
 
 type TTie = {
 	Prey: number,
-	Line: silkLine.TLine?,
-	Cords: { silkLine.TLine },
+	Line: silkLine.TStrand?,
 	-- The hand it leaves, seconds since it was thrown (under 0: not yet), how long since the server last spoke of it.
 	Hand: number,
 	Age: number,
@@ -103,15 +96,15 @@ type TTie = {
 	HasLanded: boolean,
 	-- Where its two ends were last.
 	From: Vector3,
-	Knot: Vector3,
+	Crown: Vector3,
 	-- Whether its prey was ever here to be tied.
 	HasPrey: boolean,
 }
 
 type TSpinner = {
-	Sky: silkLine.TLine?,
+	Sky: silkLine.TStrand?,
 	-- The thread each long hand holds as it climbs along, and the silk between its short ones as it casts.
-	Holds: { [number]: silkLine.TLine },
+	Holds: { [number]: silkLine.TStrand },
 	Cradle: silkLine.TLine?,
 	Ties: { [number]: TTie },
 	-- Seconds into its arrival (nil: here already), the frames it is still kept hidden.
@@ -175,46 +168,34 @@ local function isNear(at: Vector3): boolean
 	return creatureFx.IsNear(at, Tune.NEAR)
 end
 
-local function freeLine(line: silkLine.TLine?)
-	if line then silkLine.Free(line) end
+local function freeStrand(strand: silkLine.TStrand?)
+	if strand then silkLine.FreeStrand(strand) end
 end
 
 -- ============================== A thread to a puppet ==============================
 
--- Where a puppet's thread divides, off its head toward the hand at `from` (nil: straight up), and its head and two
--- hands: nil once it is not here.
-local function tiedPlaces(prey: number, from: Vector3?): (Vector3?, Vector3?, Vector3?, Vector3?)
-	local frame = frameOf(prey)
-	if not frame then return nil, nil, nil, nil end
+-- Where a puppet hangs from its thread, just over its head; nil once it is not here.
+local function crownOf(prey: number): Vector3?
 	local head = boneOf(prey, "Head")
-	local left = boneOf(prey, "ArmLeft")
-	local right = boneOf(prey, "ArmRight")
-	local crown = if head then head.Position + UP * 1.3 else frame.Position + UP * 5
-	local way = if from then from - crown else UP
-	return crown + (if way.Magnitude > 1e-3 then way.Unit else UP) * math.min(Tune.KNOT_UP, way.Magnitude * 0.5),
-		crown,
-		if left then left * Tune.HAND else nil,
-		if right then right * Tune.HAND else nil
+	if head then return head.Position + Tune.CROWN end
+	local frame = frameOf(prey)
+	return if frame then frame.Position + Tune.CROWN_REST else nil
 end
 
 local function freeTie(tie: TTie)
-	freeLine(tie.Line)
+	freeStrand(tie.Line)
 	tie.Line = nil
-	for _, cord in tie.Cords do
-		silkLine.Free(cord)
-	end
-	table.clear(tie.Cords)
 end
 
--- A hand's thread snapped `share` of the way up from the puppet: both ends whip back, the cords fall off it.
+-- A hand's thread snapped `share` of the way up from the puppet: both ends whip back.
 local function snapTie(id: number, spinner: TSpinner, tie: TTie, share: number, hasHand: boolean, size: number)
 	local line = tie.Line
 	tie.Line = nil
-	local along = tie.Knot - tie.From
+	local along = tie.Crown - tie.From
 	if line and tie.HasPrey and tie.HasLanded then
 		local hand = HANDS[tie.Hand]
 		local prey = tie.Prey
-		local broke = silkLine.Cut(
+		local broke = silkLine.CutStrand(
 			line,
 			1 - share,
 			if hasHand
@@ -223,16 +204,14 @@ local function snapTie(id: number, spinner: TSpinner, tie: TTie, share: number, 
 				end
 				else nil,
 			function()
-				local _, crown = tiedPlaces(prey)
-				return crown
+				return crownOf(prey)
 			end,
-			tie.Knot.Y - 6.5
+			tie.Crown.Y - Tune.CROWN_REST.Y
 		)
 		silkLine.Burst(broke, along, size)
 	else
-		freeLine(line)
+		freeStrand(line)
 	end
-	freeTie(tie)
 	spinner.Ties[tie.Hand] = nil
 end
 
@@ -248,15 +227,14 @@ local function tieOf(id: number, spinner: TSpinner, hand: number, prey: number, 
 	local flight = if wait > 0 then math.max(wait - Tune.THROW, 0.05) else 0
 	spinner.Ties[hand] = {
 		Prey = prey,
-		Line = silkLine.New(silkLine.LengthsAt(from, Tune.LENGTHS), Tune.THICK),
-		Cords = {},
+		Line = silkLine.NewStrand(Tune.THICK),
 		Hand = hand,
 		Age = flight - wait,
 		Flight = flight,
 		Told = 0,
 		HasLanded = wait <= 0,
 		From = from,
-		Knot = from,
+		Crown = from,
 		HasPrey = false,
 	}
 end
@@ -267,9 +245,9 @@ local function stepTie(id: number, spinner: TSpinner, tie: TTie, dt: number)
 	if tie.Age < 0 then return end
 	local line = tie.Line
 	local from = placeOf(id, HANDS[tie.Hand])
-	local knot, crown, left, right = tiedPlaces(tie.Prey, from)
+	local crown = crownOf(tie.Prey)
 	if not from then return end
-	if not knot or not crown then
+	if not crown then
 		-- Its puppet is dead or out of sight: the thread goes slack off nothing.
 		if tie.HasPrey then snapTie(id, spinner, tie, 0.5, true, 0.5) end
 		if tie.Told > Tune.SILENT then
@@ -287,34 +265,15 @@ local function stepTie(id: number, spinner: TSpinner, tie: TTie, dt: number)
 	tie.From = from
 	if not tie.HasLanded then
 		local share = if tie.Flight > 0 then math.min(tie.Age / tie.Flight, 1) else 1
-		tie.Knot = from:Lerp(knot, share)
-		if line then silkLine.Fly(line, from, tie.Knot, 0.7 * share, dt) end
+		tie.Crown = from:Lerp(crown, share)
+		if line then silkLine.LayStrand(line, from, tie.Crown, dt) end
 		if share < 1 then return end
 		tie.HasLanded = true
 		silkLine.Burst(crown, UP, 0.8)
-		if line then
-			silkLine.Pluck(line, 0.8)
-			silkLine.Slacken(line, Tune.SLACK, 14)
-		end
+		if line then silkLine.PluckStrand(line, 0.8) end
 	end
-	tie.Knot = knot
-	if line then silkLine.Lay(line, from, knot, dt) end
-
-	-- Its cords: near ones only, and gone again with distance.
-	local wanted = if not line or not isNear(knot) or fxBudget.Share() < 0.5 then 0 elseif left and right then 3 else 1
-	local cords = tie.Cords
-	while #cords > wanted do
-		silkLine.Free(table.remove(cords) :: silkLine.TLine)
-	end
-	while #cords < wanted do
-		local cord = silkLine.New(1, Tune.CORD)
-		if not cord then break end
-		cords[#cords + 1] = cord
-	end
-	for n, cord in cords do
-		local to = if n == 1 then crown elseif n == 2 then left else right
-		if to then silkLine.Lay(cord, knot, to, dt) end
-	end
+	tie.Crown = crown
+	if line then silkLine.LayStrand(line, from, crown, dt) end
 end
 
 -- ============================== The one it hangs from ==============================
@@ -327,9 +286,9 @@ local function stepSky(id: number, spinner: TSpinner, dt: number)
 	local top = placeOf(id, TOP)
 	if not top then return end
 	spinner.Top = top
-	local sky = spinner.Sky or silkLine.New(silkLine.LengthsAt(top, Tune.SKY_LENGTHS), Tune.SKY_THICK)
+	local sky = spinner.Sky or silkLine.NewStrand(Tune.SKY_THICK)
 	spinner.Sky = sky
-	if sky then silkLine.Lay(sky, top, skyOver(top), dt) end
+	silkLine.LayStrand(sky, top, skyOver(top), dt)
 end
 
 -- Hand over hand: each long hand on a thread of its own to the roof for its share of the stride.
@@ -344,25 +303,25 @@ local function stepHolds(id: number, spinner: TSpinner, dt: number)
 		local grip = if isHolding then placeOf(id, GRIPS[hand]) else nil
 		if not grip then
 			if line then
-				silkLine.Free(line)
+				silkLine.FreeStrand(line)
 				spinner.Holds[hand] = nil
 			end
 			continue
 		end
-		local held = line or silkLine.New(3, Tune.SKY_THICK * 0.8)
-		if not held then continue end
+		local held = line or silkLine.NewStrand(Tune.SKY_THICK * 0.8)
 		if not line then
 			spinner.Holds[hand] = held
-			silkLine.Pluck(held, 0.35)
+			silkLine.PluckStrand(held, 0.35)
 		end
-		silkLine.Lay(held, grip, skyOver(grip), dt)
+		silkLine.LayStrand(held, grip, skyOver(grip), dt)
 	end
 end
 
 -- ============================== Its moves ==============================
 
 local function endCradle(spinner: TSpinner)
-	freeLine(spinner.Cradle)
+	local cradle = spinner.Cradle
+	if cradle then silkLine.Free(cradle) end
 	spinner.Cradle = nil
 end
 
@@ -401,17 +360,13 @@ local function stepCast(id: number, spinner: TSpinner, cast: number, dt: number)
 	silkLine.Lay(cradle, left, right, dt)
 end
 
--- One pull of its Tend: that hand's thread snaps taut, a light runs down it, and what is on it is jerked off its feet.
+-- One pull of its Tend: that hand's thread snaps taut, and what is on it is jerked off its feet.
 local function pull(id: number, spinner: TSpinner, hand: number, size: number)
 	local tie = spinner.Ties[hand]
 	if not tie or not tie.HasLanded or not tie.HasPrey then return end
 	local line = tie.Line
-	if line then
-		line.Sag = 0
-		silkLine.Pluck(line, 0.55 * size)
-		silkLine.Pulse(line, 0.18, false)
-	end
-	if spinner.Sky then silkLine.Pluck(spinner.Sky, 0.25 * size) end
+	if line then silkLine.PluckStrand(line, size) end
+	if spinner.Sky then silkLine.PluckStrand(spinner.Sky, 0.25 * size) end
 	EnemiesController.Say(id, "Pull", tie.From)
 	local feet = EnemiesController.GetPosition(tie.Prey)
 	if feet and size >= 1 then creatureFx.Burst("Dust", 4, feet) end
@@ -460,7 +415,7 @@ local function stepArrival(id: number, spinner: TSpinner, arriving: number, dt: 
 	end
 	if spinner.HasCaught or arriving < Tune.CAUGHT then return end
 	spinner.HasCaught = true
-	if spinner.Sky then silkLine.Pluck(spinner.Sky, 1.4) end
+	if spinner.Sky then silkLine.PluckStrand(spinner.Sky, 1) end
 	silkLine.Burst(spinner.Top, UP, 0.8)
 	local feet = EnemiesController.GetPosition(id)
 	if feet then
@@ -614,7 +569,7 @@ end
 -- A blow on it: its thread shivers.
 function WebSpinner.Hurt(id: number): boolean
 	local spinner = spinners[id]
-	if spinner and spinner.Sky then silkLine.Pluck(spinner.Sky, 0.5) end
+	if spinner and spinner.Sky then silkLine.PluckStrand(spinner.Sky, 0.5) end
 	return false
 end
 
@@ -625,7 +580,7 @@ function WebSpinner.Removed(id: number, at: Vector3?, isKilled: boolean)
 	EnemiesController.Hide(id, false)
 	endCradle(spinner)
 	for hand = 1, 2 do
-		freeLine(spinner.Holds[hand])
+		freeStrand(spinner.Holds[hand])
 	end
 
 	local isSeen = isKilled and at ~= nil
@@ -634,12 +589,12 @@ function WebSpinner.Removed(id: number, at: Vector3?, isKilled: boolean)
 		-- Cracked just over it: the long end leaps back into the dark, the short one falls with it.
 		local top = spinner.Top
 		local anchor = skyOver(top)
-		silkLine.Cut(sky, 0.2, nil, function()
+		silkLine.CutStrand(sky, 0.2, nil, function()
 			return anchor
 		end, top.Y - 15)
 		silkLine.Burst(top, UP, 1.3)
 	else
-		freeLine(sky)
+		freeStrand(sky)
 	end
 
 	local isFirst = true
@@ -675,9 +630,8 @@ targetHits.Damaged:Connect(function(prey: number)
 	for _, spinner in spinners do
 		for _, tie in spinner.Ties do
 			if tie.Prey ~= prey or not tie.HasLanded or not tie.Line then continue end
-			silkLine.Pluck(tie.Line, 0.6)
-			silkLine.Pulse(tie.Line, 0.16, true)
-			silkLine.Burst(tie.Knot, nil, 0.25)
+			silkLine.PluckStrand(tie.Line, 0.6)
+			silkLine.Burst(tie.Crown, nil, 0.25)
 		end
 	end
 end)

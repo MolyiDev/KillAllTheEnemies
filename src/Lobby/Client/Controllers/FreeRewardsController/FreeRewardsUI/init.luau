@@ -294,7 +294,7 @@ local function stepCard(
 		if isDone() then return 0 end
 		return Timing.BOB_PX * math.sin((breath() + 0.6 * index) * 2 * math.pi / Timing.BOB_PERIOD)
 	end
-	-- The like's claim open after a rejoin calls for its press.
+	-- A claim open after a rejoin (the like's, the notifications') calls for its press.
 	local wiggle = function(): number
 		if stepState.Status() ~= "Ready" then return 0 end
 		return Timing.WIGGLE_DEG * math.sin(breath() * 2 * math.pi * Timing.WIGGLE_RATE)

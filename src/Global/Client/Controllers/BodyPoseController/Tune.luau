@@ -123,7 +123,7 @@ local Tune = {
 	-- is backwards instead and the hips turn toward its opposite. Slower than LEG_MIN_SPEED (studs/s) is standing.
 	LEG_MAX = math.rad(60),
 	LEG_BLADE = 0.5,
-	-- The legs pivot with this share of a held tool's swing (BodyPoseController.SwingOf: the Double Axe's sweeps turn
+	-- The legs pivot with this share of a held tool's swing (BodyPoseController.AddSwing: the Double Axe's sweeps turn
 	-- the body 124 degrees round; the hips alone twisted that far read as a broken body).
 	LEG_SWING = 0.45,
 	LEG_RATE = 12,

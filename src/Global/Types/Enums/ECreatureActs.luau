@@ -32,10 +32,8 @@ return table.freeze({
 	-- It goes back under where it stands (its Burrow clip starts now).
 	WormSink = 52,
 	-- Nest Walker: 60 to 69.
-	-- Its egg `other` was shot off its back at `at`; `seconds` over 0 is how long it stands and grieves for it.
-	EggPopped = 60,
-	-- Its egg `other` opens `seconds` from now; `to` is above its feet when it kneels to brood over it.
-	EggHatching = 61,
+	-- It throws an egg off its back at `at`, to land at `to`: it leaves `seconds` from now.
+	EggThrown = 60,
 	-- What was in an egg is thrown from `at` to land at `to` in `seconds`: the monster `other`.
 	EggFlung = 62,
 	-- Crystal Eye: 70 to 79.

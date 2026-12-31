@@ -74,7 +74,7 @@ return table.freeze({
 		Slots = table.freeze({ "Wood", "Metal", "Frame" }),
 	}),
 	Dragunov = table.freeze({
-		Parts = table.freeze({ "Body", "Bolt" }),
+		Parts = table.freeze({ "Body", "Bolt", "Front" }),
 		Slots = table.freeze({ "Frame", "Wood", "Metal" }),
 	}),
 	ElectricGuitar = table.freeze({
@@ -85,6 +85,8 @@ return table.freeze({
 		Parts = table.freeze({
 			"Back",
 			"Front",
+			"Glint",
+			"Iris",
 			"Leaf1In",
 			"Leaf1Out",
 			"Leaf2In",
@@ -97,6 +99,9 @@ return table.freeze({
 			"Leaf5Out",
 			"Leaf6In",
 			"Leaf6Out",
+			"LidLow",
+			"LidUp",
+			"Slit",
 			"Spine",
 		}),
 		Slots = table.freeze({ "Body", "Trim" }),
@@ -138,6 +143,10 @@ return table.freeze({
 		Parts = table.freeze({ "Body", "Harpoon", "Reel" }),
 		Slots = table.freeze({ "Frame", "Body", "Trim", "Marks" }),
 	}),
+	KnightSword = table.freeze({
+		Parts = table.freeze({ "Body" }),
+		Slots = table.freeze({ "Frame", "Body", "Trim", "Marks" }),
+	}),
 	LaserCannon = table.freeze({
 		Parts = table.freeze({ "Body", "Crystal", "Spin" }),
 		Slots = table.freeze({ "Body", "Metal", "Trim", "Frame" }),
@@ -146,11 +155,18 @@ return table.freeze({
 		Parts = table.freeze({ "Body", "Spin" }),
 		Slots = table.freeze({ "Body", "Trim", "Details", "Marks" }),
 	}),
-	M107 = table.freeze({ Parts = table.freeze({ "Barrel", "Body", "Bolt" }), Slots = table.freeze({ "Metal" }) }),
+	M107 = table.freeze({
+		Parts = table.freeze({ "Barrel", "Body", "Bolt", "Front" }),
+		Slots = table.freeze({ "Metal" }),
+	}),
 	M16 = table.freeze({ Parts = table.freeze({ "Body", "Bolt" }), Slots = table.freeze({ "Frame", "Metal" }) }),
 	M249 = table.freeze({
 		Parts = table.freeze({ "Body", "Bolt" }),
 		Slots = table.freeze({ "Frame", "Metal", "Body" }),
+	}),
+	Mace = table.freeze({
+		Parts = table.freeze({ "Body" }),
+		Slots = table.freeze({ "Frame", "Body", "Trim", "Marks" }),
 	}),
 	MultiPistol = table.freeze({
 		Parts = table.freeze({ "Barrel", "Body", "Hammer" }),
@@ -183,6 +199,10 @@ return table.freeze({
 	Spatula = table.freeze({
 		Parts = table.freeze({ "Body" }),
 		Slots = table.freeze({ "Body", "Wood", "Frame", "Marks" }),
+	}),
+	Spear = table.freeze({
+		Parts = table.freeze({ "Body" }),
+		Slots = table.freeze({ "Frame", "Body", "Trim", "Marks" }),
 	}),
 	Ump45 = table.freeze({
 		Parts = table.freeze({ "Body", "Bolt" }),

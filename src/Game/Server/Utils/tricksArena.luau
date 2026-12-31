@@ -180,6 +180,32 @@ local function crowd(center: Vector3, reach: number): (number, Vector3?)
 	return count, if count > 0 then sum / count else nil
 end
 
+-- A front passing over the bodies (TField.Wave): the ones it has just got to, each shoved from where it stands.
+local function wave(
+	_wearer: any,
+	center: Vector3,
+	reach: number,
+	shoveOf: (away: number) -> number,
+	hop: number,
+	hit: { [any]: any }
+)
+	table.clear(candidates)
+	EnemiesSpatialHash:QueryRadiusAsPoints(center.X, center.Z, reach, collect)
+	for _, enemyEntity in candidates do
+		if hit[enemyEntity] then continue end
+		local position = EnemyWorld:get(enemyEntity, Components.Position)
+		if not position or math.abs(position.y - center.Y) > Tune.RISE then continue end
+		local away = Vector3.new(position.x - center.X, 0, position.z - center.Z)
+		local distance = away.Magnitude
+		if distance > reach then continue end
+		if (EnemyWorld:get(enemyEntity, Components.CurrentHealth) or 0) <= 0 then continue end
+		hit[enemyEntity] = true
+		one[1] = enemyEntity
+		EnemyMovementService.Push(one, if distance > 0.1 then away else Vector3.xAxis, shoveOf(distance))
+		EnemyMovementService.Toss(one, hop / math.max(EnemyWorld:get(enemyEntity, Components.Mass) or 1, 1))
+	end
+end
+
 -- What a Basic drops this wave, times `kills`, as the player's own kills would pay it.
 local function pay(player: Player, kills: number, at: Vector3)
 	local each = RoundCore.GetKillGold(DataCore.Enemies.ById[EEnemiesIds.Basic], RoundService.Round)
@@ -248,6 +274,10 @@ function tricksArena.Install()
 		Boost = function(player: Player, share: number)
 			passives.SetTrick(player, "Damage", share)
 		end,
+		Rate = function(player: Player, share: number)
+			passives.SetTrick(player, "FireRate", share)
+		end,
+		Wave = wave,
 	})
 
 	EnemiesService.OnEnemyDied:Connect(function(position: any, _, killer: Player?)

@@ -23,8 +23,8 @@ local data: TData.TGun = {
 	Length = 4.1,
 	IsPixelArt = true,
 	Hold = "Rifle",
-	Hands = { Right = Vector2.new(0.314, 0.364), Left = Vector2.new(0.685, 0.615) },
-	Barrel = 0.666,
+	Hands = { Right = Vector2.new(0.304, 0.348), Left = Vector2.new(0.668, 0.628) },
+	Barrel = 0.676,
 	Sound = "StarterRifle",
 	RecoilDeg = 0.89,
 }

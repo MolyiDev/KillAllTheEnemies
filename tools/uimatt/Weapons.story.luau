@@ -7,7 +7,7 @@
 -- 0.2 s in), Buy (the Freeze Pistol bought 0.2 s in: the Gems fly into the stage, then it unlocks and crosses into
 -- OWNED), Upgrade (the Revolver raised to level 2), Spam (raised to 2, 3 and 4, pressed 0.15 s apart), Tier (tier 3 picked 0.2 s in), Refused (a purchase he cannot
 -- pay for), Show / Hide (the Revolver put on the back / taken off 0.2 s in), Close (the screen shut 1.7 s in, once
--- everything has landed), Gold (the Revolver in the donors' gold, not owned), Skin / SkinOwned (tier 4, the Minigun with its Stylized skin on show, not owned /
+-- everything has landed), Gold (the Revolver in the donors' gold, not owned), Skin / SkinOwned (tier 4, the Minigun with its gold on show, not owned /
 -- owned and not yet held), Help (the ? open on the gun picked, the Lightning Staff by Default),
 -- ShardsRest (the Eye Book at level 4, whose next level asks for shards), Shards (its levels 4, 5 and 6 pressed 0.9 s
 -- apart, from level 3), ShardsShort / GemsShort (a press 0.2 s in with too few of one shard / too few Gems), Max (the

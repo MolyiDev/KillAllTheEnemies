@@ -3,7 +3,7 @@
 --     --story tools/uimatt/FreeRewards.story.luau --viewport 1920x1080 --scale 1 --background 40,40,60 --time 1.5 \
 --     --controls '{"Moment": "Rest"}' --dir <out>
 -- Moment: Rest (open and settled, nothing done), Partway (two steps done), Asked (the like asked for this visit:
--- REJOIN), LikeReady (the like asked for last visit: its claim open), Claim (the
+-- REJOIN), NotifyAsked (notifications not seen on this visit), LikeReady (the like asked for last visit: its claim open), Claim (the
 -- favorite claimed at 0.4 s: flash, ring, stamp, notch), Ready (the last step claimed at 0.4 s, the prize lighting
 -- after it), Grand (the prize claimed at 0.4 s: the gun's turn and the rays' burst), Open (the screen opened at 0.2 s from shut, written as the controller
 -- writes it), Close (shut at 0.6 s), for `rur-native sequence`. It writes the controller's sources on FreeRewardsController's timings. The group-owned
@@ -124,7 +124,7 @@ end
 return {
 	vide = vide,
 	controls = {
-		Moment = { "Rest", "Partway", "Asked", "LikeReady", "Claim", "Ready", "Grand", "Open", "Close" },
+		Moment = { "Rest", "Partway", "Asked", "NotifyAsked", "LikeReady", "Claim", "Ready", "Grand", "Open", "Close" },
 	},
 	story = function(props)
 		local moment = props.controls.Moment()
@@ -177,6 +177,11 @@ return {
 			steps[1].Status("Asked")
 			steps[1].NudgedAt(os.clock())
 			state.Message("LEAVE, LIKE THE GAME ON ITS PAGE, THEN COME BACK TO CLAIM")
+		elseif moment == "NotifyAsked" then
+			doneUpTo(2)
+			steps[3].Status("Asked")
+			steps[3].NudgedAt(os.clock())
+			state.Message("TURN ON THE BELL ON THE GAME'S PAGE, THEN COME BACK TO CLAIM")
 		elseif moment == "LikeReady" then
 			steps[1].Status("Ready")
 		elseif moment == "Claim" then
@@ -215,7 +220,7 @@ return {
 					state.Message("THE SCAR IS YOURS! FIND IT IN WEAPONS")
 					state.MessageKind("Good")
 					state.MessageAt(os.clock())
-				end)
+				end, { IsWorn = true })
 			end)
 		end
 

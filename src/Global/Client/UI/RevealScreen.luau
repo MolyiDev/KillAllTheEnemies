@@ -2,13 +2,16 @@
 -- A reveal (UI/Reveal) over the whole screen, on a ScreenGui and a clock of its own: a boss's equipment over a match
 -- (EquipmentDropController), a weapon won over a lobby screen (weaponReveal). It is told where the card is that the prize
 -- comes out of and where it goes, as they stand on the screen, and is heard as every one is: thrown, struck by its
--- rarity, landed by what it is made of.
+-- rarity, landed by what it is made of. With a Choice it waits in the middle, over EQUIP and AWESOME!, for an answer.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
+local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(script.Parent.Components)
+local Motion = require(script.Parent.Motion)
+local PrizeButtons = require(script.Parent.PrizeButtons)
 local Reveal = require(script.Parent.Reveal)
 local Theme = require(script.Parent.Theme)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
@@ -17,6 +20,11 @@ local TData = require(ReplicatedStorage.Types.TData)
 
 local create = vide.create
 local derive = vide.derive
+
+-- From the strike to the buttons coming in: the name has landed and been read.
+local ASK = 0.7
+-- How long the buttons take to go, once answered.
+local ANSWERED = 0.2
 
 -- Px at 1080: the prize's middle under the screen's top, its size, and its words from its middle.
 export type TLayout = {
@@ -31,6 +39,18 @@ export type TLayout = {
 	MAX_WIDTH: number,
 	-- Where it comes from with no card up.
 	NO_CARD_Y: number,
+}
+
+-- EQUIP and AWESOME! under it (UI/PrizeButtons): it goes home once one is pressed. Any press but EQUIP's is AWESOME!.
+export type TChoice = {
+	-- Where it is changed later, marked by its owner.
+	Note: string,
+	-- The buttons' middle and the note's, px at 1080 under the screen's top.
+	ButtonsY: number,
+	NoteY: number,
+	Equip: () -> (),
+	-- The buttons can be pressed from now, or have been (a pad's selection).
+	OnAsking: (isAsking: boolean) -> (),
 }
 
 export type TSpec = {
@@ -54,6 +74,7 @@ export type TSpec = {
 	HomeSize: number,
 	Dark: "Room" | "Shade",
 	DarkAlpha: number,
+	Choice: TChoice?,
 }
 
 -- The clock and the screen it is drawn by: the game's own from Play, a story's from its story.
@@ -66,7 +87,12 @@ export type TView = {
 
 export type TShown = {
 	Root: Frame,
-	EndAt: number,
+	-- When it is home: math.huge until its Choice is answered.
+	EndAt: () -> number,
+	-- Whether its buttons can be pressed now.
+	IsAsking: () -> boolean,
+	-- Sends one with a Choice home, unanswered: at once, or without its buttons if they have not come.
+	Leave: () -> (),
 	AddSounds: (score: uiSounds.TScore) -> (),
 }
 
@@ -75,15 +101,22 @@ local RevealScreen = {}
 -- Where Play draws instead of a ScreenGui of its own: a story's stage.
 RevealScreen.Host = nil :: Instance?
 
--- Seconds from its start to the prize being home.
-function RevealScreen.Seconds(lead: number, rarity: string): number
-	return Reveal.Times(lead, rarity).EndAt
-end
-
 function RevealScreen.Build(spec: TSpec, view: TView): TShown
 	local layout = spec.Layout
 	local times = Reveal.Times(spec.Lead, spec.Rarity)
 	local scale = view.Scale
+	local choice = spec.Choice
+	local askAt = times.ArriveAt + ASK
+	local homeAt = vide.source(if choice then math.huge else times.HomeAt)
+	local isAsking = derive(function(): boolean
+		return choice ~= nil and view.Clock() >= askAt and homeAt() == math.huge
+	end)
+	local function leave()
+		if vide.untrack(homeAt) == math.huge then homeAt(math.max(vide.untrack(view.Clock), askAt)) end
+	end
+	local function endAt(): number
+		return homeAt() + Reveal.HOME_SECONDS
+	end
 
 	-- Its scale and the screen's middle (px at 1080), worked out once a frame and written only when they change: the
 	-- window can be sized while it is up.
@@ -110,6 +143,38 @@ function RevealScreen.Build(spec: TSpec, view: TView): TShown
 		return Vector2.new(centreX(), layout.NO_CARD_Y)
 	end)
 
+	local buttons: { Instance }? = nil
+	if choice then
+		local function at(x: number, y: number): () -> UDim2
+			return function(): UDim2
+				return UDim2.fromOffset(centreX() + x, y)
+			end
+		end
+		buttons = PrizeButtons.Choice({
+			-- Never in for one sent home before they came.
+			Appear = derive(function(): number
+				return if homeAt() <= askAt then 0 else PrizeButtons.AppearAt(view.Clock(), askAt)
+			end),
+			Leave = derive(function(): number
+				return Motion.Progress(view.Clock(), homeAt(), ANSWERED)
+			end),
+			IsLive = isAsking,
+			ZIndex = 3,
+		}, {
+			EquipAt = at(-PrizeButtons.SPREAD / 2, choice.ButtonsY),
+			ContinueAt = at(PrizeButtons.SPREAD / 2, choice.ButtonsY),
+			NoteAt = at(0, choice.NoteY),
+			Word = "AWESOME!",
+			Note = choice.Note,
+			Equip = function()
+				if not isAsking() then return end
+				choice.Equip()
+				leave()
+			end,
+			Continue = leave,
+		})
+	end
+
 	local made = create("Frame")({
 		Name = "Root",
 		BackgroundTransparency = 1,
@@ -126,10 +191,27 @@ function RevealScreen.Build(spec: TSpec, view: TView): TShown
 				ImageTransparency = 0.98,
 			})
 			else nil,
+		-- Under everything, so nothing behind hears a press while it waits; one beside the buttons is AWESOME!.
+		if choice
+			then create("TextButton")({
+				Name = "Catcher",
+				Size = UDim2.fromScale(1, 1),
+				BackgroundTransparency = 1,
+				AutoButtonColor = false,
+				Selectable = false,
+				Text = "",
+				ZIndex = 0,
+				Activated = function()
+					if isAsking() then leave() end
+				end,
+			})
+			else nil,
+		buttons,
 		Reveal.Build({
 			Clock = view.Clock,
 			OpenedAt = view.OpenedAt,
 			LeaveAt = spec.Lead,
+			HomeAt = homeAt,
 			Rarity = spec.Rarity,
 			Picture = spec.Picture,
 			White = spec.White,
@@ -161,7 +243,9 @@ function RevealScreen.Build(spec: TSpec, view: TView): TShown
 
 	return {
 		Root = made,
-		EndAt = times.EndAt,
+		EndAt = endAt,
+		IsAsking = isAsking,
+		Leave = leave,
 		AddSounds = function(score: uiSounds.TScore)
 			score.Add(spec.Lead, function()
 				uiSounds.Play("Throw")
@@ -169,15 +253,16 @@ function RevealScreen.Build(spec: TSpec, view: TView): TShown
 			score.Add(times.ArriveAt, function()
 				uiSounds.Reward(spec.Rarity)
 			end)
-			score.Add(times.EndAt, function()
+			score.Add(endAt, function()
 				uiSounds.Landed(spec.Material)
 			end)
 		end,
 	}
 end
 
--- Plays `spec` now on a ScreenGui at `displayOrder`, taken away after; then `onEnd`, as the prize lands.
-function RevealScreen.Play(spec: TSpec, displayOrder: number, onEnd: () -> ())
+-- Plays `spec` now on a ScreenGui at `displayOrder`, taken away after; then `onEnd`, as the prize lands. Returns what
+-- sends one with a Choice home unanswered: whatever it was won on has gone.
+function RevealScreen.Play(spec: TSpec, displayOrder: number, onEnd: () -> ()): () -> ()
 	local openedAt = UiClock.Now()
 	local score = uiSounds.NewScore()
 	local drawn: Instance
@@ -211,18 +296,36 @@ function RevealScreen.Play(spec: TSpec, displayOrder: number, onEnd: () -> ())
 		drawn.Parent = host or Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
 	end)
 
+	local choice = spec.Choice
+	local wasAsking = false
+	-- A keyboard's Enter is AWESOME!, as on a receipt; a pad's A presses the button it is on.
+	local keys = if choice
+		then UserInputService.InputBegan:Connect(function(input: InputObject, isTaken: boolean)
+			if isTaken or not shown.IsAsking() then return end
+			if input.KeyCode ~= Enum.KeyCode.Return and input.KeyCode ~= Enum.KeyCode.KeypadEnter then return end
+			shown.Leave()
+		end)
+		else nil
+
 	UiClock.Wake(function(now: number): boolean
 		local at = now - openedAt
 		score.Step(at)
-		if at < shown.EndAt then
+		if at < shown.EndAt() then
 			elapsed(at)
+			if choice and shown.IsAsking() ~= wasAsking then
+				wasAsking = not wasAsking
+				choice.OnAsking(wasAsking)
+			end
 			return true
 		end
+		if keys then keys:Disconnect() end
 		drawn:Destroy()
 		unmount()
 		onEnd()
 		return false
 	end)
+
+	return shown.Leave
 end
 
 return RevealScreen

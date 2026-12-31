@@ -4,9 +4,11 @@
 -- survivors are shoved away from the holder (EnemyMovementService.Push, TGun.Knockback). The slam (AxeCore.Kind) bursts
 -- where its head hits the floor ahead and runs a fissure on forward, each body taking SLAM_SCALE of it as the crack
 -- reaches it and shoved out of it. Every body a swing kills gives its holder AxeCore.Heal back (CharacterService.Heal),
--- HEAL_KILLS a swing at most. A swing keeps to where it was thrown from: a holder walking on does not drag it. The
--- clients draw the same arc, burst and fissure from the same feet and way (AxeController).
+-- HEAL_KILLS a swing at most. A sweep keeps to where it was thrown from (its slash is out at once); the slam goes with its
+-- holder until its head hits the floor (strikeStand). The clients draw the same arc, burst and fissure from the same
+-- feet and way (AxeController).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
 local jecs = require(ReplicatedStorage.Packages.jecs)
 local CharacterService = require(script.Parent.Parent.Parent.CharacterService)
 local EnemyMovementService = require(script.Parent.Parent.Parent.EnemyMovementService)
@@ -14,6 +16,7 @@ local AxeCore = require(ReplicatedStorage.GlobalShared.Core.AxeCore)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local EnemiesCore = require(ReplicatedStorage.Shared.Core.EnemiesCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
+local strikeStand = require(ServerScriptService.GlobalServer.Utils.strikeStand)
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local EnemyWorld = require(ReplicatedStorage.GlobalShared.ECS.Worlds.EnemyWorld)
@@ -41,6 +44,7 @@ type TSwing = {
 	IsCrit: boolean,
 	CastAt: number,
 	EndsAt: number,
+	IsLanded: boolean,
 	Struck: { [jecs.Entity<any>]: true },
 	Kills: number,
 }
@@ -75,6 +79,7 @@ function Chop.Cast(casterEntity: jecs.Entity<any>, gun: TData.TGun, origin: Vect
 		IsCrit = critRandom:NextNumber() < GunsCore.CritChance(gun),
 		CastAt = now,
 		EndsAt = now + (if kind == "Slam" then AxeCore.SlamEnd(gun) else AxeCore.SweepEnd(gun)),
+		IsLanded = kind ~= "Slam",
 		Struck = {},
 		Kills = 0,
 	}
@@ -177,7 +182,16 @@ function Chop.Step(now: number, _: number)
 	for index = #swings, 1, -1 do
 		local swing = swings[index]
 		local isLive = World:contains(swing.Caster)
-		if isLive then stepSwing(swing, now - swing.CastAt) end
+		if isLive then
+			local age = now - swing.CastAt
+			local isLanding = not swing.IsLanded and age >= AxeTune.SLAM_AFTER
+			local root = if isLanding then World:get(swing.Caster, Components.HumanoidRootPart) else nil
+			if root then
+				swing.Feet, swing.Way, swing.Origin = strikeStand(root, swing.Way)
+				swing.IsLanded = true
+			end
+			stepSwing(swing, age)
+		end
 		if isLive and now < swing.EndsAt then continue end
 		swings[index] = swings[#swings]
 		swings[#swings] = nil

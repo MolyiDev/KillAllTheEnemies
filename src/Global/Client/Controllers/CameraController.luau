@@ -15,13 +15,16 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local Conch = require(ReplicatedStorage.Packages.conch)
+local SettingsCore = require(ReplicatedStorage.GlobalShared.Core.SettingsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local GamepadController = require(script.Parent.GamepadController)
 local KeybindsController = require(script.Parent.KeybindsController)
 local Steer = require(script.Parent.AbilityController.Steer)
 local EKeybinds = require(ReplicatedStorage.Types.Enums.EKeybinds)
+local ESettings = require(ReplicatedStorage.Types.Enums.ESettings)
 local frameLabel = require(script.Parent.Parent.Utils.frameLabel)
+local viewPunch = require(script.Parent.Parent.Utils.viewPunch)
 local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
 
 local LocalPlayer = Players.LocalPlayer
@@ -47,6 +50,8 @@ local FREE_MIN_ZOOM = 0.5
 local FREE_MAX_ZOOM = 1000
 local naturalMinZoom = PLACE_MIN_ZOOM
 local naturalMaxZoom = PLACE_MAX_ZOOM
+
+local FIELD_OF_VIEW = SettingsCore.Sliders[ESettings.FieldOfView].Default
 
 local Tune = table.freeze({
 	-- The mouse still for this long, last seen this near the window's edge (px), is taken to have left the window.
@@ -178,6 +183,9 @@ CameraController.IsFacingAim = false
 CameraController.Tip = 0
 -- Scales every shake (0 turns them off), for the Reduce Camera Shake setting. A weapon's kick is not a shake: it stays.
 CameraController.ShakeMultiplier = 1
+-- The player's own field of view at rest, degrees (the Field Of View setting, SetBaseFov): what whoever writes it in a
+-- place (the match's TweensController, the lobby's range) starts from. A scene's shots keep their own.
+CameraController.BaseFov = FIELD_OF_VIEW
 -- The camera as framed, before the cosmetic layers: where the player is actually looking.
 CameraController.AimCFrame = CFrame.identity
 -- A gun is in the local player's living hands (WeaponController, each frame).
@@ -251,7 +259,7 @@ local pendingLookAt: Vector3? = nil
 -- A cutscene's camera (Script): it builds the whole camera each frame. The field of view the player had when it took
 -- over, to hand back at.
 local scripted: ((dt: number) -> (CFrame, number))? = nil
-local scriptedFov = 70
+local scriptedFov = FIELD_OF_VIEW
 -- Whether the script's scene keeps its own time (Script).
 local isScriptTimed = false
 -- Script(nil) asked this frame: carried out at the top of the next frame's step, never where it is asked. Asked after
@@ -284,17 +292,17 @@ local held = {
 	-- Yaw and pitch (radians).
 	Turn = Vector2.zero,
 	TurnVelocity = Vector2.zero,
-	Fov = 70,
+	Fov = FIELD_OF_VIEW,
 	FovVelocity = 0,
 	SwayClock = 0,
 	-- What was drawn last frame, before the layers: where a shot taken back mid-return starts from.
 	ShownEye = Vector3.zero,
 	ShownTurn = Vector2.zero,
-	ShownFov = 70,
+	ShownFov = FIELD_OF_VIEW,
 	SubjectOffset = Vector3.zero,
 	Zoom = 0,
 	ReturnLook = -Vector3.zAxis,
-	ReturnFov = 70,
+	ReturnFov = FIELD_OF_VIEW,
 }
 -- The player's own view as last drawn, and what it was framed on.
 local drawnCFrame = CFrame.identity
@@ -302,6 +310,8 @@ local drawnSubject = Vector3.zero
 -- The tip laid on the last frame: the PlayerModule turns its next view from the camera as it was drawn, so it is taken off again
 -- first, or a held tip adds up every frame and the view swings to the sky.
 local laidTip = 0
+-- And turned about the world's up (a melee blow's), taken off the same way.
+local laidTurn = 0
 
 -- One shake impulse that fades over `duration`. `roughness` runs backward to its name: SMALLER is faster.
 function CameraController.Shake(magnitude: number, roughness: number, duration: number, positionInfluence: Vector3?)
@@ -322,6 +332,16 @@ function CameraController.Shake(magnitude: number, roughness: number, duration: 
 		Arc = Vector3.new(-y * side, x * side, 0) * influence * (2 * Tune.SHAKE_SWING * Tune.SHAKE_ARC),
 		StartTime = accumulatedTime,
 	}
+end
+
+-- The Field Of View setting moved. What a scene or a held shot will hand back at moves with it, or a save that loads
+-- under one (a run's arrival) came in as a jump the moment it let go.
+function CameraController.SetBaseFov(degrees: number)
+	local change = degrees - CameraController.BaseFov
+	if change == 0 then return end
+	CameraController.BaseFov = degrees
+	scriptedFov += change
+	held.ReturnFov += change
 end
 
 -- The recoil spring's shape: `freq` (snappier return), `damp` (< 1 overshoots a little), and radians of roll per
@@ -631,6 +651,11 @@ local function seatFrame(view: TSeatView, framed: CFrame): CFrame
 	local clear = view.Clear
 	local distance = if clear then clear(point, back, view.Distance) else view.Distance
 	return turn + (point + back * distance)
+end
+
+-- `frame` turned `angle` about the world's up where it stands: a turn that comes off exactly, whatever else is laid on it.
+local function turnedAbout(frame: CFrame, angle: number): CFrame
+	return CFrame.new(frame.Position) * CFrame.Angles(0, angle, 0) * frame.Rotation
 end
 
 local function computeShakeOffset(): CFrame
@@ -1043,7 +1068,9 @@ local function update(frameDt: number)
 	local camera = Workspace.CurrentCamera
 	local step = scripted
 	if step then
-		laidTip = 0
+		laidTip, laidTurn = 0, 0
+		-- A shot's throw dies out under a scene, unseen.
+		viewPunch.Step(dt)
 		stepLock(dt, isFirstPersonZoom())
 		-- The pointer still follows its owners (a downed player spectating clicks REVIVE).
 		applyLock()
@@ -1061,6 +1088,7 @@ local function update(frameDt: number)
 
 	local found = camera.CFrame
 	local framed = if laidTip ~= 0 then found * CFrame.Angles(-laidTip, 0, 0) else found
+	if laidTurn ~= 0 then framed = turnedAbout(framed, -laidTurn) end
 	local releasing = pendingRelease
 	if releasing then
 		pendingRelease = nil
@@ -1109,7 +1137,14 @@ local function update(frameDt: number)
 	CameraController.AimCFrame = aimCFrame
 	faceAim(aimCFrame.LookVector, dt)
 
-	local render = aimCFrame
+	-- The tip goes on under every roll: over one it swings the look sideways too, which taking it off again (laidTip) would
+	-- leave in the player's own aim, a little more each frame.
+	local thrown, tipped, turned = viewPunch.Step(dt)
+	local tip = (CameraController.Tip + thrown) * CameraController.ShakeMultiplier
+	laidTip = tip
+	laidTurn = turned * CameraController.ShakeMultiplier
+	local render = if tip ~= 0 then aimCFrame * CFrame.Angles(tip, 0, 0) else aimCFrame
+	if laidTurn ~= 0 then render = turnedAbout(render, laidTurn) end
 	if firstPersonBlend > 0.001 then
 		render *= computeFirstPersonOffset(dt, firstPersonBlend, aimCFrame)
 	end
@@ -1122,10 +1157,8 @@ local function update(frameDt: number)
 		render *= computeShakeOffset()
 	end
 
-	local tip = CameraController.Tip * CameraController.ShakeMultiplier
-	laidTip = tip
-	if tip ~= 0 then
-		render *= CFrame.Angles(tip, 0, 0)
+	if tipped ~= 0 then
+		render *= CFrame.Angles(0, 0, tipped * CameraController.ShakeMultiplier)
 	end
 
 	-- A frame with nothing laid on is left as the PlayerModule framed it: no write to the Instance.

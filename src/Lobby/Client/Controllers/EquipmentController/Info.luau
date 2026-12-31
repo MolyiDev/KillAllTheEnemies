@@ -25,6 +25,7 @@ local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local TricksCore = require(ReplicatedStorage.GlobalShared.Core.TricksCore)
+local DailyRewardsCore = require(ReplicatedStorage.Shared.Core.DailyRewardsCore)
 local Parts = require(script.Parent.Parts)
 local panelTop = require(script.Parent.Parent.Parent.Utils.panelTop)
 local pageSpread = require(script.Parent.Parent.Parent.Utils.pageSpread)
@@ -497,9 +498,9 @@ local function help(
 	}
 end
 
--- Whether `piece` is sold: no boss drops it and a bundle gives it.
+-- Whether a press on `piece`'s slab leads to where it is got: a day of the daily rewards, or the bundle that sells it.
 local function isSold(piece: TData.TEquipment): boolean
-	return not piece.Drop and Parts.BundleOf(piece) ~= nil
+	return not piece.Drop and (DailyRewardsCore.DayOf(piece.Name) ~= nil or Parts.BundleOf(piece) ~= nil)
 end
 
 -- His slab's words for each state: EQUIP, EQUIPPED (UNEQUIP? under the hand), or for a piece not got who drops it or
@@ -592,6 +593,7 @@ local function slabWords(
 				if not current then return EIcons.Lock end
 				local drop = current.Drop
 				local source = if drop then ENEMIES[drop.Enemy] else nil
+				if DailyRewardsCore.DayOf(current.Name) then return EIcons.GiftBox end
 				if not source and Parts.BundleOf(current) then return EIcons.ShoppingBag end
 				if not source then return EIcons.Lock end
 				return if source.Boss then source.Boss.Icon else EIcons.MonsterHorde
@@ -613,6 +615,8 @@ local function slabWords(
 				Text = function()
 					local current = item()
 					if not current then return "" end
+					local day = DailyRewardsCore.DayOf(current.Name)
+					if day then return Translate.F("DAY {day}", { day = day }) end
 					local offer = Parts.BundleOf(current)
 					local source = EquipmentCore.SourceOf(current)
 					return source or (if offer then ShopCore.FullTitle(offer) else "LOCKED")
@@ -631,7 +635,8 @@ local function slab(state: Types.TEquipmentState, actions: Types.TEquipmentActio
 		local current = item()
 		return current ~= nil and Parts.IsOwned(state, current.Id, false)
 	end)
-	-- One only a bundle gives is sold on its slab: green, and a press shows the bundle's card.
+	-- One only a bundle gives is sold on its slab: green, and a press shows the bundle's card. A daily reward's is in their
+	-- pink, as a gun's is (WeaponsController), and a press shows its day.
 	local isOnSale = derive(function(): boolean
 		local current = item()
 		return current ~= nil and not isOwned() and isSold(current)
@@ -639,6 +644,7 @@ local function slab(state: Types.TEquipmentState, actions: Types.TEquipmentActio
 	local kind = derive(function(): string
 		local current = item()
 		if current and isOwned() and Parts.IsOff(current) then return "Off" end
+		if current and not isOwned() and DailyRewardsCore.DayOf(current.Name) then return "Pink" end
 		return if isOwned() or isOnSale() then "Go" else "Off"
 	end)
 	local hand = Hand.React("Operate", function(): boolean

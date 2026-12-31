@@ -8,17 +8,20 @@
 -- RangeService), on EyeBookCore's beats. In first person ViewmodelController draws it, as it draws a gun, posed from
 -- here (Pose: the book pushed out from the eye, eyeBookMotion.Drawn) and following the held book's pieces. The book's
 -- covers and leaves hang on Welds of their names (buildGunTool's book path): their C0s and the leaves' fade are written
--- here, on each client, for every book it sees.
+-- here, on each client, for every book it sees. A copy that only stands somewhere has its eye alive from Utils/shownBooks.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
+local GraphicsQualityController = require(script.Parent.GraphicsQualityController)
 local ViewmodelController = require(script.Parent.ViewmodelController)
 local WeaponController = require(script.Parent.WeaponController)
 local bodyFit = require(script.Parent.Parent.Utils.bodyFit)
+local bookEye = require(script.Parent.Parent.Utils.bookEye)
 local jointWrites = require(script.Parent.Parent.Utils.jointWrites)
+local shownBooks = require(script.Parent.Parent.Utils.shownBooks)
 local eyeBookFx = require(script.Parent.Parent.Utils.eyeBookFx)
 local eyeBookMotion = require(script.Parent.Parent.Utils.eyeBookMotion)
 local wornEquipment = require(script.Parent.Parent.Utils.wornEquipment)
@@ -63,6 +66,12 @@ local SOUND_GROUP = "Guns.EyeBook"
 -- A shut leaf's half lies along -X from the hinge; its outer half turns about the line half a leaf out.
 local LEAF_HALF = 0.72
 local HAND_END = CFrame.new(0, -1, 0)
+-- The pieces of the cover's eye (bookEye), which ride the front cover.
+local EYE_PIECES: { [string]: boolean } = {}
+for _, name in bookEye.PIECES do
+	EYE_PIECES[name] = true
+end
+local random = Random.new()
 
 -- A piece of the book on its Weld off the Handle. Its rest is at the tool's unit size (the tool is grown with the body
 -- that holds it, bodyFit), and written at the size it is now.
@@ -74,6 +83,8 @@ type TBook = {
 	-- The book as its holder has it (their passives on it): its hole's count and its reaches.
 	Gun: TData.TGun?,
 	State: eyeBookMotion.TState,
+	-- The living eye in its front cover.
+	Eye: bookEye.TState,
 	Pieces: { TPiece },
 	Leaves: { { In: TPiece, Out: TPiece } },
 	Shown: { number },
@@ -164,6 +175,7 @@ local function newBook(character: Model, tool: Tool, gun: TData.TGun?): TBook
 		Tool = tool,
 		Gun = gun,
 		State = eyeBookMotion.New(),
+		Eye = bookEye.New(random:NextInteger(1, 1e6)),
 		Pieces = pieces,
 		Leaves = leavesOf(pieces),
 		Shown = {},
@@ -203,10 +215,11 @@ end
 -- ================================================================ Posing
 
 -- Each piece's turn about the hinge in the book's space this frame (its weld's C0).
-local function pieceFrame(piece: TPiece, cover: number, turns: { [string]: CFrame }): CFrame
+local function pieceFrame(piece: TPiece, cover: number, turns: { [string]: CFrame }, eye: bookEye.TState): CFrame
 	local name = piece.Name
 	if name == "Front" then return CFrame.Angles(0, -cover, 0) * piece.Rest end
 	if name == "Back" then return CFrame.Angles(0, cover, 0) * piece.Rest end
+	if EYE_PIECES[name] then return CFrame.Angles(0, -cover, 0) * CFrame.new(bookEye.Offset(eye, name)) * piece.Rest end
 	local turn = turns[name]
 	return if turn then turn * piece.Rest else piece.Rest
 end
@@ -226,6 +239,11 @@ local function leafTurnsOf(book: TBook, into: { [string]: CFrame })
 end
 
 local leafTurns: { [string]: CFrame } = {}
+
+-- The front cover's frame in the world, for where a point of it is to its eye (as it was last drawn).
+local function coverFrame(book: TBook): CFrame
+	return book.Hinge * CFrame.Angles(0, -eyeBookMotion.Cover(book.State), 0)
+end
 
 -- The cover's eye and the pages' marks in the big one's colour, so a shut book shows its charge too.
 local function setTint(book: TBook, surfaces: { SurfaceAppearance }, share: number)
@@ -287,7 +305,7 @@ local function poseHeld(book: TBook, torsoFrame: CFrame, cover: number, isOwnVie
 	for _, piece in book.Pieces do
 		local weld = piece.Weld
 		if weld and piece.Name ~= "Spine" then
-			jointWrites.C0(weld, bodyFit.Sized(pieceFrame(piece, cover, leafTurns), grown))
+			jointWrites.C0(weld, bodyFit.Sized(pieceFrame(piece, cover, leafTurns, book.Eye), grown))
 		end
 	end
 	-- Transparency, not LocalTransparencyModifier: first person hides the held book by that.
@@ -342,6 +360,7 @@ local function voiceShutAndWake(book: TBook)
 	if state.ClapAt ~= book.ClapDrawn then
 		book.ClapDrawn = state.ClapAt
 		eyeBookFx.Shut(book.Hinge * eyeBookMotion.EDGE)
+		bookEye.Flinch(book.Eye)
 	end
 	if state.FlungAt ~= book.FlingDrawn then
 		book.FlingDrawn = state.FlungAt
@@ -360,6 +379,7 @@ end
 local function stepBook(book: TBook, dt: number)
 	local state = book.State
 	eyeBookMotion.Step(state, dt, true, share(book.Count, book.Gun))
+	bookEye.Step(book.Eye, dt)
 	local cover = eyeBookMotion.Cover(state)
 	table.clear(leafTurns)
 	leafTurnsOf(book, leafTurns)
@@ -416,6 +436,7 @@ local function render(dt: number)
 		stepBook(book, gameDt)
 	end
 	eyeBookFx.Step(gameDt)
+	shownBooks.Step(gameDt, GraphicsQualityController.Scale())
 end
 
 -- After the Animator: the arms on their hands and the book over the palm, through the tool's grip weld.
@@ -501,6 +522,7 @@ local function cast(gun: TData.TGun, shooter: Model, target: Vector3, count: num
 	book.Gun = gun
 	book.Count = count
 	book.IsQuietClose = false
+	bookEye.Attack(book.Eye, bookEye.Toward(coverFrame(book), target))
 	if EyeBookCore.IsHole(count, gun) then
 		eyeBookMotion.Throw(book.State)
 		eyeBookFx.Fill(book.Tool, book.CubeAt, 1, book.Pages)

@@ -20,4 +20,5 @@ return table.freeze({
 	MiniGoober = 23,
 	CrystalHeart = 24,
 	EggSac = 25,
+	WarHorn = 26,
 })

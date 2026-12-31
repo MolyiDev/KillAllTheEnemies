@@ -46,9 +46,6 @@ export type TBoard = {
 	FoundAt: Source<number>,
 	-- Seconds left on each period's clock, as of the last second's write.
 	SecondsLeft: Source<number>,
-	-- The donations board's heartbeat on DONATE, 0 at rest to 1 at a thump: written only while it beats, and only while
-	-- a player is near.
-	Beat: Source<number>,
 }
 
 export type TActions = {

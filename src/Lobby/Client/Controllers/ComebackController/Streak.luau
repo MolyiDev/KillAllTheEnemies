@@ -56,7 +56,7 @@ local function tile(open: () -> number, first: number, from: number, to: number,
 	local at = tileAt(first, day)
 	local dealtAt = Open.CARD + 0.1 + 0.025 * (slot + row)
 	local isToday = day == to
-	local gun = DailyRewardsCore.GunOf(day)
+	local top = DailyRewardsCore.TopOf(day)
 	local isPassed = day >= to and day < from
 	local opensAt = if isToday then LANDS else LANDS + Open.AGAIN + Open.AGAIN_STEP * (day - to)
 	local claimed = derive(function(): number
@@ -112,7 +112,7 @@ local function tile(open: () -> number, first: number, from: number, to: number,
 			end,
 			ZIndex = 4,
 		}),
-		Components.Picture(if gun then gun.Icon else Cards.PICTURES[slot], {
+		Components.Picture(if top then top.Icon else Cards.PICTURES[slot], {
 			Name = "Picture",
 			AnchorPoint = CENTRE,
 			Position = UDim2.new(1, -46, 0.5, 2),

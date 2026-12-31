@@ -64,6 +64,19 @@ export type TField = {
 	Heal: (player: Player, amount: number) -> (),
 	-- `player`'s blows deal `share` more for as long as it is set (0 takes it off): a trick's stack of damage.
 	Boost: (player: Player, share: number) -> (),
+	-- `player` attacks `share` faster for as long as it is set (0 takes it off).
+	Rate: (player: Player, share: number) -> (),
+	-- Every standing body whose middle is within `radius` (the grace already in) of `center` on its floor and not in `struck`
+	-- yet is shoved straight away from it, `shoveOf(its distance)` studs over its Mass, tossed up at `hop` studs a second over
+	-- its Mass, and goes in `struck` (never a boss).
+	Wave: (
+		wearer: TWearer,
+		center: Vector3,
+		radius: number,
+		shoveOf: (away: number) -> number,
+		hop: number,
+		struck: { [any]: any }
+	) -> (),
 }
 
 export type TTrick = {

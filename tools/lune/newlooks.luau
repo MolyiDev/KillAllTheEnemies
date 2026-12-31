@@ -1,8 +1,8 @@
 -- Headless check that nothing given is put on by itself, through the real EquipmentService: a crown, a bundle's cosmetic
 -- and a piece are only marked New and told of (Equipment.Unseen, before the Sync and Looks that hold them); a receipt's
 -- EQUIP puts them on, one leaderboard's prize in the place of another's, and nothing not owned; a crown lost and won back
--- stays off; what the classes screen has shown is new no more; a piece taken out, or replaced, takes its look off with
--- it. Run after changing what a grant, EQUIP, UNEQUIP or Seen does.
+-- stays off; the daily rewards' piece and ride go on by EQUIP too; what the classes screen has shown is new no more; a
+-- piece taken out, or replaced, takes its look off with it. Run after changing what a grant, EQUIP, UNEQUIP or Seen does.
 --   lune run tools/lune/newlooks.luau "$PWD"
 local process = require("@lune/process")
 
@@ -92,6 +92,12 @@ H.Stub(`{GLOBAL_SERVER}Network`, { Server = nothing, Client = nothing })
 
 local EquipmentCore = H.require("ReplicatedStorage/GlobalShared/Core/EquipmentCore")
 local EquipmentService = H.require(`{GLOBAL_SERVER}Services/EquipmentService`)
+local prizes = H.require(`{GLOBAL_SERVER}Utils/prizes`)
+H.Replace(
+	"ReplicatedStorage/Shared/Core/DailyRewardsCore",
+	`{process.args[1]}/src/Lobby/Shared/Core/DailyRewardsCore.luau`
+)
+local DailyRewardsCore = H.require("ReplicatedStorage/Shared/Core/DailyRewardsCore")
 local PLAYER = { UserId = 1, Parent = true, Name = "Player" }
 local HOLD = 24 * 60 * 60
 
@@ -222,6 +228,20 @@ check(
 	not isDrawn("Queen's Fangs") and current.Equipment.Equipped.Head == "Rex Skull",
 	"taken back undrawn: the slot stays"
 )
+
+print("A day's prize")
+for day = 1, DailyRewardsCore.DAYS do
+	local top = DailyRewardsCore.TopOf(day)
+	if not top or top.Kind == "Gun" then continue end
+	start()
+	prizes.Grant(current, DailyRewardsCore.REWARDS[day])
+	check(
+		DailyRewardsCore.HasTop(current, day) and not isDrawn(top.Name),
+		`day {day}'s {top.Name} is given, not put on`
+	)
+	asks.PutOn(PLAYER, { look(top.Name).Id })
+	check(isDrawn(top.Name) and current.Equipment.New == nil, "EQUIP puts it on, new no more")
+end
 
 print("A save from before")
 start({

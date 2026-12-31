@@ -15,6 +15,7 @@ local GunPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Gu
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local fxBudget = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fxBudget)
 local houseFire = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.houseFire)
+local shownBooks = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.shownBooks)
 local voxels = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.voxels)
 local backGunModel = require(script.Parent.Parent.Parent.Utils.backGunModel)
 local TData = require(ReplicatedStorage.Types.TData)
@@ -445,6 +446,7 @@ function Cocoon.Fill(cocoon: TCocoon, gun: TData.TGun?, isOwned: boolean, isGone
 	handle.Anchored = true
 	model.Parent = cocoon.Model
 	cocoon.Gun, cocoon.GunHandle = model, handle
+	if gun.Hold == "Book" then shownBooks.Track(model) end
 	cocoon.GunBase, cocoon.GunScale = model:GetScale(), 1
 	cocoon.GunTurn, cocoon.GunMiddle = poseOf(model, handle, gun)
 end

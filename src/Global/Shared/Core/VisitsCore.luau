@@ -51,6 +51,7 @@ VisitsCore.SCREENS = table.freeze({
 	"Orders",
 	"LevelRewards",
 	"Daily",
+	"DailyPrize",
 	"Codes",
 	"FreeRewards",
 	"Mutation",
@@ -82,6 +83,8 @@ VisitsCore.Limits = table.freeze({
 	MAX_LINES = 60,
 	KEPT_FIRST = 15,
 	LINE_CHARS = 80,
+	-- A stay's frame rates: some 60 waves, the newest.
+	FPS_CHARS = 400,
 	-- A stay begun within this of the last one's end, by a player sent on, is the same visit.
 	GAP_SECONDS = 180,
 })
@@ -155,6 +158,19 @@ function VisitsCore.Add(stay: TStay, seconds: number, text: string): number
 	return #log
 end
 
+-- `rates` (TStay.Fps) with wave `wave` of a run played at `fps`, the oldest let go once it is full. A wave no later than
+-- the last one there is another run's.
+function VisitsCore.AddFps(rates: string?, wave: number, fps: number): string
+	local one = `{wave}:{math.floor(fps + 0.5)}`
+	if not rates then return one end
+	local last = tonumber(string.match(rates, "(%d+):%d+$")) or 0
+	local text = `{rates}{if wave <= last then " / " else " "}{one}`
+	local over = #text - VisitsCore.Limits.FPS_CHARS
+	if over <= 0 then return text end
+	-- Whole waves go, never half a number.
+	return string.sub(text, (string.find(text, " %d", over) or 0) + 1)
+end
+
 -- Whether `stay` goes on with the visit `before` was part of.
 function VisitsCore.IsSameVisit(before: TStay, stay: TStay): boolean
 	return before.End == "SentOn" and stay.At - (before.At + before.Seconds) <= VisitsCore.Limits.GAP_SECONDS
@@ -210,6 +226,7 @@ function VisitsCore.Describe(stays: { TStay }, count: number, now: number): stri
 			end
 			table.insert(out, `    {text}`)
 		end
+		if stay.Fps then table.insert(out, `    FPS by wave: {stay.Fps}`) end
 		table.insert(
 			out,
 			`    -> {stay.End or "still there, or the server crashed"}{if stay.Last then `: {stay.Last}` else ""}`

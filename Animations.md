@@ -3886,7 +3886,8 @@ and up, in wing lengths, a frame a line; `dragon_rows.json`). What the numbers s
 - **It is the ARM that goes forward.** Shoulder to wrist starts 43 degrees over level, out and 7 back, and is thrown to
   44 UNDER level and 48 forward of the body's side. Ours at its foot stood level, 22 degrees BACK (`dragon/fit.py`
   prints both).
-- **The downstroke is a third of the beat** (8 frames of 25), not the Gargoyle's 0.45: a power hover.
+- **The downstroke is a third of the beat** (8 frames of 25), not the Gargoyle's 0.45: a power hover. (Wrong, measured again on 2026-12-31: **10 frames of 21, 48%**. The third came from joining
+  this stroke to the slower recovery of the beat before; `Assets/references/dragon/MOTION.md` 1. The chest's clips were built on the third and passed so.)
 - **The hand lags, then whips**: still over the arm while the arm is already level, under and inward as the arm stops,
   so the two wingtips all but meet low in front of the body 3 frames after the arm's foot (0.1 of a wing out, 0.5
   forward, 0.7 down); folded under as the arm rises, opened only near the top.
@@ -4581,4 +4582,161 @@ What was strange, and what mends it:
 - **Hips and chest turn together** (`HIPS`, `PELVIS`), 50 degrees at most and as near square as the arms allow; upright (5 ahead), no tilt, head level; feet a shoulder apart, the left a little ahead, knees soft.
 - **The lean goes the way the body aims, never the way the chest is turned** (`poses.chest_at`): leaned about its own turned axis, a runner tips to one side. Plain from behind, invisible from the right.
 - **Both elbows hang below their shoulders**; the front arm may go straighter than the other (`REACH`: 1.54 against 1.47), or the hand slides back onto the magazine.
+- **"Touches" is every point of the fist's top under the gun, on the drawn meshes, never the nearest corner of a box** (sent back with a picture: a gap under the handguard while the check said 0.07 in). A fist under a gun sinks 0.05 to 0.28 into it, and an arm that crosses a gun from the side ends PAST it (0.26 beyond the middle), or half the hand is in the air beside it. The magazine stays out of the fist, a foregrip goes whole inside it. `hands/contact.py` measures it standing and moving; `hands/tests/zoom.mjs` shows it as close as the user looks.
+- **Of several fits, take the pair (aimed, lowered) whose elbows turn least a frame on the way between** (`like_first.jump`): the AK-47's right elbow went from 12 degrees a frame to 3.
 - **Look from behind first, standing AND running** (`hands/tests/moving.mjs`): it is the view a player has of the others and of themselves, and every fault here was seen only there. `tests/sheet.mjs` has all weapons from six sides.
+
+## 88. The giants of the pool: a body that does what its hands do, loose hands, recoil, a grab, a hand that dies (2026-12-29, 32 films in five rounds, all "GOOD"; filmed in ror, not in `src`, not played)
+
+The Crystal, Molten and Shattered Giant's attacks, entrances and deaths (PlanDeep.md). Clips in `Assets/models/Bosses/{CoreGiant,MoltenGiant,ShatteredGiant}/moves/v6` and `v7`, the four makers' notes in
+`Assets/effects/core/style/{moves,molten,scenes,shattered}/REPORT.md`, the user's words round by round in `style/BRIEF.md`. The Core waits for its paint.
+
+### What was sent back, and the rule it left
+
+| Said | The cause | The rule |
+| --- | --- | --- |
+| "too still when doing things with its hands", "He has no reaction" | loose hands on clips of their own, the body in its Idle | **The body does what the hands do**: he looks at the hand, winds up the other way, takes the shock as it lands, comes back. Hands that float are still HIS |
+| "It doesn't have any type of recoil ... he doesn't seem affected by the incredible force he is taking out of its body" | one pose held while the ray burned | **A force that leaves him pushes him**: brace, shove, strain for as long as it lasts, give way as it stops |
+| "Too much movement and it doesn't even read as recoil because he keeps going back and forward, up and down" | the next try: a kick, a return, three beats | **A push goes ONE way.** Set once, shoved back, slid slowly further, one fall forward: no turn back while it burns (`v7/work/oneway.py` counts them) |
+| "I Think he leans too much and goes too much down" | every gesture at full size on every move | One idea a move, and small: half the lean and about a quarter of the sink were right. His head never leaves the picture |
+| "He did the animation of 'taken the blow' even before the blow has reached" | the reaction began at the server's word, the light was still on its way | **The first frame that moves is the frame of contact**, or two after |
+| "when the crystal breaks, he stays completely still" | the wait for that blow was a held pose | A wait is part of the clip: he strains on and looks at what is coming |
+| "The hand goes inside the body" | the hand's place chosen without his stones | Measured with the real meshes, every frame: 0 where it is seen, 0.5 studs where a touch is meant to press. Fingers close ROUND a thing |
+| "He goes like too still when the camera goes close to its face" | a held pose in the dark | A face in a close-up always moves (breath, jaw, a slow turn), and the eyes light ON a move of the head |
+| "too slow, like he cannot even move ... It should charge the roar while pulling the arms up" | arms up, slam, a pause of 2 s, then the roar | The roar is charged by the move before it: 1.2 s from the raise to the open mouth |
+| "it moves like too linearly", "the chest does a little pump in the middle that looks goofy", "'charge' is just the arms going up and down" | a charge made of several gestures | **A charge is one slow opening** that begins to shake and grows until everything snaps to the middle. The way into the pose is fast, goes past it and settles. The pump was a hand brushing his chest |
+| "The movements of the hands should not be that slow" | his end, hands cupping the core slowly | Hands in a panic are fast. One is slapped on, then the other, each is forced off, beat by beat |
+| "His hands slide in" | one even speed, fingers in one pose | **A grab**: thrown wide with the fingers spread, a stop, a whip in on a curve with the wrist first, fastest as it lands, the two hands a few frames apart, fingers shut one after another, a little past and back |
+| "it looks like it went up and levitate, also it landed too robotic instead of 'losing control'" | claws 1 stud in the floor, then 1 over it, fingers arched to the end | The last part of this section |
+| "It looks a little strange how the crystal slides into the hand because the hand couldn't reach it" | a thing taken from where the arm cannot go | The hand truly reaches: 0.1 studs between grip and thing from the grab to the throw, the body turning and leaning for it |
+| "The snap from the 'drink' animation to the 'idle' is too sudden" | a big change of pose left to a blend | A way back that big is a move of its own (he lifts his mouth, straightens, sets his hands). Bar at a hand-over: 12 degrees or 2 studs a frame over what the clip does |
+
+**Both ends of the scale were sent back in turn** (too still, then too much; frozen, then swinging). After a "too little", aim at half of what the first idea asks.
+
+### How a body acts with loose hands (`shatteredBody`, `shatteredGestures`)
+
+- A layer in code over whatever clip he is in, a part for each hand by the clip that hand is in. The big gestures are keyed; where he looks and leans is where the hand truly IS, so it holds for any target.
+- **Every stone on a spring of its own** (`springStep`), the chest first and the far ones last; a blow's shock runs outward through him at 190 studs a second and fades with distance. He never moves as one block.
+- The weak spot goes half as far as the rest and never over 4 studs off its place: a shot at it is tested where it hangs. Off in a scene, faded out in 0.35 s as he dies.
+
+### Traps
+
+- **Half of the slide was not the clip.** `GiantHands` blended a hand from wherever it was for up to 1.5 s, past the grab at 1.2: a new clip alone would have been smeared the same way. Before a clip is made again, find how long the way INTO it lasts. (Now 0.72 s at most into the Lock: up first, then over, turned last.)
+- **A hand drawn away from where the server has it** cannot be shot. The rip's and the collapse's had to be patched on the server too (`ShatteredGiant/patches/3` and `4`); the Lock's way in is still about a second off, left so.
+- **In a scene the fight's angle must be let go of** (`giantEnding.Stage()`): his loose hands stood 30 degrees off the body in his end.
+- **The wait before a blow and its effect are cleaned up together**: `deepSweep`'s Clear put out the ball in his chest too, and he froze in the dark. A clean-up puts out its own things only.
+
+### A hand that dies on the floor (`ShatteredGiant/moves/v6/lasthand.py`, in film seconds)
+
+- **Contact is solved from the meshes against the floor really under each claw**, never posed by eye, and a table of heights is printed from the FILM's record (`v6/work/heights_film.py`): each claw, each finger stone, palm, wrist. **Tips and palm at 0 were not enough**: with the knuckles up it still read as standing on its claws, which is the "levitates" again. Every finger stone but one bent finger's lies on the floor.
+- **What it lies on must not leave**: two platforms under the palm and before the claws sank as it lay there. They break earlier, as his head lands (and the server moves whoever stands on them).
+- The order that reads as losing control: the claws bite one by one (10.4 to 10.9) and stay where they bit; two heaves drag the palm up low, the first slips (no leap: nothing threw it); it holds itself up, trembling; the outer finger skids and the whole hand tips to ONE side, away from his head (12.3); half caught; the next goes, it rolls and slaps flat (12.8) with one bounce of 0.3; the rest give one after another; one twitch; still, and only then does his eye go out.
+- **Fall sideways in the picture**, never away from the lens: the first try fell behind its own fingers, and the outline did not change.
+
+### How to work
+
+- **A rough before a final**: the new move alone, small, a few seconds, and the body cropped alone with no hands and no effects. "Would I know what his hands are doing from his body only?" Rounds 1 to 3 went to finals at once and cost the most.
+- A fault the user names once is looked for in every other film of the family before the next showing.
+- Numbers beside the frames: speed of each hand frame by frame (old in grey, new over it), turns back along the push, lean and sink in degrees and studs, depth of hand in body (`moves/inside.py`), the head in the picture (`checks/`), loudness each half second against the film before.
+
+**The last giant (The Core, 2026-12-30, films not yet judged): a body whose core is its face looks at the PLAYER, not at the mark.** Turned to the place a blow lands, he stood edge-on for the whole hunt: whoever is hunted has left it. The drawn wheel turns after them (`overlay_core`, `shatteredBody.stepWheel`), his Root does not. And stones that hang after a burst go on tumbling and drifting: three seconds of them held still was a stopped film.
+
+### Round 7 (2026-12-30): all 42 of the giants' films approved (the last three made again, `style/r6/BRIEF7.md`; not in `src`)
+
+- **Law 6: no part of a body goes through another part of it, nor lies over its face from the lens.** Sent back: head halves that sank into the closing chest and climbed out through it (The Core's end), claws across a face (the
+  Molten Giant's end). Measured on the film's record with the real triangles, against the depth of the rest pose: `style/r6/checks/others.py`. A body that builds itself: each stone round the others at its own height, the skull last, from above.
+- **A lens that comes in on a face needs a face that does something**: a pushed-in, frozen face was sent back. One idea (the half skull grinds home, he finds us, a breath that is the wind-up of the roar), not a sway.
+- **No cut where one move of the lens will do**, above all in the first seconds of an entrance.
+- **A boss is filmed from low and close** ("too much sky in the shot ... make the camera be more down ... to magnify the size of the boss"): the eye 2 to 3 studs over the lava, 20 studs before his chest, his top at 2 to 8% down the open
+  picture; lower alone, from the old distance, changed almost nothing. `style/r6/rise/face/low.py` works the aim out from where his highest stone is.
+
+### Round 6 (2026-12-30): five laws for heavy things, from what the user said of The Core (33 films made again, `style/r6/BRIEF.md`; judged: Round 7 above, not in `src`)
+
+The tumbling just above was the WRONG answer ("if something is moving and then loses connection then the force should go on in the direction that was going because there is no force to stop it"). What replaced it:
+
+1. **Nothing loses its force by itself.** One push, then gravity alone, one number for a whole scene, and it lands with that speed. A blast that wants to be looked at slows TIME for all of it (full speed for the first 0.17 s, then 0.42 for 0.3 s, back over 0.9 s); under about 0.4 it reads as hanging again. A cut-off hand falls out of the very move it was in.
+2. **Falls are simulated, not keyed**: small rigid solvers on the real meshes, lava as a thick liquid, baked into the clip (`ShatteredGiant/moves/v9`). A stone that lands on another tips off at once or stays: nothing perches, waits, then goes.
+3. **No even speed on a straight line** (`GiantHands`): wind-up the other way, a curve, own fastest moment, claws first, the two hands some frames apart, past the place and back. A dive went from 0.96 to 1.00 straight to 0.60 to 0.73.
+4. **A drawn hand that winds up longer outlives its hitbox** (0.23 to 0.5 s): the server's hand has to leave with it (`patches/7-hitbox-leaves-with-the-hand.patch`, goes in TOGETHER with the new hands).
+5. **A scene opens from the player's own lens** (`giantLens` Glide), no cut; what gathers is what then bursts. With the cut gone, the crowd is seen leaving: it goes under during the glide (`style/r6/rise/patches/`).
+
+- **`style/r6/checks/motion.py <film>`** finds even straight ways, dead stops, hangs, jumps, perching and unanswered lava in a film's record. The recorder leaves out keys that lie on a line: read between two keys, never hold the first. A thing half in the floor is told as "hanging": look before mending.
+- **The film's lens is part of the work**: from high up, gold stones over bright lava could not be read at all; low, against the dark, the same clip was good at once.
+
+## 89. A melee swing's way home, and the arm that does the swing (the Knight Sword, the Mace, the Spear; 2026-12-29 and 30, seven rounds in films, in the game since)
+
+`Assets/effects/melee/` (`shared/meleeMotion.luau` the engine, `check.sh` its numbers, `BRIEF.md`); the hold itself is Viewmodel.md 29.
+
+- **"From point a to point b, then from point b to c linearly" is every part reaching every key at the same instant.** After the blow a key is only where it is HEADING: each part follows on a spring of its own speed (the arm first, the weapon's turn last) and none is arrived at. Then take keys OUT: one gather and the rest, far apart.
+- **The next press takes the pose and the speed it has**, never the rest pose: a held trigger is one figure. A spring that tightens at the press does it over 0.14 s, or the press itself is a jerk.
+- **Getting a heavy thing up again is one eased lift, and it ends at the hold's height** (the Mace, sent back twice for this). Slow to start, the arm first and the head trailing. A lift that goes higher than the hold rises and drops back when the trigger is let go: a stop. A drag, then a rise, then a new haul: three moves, a robot.
+- **It leaves the floor soon**: the hit-stop is the pause. A lift eased in from nothing after it kept the mace dead for a third of a second.
+- **The hands carry the weapon across the whole view, and out of it** (sent back again on 2026-12-30: "rotating too much the actual weapon instead of being the hands that move the actual weapon ... it needs a reason to move like that"). All eight melees of Rivals do it
+  (`references/Rivals120FovMelee.mp4`, every frame): press, the fists leave the view on one side in 2 to 4 frames, cross it in 6 to 8 with the arms reached out ahead and the weapon near one angle to the forearm, and leave on the other side, where they stay 0.3 to 0.6 s; the next swing comes
+  from there. A one-handed slam goes out of the top and out of the bottom. Made by turning the CHEST, which takes both shoulders and the forearm round (`meleeMotion.Carried`), the wrist only trailing a little; a swing keyed as a palm and a weapon's angle turns the weapon in a still fist.
+- **The arm turns, the weapon follows**: measure both (the mace once turned 117 degrees on 26 of arm). **No film is shown while `check.sh` has the weapon turning over twice what the arm does in first person, or, in a swing, the fist going under 3 studs (a stab: 2.5).** A stab is both arms going out into the picture with the shaft on the crosshair; a shaft sliding with no hands in view is a stick moving by itself.
+- **The Double Axe by the same method** (2026-12-30, `axeMotion`'s `VIEW_KEYS`): the arms reach out ahead at the blow (the fists 4.2 studs off), so the axe crosses small and far off under the crosshair, and that is what makes the swing long; the chest turns 26 to 52 degrees and takes the shoulders;
+  the axe is out of the view for about 0.2 s between two cuts, and the next comes from there. Its slam lifts the fists no higher than an arm of a common length can with its cut end under the view (0.9 studs over the eye), and the AXE goes on over the head by tipping back to 126 degrees.
+- **Measure a reference by what it COVERS, frame by frame** (`Assets/effects/axe/cover.py` for ours, a mask on their film): Rivals' heavy axe is 18% of the view held and 4 to 14% in a cut. It says where we differ (ours stood over the middle), never how thick our arms are.
+- **A slash lays the blade over and sweeps it round in front, its point at the enemies halfway.** Kept from pointing at them, it stood up in the sky and only went left to right.
+- **A check that says 0 stops is not the user's eye**: two rounds passed it and were still "robotic". Real speed first, then slowed, then the numbers.
+
+## 90. A dragon as a player's body, and the tail a player wears: a controller of planted feet, and a mind that is calm (2026-12-31, films; the user: "I Like the movement, its very good"; not in `src`, not seen in Studio)
+
+`Assets/models/Abilities/Dragon/anim/`: `steer.py` is the controller, a frame at a time, from what the player gives (stick, look, fire, fly) to a pose; `dragon_clips.py` the clips (`clips/`), `clip_kit.py` the rig, `tail_calm.py` the worn tail,
+`touches.py` and `dragon_clips.py measure` the checks. What passed is frozen in `versions/passed/`, films in `preview/steer/` (`match.mp4` is all of it from the player's camera). The living animals behind it: `Assets/references/dragon/MOTION.md`.
+
+### What was sent back, and the rule it left
+
+| Said | The cause | The rule |
+| --- | --- | --- |
+| "On the walk the feet go through each other" | the hind foot came down in the very place the hand of its side still stood: 0.00 studs, twice a stride. The check had only looked at feet against the body | **Every foot against every other foot, claws included, every frame.** The hind foot lands BEHIND the hand's print; no foot is lifted over another. Now 0.80 at the least, in the check for good |
+| "It's good how it is now, but it has some drastic movements. I take the dragon as an intelligent being" | two lashes of the worn tail, 164 and 171 degrees a second, on the Gargoyle's quick springs | **No lash, no twitch, no crack, in any state.** An intelligent creature's tail answers its body and nothing else. The beast's own head and tail lost their trembles the same day |
+| "he should turn slowly and it should be animated, not a slide" | a walk clip on a body that is turned | **A turn is steps.** No clip can hold it: the feet are planned, and the body goes over them |
+
+### How it turns
+
+- **Head first, tail last.** The face moves 0.07 to 0.10 s after the mouse and is on the player's line at 0.53 s (90 degrees), then the neck, the shoulders, the feet, the hips; the body is there at 2.07 s, the last foot down at 2.47, the tail after it. The answer is at once though the body is slow.
+- **The neck alone looks up to 38 degrees aside; past that the body comes.** It reaches 74, so the breath covers the side long before the body faces it: the neck aims the fire, the body catches up.
+- **A planted foot stays where it is in the world** (slip 0.000 studs, swivel 0 degrees), and each has a clock of its own. It is set down where the body WILL be in the middle of its stand. The outer hand crosses 1.2 studs ahead of the inner, which then opens: the bear's way. It turns about its hips (2.3 studs behind its middle), not its middle.
+- **Speeds, degrees a second**: 56 on the spot (the bear's 55 to 90, the elephant's 12 to 14), 38 walking, 36 running, 46 flying. For more than 100 degrees from the spot the body throws itself in, up to 84: a 180 took 3.8 s, too long with a crowd behind, now 2.66 s from when the body starts.
+- **It brakes before a sharp turn.** It goes only the way it faces, so the stick's angle off its nose takes the pace away: 18 studs a second down to a walk, round, and off again. A stick straight back: it stops and turns on the spot.
+- **In flight** (48 studs a second, 10 up) it banks up to 30 degrees, the inner wing working less, the head first. The breath is code over the clip: its aim comes up 36 degrees over 0.55 s, so the fire's road starts under it.
+- **Run 18, walk 8.** The run is 13.7 studs a stride in 0.76 s: longer strides before faster legs. On short arms the first run, a bound with the hind feet landing by the hands, put feet through hands; a gallop (hand, hand, gathered in the air, hind, hind) did not.
+
+### The worn tail (`CALM` in `tail_calm.py`)
+
+Springs root to tip 5.2 to 3.4 radians a second with damping 1, a joint held to 14 to 30 degrees a second and 90 a second squared. Standing: one long S of 2.2 to 10 degrees in 7.5 s, each length 0.62 radians after the one before. A turn: 6 to 12.5 degrees the other way.
+On the Gargoyle's code the joints went at 60 to 285 degrees a second by state; here at 5 to 15. The same chain can drive it with its kill snap and quick springs off.
+
+### The numbers that passed
+
+Fourteen scripted cases, then a player's input changed at random every 0.3 to 1.5 s, ten times 60 s: 36,010 frames, each one looked at. "Passed" is what the user saw; "now" is after the last touches.
+
+| Worst of all random frames | Passed | Now |
+| --- | --- | --- |
+| Hand or foot in the body (studs) | 0.56 | 0.27; over 0.10 on 77 frames (were 296) |
+| Wing in the body | 0.60 | 0.26; over 0.25 on 1 frame (were 39) |
+| Under the floor (an elbow in a deep crouch) | 0.41 | 0.28; over 0.15 on 27 frames (were 56) |
+| Two feet | 0.003: they touch, never overlap | the same |
+| Planted foot's slip | 0.017, one frame of a landing | the same |
+
+- **The sharpest joints** (change of speed, degrees a frame): turning 6 to 8, running 12 to 13, landing 17 to 28 (the `Crash` clip alone 29.9).
+- **A last touch goes on the pose, never in the controller** (`Dragon.tidy`): a push inside the planner moves every footfall after it. On the pose alone, 2,440 of the 36,010 frames differ by over half a degree and every state, pace and footfall is the same number. The hand is led round from its OWN curve 6 frames ahead, on a spring: a push that starts at the touch was a snap of 30 degrees a frame.
+- **A small dip is better than a snap**: an elbow turned out quickly enough to miss the floor whole went from 8 to 25 degrees a frame.
+
+### How the game would run it (`GAME`, the end of `steer.py`)
+
+- **Clips**: TakeOff, Fly, Crash, and Roar and Idle for shows. Walking, running and turning are code.
+- **Sent** ten times a second: place, facing, stick, look, fire, in the air or not, and when a state began. Never a foot. Each client plans the feet itself and is drawn towards the sent place: 0.03 studs off as a rule, 1.3 at the worst; on the inputs alone it drifts up to 14.
+- **Written**: 47 bones a frame, 31 with the wings laid. About 0.02 ms a dragon on this PC by a stand-in in lune that does as much arithmetic, before `tidy`: not a port, not measured in Roblox or on a phone.
+
+### Before the next big creature is shown
+
+1. Feet against feet, feet against body, wings and elbows, floor: every frame (`touches.py see`). **Every fourth frame, as first measured, read 0.41 where it was 0.49.**
+2. A minute of random input, several times over, and a table that says WHICH run and second: a wing was 0.04 deep on the ground in every scripted case, and 0.60 in random play.
+3. Slip and swivel of a planted foot 0; the head's lag to a sudden 90 and 180 in seconds.
+4. Every joint's change of speed beside the approved clips' own.
+5. Tail and head: is anything quicker than a thinking animal would do it?
+6. A rough of the 90 and the walking S first, from the side, above and the player's camera, an arrow on the floor for the stick and one for the look. Then the whole.
+7. After it is passed: freeze it, and lay each later change against it joint by joint (`touches.py against versions/passed`).

@@ -39,6 +39,10 @@ export type TSeatPose = {
 	RightHand: Vector3,
 	LeftHand: Vector3,
 	HandUp: Vector3,
+	-- Where each empty arm goes instead (1 the right, 2 the left, in the torso's space), for a ride that lays them whole.
+	Arms: { CFrame }?,
+	-- The ride's name in first person's own view of it (ownRide).
+	Ride: string?,
 }
 
 -- A scene's acting over a body's hold (BodyPoseController.Act): its left arm off the gun, turned `Turn` about its
@@ -49,6 +53,12 @@ export type TAct = { Turn: CFrame, Share: number, Want: CFrame?, Look: Vector3? 
 -- the head's turn (+ to the left), where the left palm is (the torso's space, at an avatar's own size) and how much of that
 -- arm is the drink's (0 to 1).
 export type TDrink = { Head: number, Turn: number, Chest: number, Palm: Vector3, Share: number }
+
+-- A swing that is a stance: the hips slid across (studs, + right), each leg part's frame from the holder's feet (right, left; -Z
+-- ahead; only while they stand still), the head's own turn against the chest.
+-- `Stance`: how much of its twist is only how the thing is held (radians): the legs do not turn with that.
+-- `IsLevel`: what it holds stands on the floor (the Lawn Mower, the Jackhammer): the walk's lean goes, or it is tipped into it.
+export type TSwingMore = { Sway: number?, Legs: { CFrame }?, Head: CFrame?, IsLevel: boolean?, Stance: number? }
 
 export type TRig = {
 	Model: Model,
@@ -128,11 +138,22 @@ export type TRig = {
 	RoarRear: number,
 	RoarYaw: number,
 	RoarRoll: number,
-	-- A swing its held tool's own code adds this frame (BodyPoseController.SwingOf): the torso's twist (+ to the left)
+	-- A swing its held tool's own code adds this frame (BodyPoseController.AddSwing): the torso's twist (+ to the left)
 	-- and the chest's lean (+ back), both radians, and how far the torso sinks over the legs (studs).
 	SwingTwist: number,
+	-- The whole body turned over its feet (radians, + left), legs and head with it.
+	SwingSpin: number,
+	-- What a fighter's stance adds (a boxer's: the Boxing Gloves), nil for the rest.
+	SwingMore: TSwingMore?,
 	SwingChest: number,
 	SwingDrop: number,
+	-- And for a plain melee weapon: the chest tilted onto its left side (radians), the whole body stepped ahead (studs) with
+	-- its right leg this much ahead and the left as much behind (radians), felt only by a body that stands.
+	SwingTilt: number,
+	SwingLunge: number,
+	SwingStride: number,
+	-- How still it stands (0 walking to 1).
+	SwingStill: number,
 	-- What its worn pieces have the head do this frame (BodyPoseController.HeadOf): a point it turns toward (nil: none)
 	-- and how much (0 to 1), and a nod (radians, + up), all on top of the aim.
 	HeadPoint: Vector3?,
@@ -168,6 +189,10 @@ export type TRig = {
 	-- rest of what its seat has it do this frame (nil: no seat).
 	SeatFrame: CFrame,
 	SeatPose: TSeatPose?,
+	-- The local player's own legs as their first person moves them on a ride (ownRide.Legs, at the body's size): in the root's
+	-- space, nil for not at all, and how far each is swung out about its hip (radians).
+	OwnLegs: CFrame?,
+	OwnSpread: number?,
 	-- Its glide (BodyPoseController.Glide: a Lich's, a Gargoyle's on wings), made the first time one is asked for (again
 	-- for the other kind), and whether it holds a Tool this frame (empty hands' arms are the glide's or the
 	-- stampede's).

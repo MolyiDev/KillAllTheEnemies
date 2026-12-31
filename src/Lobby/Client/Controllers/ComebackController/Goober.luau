@@ -280,7 +280,7 @@ function ComebackGoober.Build(spec: {
 				Position = UDim2.new(0, 8, 0.5, 0),
 				ZIndex = 1,
 			}),
-			Components.Panel({ Stroke = CYAN, Glow = CYAN, GlowTransparency = 0.75 }, {
+			Components.Panel({ Stroke = CYAN, Glow = CYAN, GlowTransparency = 0.75, HasInsetLine = false }, {
 				Name = "Bubble",
 				Size = UDim2.fromScale(1, 1),
 				ZIndex = 2,

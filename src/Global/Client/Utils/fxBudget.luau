@@ -1,10 +1,13 @@
 -- Every burst of particles goes through Emit, so the screen's particles cost what this client can draw rather than what
 -- four players and a crowd ask for: the count is scaled by the graphics tier, thinned with distance from the camera's
 -- focus (none behind the camera or past the cull), and spent from one estimate of the burst particles alive, past
--- which a burst is thinned, never dropped. Emitters with a Rate do not pass through here. Ground warnings do not
--- either: a warning is the hitbox, and a thinned one would lie about where it hits.
+-- which a burst is thinned, never dropped. Emitters with a Rate do not pass through here. Ground warnings
+-- go through Throw, whole: a warning is the hitbox, and a thinned one would lie about where it hits.
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 local GraphicsQualityController = require(script.Parent.Parent.Controllers.GraphicsQualityController)
+local frameLabel = require(script.Parent.frameLabel)
 local hiddenBodies = require(script.Parent.hiddenBodies)
 
 local fxBudget = {}
@@ -18,15 +21,64 @@ local BY_TIER = table.freeze({
 	table.freeze({ Share = 0.6, Budget = 300, FarStuds = 70, FarShare = 0.5, CullStuds = 170 }),
 	table.freeze({ Share = 1, Budget = 700, FarStuds = 90, FarShare = 0.5, CullStuds = 220 }),
 })
+-- How many of the nearest other players are drawn with their aura, by tier: each aura is some ten draws of its own,
+-- however thin, and a full lobby's were 10 ms of a phone's frame. High graphics draw them all (the user, 2026-12-30).
+local OTHERS_AURAS = table.freeze({ 2, 4, math.huge })
 -- A point behind the camera's plane and this far from the focus is not on screen.
 local BEHIND_STUDS = 40
 -- About a burst particle's life: what was emitted is taken to die away over this.
 local LIFETIME_SECONDS = 0.6
+-- No burst is thrown in a frame that comes this long after the last (a phone back from another app): what is fed by the time that went by
+-- would throw all of it at once.
+local GAP_SECONDS = 1
+-- Past this many emitters noted while away (or twice those still there, the last time), those gone since are let go of.
+local AWAY_MOST = 1024
 
 local hidden = hiddenBodies.Bodies
 local alive = 0
 local aliveAt = 0
 local random = Random.new()
+local frameAt = os.clock()
+
+-- A window that is not on show is not drawn, but its frames go on, and what is thrown meanwhile waits, whole, for the window to come back:
+-- minutes of an aura were one solid block (measured, 2026-12-31; an emitter's own Rate does not pile up). So what throws while the window
+-- is not in front is noted, and emptied as it is again. (Away until told otherwise: a game that starts behind another window is told nothing.)
+local isAway = true
+local away: { [ParticleEmitter]: true } = {}
+local awayCount = 0
+local awayMost = AWAY_MOST
+
+local function forgetGone()
+	for emitter in away do
+		if emitter:IsDescendantOf(game) then continue end
+		away[emitter] = nil
+		awayCount -= 1
+	end
+	awayMost = math.max(AWAY_MOST, 2 * awayCount)
+end
+
+local function noteAway(emitter: ParticleEmitter)
+	if away[emitter] then return end
+	if awayCount >= awayMost then forgetGone() end
+	away[emitter] = true
+	awayCount += 1
+end
+
+UserInputService.WindowFocusReleased:Connect(function()
+	isAway = true
+end)
+UserInputService.WindowFocused:Connect(function()
+	isAway = false
+	for emitter in away do
+		emitter:Clear()
+	end
+	table.clear(away)
+	awayCount, awayMost = 0, AWAY_MOST
+	alive = 0
+end)
+RunService.Heartbeat:Connect(frameLabel("fxBudget", function()
+	frameAt = os.clock()
+end))
 
 -- 1 draw it all, below 1 thin it, 0 skip it: where `at` is from the camera.
 local function distanceShare(tune: typeof(BY_TIER[1]), at: Vector3): number
@@ -55,6 +107,11 @@ function fxBudget.Share(): number
 	return BY_TIER[GraphicsQualityController.Tier()].Share
 end
 
+-- How many of the nearest other players are drawn with their aura.
+function fxBudget.OthersAuras(): number
+	return OTHERS_AURAS[GraphicsQualityController.Tier()]
+end
+
 -- The estimate of burst particles alive now, the one the budget is spent from (the debug readout's).
 function fxBudget.Alive(): number
 	return alive * math.exp((aliveAt - os.clock()) / LIFETIME_SECONDS)
@@ -66,10 +123,19 @@ function fxBudget.HasRoom(count: number): boolean
 	return fxBudget.Alive() + count * tune.Share <= tune.Budget
 end
 
+-- emitter:Emit(count), whole: for what must not be thinned (a warning, a cinematic's own star). Everything thrown by hand goes through here or
+-- Emit, never emitter:Emit.
+function fxBudget.Throw(emitter: ParticleEmitter, count: number)
+	if isAway then noteAway(emitter) end
+	emitter:Emit(count)
+end
+
 -- emitter:Emit(count) as much as this client can afford. `at`, where it is drawn, defaults to the emitter's parent. A
 -- burst of one or two (a flash, a core: the moment itself) still draws one while it is on screen, whatever the tier
 -- and the budget; only its distance can take it away.
 function fxBudget.Emit(emitter: ParticleEmitter, count: number, at: Vector3?)
+	local now = os.clock()
+	if now - frameAt > GAP_SECONDS then return end
 	-- Nothing is thrown off a body a scene hides (the aircraft's squad waiting where its copy will stop).
 	if next(hidden) ~= nil and hiddenBodies.Covers(emitter) then return end
 	local tune = BY_TIER[GraphicsQualityController.Tier()]
@@ -85,7 +151,6 @@ function fxBudget.Emit(emitter: ParticleEmitter, count: number, at: Vector3?)
 	if share <= 0 then return end
 	local scaled = count * tune.Share * share
 
-	local now = os.clock()
 	alive *= math.exp((aliveAt - now) / LIFETIME_SECONDS)
 	aliveAt = now
 	-- What fits is drawn whole; the rest is thinned harder the further over the budget it would go (squared, so a
@@ -102,7 +167,7 @@ function fxBudget.Emit(emitter: ParticleEmitter, count: number, at: Vector3?)
 	if count <= 2 then whole = math.max(whole, 1) end
 	if whole < 1 then return end
 	alive += whole
-	emitter:Emit(whole)
+	fxBudget.Throw(emitter, whole)
 end
 
 return fxBudget

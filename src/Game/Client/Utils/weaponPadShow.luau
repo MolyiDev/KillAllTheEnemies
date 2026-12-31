@@ -15,6 +15,7 @@ local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget
 local houseFire = require(script.Parent.Parent.Parent.GlobalClient.Utils.houseFire)
 local heldSize = require(script.Parent.Parent.Parent.GlobalClient.Utils.heldSize)
 local scaledEmitters = require(script.Parent.Parent.Parent.GlobalClient.Utils.scaledEmitters)
+local shownBooks = require(script.Parent.Parent.Parent.GlobalClient.Utils.shownBooks)
 local voxels = require(script.Parent.Parent.Parent.GlobalClient.Utils.voxels)
 local GunPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GunPicture)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
@@ -72,6 +73,11 @@ local Tune = table.freeze({
 	SWAY_RATE = 0.9,
 	BOB = 0.14,
 	BOB_RATE = 1.9,
+	-- With nobody in its prompt's reach it stands still, without its fire (the user, 2026-12-31), this long after the last thing
+	-- it did: what flashed has died away by then.
+	REST_AFTER = 1.5,
+	-- How fast the weapon turns to where it is due: at once to the eye, but no jump as it stirs again.
+	TURN_RATE = 12,
 	-- Its fire is hotter within NEAR studs; its prompt held, the weapon shakes SHAKE studs by the end.
 	NEAR = 16,
 	SHAKE = 0.07,
@@ -150,6 +156,8 @@ type TWeapon = {
 	Under: number,
 	BornAt: number,
 	LeftAt: number?,
+	-- The way its right side was last drawn facing.
+	Right: Vector3?,
 }
 
 -- Its OP! (Words) and the arrow under it (Arrow), both the world's lettering: how far the sign is faded in (Op, and
@@ -218,13 +226,16 @@ export type TPad = {
 	-- Nothing pops out before this: a bought weapon has the moment to itself.
 	NextAt: number,
 	BornAt: number,
+	-- When it last did anything (Tune.REST_AFTER).
+	StirredAt: number,
+	-- How long its weapon has swayed: it goes on from where it rested.
+	Swayed: number,
 	GoneAt: number?,
 	-- Where it comes up once it has sunk (nil: it is gone for good).
 	MoveTo: Vector3?,
 	-- Its streak into a buyer: when it began, and whose body it flies to.
 	StreakAt: number,
 	StreakTo: BasePart?,
-	Phase: number,
 }
 
 -- How many levels a hold of its prompt lights.
@@ -404,8 +415,10 @@ local function newWeapon(gun: TGun, folder: Folder, clock: number, size: number)
 		Under = height - bottom,
 		BornAt = clock,
 		LeftAt = nil,
+		Right = nil,
 	}
 	model.Parent = folder
+	if gun.Hold == "Book" then shownBooks.Track(model) end
 	return weapon
 end
 
@@ -727,11 +740,12 @@ function weaponPadShow.New(spot: Vector3, gun: TGun, gui: Instance, clock: numbe
 		Next = gun,
 		NextAt = -math.huge,
 		BornAt = clock,
+		StirredAt = clock,
+		Swayed = random:NextNumber(0, 10),
 		GoneAt = nil,
 		MoveTo = nil,
 		StreakAt = -math.huge,
 		StreakTo = nil,
-		Phase = random:NextNumber(0, 10),
 	}
 	buildPlate(pad)
 	buildFire(pad)
@@ -936,7 +950,7 @@ local function stepStreak(pad: TPad, clock: number)
 end
 
 -- The weapon on it, or the next popping out. Returns whether one stands there.
-local function stepWeapon(pad: TPad, clock: number, held: number, lift: number): boolean
+local function stepWeapon(pad: TPad, clock: number, dt: number, held: number, lift: number): boolean
 	local weapon = pad.Weapon
 	if weapon and weapon.LeftAt and clock - weapon.LeftAt >= Tune.SWAP_OUT then
 		weapon.Model:Destroy()
@@ -968,9 +982,16 @@ local function stepWeapon(pad: TPad, clock: number, held: number, lift: number):
 	local away = if camera then camera.CFrame.Position - pad.Spot else Vector3.zAxis
 	local flat = Vector3.new(away.X, 0, away.Z)
 	local right = if flat.Magnitude > 1e-3 then UP:Cross(flat.Unit) else Vector3.xAxis
-	local t = clock + pad.Phase
+	pad.Swayed += dt
+	local t = pad.Swayed
 	local turn = math.sin(t * Tune.SWAY_RATE) * Tune.SWAY + spin
 	right = CFrame.fromAxisAngle(UP, math.rad(turn)):VectorToWorldSpace(right)
+	local last = weapon.Right
+	if last and not leftAt then
+		local eased = last:Lerp(right, 1 - math.exp(-Tune.TURN_RATE * dt))
+		if eased.Magnitude > 1e-3 then right = eased.Unit end
+	end
+	weapon.Right = right
 	local shake = Vector3.new(math.noise(t * 25, 1.3), math.noise(t * 25, 4.1), math.noise(t * 25, 7.7))
 	local at = pad.Spot
 		+ UP * (pad.Float + math.min(lift, 0) + math.sin(t * Tune.BOB_RATE) * Tune.BOB + hopOf(pad, clock) * Tune.HOP)
@@ -980,14 +1001,15 @@ local function stepWeapon(pad: TPad, clock: number, held: number, lift: number):
 end
 
 -- One frame of `pad` at `clock`, `dt` on, seen in `view`, this player `distance` studs from it and its prompt
--- held `held` of the way (0 to 1). Returns false once it has sunk away (its owner frees it).
+-- held `held` of the way (0 to 1), `isInReach` of it. Returns false once it has sunk away (its owner frees it).
 function weaponPadShow.Step(
 	pad: TPad,
 	clock: number,
 	dt: number,
 	view: glowView.TView,
 	distance: number,
-	held: number
+	held: number,
+	isInReach: boolean
 ): boolean
 	local goneAt = pad.GoneAt
 	if goneAt and clock - goneAt >= math.max(Tune.SINK, Tune.SWAP_OUT) then
@@ -1004,10 +1026,12 @@ function weaponPadShow.Step(
 	stepStreak(pad, clock)
 	stepSign(pad, clock, dt, distance, pad.Weapon ~= nil and goneAt == nil)
 
-	-- Not seen: its fire rests, and nothing of it is moved (a weapon still comes and goes).
-	local isSeen = glowView.IsSeen(view, pad.Spot)
-	local isMoving = pad.Next ~= nil or (pad.Weapon ~= nil and pad.Weapon.LeftAt ~= nil)
-	if not isSeen and not isMoving and goneAt == nil then
+	-- Left alone or not seen: its fire rests, and nothing of it is moved (a weapon still comes and goes).
+	local weapon = pad.Weapon
+	local isMoving = goneAt ~= nil or pad.Next ~= nil or weapon == nil or weapon.LeftAt ~= nil
+	if isInReach or held > 0 or isMoving then pad.StirredAt = clock end
+	local rests = clock - math.max(pad.StirredAt, pad.FlashAt, pad.BornAt) > Tune.REST_AFTER
+	if rests or (not isMoving and not glowView.IsSeen(view, pad.Spot)) then
 		setRate(pad.Fire, 0)
 		setRate(pad.Shade, 0)
 		setRate(pad.Sparks, 0)
@@ -1021,7 +1045,7 @@ function weaponPadShow.Step(
 	-- The deck gives a little as the hold nears its end, and drops on the last level.
 	stepPlate(pad, lift, if held >= 1 then 1 else math.clamp(held * 2 - 1, 0, 1) * 0.3, dt)
 	local near = math.clamp(1 - distance / Tune.NEAR, 0, 1)
-	local hasWeapon = stepWeapon(pad, clock, held, lift)
+	local hasWeapon = stepWeapon(pad, clock, dt, held, lift)
 	stepLights(pad, clock, held, hasWeapon and goneAt == nil)
 	local burning = if hasWeapon and goneAt == nil
 		then (1 + Tune.HOT * near + Tune.HELD * held) * fxBudget.Scale()

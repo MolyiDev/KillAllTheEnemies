@@ -10,7 +10,6 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
-local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
@@ -24,16 +23,13 @@ local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local create = vide.create
 local derive = vide.derive
 local Palette = Theme.Palette
-local Font = Theme.Font
-local Progress = Motion.Progress
 local Label = Parts.Label
 
 -- His drawn rects in px at 1080, from the screen's top left.
 local Layout = table.freeze({
 	-- The room round the timer inside the group that fades it, for its shadow and brackets.
 	MARGIN = 48,
-	-- The week row: the tabs' lefts, top and size (the picked one is his pink slab, a px bigger all round), the lock and
-	-- the words. His arrows are left out (a tab is one press away), and his tabs stand centred 24 px apart rather than
+	-- The week row: the tabs' lefts, top and size (the picked one is his pink slab, a px bigger all round) and the words. His arrows are left out (a tab is one press away), and his tabs stand centred 24 px apart rather than
 	-- 12: a tab's brackets stand up to 13 px out at a press, and closer, two tabs' corners crossed. 42 tall and 28 over
 	-- the cards: day 7's brackets reach 20 up at a press.
 	TAB_XS = { 564, 768, 972, 1176 },
@@ -41,8 +37,6 @@ local Layout = table.freeze({
 	TAB_SIZE = Vector2.new(180, 42),
 	TAB_BRACKET_LENGTH = 14,
 	TAB_TEXT = 21,
-	LOCK_GLYPH = 14,
-	LOCK_GAP = 13,
 	-- The timer: its plate, the stopwatch's middle and the words' corner. The plate stands 28 px under the cards, as the
 	-- cards stand under the week row, and 30 over the panel's foot, which ends above EXIT.
 	TIMER = Vector2.new(700, 840),
@@ -64,8 +58,6 @@ local Timing = table.freeze({
 	-- The picked tab's slab glides to the next one picked: a movement, so it ticks a little past its mark.
 	PICK_PERIOD = 0.3,
 	PICK_DAMPING = 0.72,
-	REFUSE = 0.42,
-	REFUSE_SHAKE = 8,
 })
 
 local Screen = {}
@@ -79,12 +71,8 @@ Screen.CALL_SECONDS = Cards.CALL_SECONDS
 Screen.PingAfter = Cards.PingAfter
 Screen.WINK_AFTER_TURN_SECONDS = Cards.WINK_AFTER_TURN_SECONDS
 
--- The furthest week that may be looked at: the one he is in and the one after it.
-function Screen.LastOpenWeek(day: number): number
-	return math.min(DailyRewardsCore.WEEKS, DailyRewardsCore.WeekOf(day) + 1)
-end
-
--- One week's tab: his dark plate with the week in lavender, a lock on a week not open yet. The picked one wears the
+-- One week's tab: his dark plate with the week in lavender. Every week opens from day 1, so the prizes to come are seen
+-- (the user, 2026-12-31; until then only the next one did). The picked one wears the
 -- pink slab gliding over the row, and its brackets close round it.
 local function tab(
 	state: Types.TDailyState,
@@ -93,14 +81,11 @@ local function tab(
 	week: number,
 	faded: () -> number
 )
-	local isOpen = function(): boolean
-		return week <= Screen.LastOpenWeek(state.Day())
-	end
 	local isPicked = derive(function(): boolean
 		return state.Week() == week
 	end)
 	local hand = Hand.React("Operate", function()
-		return isOpen() and not isPicked()
+		return not isPicked()
 	end)
 	local x = Layout.TAB_XS[week]
 	local drop = Parts.Away(state, elapsed, Timing.TABS_DELAY + Timing.TABS_STAGGER * (week - 1))
@@ -108,13 +93,8 @@ local function tab(
 		return (1 - drop()) * hand.Scale()
 	end
 	local position = function(): UDim2
-		local shake = 0
-		if state.Refused() == -week then
-			local at = state.RefusedAt()
-			shake = Timing.REFUSE_SHAKE * Motion.Shake(Progress(state.Now(), at, Timing.REFUSE), at)
-		end
 		return UDim2.fromOffset(
-			x + Layout.TAB_SIZE.X / 2 + math.round(shake),
+			x + Layout.TAB_SIZE.X / 2,
 			Layout.TAB_TOP + Layout.TAB_SIZE.Y / 2 - math.round(Timing.TABS_DROP * drop())
 		)
 	end
@@ -127,10 +107,6 @@ local function tab(
 		BackgroundTransparency = 1,
 		ZIndex = 3,
 		Activated = function()
-			if not isOpen() then
-				actions.Refuse(-week)
-				return
-			end
 			if isPicked() then return end
 			hand.Commit()
 			actions.PickWeek(week)
@@ -171,41 +147,19 @@ local function tab(
 		BackgroundTransparency = 1,
 		ZIndex = 5,
 		create("UIScale")({ Scale = scale }),
-		create("Frame")({
-			Name = "Row",
-			Size = UDim2.fromScale(1, 1),
-			BackgroundTransparency = 1,
-			create("UIListLayout")({
-				FillDirection = Enum.FillDirection.Horizontal,
-				HorizontalAlignment = Enum.HorizontalAlignment.Center,
-				VerticalAlignment = Enum.VerticalAlignment.Center,
-				Padding = UDim.new(0, Layout.LOCK_GAP),
-				SortOrder = Enum.SortOrder.LayoutOrder,
-			}),
-			Lettered.Picture({
-				Picture = EIcons.Lock,
-				Longest = Layout.LOCK_GLYPH,
-				LetterSize = Layout.TAB_TEXT,
-				Color = Palette.Lavender,
-				LayoutOrder = 1,
-				ImageTransparency = faded,
-				Visible = function()
-					return not isOpen()
-				end,
-			}),
-			-- The tab bar's colours (TabBar): lavender, pink when picked.
-			Lettered.Words({
-				LayoutOrder = 2,
-				Size = Layout.TAB_TEXT,
-				Color = function(): Color3
-					return if isPicked() then Palette.Pink else Palette.Lavender
-				end,
-				TextTransparency = faded,
-				IsVerbatim = true,
-				Text = function()
-					return Translate.F("WEEK {week}", { week = week })
-				end,
-			}),
+		-- The tab bar's colours (TabBar): lavender, pink when picked.
+		Lettered.Words({
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = Layout.TAB_TEXT,
+			Color = function(): Color3
+				return if isPicked() then Palette.Pink else Palette.Lavender
+			end,
+			TextTransparency = faded,
+			IsVerbatim = true,
+			Text = function()
+				return Translate.F("WEEK {week}", { week = week })
+			end,
 		}),
 	})
 
@@ -315,7 +269,7 @@ function Screen.Build(
 	end)
 	local tabsFaded = Parts.FadedOut(state, elapsed, shown, Timing.TABS_DELAY)
 
-	local cards, glyphs, gunPicture = Cards.Build(state, actions, elapsed, shown)
+	local cards, glyphs, topPicture = Cards.Build(state, actions, elapsed, shown)
 	local tabs = table.create(DailyRewardsCore.WEEKS)
 	local scales = table.create(DailyRewardsCore.WEEKS)
 	for week = 1, DailyRewardsCore.WEEKS do
@@ -342,7 +296,7 @@ function Screen.Build(
 		}),
 	},
 		glyphs,
-		gunPicture
+		topPicture
 end
 
 return Screen

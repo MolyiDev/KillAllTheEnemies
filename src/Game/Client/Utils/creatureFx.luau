@@ -8,12 +8,12 @@ local Workspace = game:GetService("Workspace")
 local CameraController = require(script.Parent.Parent.Parent.GlobalClient.Controllers.CameraController)
 local brokenFloor = require(script.Parent.Parent.Parent.GlobalClient.Utils.brokenFloor)
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
+local floorMap = require(script.Parent.Parent.Parent.GlobalClient.Utils.floorMap)
 local fxLater = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxLater)
 local houseFire = require(script.Parent.Parent.Parent.GlobalClient.Utils.houseFire)
 local scaledEmitters = require(script.Parent.Parent.Parent.GlobalClient.Utils.scaledEmitters)
 local voxels = require(script.Parent.Parent.Parent.GlobalClient.Utils.voxels)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
-local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
 
 local creatureFx = {}
 
@@ -450,9 +450,8 @@ end
 
 -- The floor under `at` (its colour and where), or the cave's rock with none.
 function creatureFx.FloorAt(at: Vector3): (Color3, Vector3?)
-	local result = sightCast(at + Vector3.yAxis * 3, Vector3.yAxis * -12)
-	if not result then return C.ROCK, nil end
-	return result.Instance.Color, result.Position
+	local floor, _, part = floorMap.Under(at + Vector3.yAxis * 3, 12)
+	return if part then part.Color else C.ROCK, floor
 end
 
 -- The pool every slab of the family's broken floor comes from, for brokenFloor's own calls.

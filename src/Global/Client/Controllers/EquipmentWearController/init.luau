@@ -23,6 +23,7 @@ local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Netw
 local auraPaint = require(script.Parent.Parent.Utils.auraPaint)
 local bodyFit = require(script.Parent.Parent.Utils.bodyFit)
 local equipmentPieces = require(script.Parent.Parent.Utils.equipmentPieces)
+local fxBudget = require(script.Parent.Parent.Utils.fxBudget)
 local hiddenBodies = require(script.Parent.Parent.Utils.hiddenBodies)
 local lookPaint = require(script.Parent.Parent.Utils.lookPaint)
 local warmAssets = require(script.Parent.Parent.Utils.warmAssets)
@@ -30,6 +31,7 @@ local wornEquipment = require(script.Parent.Parent.Utils.wornEquipment)
 local championAura = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.championAura)
 local doomFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.doomFx)
 local targetHits = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.targetHits)
+local ownRide = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.ownRide)
 local toyParade = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.toyParade)
 local animalBox = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.animalBox)
 local wornLooks = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.wornLooks)
@@ -41,6 +43,7 @@ local GargoyleTail = require(script.GargoyleTail)
 local Joints = require(script.Joints)
 local MiniGoober = require(script.MiniGoober)
 local Phylactery = require(script.Phylactery)
+local WarHorn = require(script.WarHorn)
 local Spitters = require(script.Spitters)
 local Trophies = require(script.Trophies)
 local Wings = require(script.Wings)
@@ -82,6 +85,10 @@ local Tune = table.freeze({
 	RESIZE_SAME = 1e-3,
 	-- The most of a frame an aura is fed for: a hitch would throw its whole length's particles at once.
 	AURA_MAX_DT = 0.1,
+	-- Which of the others' auras are drawn is worked out again this often (pickAuras); one drawn counts as this much
+	-- nearer than it is, so two at one distance never take turns.
+	AURAS_EVERY = 0.5,
+	AURAS_KEEP = 0.85,
 	-- Painted looks (lookPaint): sorted by distance from the camera (the local player's first) every PAINT_EVERY
 	-- seconds; the nearest PAINT_COUNT x the graphics scale painted, those within PAINT_NEAR studs at lookPaint's
 	-- NEAR_SCALE and the rest at FAR_SCALE (a full lobby of 24 with four painted slots each would be well past the 80
@@ -132,6 +139,8 @@ type TWearer = {
 	Folder: Folder,
 	Hidden: number,
 	IsHideDue: boolean,
+	-- The ownRide.Version they were given it by.
+	OwnVersion: number,
 	-- By look Id (EquipmentCore.TLook).
 	Worn: { [number]: TWorn },
 	-- The avatar's own handles hidden under a piece, and their transparency before.
@@ -189,6 +198,9 @@ local sacFills: { [Model]: number } = {}
 -- The moving looks of the bodies a screen stands up (Stage) and each one's root, stepped while it is in the world.
 local staged: { [Model]: { Rigs: { [any]: Joints.TRig }, Root: BasePart } } = {}
 local stagedAuras: { [Model]: TStagedAura } = {}
+-- The bodies whose aura is not drawn, others being nearer (pickAuras), and when that was last worked out.
+local aurasOff: { [Model]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+local aurasPickedAt = -math.huge
 -- The wings lent for a cast to a body wearing none (WingsCue), put on at the next frame with the cue they missed.
 local lends: { [TWearer]: { Cue: Wings.TCue, Seconds: number? } } = {}
 -- The looks out on lend, and whose body they are on.
@@ -835,6 +847,51 @@ function EquipmentWearController.EggTop(character: Model, index: number): (Vecto
 	return EggSac.Top(sac, index)
 end
 
+-- The War Horn `character` wears (its rig), or nil.
+local function hornOf(character: Model): WarHorn.TRig?
+	return wornRig(character, "Horn")
+end
+
+-- A mark of `character`'s horn has caught (`isLast`: the fifth): it nods.
+function EquipmentWearController.HornNod(character: Model, isLast: boolean)
+	local horn = hornOf(character)
+	if horn then WarHorn.Nod(horn, isLast) end
+end
+
+-- `character`'s horn is full and holds its breath, or not.
+function EquipmentWearController.HornFull(character: Model, isFull: boolean)
+	local horn = hornOf(character)
+	if horn then WarHorn.SetFull(horn, isFull, os.clock()) end
+end
+
+-- `character`'s horn draws its breath, and blows WarCall.WINDUP later.
+function EquipmentWearController.HornBlow(character: Model)
+	local horn = hornOf(character)
+	if horn then WarHorn.Blow(horn, os.clock()) end
+end
+
+-- The middle of the mouth of `character`'s horn, its Y out of it, and the hole of its cup; nil with none drawn.
+function EquipmentWearController.HornMouth(character: Model): CFrame?
+	local horn = hornOf(character)
+	return if horn then WarHorn.Mouth(horn) else nil
+end
+function EquipmentWearController.HornCup(character: Model): Vector3?
+	local horn = hornOf(character)
+	return if horn then WarHorn.Cup(horn) else nil
+end
+
+-- Mark `mark` of `character`'s horn: where it is and the way it faces; and the handle it is with the spot its light stands at in it.
+function EquipmentWearController.HornMark(character: Model, mark: number): (Vector3?, Vector3?)
+	local horn = hornOf(character)
+	if not horn then return nil, nil end
+	return WarHorn.Mark(horn, mark)
+end
+function EquipmentWearController.HornSpot(character: Model, mark: number): (BasePart?, CFrame?)
+	local horn = hornOf(character)
+	if not horn then return nil, nil end
+	return WarHorn.Spot(horn, mark)
+end
+
 local function isNearCamera(part: BasePart): boolean
 	local offset = part.Position - Workspace.CurrentCamera.CFrame.Position
 	return offset:Dot(offset) < Tune.MOTION_RANGE * Tune.MOTION_RANGE
@@ -1162,16 +1219,55 @@ local function stepJoints(dt: number, now: number)
 	end
 end
 
+type TOther = { Body: Model, Aura: championAura.TAura?, Away: number }
+
+local function isNearer(a: TOther, b: TOther): boolean
+	return a.Away < b.Away
+end
+
+local function otherAt(body: Model, aura: championAura.TAura?, at: Vector3, camera: Vector3): TOther
+	local away = (at - camera).Magnitude
+	return { Body = body, Aura = aura, Away = if aurasOff[body] then away else away * Tune.AURAS_KEEP }
+end
+
+-- Which other players' auras are drawn: the nearest to the camera (fxBudget.OthersAuras). The rest are fed nothing, and
+-- what they threw lives out its life. The Bats are animals, not an aura of particles, and stay.
+local function pickAuras(camera: Vector3)
+	local now = os.clock()
+	if now - aurasPickedAt < Tune.AURAS_EVERY then return end
+	aurasPickedAt = now
+	local most = fxBudget.OthersAuras()
+	if most == math.huge and next(aurasOff) == nil then return end
+
+	local others: { TOther } = {}
+	for _, wearer in wearers do
+		local kind = wearer.AuraKind
+		if not kind or kind == "Bats" or wearer.Player == LocalPlayer then continue end
+		table.insert(others, otherAt(wearer.Character, wearer.Aura, wearer.Root.Position, camera))
+	end
+	table.sort(others, isNearer)
+	table.clear(aurasOff)
+	for rank, other in others do
+		local isOff = rank > most
+		if isOff then aurasOff[other.Body] = true end
+		doomFx.Hold(other.Body, isOff)
+		local light = other.Aura and other.Aura.Light
+		if light then light.Enabled = not isOff end
+	end
+end
+
 -- Every aura worn, a frame's worth: not its own wearer's in first person, whose eye is inside it. The local body's
 -- first person is its head's fade (hideOwn), never the distance alone: a shake or a cast's lean moves the camera off.
 local function feedAuras(dt: number)
 	local camera = Workspace.CurrentCamera.CFrame.Position
 	local fed = math.min(dt, Tune.AURA_MAX_DT)
+	pickAuras(camera)
 	for _, wearer in wearers do
+		local isOff = aurasOff[wearer.Character] == true
 		-- The toys are put away for whoever looks out of their own head, so they are stepped all the same.
-		if wearer.Parade then toyParade.Feed(wearer.Parade, fed, wearer.Hidden > Tune.HIDDEN_AURA) end
+		if wearer.Parade then toyParade.Feed(wearer.Parade, fed, isOff or wearer.Hidden > Tune.HIDDEN_AURA) end
 		local aura = wearer.Aura
-		if not aura or wearer.Hidden > Tune.HIDDEN_AURA then continue end
+		if not aura or isOff or wearer.Hidden > Tune.HIDDEN_AURA then continue end
 		if (wearer.Head.Position - camera).Magnitude < Tune.FIRST_PERSON then continue end
 		championAura.Feed(aura, fed)
 	end
@@ -1241,17 +1337,26 @@ local function paintPass(now: number)
 end
 
 -- First person hides the body by its parts' LocalTransparencyModifier (the PlayerModule's TransparencyController,
--- which covers only the character's own descendants): the local player's pieces outside it take the head's.
+-- which covers only the character's own descendants): the local player's pieces outside it take the head's, but for the
+-- ride that carries them and what is on their legs, which they see (ownRide).
 local function hideOwn()
 	local character = LocalPlayer.Character
 	local wearer = if character then wearers[character] else nil
 	if not wearer then return end
+	-- Asked first: whether the ride is seen this frame is worked out here, and its version with it.
+	ownRide.IsShown(wearer.Character)
 	local amount = wearer.Head.LocalTransparencyModifier
-	if amount == wearer.Hidden and not wearer.IsHideDue then return end
+	if amount == wearer.Hidden and not wearer.IsHideDue and wearer.OwnVersion == ownRide.Version then return end
 	wearer.Hidden = amount
 	wearer.IsHideDue = false
-	for _, piece in wearer.Folder:GetDescendants() do
-		if piece:IsA("BasePart") or piece:IsA("Decal") then (piece :: any).LocalTransparencyModifier = amount end
+	wearer.OwnVersion = ownRide.Version
+	for _, worn in wearer.Folder:GetChildren() do
+		local fade = ownRide.WornFade(worn, amount)
+		if worn:IsA("BasePart") or worn:IsA("Decal") then (worn :: any).LocalTransparencyModifier = fade end
+		for _, piece in worn:GetDescendants() do
+			if not piece:IsA("BasePart") and not piece:IsA("Decal") then continue end
+			(piece :: any).LocalTransparencyModifier = if ownRide.IsOut(worn, piece.Name) then 1 else fade
+		end
 	end
 end
 
@@ -1337,6 +1442,7 @@ EquipmentWearController.OnCharacterAdded = function(character: TCharacter.TChara
 		Folder = folder,
 		Hidden = 0,
 		IsHideDue = false,
+		OwnVersion = 0,
 		Worn = {},
 		Kept = {},
 		Connections = {},

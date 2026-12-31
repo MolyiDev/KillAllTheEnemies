@@ -3,7 +3,7 @@ event State {
 	from: Server,
 	type: Reliable,
 	call: SingleAsync,
-	data: u8
+	data: u16
 }
 -- To one player, after every Claim and in the same frame as the State and the profile it changed: the claim's index,
 -- how it went (FreeRewardsCore.Status) and the Gems it paid (0 unless it was paid).

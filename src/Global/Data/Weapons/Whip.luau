@@ -33,8 +33,8 @@ local data: TData.TGun = {
 	-- Diagonal in its pictures, the coil hanging under the handle.
 	PictureTiltDeg = 25,
 	-- Both on the handle against the collar (BlockyPack/bake.py): held in one hand, posed by whipMotion.
-	Hands = { Right = Vector2.new(0.489, 0.807), Left = Vector2.new(0.489, 0.807) },
-	Barrel = 0.807,
+	Hands = { Right = Vector2.new(0.487, 0.795), Left = Vector2.new(0.487, 0.795) },
+	Barrel = 0.795,
 	HasCasing = false,
 	-- A crack jolts the view a little; its sweet spot shakes it by what it catches (WhipController).
 	RecoilDeg = 0.4,

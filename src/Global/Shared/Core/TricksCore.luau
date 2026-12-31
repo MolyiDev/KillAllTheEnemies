@@ -23,6 +23,7 @@ TricksCore.ORDER = table.freeze({
 	"Service",
 	"CrystalPull",
 	"Hatch",
+	"WarCall",
 } :: { TTrick })
 -- What happened, on the wire (Tricks.Fired), and what its point is.
 TricksCore.FIRED = table.freeze({
@@ -88,6 +89,10 @@ TricksCore.FIRED = table.freeze({
 	HatchlingPops = 37,
 	-- All of them are gone with their wearer.
 	HatchlingsGone = 41,
+	-- How full the War Horn is: the point's X, 0 to 1 in FILL_STEPS steps (under 0: not in play, drawn lit and calm).
+	HornFill = 42,
+	-- It draws its breath, and blows WarCall.WINDUP later round where its wearer stands then.
+	HornBlow = 43,
 })
 -- What happened (FIRED), by what is thrown.
 TricksCore.SERVED = table.freeze({
@@ -287,6 +292,26 @@ TricksCore.TRICKS = table.freeze({
 		EGG_EVERY = 0.16,
 		FILL_STEPS = 12,
 	}),
+	-- The War Horn: KILLS of the wearer's kills fill it, and with a monster within NEAR it blows, WINDUP after it is told: a
+	-- front runs out from the wearer's feet at SPEED to RADIUS and shoves each body as it gets to it, SHOVE studs right by
+	-- them down to SHOVE_EDGE at its reach (over its Mass, never a boss), off its feet at HOP studs a second (over its Mass
+	-- too); and from the blow the wearer attacks RATE faster for SECONDS, the horn's five marks going out one by one as the
+	-- clock. Nothing fills it from its breath to its last mark. HornCore has the curves. RATE stays under 0.43: past it a Freeze
+	-- Ray's charge no longer fits between two of its shots.
+	WarCall = table.freeze({
+		Name = "War Call",
+		KILLS = 30,
+		NEAR = 15,
+		WINDUP = 0.5,
+		RADIUS = 22,
+		SPEED = 56,
+		SHOVE = 17,
+		SHOVE_EDGE = 10,
+		HOP = 17,
+		RATE = 0.4,
+		SECONDS = 6,
+		FILL_STEPS = 10,
+	}),
 })
 
 -- The bodies a trick reaches past what is drawn of it, never short of it (a player's area blow).
@@ -440,6 +465,19 @@ function TricksCore.Text(trick: TTrick, accent: (string) -> string, translate: (
 					bite = seconds(hatch.BITE_GUN_SECONDS),
 					life = seconds(hatch.LIFE),
 					burst = seconds(hatch.GUN_SECONDS),
+				}
+			)
+	end
+	if trick == "WarCall" then
+		local call = TricksCore.TRICKS.WarCall
+		return call.Name,
+			F(
+				"Every {kills} the horn blows by itself: every monster within {radius} is thrown back, and you attack {rate} faster for {seconds}.",
+				{
+					kills = accent(F("{n} kills", { n = call.KILLS })),
+					radius = studs(call.RADIUS),
+					rate = accent(percent(call.RATE)),
+					seconds = seconds(call.SECONDS),
 				}
 			)
 	end

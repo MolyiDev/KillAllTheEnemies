@@ -1,6 +1,6 @@
 -- The Double Axe in every hand, in the match and the lobby's range (PlanEquipment.md section 6, the Minotaur bundle's
 -- tier 4 Mythic): carried in both hands and swung through its combo (Client/Utils/axeMotion, AxeCore.Kind), the body
--- turning through each sweep and squared for the slam (BodyPoseController.SwingOf), every swing drawn
+-- turning through each sweep and squared for the slam (BodyPoseController.AddSwing), every swing drawn
 -- (Client/Utils/axeFx), its edges lit by its holder's rage and the combo's heat, the bodies it kills thrown away
 -- (blasts); a blow that bites holds the swing a moment and jolts the view and the pad. The swings come from
 -- WeaponController (SpellCasters.Chop), own and others'; what they hit is the server's (WeaponService's Spells/Chop,
@@ -22,8 +22,10 @@ local axeFx = require(script.Parent.Parent.Utils.axeFx)
 local axeMotion = require(script.Parent.Parent.Utils.axeMotion)
 local blasts = require(script.Parent.Parent.Utils.blasts)
 local bodyFit = require(script.Parent.Parent.Utils.bodyFit)
+local floorMap = require(script.Parent.Parent.Utils.floorMap)
 local jointWrites = require(script.Parent.Parent.Utils.jointWrites)
 local gunGrips = require(script.Parent.Parent.Utils.gunGrips)
+local viewPunch = require(script.Parent.Parent.Utils.viewPunch)
 local wholeTool = require(script.Parent.Parent.Utils.wholeTool)
 local wornEquipment = require(script.Parent.Parent.Utils.wornEquipment)
 local wornLooks = require(script.Parent.Parent.Utils.wornLooks)
@@ -31,8 +33,8 @@ local targetHits = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.
 local AxeCore = require(ReplicatedStorage.GlobalShared.Core.AxeCore)
 local CharacterCore = require(ReplicatedStorage.GlobalShared.Core.CharacterCore)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
+local MeleeCore = require(ReplicatedStorage.GlobalShared.Core.MeleeCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
-local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
 local EnemyWorld = require(ReplicatedStorage.GlobalShared.ECS.Worlds.EnemyWorld)
@@ -112,9 +114,9 @@ local FEET_UNDER_ROOT = 3
 -- How far a body's size (bodyFit.Of) moves before a held axe is measured again.
 local SCALE_STEP = 0.01
 
--- A swing's blow to draw: when (os.clock), its kind, its flat way and the holder's feet at the press, whether a body
--- stood in its reach at the press (it bites), and the combo's heat once it has landed (0 after the slam to 1 with the
--- slam next).
+-- A swing's blow to draw: when (os.clock), its kind, its flat way and the holder's feet at the press (the slam's are read
+-- again as it lands, as the server deals it: MeleeCore.Stand), whether a body stood in its reach at the press (it bites),
+-- and the combo's heat once it has landed (0 after the slam to 1 with the slam next).
 type TImpact = {
 	At: number,
 	Kind: AxeCore.TSwingKind,
@@ -317,10 +319,8 @@ end
 -- The floor under `at` (cast down from FLOOR_PROBE over it) and its colour, or `at` itself and a stone grey when
 -- there is none in reach.
 local function floorUnder(at: Vector3): (Vector3, Color3)
-	local hit = sightCast(at + Vector3.yAxis * Tune.FLOOR_PROBE, -Vector3.yAxis * Tune.FLOOR_DROP, castParams())
-	if not hit then return at, Tune.FLOOR_COLOR end
-	local part = hit.Instance
-	return hit.Position, if part:IsA("BasePart") and not part:IsA("Terrain") then part.Color else Tune.FLOOR_COLOR
+	local floor, _, part = floorMap.Under(at + Vector3.yAxis * Tune.FLOOR_PROBE, Tune.FLOOR_DROP, castParams())
+	return floor or at, if part and not part:IsA("Terrain") then part.Color else Tune.FLOOR_COLOR
 end
 
 -- The slam's fissure over the floor from the holder's `feet` along `way` for `gun`: the impact first, then a point
@@ -362,8 +362,10 @@ local function strike(held: THeld, impact: TImpact, handle: CFrame, now: number)
 	held.Heat = impact.Heat
 	axeMotion.SetHeat(held.State, impact.Heat)
 	axeMotion.Struck(held.State, isSlam)
+	if isOwn and isClose then viewPunch.Blow(axeMotion.KICKS[impact.Kind]) end
 
 	if isSlam then
+		impact.Feet, impact.Way = MeleeCore.Stand(root.CFrame, impact.Way)
 		local points = fissurePoints(impact.Feet, impact.Way, held.Gun)
 		local radius, length, halfWidth = AxeCore.SlamReach(held.Gun)
 		local _, color = floorUnder(impact.Feet)
@@ -523,22 +525,22 @@ local function animate()
 end
 
 -- BodyPoseController's swing: the torso's twist, the chest's lean and the torso's drop of a body chopping.
-local function swingOf(model: Model): (number, number, number)
+local function swingOf(model: Model): (number?, number?, number?)
 	local held = helds[model]
-	if not held then return 0, 0, 0 end
+	if not held then return nil end
 	return axeMotion.Body(held.State)
 end
 
--- ViewmodelController's Poser for "Axe": the held axe's Handle and both hands as first person draws them, in the
--- view's space.
-local function pose(tool: Tool): (CFrame?, Vector3?, Vector3?)
+-- ViewmodelController's Poser for "Axe": the held axe's Handle, both hands and both shoulders as first person draws
+-- them, in the view's space.
+local function pose(tool: Tool): (CFrame?, Vector3?, Vector3?, Vector3?, Vector3?)
 	local character = tool.Parent
 	local held = if character and character:IsA("Model") then helds[character] else nil
-	if not held or held.Tool ~= tool then return nil, nil, nil end
-	local state = held.State
-	local axeFrame = axeMotion.HeldFirstPerson(state)
-	local right, left = axeMotion.FirstPersonFists(state, held.LeftPalm - held.Palm)
-	return axeFrame * CFrame.new(-held.Palm), axeFrame * right, axeFrame * left
+	if not held or held.Tool ~= tool then return nil end
+	local axeFrame = axeMotion.HeldFirstPerson(held.State)
+	local right, left, rightShoulder, leftShoulder =
+		axeMotion.FirstPersonArms(held.State, axeFrame, held.LeftPalm - held.Palm)
+	return axeFrame * CFrame.new(-held.Palm), axeFrame * right, axeFrame * left, rightShoulder, leftShoulder
 end
 
 -- Swing number `count` of `gun` by `shooter` toward `target`: its motion begins, a sweep's slash is thrown on
@@ -637,7 +639,7 @@ end
 AxeController.OnStart = function()
 	WeaponController.SpellCasters.Chop = chop
 	ViewmodelController.Posers.Axe = pose
-	BodyPoseController.SwingOf = swingOf
+	BodyPoseController.AddSwing(swingOf)
 	axeFx.OnMended = mended
 	targetHits.Damaged:Connect(function(_, attackerId: number, _, chest: Vector3)
 		cut(attackerId, chest, false)

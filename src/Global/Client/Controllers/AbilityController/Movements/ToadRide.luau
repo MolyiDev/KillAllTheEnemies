@@ -9,6 +9,7 @@ local BodyPoseController = require(Players.LocalPlayer.PlayerScripts.GlobalClien
 local EquipmentWearController =
 	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.EquipmentWearController)
 local FootstepsController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.FootstepsController)
+local animalBox = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.animalBox)
 local rideFx = require(script.Parent.Parent.Parent.Parent.Utils.rideFx)
 local toadRide = require(script.Parent.Parent.Parent.Parent.Utils.toadRide)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
@@ -76,8 +77,8 @@ function ToadRide.Step()
 end
 
 toadRide.OnSeat = function(character: Model, isSeated: boolean)
-	-- A broom under them now has the seat.
-	if not isSeated and rideFx.IsRidden(character) then return end
+	-- A broom or one of the Animal Box's rides under them now has the seat.
+	if not isSeated and (rideFx.IsRidden(character) or animalBox.IsRidden(character)) then return end
 	BodyPoseController.Seat(character, isSeated)
 	FootstepsController.Hush(character, isSeated)
 end

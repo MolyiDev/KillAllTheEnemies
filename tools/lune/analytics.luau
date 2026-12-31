@@ -908,8 +908,9 @@ local function screenAt(name: string): number
 	return table.find(Visits.SCREENS, name) :: number
 end
 -- As VisitController tells it, with nothing wrong.
-local function pulseOf(player: any, screen: string?, fps: number?, idle: number?, isLoaded: boolean?)
-	onPulse(player, if screen then screenAt(screen) else 0, fps or 60, 900, idle or 1, isLoaded ~= false, false)
+local function pulseOf(player: any, screen: string?, fps: number?, idle: number?, isLoaded: boolean?, drawn: number?)
+	local index = if screen then screenAt(screen) else 0
+	onPulse(player, index, fps or 60, 900, idle or 1, isLoaded ~= false, false, 0, drawn or 100)
 end
 local function lastStay(player: any): any
 	local stays = saved[`User_{player.UserId}`].Visits
@@ -1008,6 +1009,42 @@ from = mark()
 leave(G, downedOne)
 checkLeft(from, downedOne, "AfterLosing", "1-5")
 
+local slow = newPlayer("Slow")
+table.clear(polls)
+G = load(PLACES.Game)
+G.Cheats.ClearRun()
+join(slow)
+pulseOf(slow, nil, 60)
+startRun(G, { slow })
+pulseOf(slow, nil, 59)
+Round.OnRoundStarted:Fire(1)
+pulseOf(slow, nil, 0)
+pulseOf(slow, nil, 58)
+pulseOf(slow, nil, 54)
+Round.OnRoundStarted:Fire(2)
+pulseOf(slow, nil, 20, 1, true, 70)
+G.Run.EndAll("Wiped", 2, 90)
+pulseOf(slow, nil, 60, 1, true, 70)
+startRun(G, { slow })
+pulseOf(slow, nil, 60, 1, true, 70)
+Round.OnRoundStarted:Fire(1)
+pulseOf(slow, nil, 40, 1, true, 70)
+Round.OnRoundStarted:Fire(2)
+pulseOf(slow, nil, 11, 1, true, 40)
+leave(G, slow, function()
+	G.Run.Leave(slow, false, 2, 60)
+end)
+check(
+	lastStay(slow).Fps == "1:56 2:20 / 1:40 2:11",
+	`the frame rate by wave, a run apart from the next: {lastStay(slow).Fps}`
+)
+check(
+	has(lastStay(slow), "Graphics: Automatic, drawing 100%")
+		and has(lastStay(slow), "Graphics: Automatic, drawing 70%")
+		and has(lastStay(slow), "Graphics: Automatic, drawing 40%"),
+	"and each step its graphics came down"
+)
+
 local shopper = newPlayer("Shopper")
 G = load(PLACES.Lobby)
 join(shopper)
@@ -1041,7 +1078,7 @@ checkLeft(from, shopper, "Kicked", "Lobby")
 
 join(shopper)
 pulseOf(shopper)
-onPulse(shopper, 250, 60000, 60000, 1, true, true)
+onPulse(shopper, 250, 60000, 60000, 1, true, true, 255, 255)
 G.Cheats.Mark(shopper)
 from = mark()
 leave(G, shopper)

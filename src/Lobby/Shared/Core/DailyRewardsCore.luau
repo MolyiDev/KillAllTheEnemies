@@ -1,17 +1,21 @@
 -- The daily rewards' rules, the same on both sides (DailyRewardsService decides, DailyRewardsController shows): one
--- reward a UTC day, 28 of them in four weeks of seven, the first week with a gun on its day 2 and one at its end,
--- which no other way gives (TGun.IsDailyPrize), with Gems and a snack, and the others on a big pile of Gems. Missing
+-- reward a UTC day, 28 of them in four weeks of seven, the first week with a gun on its day 2 and each week with a prize
+-- of its own at its end, which no other way gives (TGun.IsDailyPrize): a gun, the War Horn (a worn piece), the Mine Cart (a
+-- ride) and the Scythe, each with Gems. Missing
 -- one day is forgiven; missing two or more puts the streak a week back, never under day 1, and after day 28 it starts
 -- again. The profile keeps the last day claimed and the UTC day it was claimed on (TProfile.Daily).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
 local TData = require(ReplicatedStorage.Types.TData)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 
--- A day's reward, all of its prizes (PrizesCore): a gun first if it gives one (its GemsIfOwned instead once it is
--- owned), then Gems, then what comes on top (ExtrasOf).
+-- A day's reward, all of its prizes (PrizesCore): its top prize first if it has one (a gun, a piece or a cosmetic; its
+-- GemsIfOwned instead once it is owned), then Gems, then what comes on top (ExtrasOf).
 export type TReward = { PrizesCore.TPrize }
+-- A day's top prize as its card draws it. Id is the gun's, the piece's or the cosmetic's, never 0.
+export type TTop = { Kind: string, Id: number, Name: string, Rarity: TData.TRarity, Icon: string }
 
 local DailyRewardsCore = {}
 
@@ -48,9 +52,12 @@ local WEEK_DAYS: { TReward } = {
 -- is the only one of the four: one each and a month's free ones all but promise a Legendary (PlanCosmeticBoxes.md 5b).
 local PRIZES: { TReward } = {
 	{ PrizesCore.Gun("Rocket Launcher", 2500), PrizesCore.Gems(2500), PrizesCore.Snacks(1) },
-	{ PrizesCore.Gems(5000) },
-	{ PrizesCore.Gems(7500), PrizesCore.Shards("Boss", 1) },
-	{ PrizesCore.Gems(10000), PrizesCore.Shards("Boss", 2) },
+	-- What Gems cannot buy, for whoever has a good gun by then (PlanWeapons.md): a trick for whatever they hold, then a
+	-- ride for the whole lobby to see. The 28 days over again, each pays day 7's 2,500 more Gems.
+	{ PrizesCore.Equipment("War Horn", 2500), PrizesCore.Gems(5000) },
+	{ PrizesCore.Cosmetic("Mine Cart", 2500), PrizesCore.Gems(7500), PrizesCore.Shards("Boss", 1) },
+	-- The last day's own weapon, the reason to have come back for all of them; the 28 days over again, 5,000 more Gems.
+	{ PrizesCore.Gun("Scythe", 5000), PrizesCore.Gems(10000), PrizesCore.Shards("Boss", 2) },
 }
 -- The type each week's fourth day gives with its brew: never the bosses', which only the last two weeks' ends do (one,
 -- then the two a brew of them takes).
@@ -99,34 +106,78 @@ function DailyRewardsCore.SlippedFrom(daily: TProfile.TDaily?, today: number): n
 	return if nextDay - DailyRewardsCore.SLIP > 1 then nextDay else nil
 end
 
--- The gun day `day` gives, nil for a day of Gems.
-function DailyRewardsCore.GunOf(day: number): TData.TGun?
-	local reward = DailyRewardsCore.REWARDS[day]
-	if not reward or reward[1].Kind ~= "Gun" then return nil end
-	return LoadoutCore.ByName[reward[1].Name :: string]
+local tops: { [number]: TTop } = {}
+for day, reward in rewards do
+	local prize = reward[1]
+	local name = prize.Name :: string
+	if prize.Kind == "Gun" then
+		local gun = LoadoutCore.ByName[name]
+		tops[day] = { Kind = "Gun", Id = gun.Id, Name = name, Rarity = gun.Rarity, Icon = gun.Icon }
+	elseif prize.Kind == "Equipment" then
+		local piece = EquipmentCore.ByName[name]
+		tops[day] = { Kind = "Equipment", Id = piece.Id, Name = name, Rarity = piece.Rarity, Icon = piece.Icon }
+	elseif prize.Kind == "Cosmetic" then
+		local cosmetic = EquipmentCore.LookByName[name].Cosmetic :: TData.TCosmetic
+		tops[day] = {
+			Kind = "Cosmetic",
+			Id = cosmetic.Id,
+			Name = name,
+			Rarity = cosmetic.Rarity,
+			Icon = cosmetic.Picture or cosmetic.Icon :: string,
+		}
+	end
 end
 
--- The Gems day `day` pays, with what its gun pays instead when `isGunOwned`.
-function DailyRewardsCore.GemsOf(day: number, isGunOwned: boolean): number
+-- The prize day `day` is for (a gun, a piece or a cosmetic), nil for a day of Gems.
+function DailyRewardsCore.TopOf(day: number): TTop?
+	return tops[day]
+end
+
+-- The Gems day `day` pays, with what its top prize pays instead when `isTopOwned`.
+function DailyRewardsCore.GemsOf(day: number, isTopOwned: boolean): number
 	local reward = DailyRewardsCore.REWARDS[day]
 	if not reward then return 0 end
-	local instead = if isGunOwned and reward[1].Kind == "Gun" then reward[1].GemsIfOwned or 0 else 0
+	local instead = if isTopOwned and tops[day] then reward[1].GemsIfOwned or 0 else 0
 	return PrizesCore.AmountOf(reward, "Gems") + instead
 end
 
--- What day `day` gives on top of its gun and its Gems: spins, a brew, shards, a snack.
+-- What day `day` gives on top of its top prize and its Gems: spins, a brew, shards, a snack.
 function DailyRewardsCore.ExtrasOf(day: number): TReward
 	local extras: TReward = {}
-	for _, prize in DailyRewardsCore.REWARDS[day] or {} :: TReward do
-		if prize.Kind ~= "Gun" and prize.Kind ~= "Gems" then table.insert(extras, prize) end
+	for index, prize in DailyRewardsCore.REWARDS[day] or {} :: TReward do
+		if prize.Kind ~= "Gems" and not (index == 1 and tops[day]) then table.insert(extras, prize) end
 	end
 	return extras
 end
 
--- The first day of the cycle that gives the gun named `name`, nil for none.
+-- Whether `profile` has day `day`'s top prize already.
+function DailyRewardsCore.HasTop(profile: TProfile.TProfile, day: number): boolean
+	local top = tops[day]
+	if not top then return false end
+	if top.Kind == "Gun" then return LoadoutCore.LevelOf(profile.Loadout.Owned, LoadoutCore.ByName[top.Name]) ~= nil end
+	local save = profile.Equipment
+	if not save then return false end
+	if top.Kind == "Equipment" then return EquipmentCore.IsOwned(save, EquipmentCore.ByName[top.Name]) end
+	return save.CosmeticsOwned ~= nil and save.CosmeticsOwned[top.Name] == true
+end
+
+-- The top prizes of the days `profile` has claimed that it is without: a day that paid Gems alone before it was given
+-- its own, as day 2 did until 2026-12-29, and no other way gives one.
+function DailyRewardsCore.Owed(profile: TProfile.TProfile): TReward
+	local owed: TReward = {}
+	for day = 1, if profile.Daily then profile.Daily.Day else 0 do
+		if tops[day] and not DailyRewardsCore.HasTop(profile, day) then
+			table.insert(owed, DailyRewardsCore.REWARDS[day][1])
+		end
+	end
+	return owed
+end
+
+-- The first day of the cycle whose top prize is named `name`, nil for none.
 function DailyRewardsCore.DayOf(name: string): number?
-	for day, reward in DailyRewardsCore.REWARDS do
-		if reward[1].Kind == "Gun" and reward[1].Name == name then return day end
+	for day = 1, DailyRewardsCore.DAYS do
+		local top = tops[day]
+		if top and top.Name == name then return day end
 	end
 	return nil
 end
@@ -136,23 +187,26 @@ function DailyRewardsCore.WeekOf(day: number): number
 	return (day - 1) // DailyRewardsCore.WEEK + 1
 end
 
--- A gun given here must not be kept for another way of getting it, and every gun kept for the daily rewards must be
--- given here, or nobody could ever get it. (PrizesCore.Gun checks the name.)
-local isGiven: { [string]: boolean } = {}
-for day in DailyRewardsCore.REWARDS do
-	local gun = DailyRewardsCore.GunOf(day)
+-- A gun given here must not be kept for another way of getting it, and whatever is kept for the daily rewards must be
+-- given here, or nobody could ever get it. (PrizesCore checks the names.)
+for day, top in tops do
+	local gun = if top.Kind == "Gun" then LoadoutCore.ByName[top.Name] else nil
 	if gun and gun.Bundle then
 		warn(`[DailyRewardsCore] day {day} gives {gun.Name}, kept for the {gun.Bundle} bundle`)
 	elseif gun and gun.IsFreeReward then
 		warn(`[DailyRewardsCore] day {day} gives {gun.Name}, kept for the free rewards`)
-	elseif gun then
-		isGiven[gun.Name] = true
+	end
+end
+local function checkKept(name: string, item: { IsDailyPrize: boolean? })
+	if item.IsDailyPrize and not DailyRewardsCore.DayOf(name) then
+		warn(`[DailyRewardsCore] {name} is kept for a day no reward gives`)
 	end
 end
 for name, gun in LoadoutCore.ByName do
-	if gun.IsDailyPrize and not isGiven[name] then
-		warn(`[DailyRewardsCore] {name} is kept for a day no reward gives`)
-	end
+	checkKept(name, gun :: any)
+end
+for name, look in EquipmentCore.LookByName do
+	checkKept(name, (look.Piece or look.Cosmetic) :: any)
 end
 
 return table.freeze(DailyRewardsCore)

@@ -349,8 +349,13 @@ check(badge.IsUp() and badge.Under() == "price", "the pack behind them: the day'
 
 -- ============================== The arrow by LOBBY
 
-print("LOBBY pointed at")
+print("GET IT pointed at")
 local now = 0
+local isGiftDown, isPicking = false, false
+local lights = { Lit = 0, Left = 0, Pressed = 0, On = "" }
+local daily = { IsBuilt = true, IsUp = false, IsClaimable = false, Shown = 0, Opened = 0 }
+local guide = { Pressed = signal(), Allowed = nil :: string?, IsOn = false }
+local isCovered = false
 local isResults, isLifted = true, true
 local toldStep: any = nil
 local arrows: { any } = {}
@@ -375,18 +380,47 @@ local gui: any = {
 	end,
 }
 (button :: any).Parent = gui
+-- The HUD's PLAY, and the daily page's cards, each a button in the piece named for its day.
+local function screenWith(names: { string }, piece: string?): any
+	local screen: any = { Enabled = true }
+	local buttons = {}
+	for index, name in names do
+		buttons[index] = {
+			Name = piece or name,
+			Visible = true,
+			Parent = screen,
+			AbsoluteSize = { X = 200 },
+			IsA = button.IsA,
+			FindFirstAncestor = function(_, asked: string)
+				return if asked == name then { Name = name } else nil
+			end,
+			Day = name,
+		}
+	end
+	screen.GetDescendants = function()
+		return buttons
+	end
+	screen.IsA = gui.IsA
+	return screen
+end
+local hudGui = screenWith({ "WEAPONS", "PLAY" })
+local dailyGui = screenWith({ "Day1", "Day2", "Day3" }, "Card")
 H.StubService("Players", {
 	LocalPlayer = {
 		WaitForChild = function()
 			return {
 				FindFirstChild = function(_, name: string)
-					return if name == "LobbyEntering" then gui else nil
+					return if name == "LobbyEntering"
+						then gui
+						elseif name == "Daily" then dailyGui
+						elseif name == "Lobby" then hudGui
+						else nil
 				end,
 			}
 		end,
 	},
 })
-load(
+local Lesson = load(
 	"StarterPlayer/StarterPlayerScripts/Client/Controllers/LobbyTutorialController",
 	"src/Lobby/Client/Controllers/LobbyTutorialController/init.luau",
 	"LobbyTutorialController",
@@ -412,7 +446,10 @@ load(
 		LobbyController = standing({
 			State = standing({
 				IsCovered = function()
-					return isResults
+					return isResults or isCovered
+				end,
+				CurrentPad = function()
+					return 0
 				end,
 				EnteredAt = function()
 					return 0
@@ -422,6 +459,41 @@ load(
 		LobbyEnteringController = {
 			IsOpen = function()
 				return isResults
+			end,
+			LeadTo = function() end,
+			IsLed = function()
+				return true
+			end,
+			IsGiftDown = function()
+				return isGiftDown
+			end,
+			IsGiftTaken = function()
+				return false
+			end,
+			IsPicking = function()
+				return isPicking
+			end,
+		},
+		HeldPictures = {
+			Hold = function()
+				return {}
+			end,
+			LetGo = function() end,
+		},
+		Spotlight = {
+			New = function()
+				return standing({
+					Focus = function(target)
+						lights.Lit += 1
+						lights.On = target.Day or target.Name
+					end,
+					Leave = function()
+						lights.Left += 1
+					end,
+					Press = function()
+						lights.Pressed += 1
+					end,
+				})
 			end,
 		},
 		WeaponsController = standing({
@@ -441,6 +513,13 @@ load(
 			end,
 		},
 		Arrow = {
+			Over = function(_, target)
+				local arrow = { At = now, Target = target, GoneAt = nil :: number? }
+				table.insert(arrows, arrow)
+				return function()
+					arrow.GoneAt = now
+				end
+			end,
 			Beside = function(_, target)
 				local arrow = { At = now, Target = target, GoneAt = nil :: number? }
 				table.insert(arrows, arrow)
@@ -456,6 +535,7 @@ load(
 					Say = function()
 						lines += 1
 					end,
+					Destroy = function() end,
 				})
 			end,
 		},
@@ -466,16 +546,55 @@ load(
 			end,
 		},
 		lobbyGuide = standing({
-			OnPressed = signal(),
+			OnPressed = guide.Pressed,
 			OpenedAt = function()
 				return 0
 			end,
+			IsOn = function()
+				return guide.IsOn
+			end,
+			Begin = function()
+				guide.IsOn = true
+			end,
+			End = function()
+				guide.IsOn = false
+			end,
+			Allow = function(press: string?)
+				guide.Allowed = press
+			end,
 		}),
+		DailyRewardsCore = { WEEK = 7 },
+		DailyRewardsController = {
+			IsClaimable = function()
+				return daily.IsClaimable
+			end,
+			ClaimsShown = function()
+				return daily.Shown
+			end,
+			Day = function()
+				return 1
+			end,
+		},
+		DailyController = {
+			IsOpen = function()
+				return daily.IsUp
+			end,
+			Prepare = function()
+				return daily.IsBuilt
+			end,
+			Open = function()
+				daily.IsUp = true
+				daily.Opened += 1
+			end,
+			Close = function()
+				daily.IsUp = false
+			end,
+		},
 		frameLabel = function(_, fn)
 			return fn
 		end,
 	},
-	{}
+	{ "advance" }
 )
 -- `isPressed` is asked every frame; returns when the results went.
 local function run(seconds: number, isPressed: () -> boolean): number?
@@ -493,28 +612,117 @@ local function run(seconds: number, isPressed: () -> boolean): number?
 	return wentAt
 end
 
+local function wait(seconds: number)
+	run(seconds, function()
+		return false
+	end)
+end
+
 toldStep(1)
-run(4.5, function()
-	return false
-end)
-check(#arrows == 0, "not while the numbers are still being read (4.5 s)")
-run(1, function()
-	return false
-end)
-check(#arrows == 1 and arrows[1].Target == button, "an arrow by LOBBY after it")
-run(30, function()
-	return false
-end)
+wait(3)
+check(#arrows == 0 and lights.Lit == 0, "not before the gun has landed, however long its picture takes")
+isGiftDown = true
+wait(0.7)
+check(#arrows == 0 and lights.Lit == 0, "not over its landing")
+wait(0.5)
+check(lights.Lit == 1 and #arrows == 1 and arrows[1].Target == button, "then lit in the dark, an arrow by it")
+isPicking = true
+wait(0.1)
+check(lights.Left == 1, "the dark goes as they open the photo")
+isPicking = false
+wait(30)
+check(lights.Lit == 1 and lights.Left == 1, "dark once, and never again")
 check(#arrows == 1 and arrows[1].GoneAt == nil and shields == 0, "one arrow, and GOOBER waits however long they read")
 local wentAt = run(0.5, function()
 	return true
 end)
-check(arrows[1].GoneAt == wentAt, "gone as LOBBY is pressed")
+check(arrows[1].GoneAt == wentAt, "gone as GET IT is pressed")
 check(shields == 0, "the lobby seen for a moment")
 run(1, function()
 	return false
 end)
 check(shields == 1 and lines == 1 and #arrows == 1, "then GOOBER's part starts")
+
+-- ============================== The day's reward, and PLAY
+
+print("The day's reward before PLAY")
+-- Both gifts had: what comes next as the server says so.
+local function giftsHad(isClaimable: boolean, isBuilt: boolean)
+	daily.IsClaimable, daily.IsBuilt, daily.Opened, daily.IsUp = isClaimable, isBuilt, 0, false
+	lights.On, isCovered = "", false
+	toldStep(0)
+	Lesson.Probe.advance()
+end
+giftsHad(true, true)
+wait(0.5)
+check(daily.IsUp, "its page is opened for them")
+wait(1)
+check(lights.On == "Day1" and guide.Allowed == "Claim", "today's card lit, and nothing else to press")
+wait(20)
+check(daily.IsUp and lights.On == "Day1", "waited for as long as they take")
+guide.Pressed:Fire("Claim")
+wait(3)
+check(guide.Allowed == nil, "pressed: not asked for again while the server answers")
+wait(1)
+check(guide.Allowed == "Claim", "and asked for again when no answer comes")
+guide.Pressed:Fire("Claim")
+daily.IsClaimable = false
+wait(1)
+check(daily.IsUp, "claimed, its Gems still flying")
+daily.Shown += 1
+wait(0.6)
+check(lights.On == "Day2", "then tomorrow's is lit")
+wait(3)
+check(not daily.IsUp and lights.On == "Day2", "and the page goes by itself")
+wait(1.4)
+check(lights.On == "PLAY" and guide.Allowed == "Play" and guide.IsOn, "PLAY lit, and nothing else to press")
+local before = #arrows
+wait(1.8)
+check(not guide.IsOn and #arrows == before + 1, "then the lobby is theirs, an arrow over PLAY")
+wait(60)
+check(arrows[#arrows].GoneAt == nil, "which stays while they stand there")
+isCovered = true
+wait(0.1)
+check(arrows[#arrows].GoneAt ~= nil, "and goes as they open something")
+
+isCovered = false
+toldStep(1)
+wait(3)
+giftsHad(false, true)
+wait(1.4)
+check(daily.Opened == 0 and lights.On == "PLAY", "today's had already: straight to PLAY")
+isCovered = true
+wait(0.1)
+check(not guide.IsOn, "PLAY pressed in the dark: nothing of it stays")
+
+isCovered = false
+toldStep(1)
+wait(3)
+giftsHad(true, false)
+wait(7)
+check(daily.Opened == 0 and lights.On == "", "a page not built yet is waited for")
+wait(3)
+check(daily.Opened == 0 and lights.On == "PLAY", "and given up on: PLAY all the same")
+isCovered = true
+wait(0.1)
+
+isCovered = false
+toldStep(1)
+wait(3)
+giftsHad(true, true)
+wait(2)
+guide.Pressed:Fire("Claim")
+daily.IsClaimable = false
+wait(12.5)
+check(not daily.IsUp and lights.On ~= "Day1", "a claim whose showing never ends lets them go")
+
+isCovered = true
+wait(0.1)
+toldStep(0)
+wait(1)
+isCovered, daily.IsUp = false, true
+toldStep(1)
+check(not daily.IsUp and guide.IsOn, "his part told of late: the rewards that had opened make way")
 
 print(`\n{checks} checks, {failed} failed`)
 if failed > 0 then process.exit(1) end

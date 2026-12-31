@@ -585,6 +585,34 @@ SOUTH = (186, -8, -8.5)
 BOUNDS = {"West": -167, "East": -20, "North": 68, "South": -94, "Bottom": -100, "Top": 200}
 # The range's front spans this much of the east side; the walls close the rest.
 RANGE_FRONT_Z = (-59, 33)
+# Its sign's face and doorway's head, its porch's front and two sides, and the back of the recess on each side of it.
+SIGN_X, SIGN_HEAD, PORCH_X, PORCH_Z, RECESS_X = -22.9, 18, -19.3, (-49.1, 23.1), -7.6
+
+
+def walls():
+    """The invisible walls, each (low, high): what nobody leaves the map through (tools/lobby/escape.py afk --climb).
+    tools/afk/blockers.py puts these alone into the place."""
+    west, east, top, bottom = BOUNDS["West"], BOUNDS["East"], BOUNDS["Top"], BOUNDS["Bottom"]
+    north, south = BOUNDS["North"], BOUNDS["South"]
+    range_south, range_north = RANGE_FRONT_Z
+    return [
+        ((west - 2, bottom, south - 2), (west, top, north + 2)),
+        ((west, bottom, north), (east, top, north + 2)),
+        ((west, bottom, south - 2), (east, top, south)),
+        ((east, bottom, range_north), (east + 2, top, north)),
+        ((east, bottom, south), (east + 2, top, range_south)),
+        # Over the range's front, from the head of its doorway up: flush with the sign, then along its two sides.
+        ((SIGN_X, SIGN_HEAD, PORCH_Z[0]), (PORCH_X, top, PORCH_Z[1])),
+        ((PORCH_X, SIGN_HEAD, PORCH_Z[1] - 1), (RECESS_X, top, PORCH_Z[1])),
+        ((PORCH_X, SIGN_HEAD, PORCH_Z[0]), (RECESS_X, top, PORCH_Z[0] + 1)),
+        # The recess on each side of it: its end, and its side, which led round behind the walls above.
+        ((RECESS_X, bottom, PORCH_Z[1] - 1), (RECESS_X + 2, top, range_north + 2)),
+        ((RECESS_X, bottom, range_south - 2), (RECESS_X + 2, top, PORCH_Z[0] + 1)),
+        ((east + 2, bottom, range_north), (RECESS_X, top, range_north + 2)),
+        ((east + 2, bottom, range_south - 2), (RECESS_X, top, range_south)),
+        # The lid.
+        ((west - 2, top, south - 2), (RECESS_X + 2, top + 2, north + 2)),
+    ]
 
 
 def hub(layout):
@@ -675,14 +703,9 @@ def hub(layout):
     for name, at in loose(layout):
         print(f"LOOSE: {name} at {at} touches nothing")
 
-    walls = layout.folder("Blockers", holder, "Folder")
-    west, east, top, bottom = BOUNDS["West"], BOUNDS["East"], BOUNDS["Top"], BOUNDS["Bottom"]
-    north_z, south_z = BOUNDS["North"], BOUNDS["South"]
-    blocker(layout, walls, (west - 2, bottom, south_z - 2), (west, top, north_z + 2))
-    blocker(layout, walls, (west, bottom, north_z), (east, top, north_z + 2))
-    blocker(layout, walls, (west, bottom, south_z - 2), (east, top, south_z))
-    blocker(layout, walls, (east, bottom, RANGE_FRONT_Z[1]), (east + 2, top, north_z))
-    blocker(layout, walls, (east, bottom, south_z), (east + 2, top, RANGE_FRONT_Z[0]))
+    folder = layout.folder("Blockers", holder, "Folder")
+    for low, high in walls():
+        blocker(layout, folder, low, high)
 
 
 def main():

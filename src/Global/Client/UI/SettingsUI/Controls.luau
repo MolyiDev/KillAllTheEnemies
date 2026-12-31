@@ -5,7 +5,6 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 local vide = require(ReplicatedStorage.Packages.vide)
 local KeybindsCore = require(ReplicatedStorage.GlobalShared.Core.KeybindsCore)
-local SettingsCore = require(ReplicatedStorage.GlobalShared.Core.SettingsCore)
 local KeyImages = require(ReplicatedStorage.GlobalShared.Utils.KeyImages)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local Components = require(script.Parent.Parent.Components)
@@ -113,12 +112,12 @@ Controls.Spring = Hand.Spring
 Controls.Hand = Hand.Track
 
 -- His slider: a pale track, the pink fill, a white knob and the value at its right end. `counted` is 0 to 1 as the
--- row is dealt in, so the fill and the number run up to the value; `props` places the track's middle. `isPicked` is
--- whether the pad's selection is on its row: the knob grows as under the hand. The pad never stands on the slider
--- itself: its row is the stop, and the pad's left and right move it (SettingsController). `hasValue` false leaves the
--- value out, for a row that writes it in a field of its own (the locker's ADJUST).
+-- row is dealt in, so the fill and the number run up to the value from the track's least; `props` places the track's
+-- middle. `isPicked` is whether the pad's selection is on its row: the knob grows as under the hand. The pad never
+-- stands on the slider itself: its row is the stop, and the pad's left and right move it (SettingsController).
+-- `hasValue` false leaves the value out, for a row that writes it in a field of its own (the locker's ADJUST).
 function Controls.Slider(
-	row: Types.TVolumeRow,
+	row: Types.TSliderRow,
 	actions: Types.TActions,
 	counted: () -> number,
 	props: { [any]: any },
@@ -140,16 +139,17 @@ function Controls.Slider(
 	vide.effect(function()
 		if row.IsDragging() then glided(row.Value()) end
 	end)
-	local percent = function(): number
+	local least, most = row.Min, row.Max
+	local drawn = function(): number
 		local value = if row.IsDragging() then row.Value() else glided()
-		return math.clamp(value, 0, SettingsCore.MAX_VOLUME) * counted()
+		return least + (math.clamp(value, least, most) - least) * counted()
 	end
-	-- Both in the steps they are drawn in, so a glide rewrites the fill once a pixel and the number once a percent.
+	-- Both in the steps they are drawn in, so a glide rewrites the fill once a pixel and the number once a whole step.
 	local filled = vide.derive(function(): number
-		return math.round(Layout.TRACK.X * percent() / SettingsCore.MAX_VOLUME)
+		return math.round(Layout.TRACK.X * (drawn() - least) / (most - least))
 	end)
 	local shown = vide.derive(function(): number
-		return math.round(percent())
+		return math.round(drawn())
 	end)
 	local grip = Controls.Spring(function()
 		if row.IsDragging() then return Timing.KNOB_HELD end
@@ -163,7 +163,7 @@ function Controls.Slider(
 		local bar = track
 		if not bar then return end
 		local along = math.clamp((x - bar.AbsolutePosition.X) / bar.AbsoluteSize.X, 0, 1)
-		actions.DragVolume(row, math.round(along * SettingsCore.MAX_VOLUME))
+		actions.DragSlider(row, math.round(least + along * (most - least)))
 	end
 
 	local function release()
@@ -172,7 +172,7 @@ function Controls.Slider(
 		if moved then moved:Disconnect() end
 		if ended then ended:Disconnect() end
 		moved, ended = nil, nil
-		actions.ReleaseVolume(row)
+		actions.ReleaseSlider(row)
 	end
 
 	-- The hand may leave the slider while it holds the knob, so the move and the release are heard everywhere, and

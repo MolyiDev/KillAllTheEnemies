@@ -1,6 +1,6 @@
 --!nonstrict
--- The ALL page: every weapon sold only here (BlackMarketCore.Exclusive) as two rows of small cards in the band the
--- cocoons' cards take, each bought for Robux at any time, in stock or not. One that hangs in a cocoon now says IN
+-- The ALL page: every weapon sold only here (BlackMarketCore.Exclusive) as rows of small cards, two of them in view in the
+-- band the cocoons' cards take and the rest under a scroll, each bought for Robux at any time, in stock or not. One that hangs in a cocoon now says IN
 -- STOCK, so shards can be spent on it instead. The gift beside each price buys it for somebody else, and stays once the
 -- weapon is owned.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -11,6 +11,7 @@ local GunPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Gu
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
+local Scrollbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Scrollbar)
 local Stamp = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Stamp)
 local TextFit = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextFit)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
@@ -29,10 +30,18 @@ local All = {}
 
 local Layout = table.freeze({
 	DESIGN_WIDTH = 1920,
-	-- Two rows of six in the cocoon cards' 404: the same width and gap as theirs, so the columns stand where theirs do.
+	-- Two rows of six in view in the cocoon cards' 404: the same width and gap as theirs, so the columns stand where theirs
+	-- do, the bar in the margin right of them.
 	COLUMNS = 6,
+	ROWS_IN_VIEW = 2,
 	CARD = Vector2.new(278, 190),
 	GAP = 24,
+	-- What the scroll's window reaches past its rows, top and bottom: as far as a card's brackets do under a press, and short
+	-- of the next row's at rest (8 out of the 24 between them).
+	PAD = 15,
+	-- The window's own width (Scrollbar.Window): the bar's middle stands Room.BAR_FROM_RIGHT in from it, half way between
+	-- the last card's brackets and the screen's edge.
+	WINDOW_WIDTH = 1912,
 	-- The tags stand one under the other on the left, IN STOCK in the top right corner.
 	TAG_X = 12,
 	TAG_Y = 12,
@@ -56,8 +65,11 @@ local Layout = table.freeze({
 	OWNED_TEXT = 22,
 	ROBUX = 22,
 })
--- A third row would run under EXIT: past this many the page needs to scroll.
-local MOST = 2 * Layout.COLUMNS
+-- What the pad's scroll keeps round a card (GamepadController's ScrollRoom): the window's own, so it stops with two rows
+-- whole.
+All.SCROLL_ROOM = Layout.PAD
+local ROW = Layout.CARD.Y + Layout.GAP
+local WINDOW_HEIGHT = Layout.ROWS_IN_VIEW * ROW - Layout.GAP + 2 * Layout.PAD
 
 local function card(
 	state: Types.TState,
@@ -65,7 +77,7 @@ local function card(
 	index: number,
 	gun: TData.TGun,
 	elapsed: () -> number,
-	top: number
+	isSeen: (top: number, bottom: number) -> boolean
 ): Instance
 	local rarity = Theme.Rarities[gun.Rarity]
 	local robux = BlackMarketCore.ROBUX[gun.Name]
@@ -84,7 +96,10 @@ local function card(
 		return not isOwned() and robux.Product ~= 0
 	end
 	local hand = Hand.React("Operate", isLive)
+	local top = Layout.PAD + row * ROW
 	local dealt = derive(function(): number
+		-- Under the window as the page comes in: it stands, and reads no clock.
+		if not isSeen(top, top + Layout.CARD.Y) then return 1 end
 		return ScreenMotion.Piece(state.IsOpen(), elapsed(), ScreenMotion.Deal(0, row + 1, column + 1))
 	end)
 	local stampedAt = derive(function(): number?
@@ -103,7 +118,7 @@ local function card(
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromOffset(
 			left + column * (Layout.CARD.X + Layout.GAP) + Layout.CARD.X / 2,
-			top + row * (Layout.CARD.Y + Layout.GAP) + Layout.CARD.Y / 2
+			top + Layout.CARD.Y / 2
 		),
 		Size = UDim2.fromOffset(Layout.CARD.X, Layout.CARD.Y),
 		BackgroundTransparency = 1,
@@ -300,27 +315,92 @@ local function card(
 	})
 end
 
--- The page, its last row ending `bottom` px down the screen's 1080.
-function All.Build(state: Types.TState, actions: Types.TActions, bottom: number): Frame
-	-- None switched off (its weapon, its product or the market itself): read as the page is built.
+-- Where each way of the pad goes from every card built so far and the gift on it. Said outright: in a scroll the engine
+-- goes down from a card onto its own gift and stays there, never reaching EXIT, and right of a row's last gift is its card.
+local function joinWays(cards: { [number]: TextButton }, count: number, exit: GuiObject)
+	local lastRow = (count - 1) // Layout.COLUMNS
+	local gifts: { [number]: GuiObject } = {}
+	for index, button in cards do
+		gifts[index] = button:FindFirstChild("Gift", true) :: GuiObject? or button
+	end
+	for index, button in cards do
+		local row = (index - 1) // Layout.COLUMNS
+		local column = (index - 1) % Layout.COLUMNS
+		local gift = gifts[index]
+		-- A short last row takes those past its end on its last card.
+		local under = math.min(index + Layout.COLUMNS, count)
+		local after = if column < Layout.COLUMNS - 1 and index < count then cards[index + 1] else gift
+		button.NextSelectionLeft = if column > 0 then gifts[index - 1] else button
+		button.NextSelectionRight = if gift ~= button then gift else after
+		gift.NextSelectionRight = after
+		button.NextSelectionDown = if row < lastRow then cards[under] else exit
+		gift.NextSelectionDown = if row < lastRow then gifts[under] else exit
+		if gift ~= button then gift.NextSelectionLeft = button end
+		if row > 0 then
+			button.NextSelectionUp = cards[index - Layout.COLUMNS]
+			gift.NextSelectionUp = gifts[index - Layout.COLUMNS]
+		end
+	end
+end
+
+-- The page, its last row in view ending `bottom` px down the screen's 1080, `exit` the screen's EXIT under it.
+function All.Build(state: Types.TState, actions: Types.TActions, bottom: number, exit: GuiObject): Frame
+	-- None switched off (its weapon, its product or the market itself) or with no product yet: read as the page is built.
 	local guns = {}
 	for _, gun in BlackMarketCore.Exclusive do
-		if BlackMarketCore.IsForRobux(gun) then table.insert(guns, gun) end
+		if BlackMarketCore.ROBUX[gun.Name].Product ~= 0 and BlackMarketCore.IsForRobux(gun) then
+			table.insert(guns, gun)
+		end
 	end
-	if #guns > MOST then warn(`[BlackMarket] {#guns} weapons on an ALL page made for {MOST}`) end
 	-- Dealt as the page comes: with the screen, or at its tab's pick.
 	local elapsed = derive(function(): number
 		local since = state.Now() - math.max(state.ToggledAt(), state.TabAt())
 		return math.min(since, ScreenMotion.Timing.SETTLED)
 	end)
-	local top = bottom - 2 * Layout.CARD.Y - Layout.GAP
+	local rows = math.max(math.ceil(#guns / Layout.COLUMNS), Layout.ROWS_IN_VIEW)
+	-- Where the page comes in, in the canvas's px: on its first rows, or on those that hold the weapon it was opened for.
+	local opensAt = derive(function(): number
+		local focus = state.Focus()
+		for index, gun in guns do
+			if gun.Id ~= focus then continue end
+			return math.max((index - 1) // Layout.COLUMNS + 1 - Layout.ROWS_IN_VIEW, 0) * ROW
+		end
+		return 0
+	end)
+	local function isSeen(top: number, below: number): boolean
+		return below > opensAt() and top < opensAt() + WINDOW_HEIGHT
+	end
 
 	local cards = table.create(#guns)
+	local built: { [number]: TextButton } = {}
 	for index, gun in guns do
 		cards[index] = vide.show(Kept.InTurn(), function(): Instance
-			return card(state, actions, index, gun, elapsed, top)
+			local button = card(state, actions, index, gun, elapsed, isSeen) :: TextButton
+			built[index] = button
+			joinWays(built, #guns, exit)
+			return button
 		end)
 	end
+
+	local holder, window = Scrollbar.Window({
+		Name = "Weapons",
+		Width = Layout.WINDOW_WIDTH,
+		Top = bottom + Layout.PAD - WINDOW_HEIGHT,
+		Height = function(): number
+			return WINDOW_HEIGHT
+		end,
+		Canvas = rows * ROW - Layout.GAP + 2 * Layout.PAD,
+		Shown = function(): number
+			return ScreenMotion.Shown(state.IsOpen(), elapsed())
+		end,
+		ZIndex = 3,
+	}, cards)
+	vide.effect(function()
+		state.ToggledAt()
+		state.TabAt()
+		if not state.IsOpen() then return end
+		window.CanvasPosition = Vector2.new(0, opensAt() * Scrollbar.Units(window))
+	end)
 
 	local page = create("Frame")({
 		Name = "All",
@@ -330,7 +410,7 @@ function All.Build(state: Types.TState, actions: Types.TActions, bottom: number)
 			return state.Tab() ~= 1
 		end,
 		ZIndex = 3,
-		cards,
+		holder,
 	}) :: Frame
 	-- vide unparents what a branch returned after its cleanup: destroyed later, never in it.
 	vide.cleanup(function()

@@ -17,6 +17,7 @@ local EquipmentWearController =
 local FootstepsController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.FootstepsController)
 local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GamepadController)
 local fovPunch = require(script.Parent.Parent.Parent.Parent.Utils.fovPunch)
+local animalBox = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.animalBox)
 local rideFx = require(script.Parent.Parent.Parent.Parent.Utils.rideFx)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local WitchCore = require(ReplicatedStorage.GlobalShared.Core.WitchCore)
@@ -376,6 +377,8 @@ ServerNetworkAbilities.RideStarted.On(function(casterId: number, seconds: number
 end)
 
 rideFx.OnSeat = function(character: Model, isSeated: boolean)
+	-- One of the Animal Box's rides under them (a broom only lent, or one just changed for it) has the seat.
+	if not isSeated and animalBox.IsRidden(character) then return end
 	BodyPoseController.Seat(character, isSeated)
 	FootstepsController.Hush(character, isSeated)
 end

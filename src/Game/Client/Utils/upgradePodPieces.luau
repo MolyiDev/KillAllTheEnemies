@@ -95,6 +95,7 @@ local CUTTER_SPIN = -math.rad(150)
 local HALO = "rbxassetid://73630841936567"
 upgradePodPieces.FACES = 4
 upgradePodPieces.DIE_FACE = 4
+upgradePodPieces.DIE_SIDE = Size.DIE
 upgradePodPieces.BEACON_LIFT = Size.BEACON_LIFT
 
 -- Pips for the fallback gold die (when the Dice Cup model is not in the place).
@@ -128,7 +129,8 @@ local DIE_FACES = table.freeze({
 	Enum.NormalId.Back,
 })
 
-export type TDie = { Part: BasePart, Cube: CFrame }
+-- The reroll face's die (diceFx.NewDie), upgradePodPieces.DIE_SIDE studs a side.
+export type TDie = { Part: BasePart, Unturn: CFrame }
 
 -- What a bay holds out: its size, and how far its top stands over its middle and its foot under it.
 export type TBox = { Size: Vector3, Top: number, Under: number }
@@ -281,30 +283,6 @@ local function pip(die: Part)
 	end
 end
 
--- A copy of the Dice Cup's die, DIE studs a side, and the offset that squares its cube to the bay.
-local function dieOf(die: TDie): (BasePart, CFrame)
-	local copy = die.Part:Clone()
-	for _, child in copy:GetChildren() do
-		if not child:IsA("SurfaceAppearance") and not child:IsA("SpecialMesh") then child:Destroy() end
-	end
-	local cube = die.Cube
-	local side = copy.Size.X / (math.abs(cube.XVector.X) + math.abs(cube.YVector.X) + math.abs(cube.ZVector.X))
-	local grown = Size.DIE / side
-	copy.Size *= grown
-	local mesh = copy:FindFirstChildOfClass("SpecialMesh")
-	if mesh then
-		mesh.Scale *= grown
-	end
-	copy.Name = "Die"
-	copy.Anchored = false
-	copy.CanCollide = false
-	copy.CanQuery = false
-	copy.CanTouch = false
-	copy.CastShadow = false
-	copy.Massless = true
-	return copy, cube:Inverse()
-end
-
 -- A soft light from `from` to `to`, off.
 local function lightBeam(name: string, from: Attachment, to: Attachment, wide: NumberRange, parent: Instance): Beam
 	local beam = Instance.new("Beam")
@@ -337,7 +315,10 @@ local function buildFaceExtras(
 	local item: BasePart
 	local seat = CFrame.identity
 	if index == upgradePodPieces.DIE_FACE and die then
-		item, seat = dieOf(die)
+		item, seat = die.Part, die.Unturn
+		item.Name = "Die"
+		item.Anchored = false
+		item.Massless = true
 	elseif index == upgradePodPieces.DIE_FACE then
 		local made = newPart("Die", Vector3.one * Size.DIE, Palette.Gold)
 		pip(made)

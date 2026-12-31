@@ -21,6 +21,7 @@ local heldSize = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.h
 local showRoom = require(script.Parent.showRoom)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
+local shownBooks = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.shownBooks)
 local GunPaintController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GunPaintController)
 
 local Progress = Motion.Progress
@@ -236,6 +237,7 @@ local function makeCopy(gunId: number, look: number): TCopy?
 	local gun = GunsCore.Look(base, look)
 	heldSize(model, gun)
 	GunPaintController.Track(model, Players.LocalPlayer, gun)
+	if gun.Hold == "Book" then shownBooks.Track(model) end
 	-- The picture's turn, round wherever the scale left the model (only the frame's turn matters: its middle is measured).
 	local axes = CFrame.fromMatrix(model:GetBoundingBox().Position, picture.Barrel, picture.Up)
 

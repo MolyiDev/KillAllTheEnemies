@@ -648,6 +648,7 @@ function AnalyticsEventsService.StartRun(player: Player, start: TRunStart)
 	runs[player] = run
 	goldOf[player] = 0
 	VisitsService.SetLost(player, false)
+	VisitsService.SetInRun(player, true)
 	local late = if start.IsLate then ", came in late" else ""
 	VisitsService.Note(player, `Run begins: {run.Place}, {start.ClassName}, party of {start.PartySize}{late}`)
 
@@ -669,6 +670,7 @@ function AnalyticsEventsService.EndRun(player: Player, result: TRunResult, reach
 	if not run then return end
 	runs[player] = nil
 	if result == "Wiped" then VisitsService.SetLost(player, true) end
+	VisitsService.SetInRun(player, false)
 	VisitsService.Note(player, `Run over: {result}, wave {reached}, {math.floor(seconds / 60 + 0.5)} min`)
 
 	local band = bandOf(reached)
@@ -685,6 +687,7 @@ end
 -- A wave opened: what is told by a wave from now on is told by this one.
 function AnalyticsEventsService.SetWave(number: number)
 	wave = math.max(number, 1)
+	VisitsService.SetWave(wave)
 end
 
 -- Everybody's Gold and Gems go out, told by the band of wave `number`.

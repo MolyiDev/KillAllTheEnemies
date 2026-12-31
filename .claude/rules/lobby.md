@@ -28,6 +28,8 @@ dummies, the SHOP's theatre, the offer card, ORDERS, the free rewards).
   lobby's floor or walls casts with params including `Workspace.Lobby` (`stepFx`, `WhipController`,
   `RangeCore.SightParams`).
 - **After new pieces of the map: `tools/lobby/lighter.luau`** in the Lobby and the AFK place (Maps.md, "Studs in one layer"): a wall's studs are its own material, never six Textures over it.
+- **Nobody leaves the plaza**: `Lobby.Map.Blockers` (`tools/lobby/blockers.luau`); after any change to its buildings `tools/lobby/escape.py lobby`, and
+  again with `--climb`, both at 0 (Maps.md 16). The AFK world's are `walls()` in `tools/afk/layout.py`, put in by `tools/afk/blockers.py`; the check takes `afk`.
 - **The black market** (`BlackMarketCore`, `BlackMarketService`, `BlackMarketController`, `LairCore`; Architecture.md,
   The black market): its stock is worked out from the clock on every side and never sent; the place holds the cave's
   rock (`tools/lobby/black_market.py`, Maps.md 17) and each client draws the Queen, her cocoons and the mist in the

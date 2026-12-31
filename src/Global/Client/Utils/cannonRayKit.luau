@@ -14,6 +14,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local brokenFloor = require(script.Parent.brokenFloor)
 local burstLayers = require(script.Parent.burstLayers)
+local floorMap = require(script.Parent.floorMap)
 local floorWarning = require(script.Parent.floorWarning)
 local fxBudget = require(script.Parent.fxBudget)
 local fxLater = require(script.Parent.fxLater)
@@ -354,10 +355,9 @@ end
 function lichFx.Floor(at: Vector3): (Vector3, Color3)
 	local flat = drawnIn.Floor
 	if flat then return Vector3.new(at.X, flat, at.Z), drawnIn.FloorColor end
-	local result = sightCast(at + UP * Tune.FLOOR_LOOK_UP, -UP * (Tune.FLOOR_LOOK_UP + Tune.FLOOR_SEARCH), floorParams)
-	if not result then return at, Tune.FLOOR_COLOR end
-	local hit = result.Instance
-	return result.Position, if hit:IsA("BasePart") then hit.Color else Tune.FLOOR_COLOR
+	local floor, _, part =
+		floorMap.Under(at + UP * Tune.FLOOR_LOOK_UP, Tune.FLOOR_LOOK_UP + Tune.FLOOR_SEARCH, floorParams)
+	return floor or at, if part then part.Color else Tune.FLOOR_COLOR
 end
 
 -- The first visible part along `direction` from `origin`, among what Floor stands on, and how far it is (nil and the

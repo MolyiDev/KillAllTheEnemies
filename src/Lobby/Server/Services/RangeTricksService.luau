@@ -425,6 +425,18 @@ RangeTricksService.OnStart = function()
 		Heal = RangeTricksService.Heal,
 		-- A range shot's damage is the gun's alone (RangeService.GunDamage): the bite's stack is the match's.
 		Boost = function() end,
+		-- Nor is its rate anybody's but the gun's: the rally is seen, not dealt.
+		Rate = function() end,
+		-- A shove knocks a dummy flat.
+		Wave = function(wearer, center: Vector3, radius: number, _shoveOf, _hop: number, struck: { [any]: any })
+			local knocked = {}
+			for index, feet in RangeService.StandingDummies() do
+				if struck[index] or ((feet - center) * Vector3.new(1, 0, 1)).Magnitude > radius then continue end
+				struck[index] = true
+				table.insert(knocked, index)
+			end
+			if #knocked > 0 then RangeService.StrikeSome(wearer.InstanceId, knocked, 0, true) end
+		end,
 	})
 
 	RangeService.OnDummyKilled:Connect(function(feet: Vector3, instanceId: number)

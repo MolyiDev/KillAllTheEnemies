@@ -19,6 +19,9 @@ local sharkAction = require(script.Parent.Parent.Utils.sharkAction)
 local gunAction = require(script.Parent.Parent.Utils.gunAction)
 local gunSpin = require(script.Parent.Parent.Utils.gunSpin)
 local viewMotion = require(script.Parent.Parent.Utils.viewMotion)
+local swordKind = require(script.Parent.Parent.Utils.meleeKinds.KnightSword)
+local maceKind = require(script.Parent.Parent.Utils.meleeKinds.Mace)
+local spearKind = require(script.Parent.Parent.Utils.meleeKinds.Spear)
 local wholeTool = require(script.Parent.Parent.Utils.wholeTool)
 local wornLooks = require(script.Parent.Parent.Utils.wornLooks)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
@@ -41,11 +44,15 @@ local POSED_HOLDS: { [TData.TGunHold]: true } = table.freeze({
 	Whip = true,
 	Axe = true,
 	Skull = true,
+	Swing = true,
+	Special = true,
 })
 -- The view this close to the camera's focus is first person.
 local FIRST_PERSON_DISTANCE = 1.2
 -- How far off the eye a drink's hand is about, which its arm is sized for.
 local DRINK_DEPTH = 2.6
+-- The moving pieces that clear with a scope's `Front`.
+local SCOPE_PIECES = table.freeze({ "Bolt", "Barrel" })
 local ARM_PARTS = table.freeze({ "Right Arm", "Left Arm" })
 
 type THoldShape = {
@@ -55,13 +62,19 @@ type THoldShape = {
 	Left: Vector3,
 	LeftDrop: number,
 	LeftSide: number,
+	-- Studs the left hand is moved ahead on the gun (nil: 0).
+	LeftAhead: number?,
 	LeftRoll: number,
+	-- Radians the right arm is turned about its own length (nil: 0).
+	RightRoll: number?,
 	Cant: Vector3,
 	FocusGrip: Vector3,
 	FocusCant: Vector3,
 	-- A gun whose model has iron sights (an attachment `Sight`, the front post's tip) is aimed down them instead of
 	-- FocusGrip and FocusCant: the tip on the middle of the view, its back end this many studs from the eye.
 	SightReach: number?,
+	-- Degrees such a gun is tipped up about that tip (nil: 0, level), for one whose own breech would hide its barrels.
+	SightTilt: number?,
 	Back: number,
 	Climb: number,
 	-- A hold drawn this many times as far from the eye as a gun's (nil: 1), at its own size: its sway, bob and raise
@@ -70,10 +83,15 @@ type THoldShape = {
 	-- How far past the grip the hand's end is, in arm widths: 0.5 has the grip in the middle of the fist. Its arms are then at
 	-- the gun's scale (nil: sized by depth). Stand moves them off the barrel's line, studs.
 	Fist: number?,
-	-- Its arms this many times as thick as the gun's scale has them (nil: 1).
+	-- Its arms this many times as thick as the gun's scale has them (nil: 1). Never as long: an arm is always the same box.
 	Arm: number?,
-	-- Studs the right hand is lowered on its grip, so a fist taller than the grip stays under the gun.
+	-- Studs the right hand is lowered on its grip, so a fist taller than the grip stays under the gun; and moved left of
+	-- the gun's middle and ahead (nil: 0). A tool that poses itself takes the three off its own hand.
 	RightDrop: number?,
+	RightSide: number?,
+	RightAhead: number?,
+	-- A gun with a scope (a part `Front`): studs the left hand goes down as it is aimed, or it stands in the glass.
+	ScopeDrop: number?,
 	Stand: number?,
 	-- Radians its tip is carried up on top of Cant and FocusCant (nil: 0), as third person's hold (BodyPoseController's
 	-- THold): the Shark Launcher's, the way its shark leaves.
@@ -82,10 +100,10 @@ type THoldShape = {
 
 -- Per hold: the copy's scale, where the gun's barrel line passes at its right hand's depth (Grip, off the camera:
 -- under the eye and a little right, so the barrel runs along the view to just under the crosshair), where each
--- shoulder is (behind and under the camera, so an arm runs forward to its hand and its cut end never shows), the
--- gun's resting cant, and how far the kick pushes back and up. LeftDrop lowers the left hand's point and LeftSide
--- moves it left of the gun's middle, for a hand that carries the gun from under or beside it rather than closing
--- round a grip. LeftRoll turns the left arm about its own length, so a hand cupping from beside shows a corner;
+-- shoulder is (behind and under the camera, so an arm runs forward to its hand and at rest its cut end is under the
+-- view), the gun's resting cant, and how far the kick pushes back and up. LeftDrop lowers the left hand's point
+-- and LeftSide moves it left of the gun's middle, for a hand that carries the gun from under or beside it rather than
+-- closing round a grip. LeftRoll turns the left arm about its own length, so a hand cupping from beside shows a corner;
 -- negative rolls it inward, its top edge rising toward the gun. FocusGrip and FocusCant are Grip and Cant with the aim
 -- held (ViewmodelController.Focus): nearer the middle of the view and squarer to it, the gun braced on its target.
 --
@@ -356,7 +374,7 @@ local HOLDS: { [TData.TGunHold]: THoldShape } = table.freeze({
 	-- side over the body's top edge to the strings, as a strummer's lies along the body's top front edge; from behind the
 	-- eye it ran through the body, and from low beyond it the hand came up at the strings from below (both sent back).
 	-- The left low and out on the left, so the fretting arm comes in diagonally under the neck and the headstock stays
-	-- clear. The arms are long so their cut ends stay out of the view.
+	-- clear.
 	Guitar = {
 		Scale = 1,
 		Grip = Vector3.new(1.5, -1.55, -3.6),
@@ -389,20 +407,20 @@ local HOLDS: { [TData.TGunHold]: THoldShape } = table.freeze({
 		Climb = 0,
 		Reach = 1.3,
 	},
-	-- The Double Axe poses itself (axeMotion): Grip is its right palm at rest in first person, low on the right with the
-	-- haft rising across to the head over the corner (Reach: its copy is drawn at full size, so kept small by
-	-- distance). Both hands are on it: the right shoulder out and under on the right, the left low on the left, so each
-	-- arm comes up from under the view to its grip; long arms, so their cut ends stay out of it.
+	-- The Double Axe poses itself (axeMotion, whose hands and shoulders these are at rest: the user's, from the arm
+	-- editor). Grip is where its right palm is, at the depth its arms are sized by (Reach: its copy is drawn at full size,
+	-- so kept small by distance).
 	Axe = {
 		Scale = 1,
-		Grip = Vector3.new(1.4, -0.89, -4.04),
-		Right = Vector3.new(2.6, -3.0, -0.8),
-		Left = Vector3.new(-2.4, -3.8, -1.2),
+		Grip = Vector3.new(0.077, -1.206, -3.155),
+		Right = Vector3.new(1.3295, -1.8808, 0.0396),
+		Left = Vector3.new(-1.2035, -2.2096, -0.7674),
 		LeftDrop = 0,
 		LeftSide = 0,
-		LeftRoll = 0,
+		LeftRoll = 0.4014,
+		RightRoll = -1.1694,
 		Cant = Vector3.zero,
-		FocusGrip = Vector3.new(1.4, -0.89, -4.04),
+		FocusGrip = Vector3.new(0.077, -1.206, -3.155),
 		FocusCant = Vector3.zero,
 		Back = 0,
 		Climb = 0,
@@ -411,7 +429,7 @@ local HOLDS: { [TData.TGunHold]: THoldShape } = table.freeze({
 	-- The Skull Staff poses itself (skullStaffMotion): Grip is its palm at rest in first person, just under the bottom
 	-- right of the view with the staff standing up out of it to the skull right of the crosshair (Reach: its copy is
 	-- drawn at full size, so kept small by distance). The right shoulder under and behind the palm, the left low and out
-	-- of the view; long arms, so their cut ends stay out of it.
+	-- of the view.
 	Skull = {
 		Scale = 1,
 		Grip = Vector3.new(2.7, -4.3, -5.4),
@@ -427,36 +445,318 @@ local HOLDS: { [TData.TGunHold]: THoldShape } = table.freeze({
 		Climb = 0,
 		Reach = 2.5,
 	},
+	-- A plain melee weapon poses itself (meleeMotion) and its own keys say how it is held (OWN_HOLDS, meleeKinds): what is
+	-- here is only what one with none would have.
+	Swing = {
+		Scale = 0.5,
+		Grip = Vector3.new(0.95, -1, -1.8),
+		Right = Vector3.new(0.75, -1.6, 0.78),
+		Left = Vector3.new(-0.42, -1.7, 0.1),
+		LeftDrop = 0,
+		LeftSide = 0,
+		LeftRoll = 0,
+		Cant = Vector3.zero,
+		FocusGrip = Vector3.new(0.95, -1, -1.8),
+		FocusCant = Vector3.zero,
+		Back = 0,
+		Climb = 0,
+		Fist = 0.3,
+	},
 })
 
--- A gun's hold of its own over its kind's, by name. The Pistol's forearms lie level and run straight ahead, seen from above:
--- its shoulders are far behind the hands, not under them. The left one is tilted, its outer edge up.
-local OWN_HOLDS = table.freeze({
-	Pistol = {
-		Scale = 0.6,
-		Grip = Vector3.new(0.34, -0.6, -1.65),
-		Right = Vector3.new(0.36, -0.874, 8),
-		Left = Vector3.new(-1.35, -1, 8),
+-- `base` with what `own` says in its place.
+local function like(base: { [string]: any }, own: { [string]: any }): THoldShape
+	local hold = table.clone(base)
+	for key, value in own do
+		hold[key] = value
+	end
+	return table.freeze(hold) :: any
+end
+
+-- A long gun held close, its butt by the eye: the arms come from far behind the hands, so they lie nearly level.
+local LONG_GUN = {
+	Scale = 0.6,
+	Grip = Vector3.new(0.36, -0.5, -0.95),
+	Right = Vector3.new(2.6, -2.4, 8),
+	LeftRoll = -0.2,
+	Cant = Vector3.new(0.05, 0.03, 0),
+	FocusGrip = Vector3.new(0.12, -0.36, -0.58),
+	FocusCant = Vector3.new(0.03, 0, 0),
+	SightReach = 0.05,
+	Back = 0.097,
+	Climb = 0.05,
+	Fist = 0.3,
+	Arm = 0.7,
+}
+-- Both fists on one grip, the forearms straight ahead, seen from above. The left one is tilted, its outer edge up.
+local HANDGUN = {
+	Scale = 0.6,
+	Grip = Vector3.new(0.34, -0.6, -1.65),
+	Right = Vector3.new(0.36, -0.874, 8),
+	Left = Vector3.new(-1.35, -1, 8),
+	LeftRoll = -0.25,
+	Cant = Vector3.new(0.06, 0.05, 0),
+	FocusGrip = Vector3.new(0.18, -0.52, -1.5),
+	FocusCant = Vector3.new(0.04, 0.02, 0),
+	SightReach = 1.4,
+	Back = 0.06,
+	Climb = 0.09,
+	Fist = 0.3,
+}
+
+-- A weapon's hold of its own over its kind's, by name. Their numbers are the user's own, set by hand in the arm editor
+-- (tools/arm_editor): changed there, never here.
+local OWN_HOLDS: { [string]: THoldShape } = table.freeze({
+	["AK-47"] = like(LONG_GUN, {
+		Left = Vector3.new(-4.0363, -2.8805, 8.7556),
+		LeftDrop = 0.1708,
+		LeftSide = 0.0746,
+		LeftAhead = 0.0775,
+	}),
+	["Assault Rifle"] = like(LONG_GUN, {
+		Left = Vector3.new(-4.036, -2.881, 8.756),
+		LeftDrop = 0.1802,
+		LeftSide = 0.075,
+		LeftAhead = 0.0263,
+	}),
+	SCAR = like(LONG_GUN, {
+		Left = Vector3.new(-4.1562, -2.0102, 8.6491),
+		LeftDrop = 0.2384,
+		LeftSide = 0.0494,
+		LeftAhead = 0.04,
+		LeftRoll = -0.1745,
+		RightDrop = 0.057,
+		RightSide = -0.0238,
+		RightAhead = 0.0355,
+	}),
+	SMG = like(LONG_GUN, {
+		Left = Vector3.new(-5.5, -2.881, 8.756),
+		LeftDrop = 0.069,
+		LeftSide = 0.0416,
+		LeftAhead = 0.0251,
+		LeftRoll = -0.1745,
+	}),
+	["Machine Gun"] = like(LONG_GUN, {
+		Left = Vector3.new(-5.6023, -2.6178, 9.0701),
+		LeftDrop = 0.0613,
+		LeftSide = 0.0912,
+		LeftAhead = 0.0087,
+		LeftRoll = -0.1745,
+		RightAhead = 0.04,
+	}),
+	["Pump Shotgun"] = like(LONG_GUN, {
+		Left = Vector3.new(-4.036, -2.881, 8.756),
+		LeftDrop = 0.2531,
+		LeftSide = 0.0755,
+		LeftAhead = 0.1047,
+		RightDrop = 0.1027,
+		RightSide = 0.002,
+		RightAhead = -0.0079,
+		Arm = 0.8,
+	}),
+	["Double Barrel"] = like(LONG_GUN, {
+		Grip = Vector3.new(0.32, -0.42, -0.57),
+		Right = Vector3.new(8.6, -0.7, 3.1),
+		Left = Vector3.new(-4.5, -2.881, 8.756),
+		LeftDrop = 0.1572,
+		LeftSide = 0.0788,
+		LeftAhead = 0.1175,
+		LeftRoll = 0,
+		RightDrop = 0.111,
+		Cant = Vector3.new(0.02, 0.05, 0),
+		FocusCant = Vector3.new(0, 0, 0),
+		SightReach = -0.2,
+		SightTilt = 3,
+	}),
+	["Auto Shotgun"] = like(LONG_GUN, {
+		Left = Vector3.new(-4.0363, -2.8805, 8.7556),
+		LeftDrop = 0.2,
+		LeftSide = 0.09,
+		LeftAhead = 0.267,
+		RightDrop = 0.06,
+	}),
+	Sniper = like(LONG_GUN, {
+		Left = Vector3.new(-4.036, -2.881, 8.756),
+		LeftDrop = 0.1832,
+		LeftSide = 0.0597,
+		LeftAhead = 0.2888,
+		RightDrop = 0.0213,
+		RightSide = 0.007,
+		RightAhead = 0.0599,
+		SightReach = -0.444,
+		ScopeDrop = 0.16,
+	}),
+	["Heavy Sniper"] = like(LONG_GUN, {
+		Left = Vector3.new(-4.036, -2.881, 8.756),
+		LeftDrop = 0.186,
+		LeftSide = 0.0597,
+		LeftAhead = 0.1,
+		RightDrop = 0.0213,
+		RightSide = 0.007,
+		RightAhead = 0.0599,
+		SightReach = -0.566,
+		ScopeDrop = 0.17,
+	}),
+	["Freeze Ray"] = like(LONG_GUN, {
+		Scale = 0.55,
+		Grip = Vector3.new(0.42, -0.6, -1.05),
+		Left = Vector3.new(-5.0184, -1.9507, 8.4325),
+		LeftDrop = 0.2053,
+		LeftSide = 0.1381,
+		LeftAhead = 0.2563,
+		SightReach = 0.1,
+		Arm = 1,
+	}),
+	["Grenade Launcher"] = like(LONG_GUN, {
+		Scale = 0.55,
+		Grip = Vector3.new(0.42, -0.62, -1.05),
+		Left = Vector3.new(-6.2933, -2.5337, 9.5272),
+		LeftDrop = -0.0075,
+		LeftSide = 0.0632,
+		LeftAhead = 0.0274,
+		SightReach = -0.1,
+	}),
+	["Harpoon Gun"] = like(LONG_GUN, {
+		Left = Vector3.new(-4.5923, -2.381, 8.7705),
+		LeftDrop = 0.196,
+		LeftSide = 0.066,
+		LeftAhead = 0.079,
+	}),
+	Pistol = like(HANDGUN, {
 		LeftDrop = 0.04,
 		LeftSide = 0.14,
-		LeftRoll = -0.25,
-		Cant = Vector3.new(0.06, 0.05, 0.0),
-		FocusGrip = Vector3.new(0.18, -0.52, -1.5),
-		FocusCant = Vector3.new(0.04, 0.02, 0.0),
-		SightReach = 1.4,
-		Back = 0.06,
-		Climb = 0.09,
+		Arm = 0.82,
+		Stand = 0.12,
+	}),
+	Revolver = like(HANDGUN, {
+		LeftDrop = 0.0592,
+		LeftSide = 0.1422,
+		LeftAhead = 0.0081,
+		RightDrop = -0.001,
+		RightSide = -0.0001,
+		Arm = 0.82,
+		Stand = 0.12,
+	}),
+	UZI = like(HANDGUN, {
+		LeftDrop = 0.0416,
+		LeftSide = 0.1096,
+		LeftAhead = -0.0114,
+		RightDrop = -0.0097,
+		RightSide = -0.0004,
+		RightAhead = 0.0067,
+		SightReach = 1.1,
+		Arm = 0.7,
+		Stand = 0.16,
+	}),
+	["Multi Pistol"] = like(HANDGUN, {
+		LeftDrop = 0.2582,
+		LeftSide = 0.1801,
+		LeftAhead = -0.0122,
+		RightDrop = 0.2026,
+		RightSide = 0.0008,
+		RightAhead = -0.0183,
+		SightReach = 1.15,
+		Arm = 0.82,
+		Stand = 0,
+	}),
+	["Flare Gun"] = like(HANDGUN, {
+		LeftDrop = 0.0674,
+		LeftSide = 0.2001,
+		LeftAhead = 0.0728,
+		RightDrop = 0.0033,
+		RightSide = -0.0025,
+		RightAhead = 0.0414,
+		Arm = 0.95,
+		Stand = 0.02,
+	}),
+	["Hand Crossbow"] = like(HANDGUN, {
+		LeftDrop = 0.0806,
+		LeftSide = 0.1662,
+		LeftAhead = 0.0006,
+		RightDrop = -0.0003,
+		RightSide = -0.0001,
+		RightAhead = -0.002,
+		Arm = 0.95,
+		Stand = 0.14,
+	}),
+	["Rocket Launcher"] = like(HOLDS.Launcher, {
+		Right = Vector3.new(0.6252, -1.5334, 0.7882),
+		Left = Vector3.new(-1.3087, -1.7597, 0.3967),
+		LeftDrop = 0.115,
+		LeftSide = 0.0908,
+		LeftAhead = -0.0158,
+		LeftRoll = -0.1745,
+		RightDrop = 0.1111,
+		RightSide = -0.0612,
+		RightAhead = -0.0934,
+	}),
+	["Laser Cannon"] = like(HOLDS.Cannon, {
+		Right = Vector3.new(2.6, -2.4, 8),
+		Left = Vector3.new(-5.1921, -2.5007, 8.7098),
+		LeftDrop = 0.1567,
+		LeftSide = 0.1071,
+		LeftAhead = 0.0068,
+		LeftRoll = -0.2,
+		RightDrop = 0.078,
+		RightSide = 0.014,
+		RightAhead = 0.087,
 		Fist = 0.3,
-		Arm = 1.05,
-		Stand = 0.22,
-	},
-} :: { [string]: THoldShape })
+		Arm = 0.82,
+	}),
+	["Shark Launcher"] = like(HOLDS.Shark, {
+		Right = Vector3.new(2.6, -4.8, 8),
+		Left = Vector3.new(-4.3316, -3.731, 8.6957),
+		LeftDrop = 0.051,
+		LeftSide = 0.1141,
+		LeftAhead = 0.0985,
+		LeftRoll = -0.2,
+		RightDrop = 0.0335,
+		RightSide = -0.0149,
+		RightAhead = 0.0174,
+		Fist = 0.3,
+		Arm = 1,
+	}),
+	["Frog Launcher"] = like(HOLDS.Frog, {
+		Right = Vector3.new(2.6, -5.6, 8),
+		Left = Vector3.new(-5.9248, -3.8049, 8.5034),
+		LeftDrop = 0.047,
+		LeftSide = 0.1441,
+		LeftAhead = 0.0437,
+		LeftRoll = -0.2,
+		RightDrop = 0.039,
+		RightSide = 0.01,
+		RightAhead = 0.09,
+		Fist = 0.3,
+		Arm = 1,
+	}),
+	["Potion Flask"] = like(HOLDS.Throw, {
+		RightDrop = -0.0916,
+		RightSide = 0.0237,
+		RightAhead = -0.083,
+	}),
+	["Skull Staff"] = like(HOLDS.Skull, {
+		Right = Vector3.new(3.7828, -3.334, -1.2213),
+		RightDrop = 0.2443,
+		RightSide = -0.0026,
+		RightAhead = 0.0834,
+	}),
+	["Knight Sword"] = like(HOLDS.Swing, swordKind.Hold),
+	Mace = like(HOLDS.Swing, maceKind.Hold),
+	Spear = like(HOLDS.Swing, spearKind.Hold),
+	Spatula = like(HOLDS.Melee, {
+		Right = Vector3.new(0.9895, -1.6051, 0.7785),
+		RightDrop = 0.1176,
+		RightSide = 0.1747,
+		RightAhead = 0.1234,
+	}),
+})
 
 local Tune = table.freeze({
-	-- Both arms of a hold are one box (a gun's left one its own, until its hold has a Fist), BeACastleLord's Minecraft arm (4 x 4 x 12 units): ARM_THICKNESS across a stud of
-	-- the RIGHT hand's depth at the hold's rest, which is its size on screen there at our FOV 70, and three times as long. The
-	-- left hand is the same box further out, so it looks slimmer. It hangs off the hand toward its shoulder, which only gives
-	-- it a direction, and ends where it ends: never lengthened to leave the view.
+	-- Both arms of a hold are one box (a gun's left one its own, until its hold has a Fist), BeACastleLord's Minecraft arm
+	-- (4 x 4 x 12 units): ARM_THICKNESS across a stud of the RIGHT hand's depth at the hold's rest, which is its size on
+	-- screen there at our FOV 70, and three times as long. The left hand is the same box further out, so it looks slimmer.
+	-- It hangs off the hand toward its shoulder, which only gives it a direction, and ends where it ends: never
+	-- lengthened to keep that end out of the view.
 	ARM_THICKNESS = 0.28,
 	ARM_LENGTH_RATIO = 3,
 	-- With a Fist the arm is drawn at the gun's own scale, as BeACastleLord's are: this many studs across beside the Tool.
@@ -474,6 +774,7 @@ local Tune = table.freeze({
 	-- The rig turns to the aim about a point this far behind the grip (the wrists), at most this far, at this rate.
 	-- Turned about the chest instead, a free cursor at the screen's edge carried the gun off the screen.
 	AIM_PIVOT_BEHIND = 0.35,
+	SIGHT_SHOULDER_SHARE = 0.45,
 	AIM_SHOULDER_SHARE = 0.3,
 	AIM_YAW_MAX = math.rad(40),
 	AIM_PITCH_MAX = math.rad(35),
@@ -489,6 +790,9 @@ local Tune = table.freeze({
 	FLOURISH_TAKEOVER = 0.5,
 	-- The share of a full walk the body's speed is read against (viewMotion).
 	FULL_SPEED = 16,
+	-- Aimed through a scope, what is ahead of the eyepiece clears from SCOPE_FROM of the aim over SCOPE_OVER of it.
+	SCOPE_FROM = 0.65,
+	SCOPE_OVER = 0.3,
 })
 
 -- One of the copy's moving pieces (GunsCore.PIECES): its parts run to `Last` in the view's list, from the piece
@@ -581,14 +885,23 @@ type TView = {
 	FocusCant: CFrame,
 	-- Whether that is down its sights (THoldShape.SightReach).
 	IsSighted: boolean,
+	-- Its sight in the Handle's space: what an aimed gun turns about (viewMotion's SightTurn).
+	SightAt: Vector3,
+	-- A gun with a scope: what stands ahead of its eyepiece (none for any other), and how clear it was last written.
+	ScopeParts: { BasePart },
+	ScopeFade: number,
 	LeftRoll: CFrame,
+	RightRoll: CFrame,
 	Pivot: Vector3,
 	RightHand: Vector3,
 	LeftHand: Vector3,
+	-- What the hold takes off the right hand's own point, in the Handle's space.
+	RightOff: Vector3,
 	-- The arms' length, how far each hand end sits past its hand point, how far each stands off the barrel's line
 	-- past the placed arm, and for a gun the way off that line from each hand, in the Handle's space.
 	ArmLength: number,
 	LeftLength: number,
+	LeftThick: number,
 	ArmReach: number,
 	ArmShift: number,
 	LeftShift: number,
@@ -613,8 +926,10 @@ ViewmodelController.IsActive = false
 ViewmodelController.Focus = 0
 -- Each hold whose tool poses itself (EyeBookController's "Book", SpatulaController's "Melee"): its Handle's frame and
 -- each hand's point this frame, in the view's space (+X right, +Y up, -Z ahead of the eye), or nil before it has a
--- pose. The copy then follows the held tool's own Welds, fades and glow instead of the hold's grips.
-ViewmodelController.Posers = {} :: { [TData.TGunHold]: (tool: Tool) -> (CFrame?, Vector3?, Vector3?) }
+-- pose; and each shoulder, for one whose arms swing from a turning chest (nil: the hold's). The copy then follows the held
+-- tool's own Welds, fades and glow instead of the hold's grips.
+ViewmodelController.Posers =
+	{} :: { [TData.TGunHold]: (tool: Tool) -> (CFrame?, Vector3?, Vector3?, Vector3?, Vector3?) }
 -- Each self-posed hold whose tool bends on its Bones (WhipController's "Whip"): called with the held tool and the
 -- copy's Handle frame (world) this frame, just before the copy takes the held tool's bones, so a bend that depends
 -- on where the tool is drawn (the lash on the floor) is worked out for exactly this frame.
@@ -643,6 +958,7 @@ local viewFrame: viewMotion.TViewFrame = {
 	IsGrounded = true,
 	Focus = 0,
 	Sighted = 0,
+	Scoped = 0,
 }
 -- BulkMoveTo's lists, sized once per view and rewritten in place every frame.
 local movedParts: { BasePart } = {}
@@ -797,9 +1113,10 @@ local function sightedGrip(
 	parts: { BasePart },
 	handle: BasePart,
 	anchor: Vector3,
-	reach: number
+	reach: number,
+	cant: CFrame
 ): Vector3
-	local turn = CFrame.new(-anchor) * handle.CFrame:Inverse()
+	local turn = cant * CFrame.new(-anchor) * handle.CFrame:Inverse()
 	local back = -math.huge
 	for _, part in parts do
 		local box, half = turn * part.CFrame, part.Size / 2
@@ -818,6 +1135,10 @@ local function build(character: Model, tool: Tool): TView?
 	if not handle or not handle:IsA("BasePart") or not gun then return nil end
 
 	local hold = OWN_HOLDS[gun.Name] or HOLDS[gun.Hold]
+	-- A special melee weapon's own keys say how it is held.
+	if gun.Hold == "Special" then
+		hold = like(HOLDS.Swing, (require(script.Parent.Parent.Utils.meleeKinds[gun.ModelName]) :: any).Hold)
+	end
 	local model = Instance.new("Model")
 	model.Name = "Viewmodel"
 	local copy = wornLooks.CloneTool(tool)
@@ -910,6 +1231,17 @@ local function build(character: Model, tool: Tool): TView?
 		offsets[index] = copyHandle.CFrame:ToObjectSpace(part.CFrame)
 	end
 
+	-- The eye is close behind a scope's eyepiece, so all the rest of the gun would stand in its glass. (The Eye Book's front
+	-- cover has the name too, and poses itself.)
+	local scopeParts: { BasePart } = {}
+	local front = if sourceOf then nil else model:FindFirstChild("Front", true)
+	if front and front:IsA("BasePart") then
+		scopeParts[1] = front
+		for _, name in SCOPE_PIECES do
+			if pieceBodies[name] then scopeParts[#scopeParts + 1] = pieceBodies[name] end
+		end
+	end
+
 	-- Measured before the arms and the Humanoid go in, so the box is the gun's alone.
 	local grips = gunGrips(gun, copyHandle, model)
 
@@ -929,8 +1261,9 @@ local function build(character: Model, tool: Tool): TView?
 	arms.Parent = model
 
 	local muzzle = (copyHandle:FindFirstChild("Muzzle") or copyHandle:FindFirstChild("Tip")) :: Attachment?
-	local rightHand = grips.Right - Vector3.yAxis * (hold.RightDrop or 0)
-	local leftHand = grips.Left - Vector3.new(hold.LeftSide, hold.LeftDrop, 0)
+	local rightOff = Vector3.new(hold.RightSide or 0, hold.RightDrop or 0, hold.RightAhead or 0)
+	local rightHand = grips.Right - rightOff
+	local leftHand = grips.Left - Vector3.new(hold.LeftSide, hold.LeftDrop, hold.LeftAhead or 0)
 	local tilt = hold.Tilt or 0
 	local cant = CFrame.Angles(hold.Cant.X + tilt, hold.Cant.Y, hold.Cant.Z)
 	local anchor = grips.Barrel
@@ -938,8 +1271,8 @@ local function build(character: Model, tool: Tool): TView?
 	local sight = if hold.SightReach then model:FindFirstChild("Sight", true) :: Attachment? else nil
 	if sight then
 		hold = table.clone(hold)
-		hold.FocusGrip = sightedGrip(sight, parts, copyHandle, anchor, hold.SightReach :: number)
-		focusCant = CFrame.identity
+		focusCant = CFrame.Angles(math.rad(hold.SightTilt or 0), 0, 0)
+		hold.FocusGrip = sightedGrip(sight, parts, copyHandle, anchor, hold.SightReach :: number, focusCant)
 	end
 	-- Sized at the right hand's depth at rest; a tool that poses itself has its hands about its palm's (Grip).
 	local rest = CFrame.new(hold.Grip) * cant
@@ -949,8 +1282,8 @@ local function build(character: Model, tool: Tool): TView?
 	local thickness = if fist then Tune.ARM_SCALE * hold.Scale * (hold.Arm or 1) else Tune.ARM_THICKNESS * rightDepth
 	local length = thickness * Tune.ARM_LENGTH_RATIO
 	local armSize = Vector3.new(thickness, length, thickness)
-	-- A gun whose hold has no Fist yet has its left shoulder set for an arm sized at its own hand's depth, further out: cut to
-	-- the right one's size it is a stump beside the gun.
+	-- A gun whose hold has no Fist yet has its left shoulder set for an arm sized at its own hand's depth, further out:
+	-- cut to the right one's size it is a stump beside the gun.
 	local leftThickness = thickness
 	if not fist and not isPosed then leftThickness = Tune.ARM_THICKNESS * -(rest * (leftHand - anchor)).Z end
 	local leftLength = leftThickness * Tune.ARM_LENGTH_RATIO
@@ -999,12 +1332,18 @@ local function build(character: Model, tool: Tool): TView?
 		Cant = cant,
 		FocusCant = focusCant,
 		IsSighted = sight ~= nil,
+		SightAt = if sight then copyHandle.CFrame:PointToObjectSpace(sight.WorldPosition) else Vector3.zero,
+		ScopeParts = scopeParts,
+		ScopeFade = 0,
 		LeftRoll = CFrame.Angles(0, hold.LeftRoll, 0),
+		RightRoll = CFrame.Angles(0, hold.RightRoll or 0, 0),
 		Pivot = hold.Grip + Vector3.zAxis * Tune.AIM_PIVOT_BEHIND * (hold.Reach or 1),
 		RightHand = rightHand,
 		LeftHand = leftHand,
+		RightOff = rightOff,
 		ArmLength = length,
 		LeftLength = leftLength,
+		LeftThick = leftThickness,
 		ArmReach = if fist then thickness * fist else Tune.PLACED_ARM_REACH * (hold.Reach or 1),
 		ArmShift = if fist then hold.Stand or 0 else (thickness - placed) / 2,
 		LeftShift = if fist then hold.Stand or 0 else (leftThickness - placed) / 2,
@@ -1086,6 +1425,7 @@ local function readFrame(aimed: CFrame, base: CFrame, velocity: Vector3, isGroun
 	viewFrame.Focus = ViewmodelController.Focus
 	local held = view
 	viewFrame.Sighted = if held and held.IsSighted then ViewmodelController.Focus else 0
+	viewFrame.Scoped = if held and #held.ScopeParts > 0 then ViewmodelController.Focus else 0
 end
 
 -- The rig's turn to the target, as yaw and pitch off the view: none up close, where the gun would cross the screen.
@@ -1155,8 +1495,8 @@ end
 
 local function place(current: TView, camera: Camera, root: BasePart, humanoid: Humanoid, frameDt: number)
 	local dt = math.min(frameDt, Tune.MAX_DT)
-	local base = camera.CFrame
 	local hold = current.Hold
+	local base = camera.CFrame
 	local velocity = root.AssemblyLinearVelocity
 	local isGrounded = humanoid.FloorMaterial ~= Enum.Material.Air
 
@@ -1196,14 +1536,25 @@ local function place(current: TView, camera: Camera, root: BasePart, humanoid: H
 		* cant
 		* CFrame.fromEulerAnglesYXZ(gunTurn.X - left * Tune.FLOURISH_TILT, gunTurn.Y, spin)
 		* current.Mount
+	if current.IsSighted and focus > 0 then
+		local turn = viewMotion.SightTurn
+		local pin = base.Rotation + handle * current.SightAt
+		local unpin = pin:Inverse()
+		handle = pin * CFrame.fromEulerAnglesYXZ(turn.X, turn.Y, turn.Z) * unpin * handle
+		-- The shoulders go some of the way, so the arms swing with the gun and are not wrung by it.
+		shoulders = pin * CFrame.Angles(0, 0, turn.Z * Tune.SIGHT_SHOULDER_SHARE) * unpin * shoulders
+	end
 	local tool = current.Tool
 	-- What brings a measure of the held tool (grown with its holder's body) back to the copy's unit size.
 	local shrink = 1 / bodyFit.Unit(tool)
 	local mirrors = current.Mirrors
 	local posed, rightAt, leftAt = nil, nil, nil
+	local rightFrom, leftFrom = hold.Right, hold.Left
 	local pose = ViewmodelController.Posers[current.PoseHold]
 	if mirrors and pose then
-		posed, rightAt, leftAt = pose(tool)
+		local rightOwn, leftOwn
+		posed, rightAt, leftAt, rightOwn, leftOwn = pose(tool)
+		rightFrom, leftFrom = rightOwn or rightFrom, leftOwn or leftFrom
 	end
 	local posedRig = rig
 	if posed then
@@ -1221,7 +1572,9 @@ local function place(current: TView, camera: Camera, root: BasePart, humanoid: H
 	local count = #offsets
 	local placed = current.Fixed
 	if mirrors then
-		placeMirrors(mirrors, current.Parts, offsets, handle, shrink)
+		-- A special melee weapon's moving pieces stand as far apart as its copy is small.
+		local drawnAt = if current.PoseHold == "Special" then shrink * hold.Scale else shrink
+		placeMirrors(mirrors, current.Parts, offsets, handle, drawnAt)
 		local bend = ViewmodelController.Benders[current.PoseHold]
 		if bend then bend(tool, handle) end
 		for _, pair in current.Bones do
@@ -1290,6 +1643,15 @@ local function place(current: TView, camera: Camera, root: BasePart, humanoid: H
 		end
 		placed = piece.Last
 	end
+	if #current.ScopeParts > 0 then
+		local fade = math.clamp((focus - Tune.SCOPE_FROM) / Tune.SCOPE_OVER, 0, 1)
+		if fade ~= current.ScopeFade then
+			current.ScopeFade = fade
+			for _, part in current.ScopeParts do
+				part.Transparency = fade
+			end
+		end
+	end
 	for _, cell in current.Cells do
 		local fade = cell.Source.Transparency
 		if fade == cell.Fade then continue end
@@ -1310,23 +1672,28 @@ local function place(current: TView, camera: Camera, root: BasePart, humanoid: H
 	local behind = if current.IsSighted then Vector3.xAxis * (grip.X - hold.Grip.X) else Vector3.zero
 	if current.RightArm then
 		count += 1
-		local hand = if rightAt then posedRig * rightAt else handle * current.RightHand
+		local hand = if rightAt
+			then posedRig * rightAt - handle:VectorToWorldSpace(current.RightOff)
+			else handle * current.RightHand
 		movedFrames[count] = armFrame(
 			hand,
-			shoulders * (hold.Right + behind),
+			shoulders * (rightFrom + behind),
 			current.ArmLength,
 			current.ArmReach,
 			if posed then hand - handle.Position else handle:VectorToWorldSpace(current.RightAway),
 			current.ArmShift,
 			if posed then rig else handle,
-			CFrame.identity
+			current.RightRoll
 		)
 	end
 
 	if current.LeftArm then
 		count += 1
 		local hand = if leftAt then posedRig * leftAt else leftHandle * current.LeftHand
-		local shoulder = shoulders * (hold.Left + behind)
+		if hold.ScopeDrop then
+			hand -= rig.UpVector * (hold.ScopeDrop * viewFrame.Scoped)
+		end
+		local shoulder = shoulders * (leftFrom + behind)
 		movedFrames[count] = armFrame(
 			hand,
 			shoulder,
@@ -1342,15 +1709,15 @@ local function place(current: TView, camera: Camera, root: BasePart, humanoid: H
 	Workspace:BulkMoveTo(movedParts, movedFrames, Enum.BulkMoveMode.FireCFrameChanged)
 end
 
--- The left hand on what it drinks (DrinkOf), out of the hold's place by the drink's share. The arm goes to the size every arm has on
--- screen at that depth, or one sized for a tool held far off would fill the view.
+-- The left hand on what it drinks (DrinkOf), out of the hold's place by the drink's share. The arm goes to the size
+-- every arm has on screen at that depth, or one sized for a tool held far off would fill the view.
 local function placeDrink(current: TView, camera: CFrame)
 	local arm = current.LeftArm
 	local drinkOf = ViewmodelController.DrinkOf
 	if not arm or not drinkOf then return end
 	local palm, shoulder, share = drinkOf()
 	if not palm or not shoulder then share = 0 end
-	local thick = current.LeftLength / Tune.ARM_LENGTH_RATIO
+	local thick = current.LeftThick
 	local size = thick + (Tune.ARM_THICKNESS * DRINK_DEPTH - thick) * share
 	if math.abs(size - arm.Size.X) > 0.005 then arm.Size = Vector3.new(size, size * Tune.ARM_LENGTH_RATIO, size) end
 	if share <= 0 or not palm or not shoulder then return end

@@ -19,12 +19,12 @@ local blasts = require(script.Parent.blasts)
 local brokenFloor = require(script.Parent.brokenFloor)
 local builtAhead = require(script.Parent.builtAhead)
 local burstLayers = require(script.Parent.burstLayers)
+local floorMap = require(script.Parent.floorMap)
 local fxLater = require(script.Parent.fxLater)
 local heldFx = require(script.Parent.heldFx)
 local kitLayers = require(script.Parent.kitLayers)
 local thrownPieces = require(script.Parent.thrownPieces)
 local FrogCore = require(ReplicatedStorage.GlobalShared.Core.FrogCore)
-local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
 local TData = require(ReplicatedStorage.Types.TData)
 
 local frogFx = {}
@@ -479,10 +479,8 @@ end
 local function floorUnder(at: Vector3, over: number, depth: number): (Vector3, Color3)
 	local flat = drawnIn.Floor
 	if flat then return Vector3.new(at.X, flat, at.Z), drawnIn.FloorColor end
-	local hit = sightCast(at + UP * over, -UP * (over + depth), getCastParams())
-	if not hit then return at, Tune.FLOOR_COLOR end
-	local part = hit.Instance
-	return hit.Position, if part:IsA("BasePart") and not part:IsA("Terrain") then part.Color else Tune.FLOOR_COLOR
+	local floor, _, part = floorMap.Under(at + UP * over, over + depth, getCastParams())
+	return floor or at, if part and not part:IsA("Terrain") then part.Color else Tune.FLOOR_COLOR
 end
 
 local function ease(t: number): number

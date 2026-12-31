@@ -36,8 +36,8 @@ local data: TData.TGun = {
 	Hold = "Rifle",
 	-- The right on the trigger grip, the left under the rail ahead of the glass (BlockyPack/bake.py, make_freezeray.py's
 	-- `grips`).
-	Hands = { Right = Vector2.new(0.309, 0.393), Left = Vector2.new(0.608, 0.527) },
-	Barrel = 0.764,
+	Hands = { Right = Vector2.new(0.309, 0.356), Left = Vector2.new(0.608, 0.45) },
+	Barrel = 0.697,
 	-- A ray leaves, nothing is thrown out.
 	HasCasing = false,
 	-- Sounds.Guns (Assets/sounds/Review/FreezeRay): the boom. The charge, the fizzle and the ray's freeze, thaw,

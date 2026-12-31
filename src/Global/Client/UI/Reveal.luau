@@ -86,6 +86,9 @@ end
 
 local Reveal = {}
 
+-- From setting off for home to being there.
+Reveal.HOME_SECONDS = Timing.HOME
+
 -- `Lead`: a currency's picture before a line that is an amount (Lettered.Amount).
 export type TLine = { Text: string, Color: Color3, Lead: string? }
 
@@ -96,6 +99,9 @@ export type TSpec = {
 	OpenedAt: number,
 	-- When the picture leaves its card.
 	LeaveAt: number,
+	-- When it sets off for home (nil: once its rarity's seconds are over). math.huge while nobody has said: it hangs
+	-- there, named and lit, until it is told.
+	HomeAt: (() -> number)?,
 	Rarity: string,
 	-- EIcons pictures: it, and its white twin (nil: it is never struck white).
 	Picture: string,
@@ -157,7 +163,10 @@ function Reveal.Build(spec: TSpec): Frame
 	local size = spec.Size
 	local leaveAt = spec.LeaveAt
 	local times = Reveal.Times(leaveAt, spec.Rarity)
-	local arriveAt, homeAt = times.ArriveAt, times.HomeAt
+	local arriveAt = times.ArriveAt
+	local homeAt = spec.HomeAt or function(): number
+		return times.HomeAt
+	end
 
 	-- 0 to 1 as a gesture `seconds` long runs from `at`.
 	local function since(at: number, seconds: number): number
@@ -173,17 +182,17 @@ function Reveal.Build(spec: TSpec): Frame
 
 	local isUp = derive(function(): boolean
 		local t = clock()
-		return t >= leaveAt and t < times.EndAt
+		return t >= leaveAt and t < homeAt() + Timing.HOME
 	end)
 	-- How far the picture is from its card, 0 on it to 1 in the middle; then how far still to go home.
 	local away = derive(function(): number
-		if clock() < homeAt then return Motion.Decelerate(since(leaveAt, Timing.LEAVE)) end
-		return 1 - Motion.Accelerate(since(homeAt, Timing.HOME))
+		if clock() < homeAt() then return Motion.Decelerate(since(leaveAt, Timing.LEAVE)) end
+		return 1 - Motion.Accelerate(since(homeAt(), Timing.HOME))
 	end)
 	-- What stands round it in the middle: there from the strike, gone as it leaves.
 	local shown = derive(function(): number
 		if clock() < arriveAt then return 0 end
-		return 1 - since(homeAt - 0.12, 0.2)
+		return 1 - since(homeAt() - 0.12, 0.2)
 	end)
 	local hidden = derive(function(): number
 		return 1 - shown()
@@ -363,7 +372,7 @@ function Reveal.Build(spec: TSpec): Frame
 			Name = "Prize",
 			At = function(): Vector2
 				local k = away()
-				local from = if clock() < homeAt then spec.From() else spec.To()
+				local from = if clock() < homeAt() then spec.From() else spec.To()
 				local at = from:Lerp(spec.Middle(), k)
 				-- A bow over the way: thrown up out of its card, and dropped into where it goes.
 				local lift = Timing.LIFT * size * math.sin(math.pi * k)
@@ -388,7 +397,7 @@ function Reveal.Build(spec: TSpec): Frame
 		}, {
 			create("UIScale")({
 				Scale = function()
-					local small = if clock() < homeAt then spec.FromScale else spec.ToScale
+					local small = if clock() < homeAt() then spec.FromScale else spec.ToScale
 					return Lerp(small, 1, away()) * (1 + Timing.PUNCH_SCALE * struck(arriveAt, Timing.PUNCH))
 				end,
 			}),

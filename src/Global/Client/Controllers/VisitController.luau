@@ -1,5 +1,5 @@
 -- Tells the server what only this client knows of how the player is doing (VisitsService): the device, the screen open,
--- the frame rate, the memory, how long since a press, and whether the loading screen has lifted. Said every
+-- the frame rate, the memory, the graphics, how long since a press, and whether the loading screen has lifted. Said every
 -- VisitsCore.PULSE_SECONDS and as a screen opens or shuts, so the last word is never far from the moment they leave,
 -- and no word at all is a game that stopped.
 local GuiService = game:GetService("GuiService")
@@ -12,6 +12,7 @@ local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local DebugInfoController = require(script.Parent.DebugInfoController)
 local GamepadController = require(script.Parent.GamepadController)
+local GraphicsQualityController = require(script.Parent.GraphicsQualityController)
 local VisitsCore = require(ReplicatedStorage.GlobalShared.Core.VisitsCore)
 local LoadingGate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.LoadingGate)
 local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
@@ -91,7 +92,9 @@ local function pulse(now: number, screen: number)
 		u16(Stats:GetTotalMemoryUsageMb()),
 		u16(now - lastInputAt),
 		LoadingGate.IsLifted,
-		GuiService.MenuIsOpen
+		GuiService.MenuIsOpen,
+		GraphicsQualityController.Level(),
+		math.round(GraphicsQualityController.Scale() * 100)
 	)
 end
 

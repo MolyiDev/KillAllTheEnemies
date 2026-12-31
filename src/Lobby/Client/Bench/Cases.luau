@@ -16,6 +16,7 @@ local BlackMarketController = require(script.Parent.Parent.Controllers.BlackMark
 local BoxesController = require(script.Parent.Parent.Controllers.BoxesController)
 local ComebackController = require(script.Parent.Parent.Controllers.ComebackController)
 local DailyController = require(script.Parent.Parent.Controllers.DailyController)
+local DailyRewardsController = require(script.Parent.Parent.Controllers.DailyRewardsController)
 local EmoteToastController = require(script.Parent.Parent.Controllers.EmoteToastController)
 local EquipmentController = require(script.Parent.Parent.Controllers.EquipmentController)
 local IndexController = require(script.Parent.Parent.Controllers.IndexController)
@@ -741,7 +742,8 @@ end
 -- The tutorial's results, up past the arrow by LOBBY and then put away, and GOOBER's two gifts, played through: each lit
 -- button pressed for the runner. What it takes back of the save first is
 -- held, and put back after (BenchService).
-local LOBBY_SCENES = table.freeze({ "Weapons", "Gun", "Armed", "Character", "Ability", "Raised", "Free" })
+local LOBBY_SCENES =
+	table.freeze({ "Weapons", "Gun", "Armed", "Character", "Ability", "Raised", "Daily", "Tomorrow", "Free" })
 local function addTutorial(cases: { Types.TCase })
 	if isAfkWorld then return end
 	local reached = 0
@@ -766,6 +768,7 @@ local function addTutorial(cases: { Types.TCase })
 		Ability = function()
 			Kit.PressKey("Classes", Enum.KeyCode.ButtonX)
 		end,
+		Daily = DailyRewardsController.Claim,
 	}
 	local stages: { Types.TPhase } = {}
 	for index, name in LOBBY_SCENES do
@@ -886,10 +889,9 @@ local function held(
 	end
 end
 
--- What a part of the plaza's picture costs: off and on by turns while the view goes once round from the spawn, so both halves
--- see the same (read by tools/bench/turns.py, as the Game's turns/ are).
-local function addTurns(cases: { Types.TCase })
-	local parts: { { Name: string, Off: () -> () -> () } } = {
+-- The parts of the plaza's picture, and how each is taken out of it.
+local function pictureParts(): { Common.TPart }
+	local parts: { Common.TPart } = {
 		{
 			Name = "shadows",
 			Off = function()
@@ -920,7 +922,7 @@ local function addTurns(cases: { Types.TCase })
 	}
 	-- What a big screen's every pixel pays for: what is laid over the walls, what is seen through, the signs, the HUD, and last
 	-- the whole map gone, which leaves the sky and what the engine asks of an empty frame.
-	local over: { { Name: string, Off: () -> () -> () } } = {
+	local over: { Common.TPart } = {
 		{
 			Name = "decals",
 			Off = function()
@@ -965,6 +967,29 @@ local function addTurns(cases: { Types.TCase })
 			end,
 		},
 		{
+			Name = "boards",
+			Off = function()
+				return held(Players.LocalPlayer.PlayerGui, "SurfaceGui", "Enabled", false)
+			end,
+		},
+		{
+			Name = "tags",
+			Off = function()
+				local own = held(Players.LocalPlayer.PlayerGui, "BillboardGui", "Enabled", false)
+				local world = held(Workspace, "BillboardGui", "Enabled", false)
+				return function()
+					own()
+					world()
+				end
+			end,
+		},
+		{
+			Name = "particles",
+			Off = function()
+				return held(Workspace, "ParticleEmitter", "LocalTransparencyModifier", 1)
+			end,
+		},
+		{
 			Name = "map",
 			Off = function()
 				local lobby = Workspace:FindFirstChild("Lobby")
@@ -993,7 +1018,13 @@ local function addTurns(cases: { Types.TCase })
 			end,
 		})
 	end
-	for _, part in parts do
+	return parts
+end
+
+-- What each of them costs: off and on by turns while the view goes once round from the spawn, so both halves see the same
+-- (read by tools/bench/turns.py, as the Game's turns/ are).
+local function addTurns(cases: { Types.TCase })
+	for _, part in pictureParts() do
 		-- The lowest graphics have none to take away.
 		if part.Name == "shadows" and not Lighting.GlobalShadows then continue end
 		local undo: (() -> ())? = nil
@@ -1082,6 +1113,63 @@ local function addLightLooks(cases: { Types.TCase })
 	end
 end
 
+-- Stands the body at the spawn with its own view up the plaza, the leaderboards straight ahead. The view did not always
+-- take the turn (two runs were measured looking at the theatre, 2026-12-30), and what is drawn is what is measured: turned
+-- again until it has, else why the case cannot run.
+local function standAtSpawn(): string?
+	tidy()
+	local at = spawnFrame()
+	for _ = 1, 5 do
+		Kit.Stand(at)
+		task.wait(0.5)
+		local look = Workspace.CurrentCamera.CFrame.LookVector * Vector3.new(1, 0, 1)
+		if look.Magnitude > 0 and look.Unit:Dot(at.LookVector * Vector3.new(1, 0, 1)) > 0.95 then return nil end
+	end
+	return "the view would not turn up the plaza"
+end
+
+-- The lobby once its shut screens are built behind the player (UI/Breath, the first minutes after a join, which place/ is
+-- walked in): its spots again, and what each of our hooks costs a body standing at the spawn.
+local SETTLED_HOOKS = table.freeze({
+	{ "UiClock" },
+	{ "TheatreController" },
+	{ "LeaderboardController" },
+	{ "RangeController" },
+	{ "SkyController" },
+	{ "AbilityController" },
+	{ "BoxesController" },
+	{ "BodyPoseController1", "BodyPoseController2" },
+	{ "WarmAssetsHear", "WarmAssetsStage", "WarmAssetsTurns" },
+})
+local function addSettled(cases: { Types.TCase })
+	local places = table.clone(cases)
+	table.insert(cases, {
+		Name = "settled/wait",
+		Before = tidy,
+		Phases = { { Name = "first minutes", Seconds = 90 } },
+	})
+	for _, case in places do
+		local again = table.clone(case)
+		again.Name = `settled/{case.Name}`
+		again.IsBase = nil
+		table.insert(cases, again)
+	end
+	local parts: { Common.TPart } = {}
+	for _, part in pictureParts() do
+		-- Too much to take out and put back twice a second.
+		if part.Name ~= "map" then table.insert(parts, part) end
+	end
+	for _, labels in SETTLED_HOOKS do
+		table.insert(parts, Common.Held(labels))
+	end
+	for _, part in parts do
+		table.insert(
+			cases,
+			Common.Quick(`quick/settled {part.Name}`, part, standAtSpawn, { { Name = "stand", Seconds = 3 } })
+		)
+	end
+end
+
 function Cases.Build(): { Types.TCase }
 	hasRange = nil
 	EquipmentController.LetGoLesson()
@@ -1123,6 +1211,7 @@ function Cases.Build(): { Types.TCase }
 			Phases = { { Name = "show", Seconds = SHOW_SECONDS } },
 		})
 	end
+	addSettled(cases)
 	addTurns(cases)
 	if not isAfkWorld then addLightLooks(cases) end
 	local screensFrom = #cases + 1

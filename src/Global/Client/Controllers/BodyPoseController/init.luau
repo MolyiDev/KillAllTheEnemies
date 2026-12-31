@@ -23,6 +23,7 @@ local gunSpin = require(script.Parent.Parent.Utils.gunSpin)
 local frogAction = require(script.Parent.Parent.Utils.frogAction)
 local sharkAction = require(script.Parent.Parent.Utils.sharkAction)
 local hiddenBodies = require(script.Parent.Parent.Utils.hiddenBodies)
+local ownRide = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.ownRide)
 local roarPose = require(script.Parent.Parent.Utils.roarPose)
 local wholeTool = require(script.Parent.Parent.Utils.wholeTool)
 local CharacterCore = require(ReplicatedStorage.GlobalShared.Core.CharacterCore)
@@ -92,9 +93,16 @@ function BodyPoseController.Roar(model: Model, seconds: number)
 	rig.RoarSeconds = seconds
 end
 
--- A tool that swings its holder's whole body (AxeController): the torso's twist (+ to the left) and the chest's lean
--- (+ back) it adds to `model` this frame, both radians, 0 and 0 for a body it does not hold.
-BodyPoseController.SwingOf = nil :: ((model: Model) -> (number, number, number))?
+-- A tool that swings its holder's whole body (AxeController, MeleeController), asked in turn until one holds `model`: what it
+-- adds this frame, the torso's twist (+ to the left) and the chest's lean (+ back), radians, how far it sinks, then the
+-- chest's tilt, the body's step ahead and the legs' stride (Types.TRig's SwingTilt, SwingLunge, SwingStride); nil for a body
+-- it does not hold.
+type TSwingOf = (model: Model) -> (number?, number?, number?, number?, number?, number?, number?, Types.TSwingMore?)
+local swingers: { TSwingOf } = {}
+
+function BodyPoseController.AddSwing(swingOf: TSwingOf)
+	swingers[#swingers + 1] = swingOf
+end
 
 -- A worn piece that moves its wearer's head (the Queen's Fangs' bite: EquipmentTricksController): for `model` this
 -- frame, a point the head turns toward (nil: none) and how much (0 to 1), and a nod (radians, + up). The turn is held to
@@ -292,7 +300,7 @@ function BodyPoseController.RunThroughHold(isOn: boolean)
 end
 
 -- Whether poses wait with the match: held by a pause, never by a scene that shows them.
-local function isMatchHeld(): boolean
+function BodyPoseController.IsMatchHeld(): boolean
 	if not TimeCore.IsPaused then
 		if sceneHold == "Ending" then sceneHold = nil end
 		return false
@@ -426,8 +434,14 @@ local function buildRig(model: Model, humanoid: Humanoid): Types.TRig?
 		RoarYaw = 0,
 		RoarRoll = 0,
 		SwingTwist = 0,
+		SwingSpin = 0,
+		SwingMore = nil,
 		SwingChest = 0,
 		SwingDrop = 0,
+		SwingTilt = 0,
+		SwingLunge = 0,
+		SwingStride = 0,
+		SwingStill = 1,
 		HeadPoint = nil,
 		HeadWeight = 0,
 		HeadNod = 0,
@@ -589,7 +603,7 @@ local function render(dt: number)
 	-- A frame can report no time at all (an engine fault, reported at 240 fps). Stepped, the lean divides by it and is
 	-- NaN for good, and the engine writes a NaN C0 as identity: the head and the legs fold into the torso until the
 	-- body is made again.
-	local isStopped = isMatchHeld() or dt <= 0
+	local isStopped = BodyPoseController.IsMatchHeld() or dt <= 0
 
 	for model, rig in rigs do
 		if rig.Humanoid.Health <= 0 or isUnseen(model, rig, camera) then continue end
@@ -627,9 +641,17 @@ local function render(dt: number)
 			rig.Flat = if math.abs(flat - wantFlat) < 1e-3 then wantFlat else flat
 		end
 		rig.RoarChest, rig.RoarRear, rig.RoarYaw, rig.RoarRoll = roarPose.Body(now - rig.RoarAt, rig.RoarSeconds)
-		local swingOf = BodyPoseController.SwingOf
-		if swingOf then
-			rig.SwingTwist, rig.SwingChest, rig.SwingDrop = swingOf(model)
+		rig.SwingTwist, rig.SwingChest, rig.SwingDrop = 0, 0, 0
+		rig.SwingTilt, rig.SwingLunge, rig.SwingStride, rig.SwingSpin = 0, 0, 0, 0
+		rig.SwingMore = nil
+		for _, swingOf in swingers do
+			local turned, chest, sunk, tilt, lunge, stride, spin, more = swingOf(model)
+			if not turned then continue end
+			rig.SwingTwist, rig.SwingChest, rig.SwingDrop = turned, chest or 0, sunk or 0
+			rig.SwingTilt, rig.SwingLunge, rig.SwingStride = tilt or 0, lunge or 0, stride or 0
+			rig.SwingSpin = spin or 0
+			rig.SwingMore = more
+			break
 		end
 		local headOf = BodyPoseController.HeadOf
 		if headOf then
@@ -661,6 +683,12 @@ local function render(dt: number)
 		end
 		rig.SeatPose = seatPose
 		rig.SeatFrame = if seatPose then seatPose.Frame else CFrame.identity
+		if model == localCharacter then
+			ownRide.Carry(model, if seatPose and rig.WantSeat > 0 then seatPose.Ride else nil)
+			local ownLegs, ownSpread = ownRide.Legs(model)
+			rig.OwnLegs = if ownLegs then bodyFit.Sized(ownLegs, scale) else nil
+			rig.OwnSpread = ownSpread
+		end
 		local glide = rig.Glide
 		if glide then
 			-- Seated (a broom lent for Midnight Ride) or held, the glide gives way: its lift and tilt would hold the body
@@ -720,7 +748,7 @@ end
 local function animate()
 	local localCharacter = LocalPlayer.Character
 	-- Stopped, the local gun holds the aim it had (the frozen Yaw and Pitch) instead of the live crosshair.
-	local target = if isMatchHeld() then nil else BodyPoseController.Target
+	local target = if BodyPoseController.IsMatchHeld() then nil else BodyPoseController.Target
 	local isFirstPerson = BodyPoseController.IsFirstPerson
 	local camera = Workspace.CurrentCamera.CFrame.Position
 	for model, rig in rigs do
@@ -755,7 +783,12 @@ local function animate()
 		-- Seated with empty hands, they hold the stick (its seat says how far: a gun in them is Aim.Hold's).
 		local seatPose = rig.SeatPose
 		if seatPose and seatPose.Hands > 0 and not rig.Handle and rig.Humanoid.Health > 0 then
-			Aim.Grip(rig, seatPose.RightHand, seatPose.LeftHand, seatPose.HandUp, seatPose.Hands * rig.Seat)
+			local share = seatPose.Hands * rig.Seat
+			if seatPose.Arms then
+				Aim.Lay(rig, seatPose.Arms, share)
+			else
+				Aim.Grip(rig, seatPose.RightHand, seatPose.LeftHand, seatPose.HandUp, share)
+			end
 		end
 		local handle = rig.Handle
 		if not handle or not handle.Parent or rig.Humanoid.Health <= 0 then continue end

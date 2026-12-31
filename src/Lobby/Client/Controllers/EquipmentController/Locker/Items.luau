@@ -17,6 +17,7 @@ local Scrollbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Scr
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
+local DailyRewardsCore = require(ReplicatedStorage.Shared.Core.DailyRewardsCore)
 local Bits = require(script.Parent.Bits)
 local Parts = require(script.Parent.Parent.Parts)
 local Sections = require(script.Parent.Sections)
@@ -70,6 +71,8 @@ function Items.WayTo(look: EquipmentCore.TLook): (string, boolean)
 	end
 	if cosmetic and cosmetic.Leaderboard then return Translate.T(CROWN_FOR[cosmetic.Leaderboard]), false end
 	if cosmetic and cosmetic.ForDoing then return Translate.T(cosmetic.ForDoing), false end
+	local day = DailyRewardsCore.DayOf(look.Name)
+	if day then return Translate.F("DAY {day} OF THE DAILY REWARDS", { day = day }), true end
 	local offer = Parts.BundleOf(look)
 	if offer then return Translate.F("GET {offer}", { offer = Translate.T(ShopCore.FullTitle(offer)) }), true end
 	local piece = look.Piece

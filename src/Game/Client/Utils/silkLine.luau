@@ -1,5 +1,6 @@
 -- Lines of silk between two moving things (the Bent Miner's drag line, the Web Spinner's threads), each a row of fine
--- glowing threads laid end to end every frame from one end to the other as they stand (never a Beam: VFX.md 43). A held
+-- glowing threads laid end to end every frame from one end to the other as they stand (never a Beam: VFX.md 43), but for
+-- the Web Spinner's own, which hang straight: one Beam each (NewStrand), nothing to lay between its two ends. A held
 -- line hangs slack or pulls taut, rings when it is struck and carries a hump of light along it; one in flight ripples
 -- behind its tip; one cut is two loose ends that spring back to what they hang from, whip, fall and thin away. Its
 -- owner lays each line it holds once a frame; the loose ends are this module's (Step, once a frame for all).
@@ -18,8 +19,8 @@ local C = creatureFx.COLORS
 local Tune = table.freeze({
 	-- Threads out at once, of every line, loose end and lace.
 	LIMIT = 300,
-	-- Built ahead of the fight: what three Web Spinners at their threads hold.
-	WARMED = 90,
+	-- Built ahead of the fight: a Bent Miner's line, and three Web Spinners casting or cut from their threads.
+	WARMED = 48,
 	-- A little short of white: full white blooms into a bar.
 	COLOR = Color3.fromRGB(206, 210, 220),
 	-- Each length runs on this share of its width past its ends, so a bend shows no notch.
@@ -62,9 +63,21 @@ local Tune = table.freeze({
 	STRAYS = 6,
 	-- A sag this near where it is going is there.
 	SETTLED = 1e-4,
-	-- A length whose size moved less than this is not written again.
-	SCALE_STEP = 0.004,
-	WIDE_STEP = 0.0005,
+	-- A fight's thread is given this share of its length more than it needs (SPARE studs at most), hidden in the next one,
+	-- and sized again only once it is short or has twice that over, or is this share off its thickness: a new size has
+	-- the engine build the part again (3 ms of a phone's frame with 60 monsters: performance/bench/LOOP.md, silk).
+	SPARE_SHARE = 0.12,
+	SPARE = 0.25,
+	WIDE_SHARE = 0.12,
+	-- One with a look of its own is seen from near, and sized as soon as it is this far off.
+	NEAR_STEP = 0.004,
+	NEAR_WIDE_STEP = 0.0005,
+	-- A straight thread (a Beam): as bright as the glowing lengths beside it, moved once an end is this far off (studs), as
+	-- thick to this share of itself; how many lengths it breaks into when it is cut.
+	STRAND_BRIGHTNESS = 3,
+	STRAND_STEP = 0.01,
+	STRAND_WIDE_STEP = 0.05,
+	CUT_LENGTHS = 5,
 })
 
 -- A line's own colour and material in place of the fight's glowing silk (a story scene's: the cave's webs near the lens).
@@ -76,9 +89,6 @@ export type TLine = {
 	Points: { Vector3 },
 	Thick: number,
 	Age: number,
-	-- Each length's thickness and reach as last written: a hung line only slides along, so most frames change neither.
-	Wides: { number },
-	Longs: { number },
 	-- How low it hangs, a share of its length; eased toward SagTo at SagRate a second.
 	Sag: number,
 	SagTo: number,
@@ -90,6 +100,21 @@ export type TLine = {
 	HumpAge: number?,
 	HumpSeconds: number,
 	IsHumpBack: boolean,
+}
+
+-- One straight thread (NewStrand): the points it hangs between, how thick it is, and its ring (TLine's), with what was last
+-- written of it.
+export type TStrand = {
+	Beam: Beam,
+	Near: Attachment,
+	Far: Attachment,
+	From: Vector3,
+	To: Vector3,
+	Thick: number,
+	Wide: number,
+	Ring: number,
+	RingAge: number,
+	IsOn: boolean,
 }
 
 -- One end of a cut line: `Pin` says where it hangs from (nil: from nothing any more).
@@ -114,8 +139,13 @@ local pool = motorParts.NewPool("SilkLines", Tune.LIMIT)
 -- What of it is somebody's now; and while none of it is drawn (SetOut), how big each piece was.
 local held: { [motorParts.TMover]: boolean } = {}
 local sizes: { [motorParts.TMover]: Vector3 } = {}
+-- Each thread's thickness and length as last written: no thickness and a length of 0 for one that is not there.
+local wides: { [motorParts.TMover]: number }, longs: { [motorParts.TMover]: number } = {}, {}
 local isOut = false
 local loose: { TLoose } = {}
+-- The straight threads somebody holds, and the ones to be used again.
+local strands: { [TStrand]: boolean } = {}
+local spareStrands: { TStrand } = {}
 local threadTemplate: BasePart? = nil
 -- A thread of each look asked for, by its name: the pool keeps each one's lengths apart, so none ever changes colour.
 local lookTemplates: { [string]: BasePart } = {}
@@ -161,18 +191,41 @@ local function thread(look: TLook?): BasePart
 	return made
 end
 
+local function vanish(mover: motorParts.TMover)
+	if longs[mover] == 0 then return end
+	wides[mover], longs[mover] = nil, 0
+	(mover.Mesh :: SpecialMesh).Scale = Vector3.zero
+end
+
+-- The thread `thick` across and `length` from joint to joint, written only when what it is will not do.
+local function resize(mover: motorParts.TMover, thick: number, length: number)
+	local long = length + thick * Tune.OVERLAP * 2
+	local wide, had = wides[mover], longs[mover]
+	local spare = 0
+	if mover.Template == threadTemplate then
+		spare = math.min(long * Tune.SPARE_SHARE, Tune.SPARE)
+		if wide and math.abs(thick - wide) <= wide * Tune.WIDE_SHARE and had >= long and had <= long + spare * 2 then
+			return
+		end
+	elseif wide and math.abs(thick - wide) <= Tune.NEAR_WIDE_STEP and math.abs(long - had) <= Tune.NEAR_STEP then
+		return
+	end
+
+	wides[mover], longs[mover] = thick, long + spare;
+	(mover.Mesh :: SpecialMesh).Scale = Vector3.new(thick, thick, long + spare)
+end
+
 -- A length laid from `from` to `to`, `thick` across; one of no length is not there.
 local function layThread(mover: motorParts.TMover, from: Vector3, to: Vector3, thick: number)
-	local mesh = mover.Mesh :: SpecialMesh
 	local span = to - from
 	local length = span.Magnitude
 	if isOut or length < 1e-3 or thick <= 0 then
-		mesh.Scale = Vector3.zero
+		vanish(mover)
 		return
 	end
 	local up = if math.abs(span.Y) > 0.99 * length then Vector3.xAxis else UP
 	mover.Joint.Transform = CFrame.lookAt(from:Lerp(to, 0.5), to, up)
-	mesh.Scale = Vector3.new(thick, thick, length + thick * Tune.OVERLAP * 2)
+	resize(mover, thick, length)
 end
 
 -- How thick a held line is `along` its way (0 to 1): it thins to its middle and widens into what it ties.
@@ -200,7 +253,7 @@ function silkLine.LengthsAt(at: Vector3, lengths: number): number
 end
 
 local function put(mover: motorParts.TMover)
-	held[mover], sizes[mover] = nil, nil
+	held[mover], sizes[mover], wides[mover], longs[mover] = nil, nil, nil, nil
 	motorParts.Release(pool, mover)
 end
 
@@ -247,8 +300,6 @@ function silkLine.New(lengths: number, thick: number, look: TLook?): TLine?
 		Points = table.create(lengths + 1, Vector3.zero),
 		Thick = thick,
 		Age = 0,
-		Wides = {},
-		Longs = {},
 		Sag = 0,
 		SagTo = 0,
 		SagRate = 12,
@@ -330,7 +381,6 @@ function silkLine.Lay(line: TLine, from: Vector3, to: Vector3, dt: number)
 	local way, side, over = axesOf(from, to)
 	local span = way.Magnitude
 	local wide = widthsOf(lengths)
-	local wides, longs = line.Wides, line.Longs
 	-- Taut and still: every length lies one way, turned once for them all.
 	if sag == 0 and not isRinging and not hasHump and span > 1e-3 then
 		local up = if math.abs(way.Y) > 0.99 * span then Vector3.xAxis else UP
@@ -343,14 +393,7 @@ function silkLine.Lay(line: TLine, from: Vector3, to: Vector3, dt: number)
 			mover.Joint.Transform = turned + at
 			at += step
 			points[n + 1] = from + step * n
-			local thick = line.Thick * wide[n]
-			local long = reach + thick * Tune.OVERLAP * 2
-			local old = wides[n]
-			if old and math.abs(thick - old) <= Tune.WIDE_STEP and math.abs(long - longs[n]) <= Tune.SCALE_STEP then
-				continue
-			end
-			wides[n], longs[n] = thick, long;
-			(mover.Mesh :: SpecialMesh).Scale = Vector3.new(thick, thick, long)
+			resize(mover, line.Thick * wide[n], reach)
 		end
 		return
 	end
@@ -378,18 +421,11 @@ function silkLine.Lay(line: TLine, from: Vector3, to: Vector3, dt: number)
 		local length = (point - last).Magnitude
 		if length < 1e-3 then
 			-- One of no length is not there.
-			(mover.Mesh :: SpecialMesh).Scale = Vector3.zero
-			wides[n], longs[n] = -1, 0
+			vanish(mover)
 		else
 			local up = if math.abs(point.Y - last.Y) > 0.99 * length then Vector3.xAxis else UP
 			mover.Joint.Transform = CFrame.lookAt((last + point) * 0.5, point, up)
-			local across = thick * widened
-			local long = length + across * Tune.OVERLAP * 2
-			local old = wides[n]
-			if not old or math.abs(across - old) > Tune.WIDE_STEP or math.abs(long - longs[n]) > Tune.SCALE_STEP then
-				wides[n], longs[n] = across, long;
-				(mover.Mesh :: SpecialMesh).Scale = Vector3.new(across, across, long)
-			end
+			resize(mover, thick * widened, length)
 		end
 		last, lastSwell = point, swell
 	end
@@ -397,7 +433,6 @@ end
 
 -- The line laid through `points` (one more than its lengths), one width all along: for a line moved by its owner's sums.
 function silkLine.LayThrough(line: TLine, points: { Vector3 })
-	table.clear(line.Wides)
 	local own, last = line.Points, points[1]
 	own[1] = last
 	for n, mover in line.Movers do
@@ -411,7 +446,6 @@ end
 -- The line flying, from what threw it to its `tip`: coils `loose_` studs wide running back along it.
 function silkLine.Fly(line: TLine, from: Vector3, tip: Vector3, coil: number, dt: number)
 	line.Age += dt
-	table.clear(line.Wides)
 	local way, side, over = axesOf(from, tip)
 	local lengths = #line.Movers
 	local points = line.Points
@@ -552,6 +586,104 @@ local function stepLoose(end_: TLoose, dt: number): boolean
 	return true
 end
 
+-- ============================== One straight thread ==============================
+
+local function setOn(strand: TStrand, isOn: boolean)
+	if strand.IsOn == isOn then return end
+	strand.IsOn = isOn
+	strand.Beam.Enabled = isOn
+end
+
+-- A straight thread `thick` across, one Beam between two points, nowhere until it is laid.
+function silkLine.NewStrand(thick: number): TStrand
+	local strand = table.remove(spareStrands)
+	if not strand then
+		local near, far = Instance.new("Attachment"), Instance.new("Attachment")
+		near.Name, far.Name = "SilkNear", "SilkFar"
+		local beam = Instance.new("Beam")
+		beam.Name = "SilkStrand"
+		beam.Attachment0, beam.Attachment1 = near, far
+		beam.Color = ColorSequence.new(Tune.COLOR)
+		beam.Transparency = NumberSequence.new(0)
+		beam.Brightness = Tune.STRAND_BRIGHTNESS
+		beam.LightInfluence = 0
+		beam.FaceCamera = true
+		beam.Segments = 1
+		beam.Enabled = false
+		beam.Parent = near
+		near.Parent, far.Parent = Workspace.Terrain, Workspace.Terrain
+		strand = {
+			Beam = beam,
+			Near = near,
+			Far = far,
+			From = Vector3.zero,
+			To = Vector3.zero,
+			Thick = thick,
+			Wide = 0,
+			Ring = 0,
+			RingAge = 1e3,
+			IsOn = false,
+		}
+	end
+	local new = strand :: TStrand
+	new.Thick, new.Ring, new.RingAge = thick, 0, 1e3
+	strands[new] = true
+	return new
+end
+
+function silkLine.FreeStrand(strand: TStrand)
+	if not strands[strand] then return end
+	strands[strand] = nil
+	setOn(strand, false)
+	spareStrands[#spareStrands + 1] = strand
+end
+
+-- Strikes the thread: it swells and settles, `size` (1 at most) how hard.
+function silkLine.PluckStrand(strand: TStrand, size: number)
+	strand.Ring = math.clamp(size, strand.Ring * math.exp(-strand.RingAge * Tune.RING_DECAY), 1)
+	strand.RingAge = 0
+end
+
+-- The thread from `from` to `to` this frame, `dt` of enemy time since the last: written only where it moved.
+function silkLine.LayStrand(strand: TStrand, from: Vector3, to: Vector3, dt: number)
+	strand.RingAge += dt
+	-- An end off the screen is caught up before it can be seen (viewEdges' margin).
+	if strand.IsOn and viewEdges.IsLineOff(from, to, Tune.STRAYS) then return end
+	if (from - strand.From).Magnitude > Tune.STRAND_STEP then
+		strand.From = from
+		strand.Near.Position = from
+	end
+	if (to - strand.To).Magnitude > Tune.STRAND_STEP then
+		strand.To = to
+		strand.Far.Position = to
+	end
+	local wide = strand.Thick * (1 + Tune.RING_SWELL * strand.Ring * math.exp(-strand.RingAge * Tune.RING_DECAY))
+	if math.abs(wide - strand.Wide) > strand.Thick * Tune.STRAND_WIDE_STEP then
+		strand.Wide = wide
+		strand.Beam.Width0, strand.Beam.Width1 = wide, wide
+	end
+	setOn(strand, not isOut)
+end
+
+-- Cuts the thread as Cut does a line: for as long as they whip, its loose ends are lengths of the pool's. It is gone.
+function silkLine.CutStrand(
+	strand: TStrand,
+	share: number,
+	nearPin: (() -> Vector3?)?,
+	farPin: (() -> Vector3?)?,
+	floorY: number
+): Vector3
+	local from, to = strand.From, strand.To
+	silkLine.FreeStrand(strand)
+	local lengths = silkLine.LengthsAt(from, Tune.CUT_LENGTHS)
+	local line = silkLine.New(lengths, strand.Thick)
+	if not line then return from:Lerp(to, share) end
+	for n = 0, lengths do
+		line.Points[n + 1] = from:Lerp(to, n / lengths)
+	end
+	return silkLine.Cut(line, share, nearPin, farPin, floorY)
+end
+
 -- ============================== What is wound round a body ==============================
 
 export type TLace = { Movers: { motorParts.TMover }, Corners: { Vector3 } }
@@ -609,8 +741,8 @@ function silkLine.FreeBead(bead: motorParts.TMover)
 	put(bead)
 end
 
--- None of it is drawn while `out` (a scene gone truly black: it glows by itself), and what is still held then is back as it was. By its size,
--- which is written every frame anyway: out of the world and in again, all of it would be built anew by the engine.
+-- None of it is drawn while `out` (a scene gone truly black: it glows by itself), and what is still held then is back as it was. By its size:
+-- out of the world and in again, all of it would be built anew by the engine.
 function silkLine.SetOut(out: boolean)
 	if isOut == out then return end
 	isOut = out
@@ -622,7 +754,12 @@ function silkLine.SetOut(out: boolean)
 			mesh.Scale = Vector3.zero
 		elseif sizes[mover] then
 			mesh.Scale = sizes[mover]
+			-- What was written while it was out did not hold.
+			wides[mover], longs[mover] = nil, nil
 		end
+	end
+	for strand in strands do
+		if out then setOn(strand, false) end
 	end
 	if not out then table.clear(sizes) end
 end

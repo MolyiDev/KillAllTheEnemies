@@ -1,5 +1,5 @@
--- The Nest Walker's life on the real crowd (creatures_stage.luau): its eggs ride it, are shot one by one, hatch, and are
--- let go however it ends; its two blows on who stands, who runs out and who runs under.
+-- The Nest Walker's life on the real crowd (creatures_stage.luau): the eggs it throws, what comes out of them, and that they
+-- are let go however it ends; its two blows on who stands, who runs out and who runs under.
 --   lune run tools/lune/creatures_walker.luau "$PWD"
 local fs = require("@lune/fs")
 local process = require("@lune/process")
@@ -16,7 +16,7 @@ fs.writeFile(
 		string.gsub(
 			source,
 			"return NestWalker%s*$",
-			"(NestWalker :: any).Kept = { walkers = walkers, eggs = eggs, orphans = orphans, flights = flights, popped = popped }\nreturn NestWalker\n"
+			"(NestWalker :: any).Kept = { walkers = walkers, flights = flights }\nreturn NestWalker\n"
 		)
 	)
 )
@@ -28,8 +28,6 @@ end
 H.Stub("ReplicatedStorage/GlobalShared/Core/SwitchesCore", { IsOn = isOn, IsHeldOn = isOn, IsEnemyOn = isOn })
 local Ids = H.require("ReplicatedStorage/Types/Enums/Data/EEnemiesIds")
 local Acts = H.require("ReplicatedStorage/Types/Enums/ECreatureActs")
-local GunsCore = H.require("ReplicatedStorage/GlobalShared/Core/GunsCore")
-local EnemiesCore = H.require("ReplicatedStorage/Shared/Core/EnemiesCore")
 local TelegraphCore = H.require("ReplicatedStorage/Shared/Core/TelegraphCore")
 local kept = H.require(PATH).Kept
 fs.removeFile(TEMP)
@@ -72,7 +70,7 @@ local function bodies(id: number): { any }
 	end
 	return out
 end
--- A walker on its feet with its eggs up, `far` from a player who stands still.
+-- A walker on its feet, `far` from a player who stands still.
 local function standing(far: number, scale: number?)
 	local player = stage.Player(v(0, 0, 0))
 	stage.Run(0.3)
@@ -81,141 +79,68 @@ local function standing(far: number, scale: number?)
 	return player, walker
 end
 
-print("1. Eggs of its own")
+print("1. It throws its eggs, four in all, three crawlers in each")
 do
-	local player, walker = standing(60)
-	local eggs = kept.walkers[walker].Eggs
-	check(#bodies(Ids.NestEgg) == 4, "four eggs are up")
-	check(stage.Enemies.GetCount() == 1, `only its mother counts ({stage.Enemies.GetCount()})`)
-	local worst = 0
-	stage.Run(2, function()
-		local at, yaw = get(walker, "Position"), get(walker, "Yaw")
-		for number, egg in eggs do
-			local spot = get(egg, "Position")
-			if spot then
-				local dx, dz = spot.x - at.x, spot.z - at.z
-				local ahead = dx * math.sin(yaw) + dz * math.cos(yaw)
-				worst = math.max(worst, math.abs(ahead - (if number <= 2 then 2 else -2)))
+	local player, walker = standing(70)
+	check(stage.Enemies.GetCount() == 1, "it is one body, its eggs none")
+	check(get(walker, "HitShare") == nil, "it takes the whole of a blow")
+	local thrownAt, opened, last, lastYoung = {}, {}, 0, 0
+	stage.Run(36, function()
+		local now, young = acts(Acts.EggThrown), acts(Acts.EggFlung)
+		if now > last then
+			local kept_ = kept.walkers[walker]
+			local egg = kept_ and kept_.Egg
+			table.insert(thrownAt, stage.Clock)
+			if egg then
+				local off = vector.magnitude(egg.At - get(walker, "Position"))
+				check(off >= 8 and off <= 31, string.format("it lands %.0f studs off, on the floor", off))
 			end
 		end
+		if young > lastYoung and young % 3 == 1 then table.insert(opened, stage.Clock - thrownAt[#thrownAt]) end
+		last, lastYoung = now, young
 	end)
-	print(string.format("  walking, an egg is at most %.2f studs off its place", worst))
-	check(worst < 1.6, "they ride with it")
-
-	-- A gun from the player's head, 24 studs off, at each egg: what it meets first.
-	stage.Movement.Lock(walker, get(walker, "Yaw"))
-	stage.Run(0.3)
-	local missed = 0
-	for _, off in { 12, 24, 40 } do
-		for turn = 0, 7 do
-			local at = get(walker, "Position")
-			local head = at + v(math.sin(turn * math.pi / 4) * off, 4.5, math.cos(turn * math.pi / 4) * off)
-			local list = GunsCore.NewBodies()
-			local who = {}
-			local data = get(walker, "Data")
-			local yaw = get(walker, "Yaw")
-			local forward = v(math.sin(yaw), 0, math.cos(yaw))
-			for _, piece in data.AimPieces do
-				local middle = at + forward * piece.Ahead
-				GunsCore.AddBody(
-					list,
-					{ X = middle.x, Y = at.y + piece.Bottom, Z = middle.z } :: any,
-					piece.Radius,
-					piece.Height
-				)
-				table.insert(who, "walker")
-			end
-			for number, egg in eggs do
-				local spot, shape = get(egg, "Position"), EnemiesCore.AimShape(get(egg, "Data"))
-				GunsCore.AddBody(list, { X = spot.x, Y = spot.y, Z = spot.z } :: any, shape.z, shape.y)
-				table.insert(who, number)
-			end
-			-- At the egg nearest them.
-			local best, bestAt = 0, math.huge
-			for number, egg in eggs do
-				local d = vector.magnitude(get(egg, "Position") - head)
-				if d < bestAt then
-					best, bestAt = number, d
-				end
-			end
-			local aim = get(eggs[best], "Position") + v(0, 1.8, 0)
-			local unit = vector.normalize(aim - head)
-			local index = 0
-			local ok = pcall(function()
-				index = GunsCore.CastBodies(
-					list,
-					{ X = head.x, Y = head.y, Z = head.z } :: any,
-					{ X = unit.x, Y = unit.y, Z = unit.z } :: any,
-					200,
-					0.4,
-					-1
-				)
-			end)
-			if not ok or who[index] ~= best then
-				missed += 1
-			end
-		end
+	local crawlers = bodies(Ids.SkullCrawler)
+	print(
+		string.format("  %d eggs, open %.2f s after the first is thrown, %d crawlers", #thrownAt, opened[1], #crawlers)
+	)
+	check(#thrownAt == 4, "four eggs, never more")
+	check(#crawlers == 12, "three an egg")
+	check(opened[1] > 1.8 and opened[1] < 2, "each opens on time")
+	for _, crawler in crawlers do
+		check(stage.EnemyWorld:has(crawler, stage.Tags.Cursed), "worth nothing")
+		check(math.abs(get(crawler, "Position").y) < 7, "down on the floor, or in a leap of its own")
 	end
-	print(string.format("  %d of 24 shots at the nearest egg meet something else first", missed))
-	check(missed <= 2, "an egg aimed at is the egg hit")
-
-	stage.Movement.Lock(walker, nil)
-	local before = get(walker, "CurrentHealth")
-	stage.Enemies.Damage(player.Entity, eggs[2], 1000)
-	stage.Run(0.1)
-	check(acts(Acts.EggPopped) == 1 and kept.walkers[walker].Gone == 2, "egg 2 pops")
-	check(get(walker, "CurrentHealth") == before, "its mother is not hurt by it")
-	check(paid == 0 and counted == 0, "an egg pays and counts nothing")
-	stage.Enemies.DamageMultiple(player.Entity, { eggs[1], eggs[3], walker }, 1000 / 10)
-	stage.Run(0.1)
-	check(kept.walkers[walker].Gone == 7, "a blast takes two at once")
-	local speed = get(walker, "MovementSpeed")
-	stage.Enemies.Damage(player.Entity, eggs[4], 1000)
-	stage.Run(0.1)
-	check(get(walker, "MovementSpeed") > speed, "with none left it is enraged")
-	local share = get(walker, "HitShare")
-	check(share == 1.25, `and bared ({share})`)
+	stage.Enemies.Kill(player.Entity, walker, 1e6)
+	check(paid == 1 and counted == 1, `it pays and counts once ({paid}, {counted})`)
 	stage.Clean()
 	stage.Run(0.1)
 	checkEmpty("cleared")
 end
 
-print("2. Left alone it hatches")
+print("2. Nobody near: it keeps them")
 do
-	local _, walker = standing(70)
-	local times = {}
-	local last = 0
-	stage.Run(34, function()
-		local now = acts(Acts.EggFlung)
-		if now > last then table.insert(times, string.format("%.1f", stage.Clock)) end
-		last = now
-	end)
-	local crawlers = bodies(Ids.SkullCrawler)
-	print(string.format("  %d crawlers, thrown at %s", #crawlers, table.concat(times, ", ")))
-	check(#crawlers == 12, "three an egg")
-	for _, crawler in crawlers do
-		check(stage.EnemyWorld:has(crawler, stage.Tags.Cursed), "worth nothing")
-		check(math.abs(get(crawler, "Position").y) < 7, "down on the floor")
-	end
-	check(kept.walkers[walker].Gone == 15 and #bodies(Ids.NestEgg) == 0, "every egg is spent")
+	stage.Player(v(-90, 0, 0))
+	stage.Run(0.3)
+	local walker = stage.Spawn(Ids.NestWalker, v(60, 0, 0))
+	stage.Run(3.3)
+	stage.Movement.Lock(walker, 0)
+	stage.Run(6)
+	check(acts(Acts.EggThrown) == 0, "none thrown at one 150 studs off")
 	stage.Clean()
-	stage.Run(0.1)
-	checkEmpty("hatched and cleared")
 end
 
-print("3. An egg shot as it opens hatches nothing")
+print("3. Killed with an egg out, nothing comes of it")
 do
 	local player, walker = standing(70)
 	local waited = 0
-	while not kept.walkers[walker].Hatching and waited < 10 do
+	while not kept.walkers[walker].Egg and waited < 10 do
 		stage.Run(0.05)
 		waited += 0.05
 	end
-	local number = kept.walkers[walker].Hatching
-	stage.Run(0.7)
-	stage.Enemies.Damage(player.Entity, kept.walkers[walker].Eggs[number], 1000)
-	stage.Run(2)
-	check(acts(Acts.EggFlung) == 0, "nothing comes out of it")
+	stage.Run(1.2)
+	stage.Enemies.Kill(player.Entity, walker, 1e6)
+	stage.Run(3)
+	check(acts(Acts.EggThrown) == 1 and acts(Acts.EggFlung) == 0, "nothing comes out of it")
 	stage.Clean()
 end
 
@@ -227,7 +152,6 @@ for _, at in { 0.1, 1.5, 2.8, 4, 6.6, 7.7, 9 } do
 	stage.Run(at)
 	stage.Enemies.Kill(player.Entity, walker, 1e6)
 	stage.Run(1.5)
-	check(#bodies(Ids.NestEgg) == 0, `killed at {at}: its eggs go with it`)
 	checkEmpty(`killed at {at}`)
 	stage.Clean()
 end
@@ -315,23 +239,17 @@ do
 	check(through >= 18, "it holds nobody up")
 	stage.Clean()
 end
-print("7. Taken round the crowd: under the floor and up elsewhere, its eggs with it")
+print("7. Taken round the crowd: under the floor and up elsewhere, it goes on throwing")
 do
-	local player, walker = standing(70)
-	stage.Run(0.6)
-	stage.Enemies.Damage(player.Entity, kept.walkers[walker].Eggs[3], 1000)
-	stage.Run(1.5)
-	local egg = kept.walkers[walker].Eggs[1]
+	local _, walker = standing(70)
+	stage.Run(5)
+	local before = acts(Acts.EggThrown)
+	check(before == 1, "one is thrown")
 	stage.Enemies.Burrow(walker, 1)
-	stage.Run(0.5)
-	check(stage.Enemies.Damage(player.Entity, egg, 10) == nil, "an egg going under cannot be hurt")
-	stage.Run(0.5)
+	stage.Run(1)
 	stage.Enemies.Resurface(walker, v(-40, 0, 0))
-	stage.Run(3.5)
-	local far = vector.magnitude(get(egg, "Position") - get(walker, "Position"))
-	check(far < 13, string.format("they come up with it (%.1f off its feet)", far))
-	check(stage.Enemies.Damage(player.Entity, egg, 10) ~= nil, "and can be hurt again")
-	check(bit32.btest(kept.walkers[walker].Gone, 4), "the one gone stays gone")
+	stage.Run(14)
+	check(acts(Acts.EggThrown) > before, "and more from where it came up")
 	stage.Clean()
 	stage.Run(0.1)
 	checkEmpty("cleared")

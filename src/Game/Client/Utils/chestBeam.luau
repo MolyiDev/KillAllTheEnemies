@@ -633,6 +633,12 @@ end
 -- The column's lines that widen with distance (its halo, stroke and wide flow), by index.
 local FAR_LINES = table.freeze({ true, true, false, false, true })
 
+-- How much wider its far lines are drawn from where `view` looks, so it is seen across a map.
+local function farOf(beam: TBeam, view: TView): number
+	local away = (beam.Feet - view.Eye).Magnitude
+	return 1 + Tune.FAR_GROW * math.clamp((away - Tune.FAR_FROM) / (Tune.FAR_FULL - Tune.FAR_FROM), 0, 1)
+end
+
 -- Its widths times `share`, its far lines `far` times more, written only when either moved a step.
 local function setWidths(beam: TBeam, share: number, far: number)
 	local shown = math.round(share * 60) / 60
@@ -646,9 +652,24 @@ local function setWidths(beam: TBeam, share: number, far: number)
 	end
 end
 
--- One frame of it at `clock`, `dt` on, in `view`. Returns whether it still stands (false: let it go), and true second
+-- Its streams gone until it is stirred again (Step's `isStill`), each to climb anew after a gap of its own.
+local function restStreams(beam: TBeam)
+	for _, stream in beam.Streams do
+		if stream.Wait > 0 then continue end
+		stream.Wait = roll(Tune.STREAM_GAP)
+		stream.Beam.Enabled = false
+	end
+end
+
+-- One frame of it at `clock`, `dt` on, in `view`; `isStill`: nobody is near it, so its column stands lit and nothing of it
+-- moves or is thrown. Returns whether it still stands (false: let it go), and true second
 -- on the frame it lands out of the sky.
-function chestBeam.Step(beam: TBeam, clock: number, dt: number, view: TView): (boolean, boolean)
+function chestBeam.Step(beam: TBeam, clock: number, dt: number, view: TView, isStill: boolean?): (boolean, boolean)
+	if isStill then
+		restStreams(beam)
+		setWidths(beam, 1, farOf(beam, view))
+		return true, false
+	end
 	beam.Age += dt
 	local isSeen = glowView.IsSeen(view, beam.Feet + UP * 4)
 	local since = clock - beam.BornAt
@@ -712,9 +733,7 @@ function chestBeam.Step(beam: TBeam, clock: number, dt: number, view: TView): (b
 		if r >= Tune.RETRACT + Tune.LINGER then return false, false end
 		share *= 1 - smoothstep(r / Tune.RETRACT)
 	end
-	local away = (beam.Feet - view.Eye).Magnitude
-	local far = 1 + Tune.FAR_GROW * math.clamp((away - Tune.FAR_FROM) / (Tune.FAR_FULL - Tune.FAR_FROM), 0, 1)
-	setWidths(beam, math.max(share, 0), far)
+	setWidths(beam, math.max(share, 0), farOf(beam, view))
 
 	-- What it throws into the air, only where it is seen and while it stands.
 	local canBear = isSeen and beam.IsLanded and not isGoing

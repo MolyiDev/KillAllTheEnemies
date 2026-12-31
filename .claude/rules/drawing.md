@@ -11,8 +11,8 @@ paths:
 ### What a client draws (graphics quality)
 
 There is no graphics setting of our own: `GraphicsQualityController` (global) turns the player's Roblox graphics level
-into a tier (levels 1-3 Low, 4-6 Medium, 7-10 High; Automatic is High on a PC, Medium on a phone, one tier down if the
-place cannot hold 45 fps over its first 20 s) and a `Scale` (0.4 at level 1 to 1.6 at 10, 1 on Automatic). The norm
+into a tier (levels 1-3 Low, 4-6 Medium, 7-10 High; Automatic is High on a PC, Medium on a phone, a step down if the
+place cannot hold 45 fps over its first 20 s, and for any later 20 s under 25: scale 0.7, then 0.4, never back up; `tools/lune/graphics.luau`) and a `Scale` (0.4 at level 1 to 1.6 at 10, 1 on Automatic). The norm
 is the device's (PC / phone) and the slider moves it. New distances and counts a client spends on (bodies drawn or
 animated, numbers, effects) read `Scale()` and follow `OnChanged`; never a settings row for them. The tier also
 switches the place's Lighting (Medium: SunRays, DepthOfField off; Low: Bloom, shadows off).
@@ -71,7 +71,9 @@ switches the place's Lighting (Medium: SunRays, DepthOfField off; Low: Bloom, sh
   emitter, trail or beam of its own carriers `heldFx.Add`ed, and its beats are timed on `heldFx.Now()`, never `os.clock`.
 - **Every particle burst goes through `fxBudget.Emit(emitter, count, at?)`**, never `emitter:Emit`: scaled by tier,
   thinned with distance from the camera's focus (none behind it), spent from one estimate of live burst particles.
-  Ground warnings (`telegraphFx`) stay out: a warning is the hitbox. VFX.md section 5.
+  Ground warnings (`telegraphFx`) go through `fxBudget.Throw`, whole: a warning is the hitbox. VFX.md section 5.
+- **Nothing calls `emitter:Emit` itself: `fxBudget.Emit`, or `fxBudget.Throw` for what must not be thinned.** A window not on show (alt-tab, another desktop) is not drawn while its frames go on, and what is thrown by hand waits whole: minutes
+  of an aura came back as one solid block (the user, 2026-12-31). `Throw` notes what throws meanwhile and clears it as the window is back; an emitter's own `Rate` does not pile up. The cards' stand-in (`CardBudget`) has the same functions.
 - **A body is never shown in the frame its clip starts in**: the Animator runs after that frame is drawn, so it stands in its rest pose for it (the red
   Queen on the floor, then up on her thread). Start the clip ahead with the body unseen, or hold it under the floor until `GlobalClient/Utils/isPosed`
   says the clip is on it. `EnemiesController` places after the Animator (PreSimulation), so a clip played there from an event or PreRender is on in time.
@@ -81,26 +83,31 @@ switches the place's Lighting (Medium: SunRays, DepthOfField off; Low: Bloom, sh
   solves the whole assembly again (4.7 us on a dressed body of 51 parts, against 0.23 us; performance/18). Worn pieces'
   joints are Motor6Ds (`equipmentPieces.Move`), their `C1` at rest; a body pose's `C0` is written only when it moved.
 - **A drawn thing is written only when it changes, and sized from a small set**: a row of Beams or Attachments that does
-  not move is laid once (each write is an engine call), and `kitLayers.PlaceSized` keeps a copy for every size asked,
-  so a size from a moving number makes copies without end: round it to a few steps. **"Has it changed" is asked of a
+  not move is laid once (each write is an engine call; the axe's slash painted whole each frame was 23 ms of a phone's,
+  `axeFx.fadeBeam`), and `kitLayers.PlaceSized` rounds the size asked to steps of 4%: a copy of your own made by size
+  needs the same, or it makes copies without end. **"Has it changed" is asked of a
   number you kept, never of the property**: it holds fewer digits, so `part.Transparency ~= 0.04` is true for ever.
+- **Below high graphics only the nearest other players wear their aura** (2 on low, 4 on medium: `fxBudget.OthersAuras`,
+  `EquipmentWearController`'s `pickAuras`; the user, 2026-12-30): a new kind of aura is held there too.
 - **A damped spring stepped once a frame goes through `GlobalClient/Utils/springStep`**, never `velocity += ...` by hand: a
   stiff one gains speed on every slow frame (stiffness 22 at 24 fps threw the Lich's crown out of the world on a phone,
   and was perfect on every PC).
 - **What comes between the eye and the fight is drawn see-through** (`GlobalClient/Utils/nearView`, VFX.md 141): a loose piece near the lens by how much of
   the view it fills, a crystal while it stands nearer than the player's own body. `thrownPieces`, `brokenFloor`, the coins, the shards, the admin rains and `meteorPieces` do it by
-  themselves; a new thing that flies at the player or stands tall on the map asks `nearView` too. Never a skinned mesh (a rebuild a write).
+  themselves; a new thing that flies at the player or stands tall on the map asks `nearView` too. Never a skinned mesh (a rebuild a write), **never any part of a boss's body** (the user, 2026-12-28: a limb gone clear hides the move).
 - **A thing of many parts rides one part of it**: every piece on a Weld to its heart, only the heart placed each frame
   (the Boulder: one write a frame where it cost 38).
 - **Never `Pixelated` on an appearance built on an EditableImage**: the engine then samples a tiny copy and the whole
   hat came out one flat colour; a painting is drawn 4x and sampled smoothly (`lookPaint`'s SCALE), and ree / ror do not
   show the fault. **A client's editable images share about 78 MiB** (measured 2026-12-07): spend them on the nearest.
+- **An effect finds the floor through `GlobalClient/Utils/floorMap.Under`**, never a ray of its own: it reads the map's nav grid (14 us on a phone, a ray 165 to 274) and casts only by an edge, a stair or a drop. Shots, aim and sight keep their rays.
+- **What a cast throws is kept and used again** (`motorParts`, `corpseLanceFx`'s lances), never cloned and destroyed each time, and taken as it rises, not all in the frame that asks (performance/20-phone-findings.md).
 - **Effects** (VFX.md): a finisher that hits the floor breaks it with `Client/Utils/brokenFloor` (64); a thing far over
   the play is scenery fed to `fxBudget` with the camera's focus as its place (`lichFx.Feed`, `lichFx.Stand`: 67); every
   kit follows the sweep's look (a deep tone among the bright, ramps that end dark, staged beats, sparks that hang:
-  VFX.md 68 and 69), filmed before and after (`Assets/effects/vfxpacks/sweep/pair.sh`); a beat that waits is
+  VFX.md 68 and 69), filmed before and after (`Assets/effects/vfxpacks/sweep/pair.sh`); **a new kit names the shipped effect each of its own is copied from and is filmed beside it** (VFX.md 144: a whole boss was redrawn for shapes of its own); a beat that waits is
   `delay=` in the template or `Client/Utils/fxLater`, never `task.delay`; **a streak flies thick and glowing and is gone
-  before it settles or points down** (69); a new boss's kit follows section 44 (no Neon lines on the floor), an
+  before it settles or points down** (69); a new boss's kit follows section 44 (no Neon lines on the floor) and 144 (his shines are the house's, safe ground is the yellow green telegraph with the pads' arrow), an
   explosion the shared glow layers (51). **Fire is the house fire** (`GlobalClient/Utils/houseFire`: square pixels
   cooling while solid, an unlit twin, soot), never a coloured puff or soft glow, and every emitter of the `puff` sprite
   takes its 2x2 sheet (`houseFire.Sheet`; VFX.md 101). **A light is a soft glow, never a full disc** (86): a PointLight that stays
@@ -109,4 +116,4 @@ switches the place's Lighting (Medium: SunRays, DepthOfField off; Low: Bloom, sh
 - The measurements behind all of it, the harnesses to re-run, and how far ree / rur / ror match Studio:
   `performance/optimization-2026-11-26/RESULTS.md`.
 - **A weapon in first person**: Viewmodel.md 1, 27 and 28 before any hold (`HOLDS`, `OWN_HOLDS`) or sight is touched: one to three guns a round, tried with `try_hold.py` on a
-  copy, shown held and with the right click before it is in the game. A hold without a `Fist` is an old one: never a source to copy.
+  copy, shown held and with the right click before it is in the game. A hold without a `Fist` is an old one: never a source to copy. **A melee weapon: Viewmodel.md 20 and 29, Animations.md 89.**

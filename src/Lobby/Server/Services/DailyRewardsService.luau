@@ -8,7 +8,6 @@ local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
 local AnalyticsEventsService = require(ServerScriptService.GlobalServer.Services.AnalyticsEventsService)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
 local LoadoutService = require(script.Parent.LoadoutService)
-local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local DailyRewardsCore = require(ReplicatedStorage.Shared.Core.DailyRewardsCore)
 local prizes = require(ServerScriptService.GlobalServer.Utils.prizes)
@@ -33,8 +32,7 @@ local function send(player: Player, profile: TProfile.TProfile)
 	local owned = {}
 	local count = 0
 	for prizeDay in DailyRewardsCore.REWARDS do
-		local gun = DailyRewardsCore.GunOf(prizeDay)
-		if not gun or not LoadoutCore.LevelOf(profile.Loadout.Owned, gun) then continue end
+		if not DailyRewardsCore.HasTop(profile, prizeDay) then continue end
 		count += 1
 		owned[count] = prizeDay
 	end
@@ -64,7 +62,17 @@ DailyRewardsService.OnStart = function()
 	task.delay(DailyRewardsCore.SecondsLeft(os.time()) + ROLLOVER_MARGIN, rollOver)
 end
 
+-- Gives the top prizes of days claimed before those days had one: the streak and what was paid then stay as they are.
+local function giveOwed(profile: TProfile.TProfile): boolean
+	local owed = DailyRewardsCore.Owed(profile)
+	if #owed == 0 then return false end
+	prizes.Grant(profile, owed)
+	AnalyticsEventsService.SetSource(profile, EEconomySources.DailyReward)
+	return true
+end
+
 DailyRewardsService.OnDataLoaded = function(player: Player)
+	if DatabaseService.Update(player, giveOwed) then LoadoutService.Sync(player) end
 	local profile = DatabaseService.Get(player)
 	if profile then send(player, profile) end
 end :: TPlayerEvents.OnDataLoaded
@@ -76,16 +84,21 @@ DatabaseService.OnProfileChanged:Connect(send)
 -- The day is worked out again inside the write, on the profile as it is then.
 ClientNetworkDailyRewards.Claim.On(function(player: Player)
 	local today = DailyRewardsCore.Today(os.time())
-	local claimedDay, gems, gunId = 0, 0, 0
+	local claimedDay, gems, topId = 0, 0, 0
+	local isGun = false
 	local isOn = SwitchesCore.IsSystemOn(ESystems.DailyRewards)
 	local hasClaimed = isOn
 		and DatabaseService.Update(player, function(profile)
 			local day, isClaimable = DailyRewardsCore.Current(profile.Daily, today)
 			if not isClaimable then return false end
+			local top = DailyRewardsCore.TopOf(day)
+			if top and not DailyRewardsCore.HasTop(profile, day) then
+				topId = top.Id
+				isGun = top.Kind == "Gun"
+			end
 			local paid = prizes.Grant(profile, DailyRewardsCore.REWARDS[day])
 			AnalyticsEventsService.SetSource(profile, EEconomySources.DailyReward)
 			gems = paid.Gems
-			gunId = paid.GunIds[1] or 0
 			profile.Daily = { Day = day, LastDay = today }
 			claimedDay = day
 			return true
@@ -96,10 +109,10 @@ ClientNetworkDailyRewards.Claim.On(function(player: Player)
 	if not hasClaimed then
 		local profile = DatabaseService.Get(player)
 		if profile then send(player, profile) end
-	elseif gunId ~= 0 then
+	elseif isGun then
 		LoadoutService.Sync(player)
 	end
-	ServerNetworkDailyRewards.Claimed.Fire(player, claimedDay, gems, gunId)
+	ServerNetworkDailyRewards.Claimed.Fire(player, claimedDay, gems, topId)
 end)
 
 return Ignis.Register(DailyRewardsService)

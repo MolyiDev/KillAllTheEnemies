@@ -348,7 +348,8 @@ function guitarMotion.Strings(state: TState): number
 	local age = state.Clock - state.StrumAt
 	local most = if isPyro(state) then Tune.PYRO_SHIVER else Tune.SHIVER
 	local shiver = 0
-	if age >= RELEASE then
+	-- Never struck yet, `age` has no end and the sine of it is no number: the strings' weld would be lost.
+	if age >= RELEASE and age < math.huge then
 		local since = age - RELEASE
 		shiver = most * math.exp(-since * Tune.SHIVER_FALL) * math.sin(since * math.pi * 2 * Tune.SHIVER_RATE)
 	end

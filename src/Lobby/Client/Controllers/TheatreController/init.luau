@@ -142,6 +142,8 @@ local lastOffer: string? = nil
 local asked = nil
 -- What the case is doing: "Off" (no show), "Playing", "Leaving" (frosting over before the next).
 local phase = "Off"
+-- The show being set up, a part of it a frame (begin): its entry and the thread doing it.
+local settingUp: { Entry: any, Thread: thread }? = nil
 -- The zombies' voices: the bodies of the show on (landed, so heard), each body's last hit sound, when the next groan
 -- and snarl may come, and the frame each of a hit and a death cry was last voiced in.
 local voiced = {}
@@ -243,8 +245,11 @@ local function warmOffer(offerName: string)
 	warmAssets.ShowSounds(offerName, offer.Class, gunIds)
 end
 
--- The show of `entry` set up on the stage.
-local function begin(entry, now: number)
+-- The show settingUp names set up on the stage, a part of it a frame: in one, it was a frame of 94 to 126 ms on a phone at
+-- every change of show (LOOP.md, 2026-12-30). Run as a thread, resumed each frame with the time alone (stepSetUp); returns
+-- whether the show is on.
+local function begin(now: number): boolean
+	local entry = (settingUp :: any).Entry
 	warmOffer(entry.Offer)
 	local stage = case.Stage
 	local frame = CFrame.new(stage.Position.X, stage.Position.Y - stage.Size.Y / 2, stage.Position.Z) * TURN
@@ -337,6 +342,9 @@ local function begin(entry, now: number)
 			world:Destroy()
 			return false
 		end
+		coroutine.yield()
+		Show.Dress(avatar, entry.Scene.Worn)
+		coroutine.yield()
 		local scene = Show.Placed(entry.Scene, frame)
 		show, step, stop = Show.InWorld({
 			Scene = scene,
@@ -392,6 +400,7 @@ local function begin(entry, now: number)
 		hatches = SharkShow.Hatches(show)
 		leaveAt = seconds + Tune.AFTER_LOOP
 	end
+	now = coroutine.yield()
 
 	current = {
 		Entry = entry,
@@ -425,6 +434,27 @@ local function goDark(now: number)
 	phase, phaseAt = "Off", now
 	Case.Frost(case, false, now)
 	screens.Offer(nil)
+end
+
+-- The next part of the show being set up. One that could not be is tried again a while later, the case dark until then.
+local function stepSetUp(now: number)
+	local setUp = settingUp
+	if not setUp then return end
+	local isFine, isOn = coroutine.resume(setUp.Thread, now)
+	if coroutine.status(setUp.Thread) ~= "dead" then return end
+
+	settingUp = nil
+	if isFine and isOn then
+		asked = nil
+		return
+	end
+	asked = setUp.Entry
+	if phase == "Leaving" then goDark(now) end
+	retryAt = now + Tune.RETRY_SECONDS
+	if isFine then return end
+	-- What it had stood on the stage by then, or every try would leave another.
+	if castFolder then castFolder:ClearAllChildren() end
+	error(isOn)
 end
 
 -- The show on ends: the glass frosts over, and the next (`nextEntry`, or a pick) comes on behind it.
@@ -503,14 +533,11 @@ local function step()
 	end
 	if isNear ~= screens.IsActive() then screens.IsActive(isNear) end
 	Screens.Step(screens)
-	if phase == "Off" then
+	if settingUp then
+		stepSetUp(now)
+	elseif phase == "Off" then
 		if not isNear or isCovered or now < retryAt then return end
-		local entry = asked or pickShow()
-		if not begin(entry, now) then
-			retryAt = now + Tune.RETRY_SECONDS
-			return
-		end
-		asked = nil
+		settingUp = { Entry = asked or pickShow(), Thread = coroutine.create(begin) }
 	elseif not isSeen then
 		-- Nothing of a show runs unseen. A look round the plaza finds it again where it was: set up at every look back, it
 		-- was a frame of 75 ms on a phone each time.
@@ -540,15 +567,7 @@ local function step()
 		if current then current.Step() end
 		if now - phaseAt >= Case.FROST_ON + Tune.FROST_HOLD then
 			finish()
-			local entry = asked or pickShow()
-			if begin(entry, now) then
-				asked = nil
-			else
-				-- Dark until it can be set up: the same show is tried again then.
-				asked = entry
-				goDark(now)
-				retryAt = now + Tune.RETRY_SECONDS
-			end
+			settingUp = { Entry = asked or pickShow(), Thread = coroutine.create(begin) }
 		end
 	end
 	Case.Step(case, now)

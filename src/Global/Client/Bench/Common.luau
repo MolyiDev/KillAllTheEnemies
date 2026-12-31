@@ -22,6 +22,7 @@ local EmotesCore = require(ReplicatedStorage.GlobalShared.Core.EmotesCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local TricksCore = require(ReplicatedStorage.GlobalShared.Core.TricksCore)
+local frameCosts = require(ReplicatedStorage.GlobalShared.Utils.frameCosts)
 local EDapLuck = require(ReplicatedStorage.Types.Enums.EDapLuck)
 local EEmotesIds = require(ReplicatedStorage.Types.Enums.Data.EEmotesIds)
 local EWeaponsIds = require(ReplicatedStorage.Types.Enums.Data.EWeaponsIds)
@@ -33,6 +34,11 @@ local Common = {}
 
 local Tune = table.freeze({
 	OPEN_SECONDS = 1.2,
+	-- By quick turns: a half's length, how much of its start is not counted, the least frames that make one, and the whole.
+	QUICK_SECONDS = 0.7,
+	QUICK_SETTLE = 0.12,
+	QUICK_LEAST = 3,
+	QUICK_WHOLE = 42,
 	SCREEN_SECONDS = 2.5,
 	SHUT_SECONDS = 0.8,
 	FIRE_SECONDS = 3,
@@ -42,7 +48,10 @@ local Tune = table.freeze({
 	LOOK_SECONDS = 3,
 	TRICK_SECONDS = 3,
 	-- One whose show goes on past that: the spiderlings live their LIFE and burst.
-	TRICK_SECONDS_OF = table.freeze({ Hatch = TricksCore.TRICKS.Hatch.LIFE + 3 }) :: { [string]: number },
+	TRICK_SECONDS_OF = table.freeze({
+		Hatch = TricksCore.TRICKS.Hatch.LIFE + 3,
+		WarCall = TricksCore.TRICKS.WarCall.SECONDS + 3,
+	}) :: { [string]: number },
 	-- The emote wheel stood open, and its way out.
 	WHEEL_SECONDS = 2.5,
 	WHEEL_SHUT_SECONDS = 1,
@@ -81,6 +90,7 @@ local TRICK_WORDS: { [string]: string } = table.freeze({
 	Service = "goober",
 	CrystalPull = "crystals",
 	Hatch = "hatch",
+	WarCall = "horn",
 })
 -- Those that play of themselves while their piece is worn.
 local WORN_TRICKS: { [string]: true } = table.freeze({ Bite = true, SilkTrail = true })
@@ -623,6 +633,117 @@ function Common.Paint(cases: { TCase })
 			table.clear(crowd)
 		end,
 	})
+end
+
+-- ============================== By quick turns ==============================
+
+-- One thing of the picture, or of what we run: `Off` takes it out and returns what puts it back; `Start` before its turns,
+-- and what it returns after them.
+export type TPart = { Name: string, Off: () -> () -> (), Start: (() -> () -> ())? }
+
+-- What costs a few ms, turned off and on every QUICK_SECONDS: some thirty pairs in one stretch, each half by its middle
+-- frame, so a freeze or a busy second falls on one pair alone. The answer is in the case's note, read by
+-- tools/bench/turns.py: what the thing costs (a plus) by the pairs' mean, and its error. `lead` is what is played first.
+-- Never the first case after a join: it reads 4 ms that are not there.
+function Common.Quick(name: string, part: TPart, before: (() -> string?)?, lead: { TPhase }, after: (() -> ())?): TCase
+	local undo: (() -> ())? = nil
+	local finish: (() -> ())? = nil
+	-- The middle frame of each half with it and without, in the order they came.
+	local withIt: { number }, without: { number } = {}, {}
+	local frames: { number } = {}
+	local half, startedAt, lastAt = 0, 0, 0
+
+	local function put(isWith: boolean)
+		if isWith == (undo == nil) then return end
+		if undo then
+			undo()
+			undo = nil
+		else
+			undo = part.Off()
+		end
+	end
+	local function endHalf()
+		if half == 0 or #frames < Tune.QUICK_LEAST then return end
+		table.sort(frames)
+		table.insert(if undo then without else withIt, frames[math.ceil(#frames / 2)])
+	end
+	local function step()
+		local now = os.clock()
+		local ms = (now - lastAt) * 1000
+		lastAt = now
+		if half > 0 and now - startedAt < Tune.QUICK_SECONDS then
+			-- The switch itself is in the first frames.
+			if now - startedAt > Tune.QUICK_SETTLE then table.insert(frames, ms) end
+			return
+		end
+		endHalf()
+		table.clear(frames)
+		half += 1
+		startedAt = now
+		-- With, without, without, with: a crowd that thins falls on both alike.
+		put(half % 4 < 2)
+	end
+
+	local phases = table.clone(lead)
+	table.insert(phases, {
+		Name = "by turns",
+		Seconds = Tune.QUICK_WHOLE,
+		Run = function()
+			if part.Start then finish = part.Start() end
+			half, lastAt = 0, os.clock()
+			table.clear(withIt)
+			table.clear(without)
+		end,
+		Each = step,
+	})
+	return {
+		Name = name,
+		Before = before,
+		Phases = phases,
+		After = function()
+			put(true)
+			if finish then finish() end
+			finish = nil
+			if after then after() end
+		end,
+		Note = function()
+			local count = math.min(#withIt, #without)
+			if count < 2 then return { Pairs = count } end
+			local sum, sumWith = 0, 0
+			for index = 1, count do
+				sum += withIt[index] - without[index]
+				sumWith += withIt[index]
+			end
+			local mean, off = sum / count, 0
+			for index = 1, count do
+				off += (withIt[index] - without[index] - mean) ^ 2
+			end
+			return {
+				Pairs = count,
+				With = sumWith / count,
+				Costs = mean,
+				Error = math.sqrt(off / (count - 1) / count),
+			}
+		end,
+	}
+end
+
+-- The per-frame hooks of these labels (frameLabel) held still, several in a row as one thing: what our code costs, the
+-- engine's share of it too.
+function Common.Held(labels: { string }): TPart
+	return {
+		Name = `hook {labels[1]}`,
+		Off = function()
+			for _, label in labels do
+				frameCosts.Held[label] = true
+			end
+			return function()
+				for _, label in labels do
+					frameCosts.Held[label] = nil
+				end
+			end
+		end,
+	}
 end
 
 return Common

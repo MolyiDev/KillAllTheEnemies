@@ -19,6 +19,8 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local BakedLooks = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.BakedLooks)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local KeybindsCore = require(ReplicatedStorage.GlobalShared.Core.KeybindsCore)
+local SettingsCore = require(ReplicatedStorage.GlobalShared.Core.SettingsCore)
+local ESettings = require(ReplicatedStorage.Types.Enums.ESettings)
 local KeyImages = require(ReplicatedStorage.GlobalShared.Utils.KeyImages)
 local SettingsUI = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.SettingsUI)
 
@@ -113,12 +115,28 @@ return {
 			return {
 				Id = id,
 				Label = text,
+				Section = 1,
 				Default = 100,
+				Min = 0,
+				Max = 100,
 				Value = source(if isDefault then 100 else value),
 				IsDragging = source(false),
 				ResetAt = source(-math.huge),
 			}
 		end
+		local view = SettingsCore.Sliders[ESettings.FieldOfView]
+		local fieldOfView = {
+			Id = view.Id,
+			Label = "FIELD OF VIEW",
+			Description = "Higher shows more around you",
+			Section = 2,
+			Default = view.Default,
+			Min = view.Min,
+			Max = view.Max,
+			Value = source(if isDefault then view.Default else 85),
+			IsDragging = source(false),
+			ResetAt = source(-math.huge),
+		}
 		local function toggle(
 			id: number,
 			section: number,
@@ -166,7 +184,8 @@ return {
 		local megaDebug = toggle(10, 3, "MEGA DEBUG", "Kills FPS: only for testing", moment == "Staff")
 		megaDebug.IsDanger = true
 
-		-- His values: music 100, sound effects 75, menu sounds 0, shake as it is, drag fire on, a typed name.
+		-- His values: music 100, sound effects 75, menu sounds 0, a wider view than the default, shake as it is, drag
+		-- fire on, a typed name.
 		local state = {
 			Scale = source(1),
 			Height = source(SettingsUI.HeightFor(1080, props.controls.Reach())),
@@ -175,10 +194,11 @@ return {
 			ToggledAt = source(if moment == "Open" then at else -math.huge),
 			IsConfirmOpen = source(moment == "Confirm" or moment == "ResetAll"),
 			ConfirmToggledAt = source(-math.huge),
-			Volumes = {
+			Sliders = {
 				volume(1, "MUSIC", 100),
 				volume(2, "SOUND EFFECTS", 75),
 				volume(3, "MENU SOUNDS", 0),
+				fieldOfView,
 			},
 			Toggles = {
 				toggle(4, 2, "REDUCE CAMERA SHAKE", "No camera shake; weapon kick stays", false),
@@ -218,7 +238,7 @@ return {
 		elseif moment == "ResetAll" then
 			task.delay(MOMENT_AT, function()
 				local now = os.clock()
-				for index, row in state.Volumes do
+				for index, row in state.Sliders do
 					row.Value(row.Default)
 					row.ResetAt(now + 0.05 * index)
 				end
@@ -246,9 +266,9 @@ return {
 			Size = UDim2.fromScale(1, 1),
 			SettingsUI.Build(state, {
 				Close = noop,
-				DragVolume = noop,
-				ReleaseVolume = noop,
-				ResetVolume = noop,
+				DragSlider = noop,
+				ReleaseSlider = noop,
+				ResetSlider = noop,
 				SetToggle = noop,
 				ResetToggle = noop,
 				AskResetAll = noop,

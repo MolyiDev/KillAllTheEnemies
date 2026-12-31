@@ -29,7 +29,6 @@ local KINDS: { [number]: Types.TCreatureKind } = table.freeze({
 	[EEnemiesIds.CrystalEye] = CrystalEye,
 	[EEnemiesIds.LongNeck] = LongNeck,
 	-- Its eggs are bodies of their own, riding it.
-	[EEnemiesIds.NestEgg] = NestWalker,
 	[EEnemiesIds.NestWalker] = NestWalker,
 	[EEnemiesIds.Pterodactyl] = Pterodactyl,
 	[EEnemiesIds.RockWorm] = RockWorm,

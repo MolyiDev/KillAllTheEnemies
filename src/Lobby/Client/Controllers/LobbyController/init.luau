@@ -365,10 +365,15 @@ local equipAsked: number? = nil
 -- The class a Buy asked for and not answered yet: its Sync is the answer, so no Upgrade is asked meanwhile (each Sync
 -- answers the oldest ask).
 local buyAsked: number? = nil
-local nextDailyCall = math.huge
-local nextGemGlint = math.huge
-local nextPlayCall = math.huge
-local nextPartyCall = math.huge
+-- When each next plays: the buttons' calls, the daily screen's opening by itself, the glint on the Gems counter, PLAY's
+-- call and the party's.
+local nextAt = {
+	Buttons = math.huge,
+	Daily = math.huge,
+	GemGlint = math.huge,
+	Play = math.huge,
+	Party = math.huge,
+}
 -- The local body's root, while it has one.
 local selfRoot: BasePart? = nil
 local selfHumanoid: Humanoid? = nil
@@ -784,7 +789,9 @@ LobbyController.SwapTo = swapTo
 -- The buttons' calls, and the daily screen opening by itself with the first of them, wait at least `seconds` more: for
 -- a screen that comes before it, and for what is still landing in the lobby after one.
 function LobbyController.HoldCalls(seconds: number)
-	nextDailyCall = math.max(nextDailyCall, UiClock.Now() + seconds)
+	local from = UiClock.Now() + seconds
+	nextAt.Buttons = math.max(nextAt.Buttons, from)
+	nextAt.Daily = math.max(nextAt.Daily, from)
 end
 
 -- The top bar's Daily button and the Gems counter's gem, for a prize to fly to; nil until they are made.
@@ -869,7 +876,7 @@ local function updateChoosing()
 		state.ChoosingAt(at)
 	end)
 	picking.Follow()
-	nextPartyCall = if isChoosing then at + Party.FIRST_CALL_SECONDS else math.huge
+	nextAt.Party = if isChoosing then at + Party.FIRST_CALL_SECONDS else math.huge
 	stir(at + Party.SETTLE_SECONDS)
 	updateCover()
 	picking.Send(false)
@@ -1711,21 +1718,25 @@ local function update()
 		-- The swap no longer holds the cover: if `open` opened nothing, the HUD comes back now.
 		updateCover()
 	end
-	if now >= nextDailyCall and not state.IsCovered() and isAnythingWaiting() then
+	-- Built from the moment it is known to be waiting, the loading screen still up: a few milliseconds a frame, begun with
+	-- the lobby in view it opened seconds late (the user, 2026-12-29). Not for whoever is on the way to the tutorial.
+	local isDailyOwed = state.IsDailyReady() and not hasOpenedDaily and not LoadingGate.IsHeld
+	local isDailyBuilt = isDailyOwed and DailyController.Prepare()
+	if now >= math.min(nextAt.Daily, nextAt.Buttons) and not state.IsCovered() and isAnythingWaiting() then
 		-- Not over a receipt either: one granted on joining comes on as the loading screen lifts.
-		local isFree = state.CurrentPad() == 0
+		local isOpening = isDailyOwed
+			and state.CurrentPad() == 0
 			and not SettingsController.IsOpen()
 			and not CodesController.IsOpen()
 			and not ShopController.HasReceipt()
 			and not Hud.Guide.IsTalking()
-		local isOwed = state.IsDailyReady() and not hasOpenedDaily and isFree
-		-- It opens, and calls, once it is built.
-		if not isOwed or DailyController.Prepare() then
-			if isOwed then
+		-- The buttons' calls come with it, or on their own with nothing to open.
+		if now >= (if isOpening then nextAt.Daily else nextAt.Buttons) and (isDailyBuilt or not isOpening) then
+			if isOpening then
 				hasOpenedDaily = true
 				DailyController.Open()
 			end
-			nextDailyCall = now + DAILY_CALL_SECONDS
+			nextAt.Buttons = now + DAILY_CALL_SECONDS
 			state.CallAt(now)
 			stir(now + math.max(DAILY_CALL_SHEEN, Hud.NOTICE_CALL_SECONDS))
 		end
@@ -1735,17 +1746,17 @@ local function update()
 	local isInvited = state.Invitation() ~= nil and state.InvitationGoneAt() < state.InvitationAt()
 	InviteGiftController.SetBlocked(not LoadingGate.IsLifted or isScreenUp() or isInvited or Hud.Guide.IsHeld())
 	InviteGiftController.SetRightMargin(state.RightMargin())
-	if now >= nextPartyCall then
-		nextPartyCall = now + Party.CALL_SECONDS
+	if now >= nextAt.Party then
+		nextAt.Party = now + Party.CALL_SECONDS
 		state.PartyCallAt(now)
 		stir(now + Party.SHEEN_SECONDS)
 	end
-	if now >= nextGemGlint then
-		nextGemGlint = now + GEM_GLINT_SECONDS
+	if now >= nextAt.GemGlint then
+		nextAt.GemGlint = now + GEM_GLINT_SECONDS
 		if not state.IsBare() then state.GemGlintAt(now) end
 	end
-	if now >= nextPlayCall then
-		nextPlayCall = now + PLAY_CALL_SECONDS
+	if now >= nextAt.Play then
+		nextAt.Play = now + PLAY_CALL_SECONDS
 		if not state.IsCovered() then
 			state.PlayCallAt(now)
 			stir(now + Hud.PLAY_CALL_SHEEN)
@@ -2746,9 +2757,10 @@ LobbyController.OnStart = function()
 		warmAssets.Place("Lobby")
 		state.EnteredAt(UiClock.Now() + ENTER_DELAY)
 		stir(state.EnteredAt() + Hud.ARRIVE_SECONDS)
-		nextDailyCall = state.EnteredAt() + Hud.ARRIVE_SECONDS
-		nextGemGlint = state.EnteredAt() + Hud.ARRIVE_SECONDS + GEM_GLINT_SECONDS
-		nextPlayCall = nextGemGlint + PLAY_CALL_OFFSET
+		nextAt.Daily = state.EnteredAt()
+		nextAt.Buttons = state.EnteredAt() + Hud.ARRIVE_SECONDS
+		nextAt.GemGlint = state.EnteredAt() + Hud.ARRIVE_SECONDS + GEM_GLINT_SECONDS
+		nextAt.Play = nextAt.GemGlint + PLAY_CALL_OFFSET
 		if ProfileController.IsLoaded then showProfile() end
 		ProfileController.OnChanged:Connect(showProfile)
 	end)
@@ -2810,6 +2822,13 @@ LobbyController.OnStart = function()
 		end, DailyController.IsOpen)
 		swap.Back = { IsOpen = DailyController.IsOpen, Gun = gunId }
 	end)
+	-- A piece or a look a day gives, asked for on its own screen: the same, with nothing to go back to.
+	EquipmentController.ShowDay = function(day: number)
+		DailyRewardsController.Focus(day)
+		swapTo(function()
+			DailyController.Open(1)
+		end, DailyController.IsOpen)
+	end
 	-- The screen a gun's slab opened, shut by its own EXIT (B, its dim, its icon): the weapons screen in its place once it
 	-- has left (as swapTo would), on that gun. Never over another screen, one on its way included.
 	local function backToWeapons()

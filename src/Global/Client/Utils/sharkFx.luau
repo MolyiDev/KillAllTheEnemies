@@ -19,6 +19,7 @@ local blasts = require(script.Parent.blasts)
 local brokenFloor = require(script.Parent.brokenFloor)
 local builtAhead = require(script.Parent.builtAhead)
 local burstLayers = require(script.Parent.burstLayers)
+local floorMap = require(script.Parent.floorMap)
 local fxLater = require(script.Parent.fxLater)
 local heldFx = require(script.Parent.heldFx)
 local kitLayers = require(script.Parent.kitLayers)
@@ -512,10 +513,8 @@ end
 
 -- The floor under `at` (looked for from a little over it) and its colour, or `at` itself and a grey.
 local function floorUnder(at: Vector3): (Vector3, Color3)
-	local hit = sightCast(at + UP * 2, -UP * 10, getCastParams())
-	if not hit then return at, Tune.FLOOR_COLOR end
-	local part = hit.Instance
-	return hit.Position, if part:IsA("BasePart") and not part:IsA("Terrain") then part.Color else Tune.FLOOR_COLOR
+	local floor, _, part = floorMap.Under(at + UP * 2, 10, getCastParams())
+	return floor or at, if part and not part:IsA("Terrain") then part.Color else Tune.FLOOR_COLOR
 end
 
 local function ease(t: number): number

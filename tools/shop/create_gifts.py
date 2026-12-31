@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Creates the products that give somebody else what another screen than the shop sells: a slot of the locker or the emote
-wheel, and the black market's weapons. Each price is read off its Core, where the thing itself is priced. A new one is
+wheel, and the black market's weapons; and those weapons' own products (Market<Weapon>), for whoever buys one. Each price is read off its Core, where the thing itself is priced. A new one is
 made on sale and its id written into EProducts over its 0, which is all the gift button waits for; one already there is
 found by its name, never a second made. (A gift of a bundle or a pass is create_bundles.py's.)
 
@@ -27,8 +27,17 @@ def slot_price(core, name):
     return int(re.search(rf"^\w+\.{name} = (\d+)", (CORES / core).read_text(), re.M)[1])
 
 
+def record(name):
+    """The weapon's tier and rarity, as its description says them."""
+    for path in (shop.ROOT / "src/Global/Data/Weapons").glob("*.luau"):
+        text = path.read_text()
+        if f'\n\tName = "{name}",' in text:
+            return re.search(r"\n\tTier = (\d)", text)[1], re.search(r'\n\tRarity = "(\w+)"', text)[1]
+    raise SystemExit(f"no weapon named {name}")
+
+
 def gifts():
-    """EProducts' key -> (the thing's name, Robux, what it is, make.py's picture)."""
+    """EProducts' key -> (the thing's name, Robux, what it is, make.py's picture). A key that starts with Market is the thing itself, not a gift of it."""
     found = {
         "GiftOutfitSlot": (
             "Outfit Slot",
@@ -43,12 +52,15 @@ def gifts():
             "gift_emote_slot",
         ),
     }
-    row = r'^\t\["([^"]+)"\] = \{ Price = (\d+), .*?Gift = EProducts\.(\w+) \},'
+    # A long one is on lines of its own.
+    row = r'^\t\["([^"]+)"\] = \{\s*Price = (\d+),\s*Product = EProducts\.(\w+),\s*Gift = EProducts\.(\w+),?\s*\},'
     weapons = re.findall(row, (CORES / "BlackMarketCore.luau").read_text(), re.M)
     if not weapons:
         raise SystemExit("BlackMarketCore.ROBUX not found: update gifts()")
-    for name, robux, key in weapons:
+    for name, robux, own, key in weapons:
         icon = f"gift_market_{name.lower().replace(' ', '_')}"
+        tier, rarity = record(name)
+        found[own] = (name, int(robux), f"The {name}, a tier {tier} {rarity} weapon from the Web of Fortune. Yours to keep.", icon.removeprefix("gift_"))
         found[key] = (name, int(robux), f"The {name}, a weapon of the black market, forever.", icon)
     return found
 
@@ -73,7 +85,9 @@ def main():
         image = shop.PICTURES / f"{icon}.png"
         if not image.exists():
             raise SystemExit(f"no picture {image}: python3 Assets/ui/store/make.py {icon}")
-        plan.append((name, f"Gift: {title}", robux, f"Gift this to another player or a friend.\n\n{description}", image))
+        if name.startswith("Gift"):
+            title, description = f"Gift: {title}", f"Gift this to another player or a friend.\n\n{description}"
+        plan.append((name, title, robux, description, image))
 
     key = shop.api_key(not args.dry)
     products = shop.listed(shop.PRODUCT_API, "developerProducts", key)

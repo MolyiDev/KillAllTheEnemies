@@ -64,6 +64,8 @@ end
 
 LoanerCore.ROWS = table.freeze({
 	Pistol = row({ 0.085, 0.042, 33 }, { 0.129, 0.102, 25 }, { Area = 0.5, Pierce = 4, FireRate = 1 }),
+	["Knight Sword"] = row({ 0.272, 0.162, 37 }),
+	["Yo-Yo"] = row({ 0.342, 0.217, 95 }),
 	UZI = row({ 0.146, 0.076, 53 }, { 0.107, 0.067, 20 }, { Area = 0.5, Pierce = 3 }),
 	Revolver = row({ 0.200, 0.087, 80 }, { 0.330, 0.275, 62 }, { Area = 1, Pierce = 5, FireRate = 1 }),
 	["Multi Pistol"] = row({ 0.255, 0.133, 55 }, { 0.257, 0.194, 54 }, { Pierce = 2, Pellets = 4, FireRate = 0.5 }),
@@ -72,6 +74,10 @@ LoanerCore.ROWS = table.freeze({
 	["Hand Crossbow"] = row({ 0.540, 0.314, 79 }, { 0.437, 0.646, 76 }, { Area = 1.5, FireRate = 1.5 }),
 	Spatula = row({ 0.321, 0.302, 56 }, { 0.176, 0.246, 30 }, { Area = 1, FireRate = 0.4 }),
 	["Potion Flask"] = row({ 0.442, 0.207, 75 }, { 0.196, 0.259, 41 }, { Area = 1, Duration = 0.5, FireRate = 0.5 }),
+	["Frying Pan"] = row({ 1.428, 1.091, 165 }),
+	-- One body a punch: no crowd falls to it however hard it hits, so it is never lent.
+	["Boxing Gloves"] = row({ 0.432, 0.205, 172 }),
+	Mace = row({ 1.788, 1.076, 176 }),
 	["Double Barrel"] = row({ 1.009, 0.547, 150 }, { 0.647, 0.648, 162 }, { Pierce = 4, Pellets = 8, FireRate = 0.4 }),
 	SMG = row({ 0.817, 0.441, 154 }, { 0.297, 0.238, 59 }, { Pierce = 3 }),
 	["Pump Shotgun"] = row({ 1.360, 0.719, 159 }, { 0.619, 0.614, 150 }, { Pierce = 3, Pellets = 6, FireRate = 0.4 }),
@@ -80,6 +86,10 @@ LoanerCore.ROWS = table.freeze({
 	Boombox = row({ 1.309, 1.175, 230 }, { 0.361, 0.857, 124 }, { Area = 1.2, FireRate = 0.4 }),
 	["Dice Cup"] = row({ 1.560, 1.321, 233 }, { 0.788, 1.160, 125 }, { Area = 1, FireRate = 0.4 }),
 	["Frog Launcher"] = row({ 1.351, 1.156, 235 }, { 0.437, 0.885, 127 }, { Area = 1, FireRate = 0.4 }),
+	Spear = row({ 2.900, 2.086, 385 }),
+	-- Neither is lent: how fast they cut and swallow holds them, not how hard, and beside a big weapon neither is a gift.
+	Katana = row({ 6.727, 5.060, 378 }),
+	Vacuum = row({ 5.789, 10.937, 570 }),
 	["Assault Rifle"] = row({ 2.214, 1.372, 315 }, { 0.652, 0.560, 121 }, { Pierce = 3 }),
 	["AK-47"] = row({ 2.537, 1.532, 371 }, { 0.748, 0.638, 143 }, { Pierce = 3 }),
 	Sniper = row({ 3.128, 1.978, 370 }, { 1.358, 1.429, 227 }, { Area = 1, Pierce = 5, FireRate = 0.6 }),
@@ -89,6 +99,9 @@ LoanerCore.ROWS = table.freeze({
 	["Lightning Staff"] = row({ 6.376, 3.423, 573 }, { 2.736, 2.082, 309 }, { Area = 0.5, Pierce = 4, FireRate = 0.4 }),
 	["Electric Guitar"] = row({ 3.505, 4.473, 438 }, { 1.213, 2.279, 236 }, { Area = 0.5, FireRate = 0.4 }),
 	Boulder = row({ 5.874, 7.054, 322 }, { 1.562, 3.022, 156 }, { Area = 0.5, FireRate = 0.3 }),
+	["Lawn Mower"] = row({ 14.704, 16.593, 1490 }),
+	-- As the Katana: its pounds hold it.
+	Jackhammer = row({ 28.537, 27.343, 1243 }),
 	Minigun = row({ 6.786, 5.963, 968 }, { 1.925, 1.879, 372 }, { Pierce = 2 }),
 	["Heavy Sniper"] = row({ 12.935, 8.431, 1137 }, { 4.986, 4.733, 656 }, { Area = 0.8, Pierce = 4, FireRate = 0.5 }),
 	["Machine Gun"] = row({ 11.189, 8.046, 1496 }, { 3.009, 2.586, 575 }, { Pierce = 2 }),
@@ -98,6 +111,7 @@ LoanerCore.ROWS = table.freeze({
 	["Eye Book"] = row({ 34.556, 118.813, 2092 }, { 5.911, 28.258, 804 }, { Area = 0.4 }),
 	["Double Axe"] = row({ 16.567, 22.249, 970 }, { 4.557, 8.548, 373 }, { Area = 0.3 }),
 	["Skull Staff"] = row({ 23.053, 15.365, 2017 }, { 7.728, 4.244, 776 }, { Area = 0.4 }),
+	Scythe = row({ 28.311, 43.268, 974 }, { 5.657, 11.332, 375 }),
 	["Shark Launcher"] = row({ 31.218, 35.551, 1796 }, { 6.242, 13.365, 691 }, { Area = 0.4 }),
 } :: { [string]: TRow })
 

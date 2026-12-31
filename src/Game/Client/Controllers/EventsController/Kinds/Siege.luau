@@ -93,7 +93,7 @@ local aimAccumulator = 0
 local wasFiring = false
 -- What mounting changed, to give back as it gets off: the shoulder lock as it was, and the parts of the gun it hid.
 local wasLocked = false
-local hiddenGuns: { [Player]: { BasePart } } = {}
+local hiddenGuns: { [Player]: { [BasePart]: true } } = {}
 -- The crystal's health last frame, in tenths: each tenth lost jolts its mark (it is bitten all the time; a jolt a bite
 -- would only shake it).
 local lastTenths = 10
@@ -152,26 +152,26 @@ local function rootOf(player: Player): BasePart?
 	return if entity then World:get(entity, Components.HumanoidRootPart) else nil
 end
 
--- `player`'s held gun hidden while they man a turret (its look drawn outside the character: wornLooks), or given back.
-local function hideGun(player: Player, isHidden: boolean)
-	local hidden = hiddenGuns[player]
-	if hidden then
-		for _, part in hidden do
-			part.LocalTransparencyModifier = 0
-		end
-		hiddenGuns[player] = nil
-	end
-	if not isHidden then return end
+-- `player`'s held gun hidden while they man a turret (its look drawn outside the character: wornLooks). Asked every
+-- frame: first person shows it again as the view pulls back off it (ViewmodelController), and an upgrade brings another.
+local function hideGun(player: Player)
 	local character = player.Character
 	local tool = if character then character:FindFirstChildOfClass("Tool") else nil
 	if not tool then return end
-	local parts: { BasePart } = {}
+	local parts = hiddenGuns[player]
 	for _, item in wornLooks.ToolDescendants(tool) do
-		if not item:IsA("BasePart") then continue end
+		if not item:IsA("BasePart") or item.LocalTransparencyModifier == 1 then continue end
 		item.LocalTransparencyModifier = 1
-		table.insert(parts, item)
+		parts[item] = true
 	end
-	hiddenGuns[player] = parts
+end
+
+-- The gun of one who got off given back.
+local function showGun(player: Player)
+	for part in hiddenGuns[player] do
+		part.LocalTransparencyModifier = 0
+	end
+	hiddenGuns[player] = nil
 end
 
 -- This player's body held at its turret's seat, still: put back there before the physics step and again before it is
@@ -225,6 +225,8 @@ local function dismount()
 	WeaponController.IsMounted = false
 	CameraController.IsLocked = wasLocked
 	CameraController.Seat(nil)
+	-- Now, not at the server's word: back in first person by then, it would show over the view's own gun.
+	if hiddenGuns[LocalPlayer] then showGun(LocalPlayer) end
 	wasFiring = false
 	local connection = seatConnection
 	seatConnection = nil
@@ -301,10 +303,10 @@ ServerNetworkEvents.SiegeGunners.On(function(players: { Player }, indices: { num
 		dismount()
 	end
 	for player in hiddenGuns do
-		if not gunOf[player] then hideGun(player, false) end
+		if not gunOf[player] then showGun(player) end
 	end
 	for player in gunOf do
-		if not hiddenGuns[player] then hideGun(player, true) end
+		if not hiddenGuns[player] then hiddenGuns[player] = {} end
 	end
 end)
 
@@ -328,7 +330,7 @@ ServerNetworkEvents.SiegeEnded.On(
 	)
 		dismount()
 		for player in hiddenGuns do
-			hideGun(player, false)
+			showGun(player)
 		end
 		siegeShow.Ended(outcome, step, gold, gems, players, steps, turrets)
 		local EOutcome = siegeShow.EOutcome
@@ -383,6 +385,9 @@ function Siege.Step()
 				ClientNetworkSiege.SiegeAim.Fire(aim, isFiring)
 			end
 		end
+	end
+	for player in hiddenGuns do
+		hideGun(player)
 	end
 	siegeShow.Step(dt)
 	local tenths = math.ceil(siegeShow.Bar.Health * 10)

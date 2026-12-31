@@ -785,16 +785,143 @@ local function merge(isClosed: () -> boolean): (() -> number, () -> boolean)
 	return share, isSealed
 end
 
--- The four corner brackets standing off a panel: a frame BRACKET_OUTSET px bigger than its parent on every side, with an
--- L at each corner whose bend is rounded, as his are. Each L is the corner of a rounded outline twice its leg, seen
--- through a window one leg square. `rise` (a source, 0 to 1: the hand's rise, nil for none) opens them BRACKET_OPEN
--- more. Every set in both places stands the same distance off what it frames, so no caller picks one. `transparency`
--- may be a source; `length` is each leg's, in px.
+-- A bracket's line, drawn outside the frame it is put in. `transparency` may be a source.
+local function bracketStroke(thickness: number, transparency: any, legs: UIGradient?): UIStroke
+	return create("UIStroke")({
+		Color = Palette.White,
+		Thickness = thickness,
+		Transparency = transparency,
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+		legs,
+	})
+end
+
+-- What leaves an L of a square outline: its stroke shown up to a quarter of the way along the diagonal from the L's
+-- bend, which is the middle of both sides that meet there (and the px the stroke stands outside the frame).
+local BRACKET_LEGS = NumberSequence.new({
+	NumberSequenceKeypoint.new(0, 0),
+	NumberSequenceKeypoint.new(0.255, 0),
+	NumberSequenceKeypoint.new(0.265, 1),
+	NumberSequenceKeypoint.new(1, 1),
+})
+
+-- The four corners of a set that never closes, each a square outline twice its leg, faded past the legs by a gradient.
+-- Never seen through clipping windows: Roblox stops clipping inside a turned frame, so a card that wobbles showed four
+-- whole squares (the Gold packs, 2026-12-30).
+local function openBrackets(leg: number, thickness: number, transparency: any): { Frame }
+	local side = 2 * (leg - thickness)
+	local corners = table.create(4)
+	for corner = 0, 3 do
+		local anchor = Vector2.new(corner % 2, corner // 2)
+		local inward = Vector2.one - 2 * anchor
+		corners[corner + 1] = create("Frame")({
+			AnchorPoint = anchor,
+			-- A stroke in from the corner, so the stroke drawn outside it lands on that corner.
+			Position = UDim2.new(anchor.X, inward.X * thickness, anchor.Y, inward.Y * thickness),
+			Size = UDim2.fromOffset(side, side),
+			BackgroundTransparency = 1,
+			create("UICorner")({ CornerRadius = UDim.new(0, Look.BRACKET_RADIUS) }),
+			bracketStroke(
+				thickness,
+				transparency,
+				create("UIGradient")({
+					Rotation = math.deg(math.atan2(inward.Y, inward.X)),
+					Transparency = BRACKET_LEGS,
+				})
+			),
+		})
+	end
+
+	return corners
+end
+
+-- The four corners of a set that closes and the whole outline it seals into, and how closed it is (`merge`). Each L is
+-- the corner of a rounded outline twice its leg, seen through a window one leg square that grows to a quarter of the
+-- frame. The windows clip, so what wears such a set must never turn (`openBrackets`).
+local function closingBrackets(
+	leg: number,
+	thickness: number,
+	transparency: any,
+	isClosed: () -> boolean
+): ({ Frame }, () -> number)
+	local slack = Look.BRACKET_SLACK
+	local share, isSealed = merge(isClosed)
+	-- What the four corners share while they close, worked out once rather than once a corner: the window (half the
+	-- frame and the slack at the end, so the four tile it and meet in the middle), the outline seen through it (twice
+	-- the window less its slack, so its far corners stay out of the window however far it has grown, and once the
+	-- window is a quarter of the frame the four outlines are one outline the frame's size), and the stroke, brightening
+	-- toward the picked look.
+	local window = vide.derive(function(): UDim2
+		local t = share()
+		local px = leg * (1 - t) + slack
+		return UDim2.new(0.5 * t, px, 0.5 * t, px)
+	end)
+	local outline = vide.derive(function(): UDim2
+		local px = -2 * slack - 2 * thickness * share()
+		return UDim2.new(2, px, 2, px)
+	end)
+	local strokeAlpha = vide.derive(function(): number
+		local t = share()
+		return read(transparency) * (1 - t) + Look.BRACKET_CLOSED_TRANSPARENCY * t
+	end)
+	-- Closing, the corners round out toward the pieces' own rounding, so the outline runs parallel to their edge.
+	local radius = vide.derive(function(): UDim
+		local t = math.clamp(share(), 0, 1)
+		return UDim.new(0, Look.BRACKET_RADIUS + (Look.BRACKET_CLOSED_RADIUS - Look.BRACKET_RADIUS) * t)
+	end)
+	local isParted = function(): boolean
+		return not isSealed()
+	end
+
+	local pieces = table.create(5)
+	for corner = 0, 3 do
+		local anchor = Vector2.new(corner % 2, corner // 2)
+		local inward = Vector2.one - 2 * anchor
+		-- The outline sits a stroke in from the bracket's corner, so the stroke drawn outside it lands on that corner.
+		-- The window reaches BRACKET_SLACK past it: a stroke ending on the window's edge is shaved off whenever a
+		-- screen scaled under 1080 puts that edge on a fraction of a pixel (the top legs went at 720).
+		local inset = thickness + slack
+		pieces[corner + 1] = create("Frame")({
+			AnchorPoint = anchor,
+			Position = UDim2.new(anchor.X, -inward.X * slack, anchor.Y, -inward.Y * slack),
+			Size = window,
+			BackgroundTransparency = 1,
+			ClipsDescendants = true,
+			Visible = isParted,
+			create("Frame")({
+				AnchorPoint = anchor,
+				Position = UDim2.new(anchor.X, inward.X * inset, anchor.Y, inward.Y * inset),
+				Size = outline,
+				BackgroundTransparency = 1,
+				create("UICorner")({ CornerRadius = radius }),
+				bracketStroke(thickness, strokeAlpha),
+			}),
+		})
+	end
+	-- Sealed, one outline instead of four quarters, so no join is ever drawn.
+	pieces[5] = create("Frame")({
+		Name = "Whole",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.new(1, -2 * thickness, 1, -2 * thickness),
+		BackgroundTransparency = 1,
+		Visible = isSealed,
+		create("UICorner")({ CornerRadius = UDim.new(0, Look.BRACKET_CLOSED_RADIUS) }),
+		bracketStroke(thickness, Look.BRACKET_CLOSED_TRANSPARENCY),
+	})
+
+	return pieces, share
+end
+
+-- The four corner brackets standing off a panel: a frame BRACKET_OUTSET px bigger than its parent on every side, with
+-- an L at each corner whose bend is rounded, as his are. `rise` (a source, 0 to 1: the hand's rise, nil for none) opens
+-- them BRACKET_OPEN more. Every set in both places stands the same distance off what it frames, so no caller picks one.
+-- `transparency` may be a source; `length` is each leg's, in px.
 --
--- `isClosed` (a source) closes them round what is picked: each window grows to a quarter of the frame, so the four
--- legs run along the edges and meet in the middle of each side as one whole outline, which then seals (`merge`).
--- Let go, the outline parts at the same four places and the legs run back to the corners. `stroke` is the line's
--- thickness in px, the set's own by default.
+-- `isClosed` (a source) closes them round what is picked: the four legs run along the edges and meet in the middle of
+-- each side as one whole outline, which then seals. Let go, the outline parts at the same four places and the legs run
+-- back to the corners. A set given it must never turn (`closingBrackets`). `stroke` is the line's thickness in px, the
+-- set's own by default.
 function Components.Brackets(
 	rise: (() -> number)?,
 	transparency: any?,
@@ -805,31 +932,11 @@ function Components.Brackets(
 	local alpha = transparency or Look.BRACKET_TRANSPARENCY
 	local leg = length or Look.BRACKET_LENGTH
 	local thickness = stroke or Look.BRACKET_THICKNESS
-	local slack = Look.BRACKET_SLACK
-	local share, isSealed
+	local pieces, share
 	if isClosed then
-		share, isSealed = merge(isClosed)
-	end
-	-- What the four corners share while they close, worked out once rather than once a corner: the window (half the
-	-- frame and the slack at the end, so the four tile it and meet in the middle), the outline seen through it (twice
-	-- the window less its slack, so its far corners stay out of the window however far it has grown, and once the
-	-- window is a quarter of the frame the four outlines are one outline the frame's size), and the stroke, brightening
-	-- toward the picked look.
-	local window, outline, strokeAlpha
-	if share then
-		window = vide.derive(function(): UDim2
-			local t = share()
-			local px = leg * (1 - t) + slack
-			return UDim2.new(0.5 * t, px, 0.5 * t, px)
-		end)
-		outline = vide.derive(function(): UDim2
-			local px = -2 * slack - 2 * thickness * share()
-			return UDim2.new(2, px, 2, px)
-		end)
-		strokeAlpha = vide.derive(function(): number
-			local t = share()
-			return read(alpha) * (1 - t) + Look.BRACKET_CLOSED_TRANSPARENCY * t
-		end)
+		pieces, share = closingBrackets(leg, thickness, alpha, isClosed)
+	else
+		pieces = openBrackets(leg, thickness, alpha)
 	end
 	-- Whole px off the frame, derived so a hover's spring writes the size only as it crosses a pixel.
 	-- Picked, the outline stands as far off as the hand opens the brackets, never further: the room every screen leaves
@@ -841,69 +948,6 @@ function Components.Brackets(
 				* math.max(if rise then rise() else 0, if share then math.clamp(share(), 0, 1) else 0)
 			return math.round(Look.BRACKET_OUTSET + open)
 		end)
-		else nil
-	-- Closing, the corners round out toward the pieces' own rounding, so the outline runs parallel to their edge.
-	local radius = if share
-		then vide.derive(function(): UDim
-			local t = math.clamp(share(), 0, 1)
-			return UDim.new(0, Look.BRACKET_RADIUS + (Look.BRACKET_CLOSED_RADIUS - Look.BRACKET_RADIUS) * t)
-		end)
-		else UDim.new(0, Look.BRACKET_RADIUS)
-
-	local corners = table.create(4)
-	for corner = 0, 3 do
-		local right = corner % 2
-		local bottom = corner // 2
-		local anchor = Vector2.new(right, bottom)
-		local outward = Vector2.new(if right == 1 then 1 else -1, if bottom == 1 then 1 else -1)
-		-- The outline sits a stroke in from the bracket's corner, so the stroke drawn outside it lands on that corner.
-		-- The window reaches BRACKET_SLACK past it: a stroke ending on the window's edge is shaved off whenever a
-		-- screen scaled under 1080 puts that edge on a fraction of a pixel (the top legs went at 720).
-		local inset = UDim2.fromOffset(-outward.X * (thickness + slack), -outward.Y * (thickness + slack))
-		corners[corner + 1] = create("Frame")({
-			AnchorPoint = anchor,
-			Position = UDim2.new(right, outward.X * slack, bottom, outward.Y * slack),
-			Size = window or UDim2.fromOffset(leg + slack, leg + slack),
-			BackgroundTransparency = 1,
-			ClipsDescendants = true,
-			Visible = if isSealed
-				then function()
-					return not isSealed()
-				end
-				else nil,
-			create("Frame")({
-				AnchorPoint = anchor,
-				Position = UDim2.fromScale(right, bottom) + inset,
-				Size = outline or UDim2.fromOffset(2 * leg, 2 * leg),
-				BackgroundTransparency = 1,
-				create("UICorner")({ CornerRadius = radius }),
-				create("UIStroke")({
-					Color = Palette.White,
-					Thickness = thickness,
-					Transparency = strokeAlpha or alpha,
-					ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-				}),
-			}),
-		})
-	end
-
-	-- Sealed, one outline instead of four quarters, so no join is ever drawn.
-	local whole = if isSealed
-		then create("Frame")({
-			Name = "Whole",
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(0.5, 0.5),
-			Size = UDim2.new(1, -2 * thickness, 1, -2 * thickness),
-			BackgroundTransparency = 1,
-			Visible = isSealed,
-			create("UICorner")({ CornerRadius = UDim.new(0, Look.BRACKET_CLOSED_RADIUS) }),
-			create("UIStroke")({
-				Color = Palette.White,
-				Thickness = thickness,
-				Transparency = Look.BRACKET_CLOSED_TRANSPARENCY,
-				ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-			}),
-		})
 		else nil
 
 	return create("Frame")({
@@ -918,8 +962,7 @@ function Components.Brackets(
 			else UDim2.new(1, Look.BRACKET_OUTSET * 2, 1, Look.BRACKET_OUTSET * 2),
 		BackgroundTransparency = 1,
 		ZIndex = 0,
-		corners,
-		whole,
+		pieces,
 	})
 end
 

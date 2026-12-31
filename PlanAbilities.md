@@ -3,7 +3,7 @@
 Each class has **2 abilities and 1 ultimate**, and a class above Rare a passive. **Built**: Human (every player's
 class until another is picked), Witch (Uncommon), Mandrake (Rare, `Data/Classes/BogMonster`), Gargoyle (Epic),
 Minotaur (Legendary), Lich (Mythic). Each is sold for Gems and in its bundle (`ShopCore`; console `playas
-<class>`). **Designed, not built**: the Zombie, Vampire, Ghost and Werewolf (below). How a class is added is "What it
+<class>`). **Designed, being made**: the Slime and the Dragon. **Designed, not built**: the Zombie, Vampire, Ghost and Werewolf (below). How a class is added is "What it
 costs to build" at the end.
 
 For a built class this file keeps what it must feel like and the user's calls that constrain a change. Its numbers are
@@ -380,6 +380,44 @@ burns at its points, breathes its glow, and answers its Lich (every kill's soul 
 twirls it, the Doom mark nods it, a blow knocks it, Doomsday lifts it blazing). **It rides the root in body space**,
 never a chase through the world (which lagged and snapped), never welded to the head (it shook with every clip). Not
 drawn in first person. **Open**: anything when its Lich goes down (it only stops burning).
+
+## Slime (crowd killer for a first day; no bundle)
+
+The user's pick (2026-12-30), with the Dragon. **Common, about 1,500 Gems**: the class a new player buys in the first session (about
+half an hour of play; the Witch's 4,000 takes 1.3 h). Not built; its models are being made (`Assets/models/Abilities/Slime`). Blue
+turning to violet, never green (the Mandrake's). About 20 s ahead of the Human to wave 45 (Balance.md 15). No passive (Common).
+
+- **Look**: a wobbly slime with a face sits on the player's head.
+- **Q: Slime Ball.** Splits in two each time it hits a monster: 1, 2, 4, 8.
+- **E: Bounce Pad.** The pad slaps down under the crowd and flings everyone on it high; **each monster splats where it lands,
+  hurting itself and those it lands on** (the user's: the first design only flung them, "kinda bad"). One that lands back on the
+  pad goes up again, higher and hurting more, up to 3 times. The pad stays about 6 s and flings what walks onto it. Players jump
+  off it to escape; their own landing does no damage (that is the Rex Legs' stomp). A boss is too heavy: it takes the slap and the
+  monsters that land on it. Start at about 110 a splat, then `run.luau`. Damage from a fall is new to the game.
+- **Ult: Giant Slime.** Drops from the sky and surges through the crowd swallowing monsters, seen floating inside it; it grows,
+  then bursts into little slimes.
+
+## Dragon (Mythic: the prize at level 250, and the Dragon bundle's)
+
+The user's pick (2026-12-30). **Got at level 250** (about 95 days at an hour a day: `economy.luau`'s model taken to day 100) **or in
+its bundle, 999 R$**; whoever bought it gets 40,000 Gems at level 250 instead, which is also its worth (`TClass.Price`). Not sold for
+Gems; left out of SHAPESHIFTER ("own every class"). About 20 s ahead of the Lich, no more: play gives the same class Robux does.
+Only the class at the end of the road for now, no egg on the way (the user's). Not built; its models are being made
+(`Assets/models/Abilities/Dragon`, the worn pieces in `Equipment/blocky/make_dragon_*.py`).
+
+- **Look**: leather wings, a tail that ends in horn blades, a chest that glows with fire. Never to be taken for the Gargoyle.
+- **Passive: Wildfire.** A monster that dies in your fire makes the fire spread.
+- **Q: Fire Breath.** Swept with the camera while still shooting; the floor stays burning where it passed.
+- **E: Fire Tornado** (in place of a wing gust that only pushed). Two wingbeats spin up a tornado of fire that travels through the
+  crowd, steering toward the most monsters, lifting and burning them; it grows with every fire it crosses (so Fire Breath first
+  makes it huge) and collapses in an explosion that leaves the floor burning. Strong with no fire on the floor too. It takes the
+  idea of the Tornado Fist (PlanWeapons.md), which is dropped.
+- **Ult**: the player becomes a full dragon, flies one pass leaving a road of fire, crashes down and fights on with Fire Breath free.
+  **The change** (the user's, 2026-12-31: "like Shyvana's ultimate ... damage everything in the way while doing a jump/leap forward and morphing into the dragon"): a crouch, a leap that burns and throws aside all on its way, the dragon out of the
+  fire in mid-air (what is worn grows first), straight into the fire pass. **As the dragon they turn slowly and it is animated, never a slide**: the head at once, then the neck, the feet stepping round, the tail last ("like The Isle's dinosaurs").
+  The worn tail is calm, "an intelligent being": no lash.
+
+**Open**: the bundle's fire weapon, accessory and movement (with the class and 2,000 Gems, as the others).
 
 ## What it costs to build
 

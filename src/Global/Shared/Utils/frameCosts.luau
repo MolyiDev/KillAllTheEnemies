@@ -6,6 +6,8 @@ local frameCosts = {
 	IsOn = false,
 	-- Seconds by label.
 	Seconds = {} :: { [string]: number },
+	-- The labels a benchmark holds still, to read what each costs with all that follows from it (Bench/Parts).
+	Held = {} :: { [string]: true },
 }
 
 -- The costs so far, and starts over.

@@ -28,8 +28,8 @@ local data: TData.TGun = {
 	Length = 4.4,
 	IsPixelArt = true,
 	Hold = "Cannon",
-	Hands = { Right = Vector2.new(0.304, 0.247), Left = Vector2.new(0.585, 0.278) },
-	Barrel = 0.618,
+	Hands = { Right = Vector2.new(0.304, 0.25), Left = Vector2.new(0.585, 0.281) },
+	Barrel = 0.625,
 	-- A beam leaves nothing behind.
 	HasCasing = false,
 	RecoilDeg = 0.2,

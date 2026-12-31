@@ -24,8 +24,8 @@ local data: TData.TGun = {
 	Length = 2.4,
 	IsPixelArt = true,
 	Hold = "Pistol",
-	Hands = { Right = Vector2.new(0.282, 0.473), Left = Vector2.new(0.277, 0.398) },
-	Barrel = 0.726,
+	Hands = { Right = Vector2.new(0.282, 0.501), Left = Vector2.new(0.277, 0.424) },
+	Barrel = 0.763,
 	-- Each take is the whole shot: the flint, the priming, three barrels a hair apart and the cock drawn back as it
 	-- comes home on screen (Assets/sounds/Review/MultiPistol).
 	Sound = "MultiPistol",

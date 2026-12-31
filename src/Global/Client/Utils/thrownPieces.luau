@@ -6,10 +6,10 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local floorGaps = require(script.Parent.floorGaps)
+local floorMap = require(script.Parent.floorMap)
 local fxBudget = require(script.Parent.fxBudget)
 local motorParts = require(script.Parent.motorParts)
 local nearView = require(script.Parent.nearView)
-local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
 
 local thrownPieces = {}
 
@@ -176,8 +176,8 @@ end
 
 -- How high the floor is under `position`, or minus infinity over a drop.
 function thrownPieces.FloorUnder(position: Vector3, params: RaycastParams?): number
-	local result = sightCast(position, Vector3.new(0, -Tune.FLOOR_SEARCH, 0), params)
-	return if result then result.Position.Y else -math.huge
+	local floor = floorMap.Under(position, Tune.FLOOR_SEARCH, params)
+	return if floor then floor.Y else -math.huge
 end
 
 -- The pool's cap at graphics scale `scale`.

@@ -839,6 +839,36 @@ function EquipmentCore.OutfitsLeftToBuy(save: TSave): number
 	return math.max(SOLD_OUTFITS - (save.OutfitSlots or 0), 0)
 end
 
+-- Puts right the outfit slots of a save from before some were kept for the levels (2026-12-29), in place: `claimed` of
+-- REWARD_OUTFITS were opened by levels already claimed, counted among those sold then; more bought than are sold now open
+-- the levels' own; and an outfit left in a closed slot moves to an open empty one. Whether anything changed.
+function EquipmentCore.SettleOutfits(save: TSave, claimed: number): boolean
+	local bought, opened = save.OutfitSlots or 0, save.OutfitRewards or 0
+	local missing = math.max(claimed - opened, 0)
+	local sold = math.max(bought - missing, 0)
+	local spare = math.max(sold - SOLD_OUTFITS, 0)
+	local hasChanged = missing + spare > 0
+	if hasChanged then
+		save.OutfitRewards = math.min(opened + missing + spare, #EquipmentCore.REWARD_OUTFITS)
+		save.OutfitSlots = sold - spare
+	end
+
+	local outfits = save.Outfits
+	if not outfits then return hasChanged end
+	for from = 1, EquipmentCore.OUTFITS do
+		local outfit = outfits[tostring(from)]
+		if not outfit or EquipmentCore.IsOutfitOpen(save, from) then continue end
+		for to = 1, EquipmentCore.OUTFITS do
+			if outfits[tostring(to)] or not EquipmentCore.IsOutfitOpen(save, to) then continue end
+			outfits[tostring(to)], outfits[tostring(from)] = outfit, nil
+			hasChanged = true
+			break
+		end
+	end
+
+	return hasChanged
+end
+
 -- `dress` as an outfit is saved (TOutfit: by Name).
 function EquipmentCore.OutfitOf(dress: TDress): TProfile.TOutfit
 	local outfit: TProfile.TOutfit = { Looks = {} }
@@ -1110,6 +1140,7 @@ function EquipmentCore.CosmeticFrom(cosmetic: TData.TCosmetic, bundle: string?):
 	end
 	if cosmetic.IsDonor then return "Every player who donates to the game gets them, from 10 Robux." end
 	if cosmetic.ForDoing then return "Given with an achievement and never sold." end
+	if cosmetic.IsDailyPrize then return "A prize of the daily rewards, never sold." end
 	if bundle then return `Comes with the {bundle}.` end
 	return "Not obtainable yet."
 end
@@ -1125,6 +1156,7 @@ function EquipmentCore.WhereFrom(item: TEquipment, bundle: string?, translate: (
 	end
 
 	if item.EarlyUnlock then return T("Every player starts with one.") end
+	if item.IsDailyPrize then return T("A prize of the daily rewards, never sold.") end
 	if item.MissionChance then
 		return F(
 			"Completing any mission can give it ({chance}% chance).",

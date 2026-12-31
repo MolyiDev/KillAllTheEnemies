@@ -67,7 +67,9 @@ local Harpoon = require(script.Spells.Harpoon)
 local Shark = require(script.Spells.Shark)
 local Skulls = require(script.Spells.Skulls)
 local Smack = require(script.Spells.Smack)
+local Special = require(script.Spells.Special)
 local Strum = require(script.Spells.Strum)
+local Swing = require(script.Spells.Swing)
 local Hit = require(script.Hit)
 local Types = require(script.Types)
 
@@ -91,7 +93,9 @@ local SPELLS: { [TData.TGunSpell]: Types.TSpell } = table.freeze({
 	Shark = Shark,
 	Skulls = Skulls,
 	Smack = Smack,
+	Special = Special,
 	Strum = Strum,
+	Swing = Swing,
 })
 local EnemiesSpatialHash = EnemiesCore.EnemiesSpatialHash
 -- Called per body in gatherBodies' walk, so hoisted out of their modules.
@@ -1300,7 +1304,9 @@ ClientNetworkWeapons.Fire.On(function(player: Player, aimPoint: Vector3, isFocus
 		magnet, magnetPoint = magnetAt(origin, aimPoint, gun.Range)
 	end
 	if spell then
-		SPELLS[spell :: TData.TGunSpell].Cast(characterEntity, gun, origin, aimPoint, entry.ShotCount, isTimed)
+		-- A special melee weapon's flag is its client's word that this is the big move: its rule grants it on its own count.
+		local isAsked = if spell == "Special" then isFocused else isTimed
+		SPELLS[spell :: TData.TGunSpell].Cast(characterEntity, gun, origin, aimPoint, entry.ShotCount, isAsked)
 	elseif magnet and magnetPoint then
 		shootMagnet(characterEntity, gun, origin, magnet, magnetPoint)
 	else

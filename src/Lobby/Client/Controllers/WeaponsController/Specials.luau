@@ -24,6 +24,43 @@ local TData = require(ReplicatedStorage.Types.TData)
 
 local LocalPlayer = Players.LocalPlayer
 
+-- The special melee weapons' (TGun.Spell "Special"), by ModelName: their rules' numbers are in Core/MeleeRules.
+local MELEE: { [string]: { string } } = table.freeze({
+	YoYo = table.freeze({
+		"It flies out through every monster in its way, spins in the crowd for a moment, then snaps back: it hits on the way out and on the way home.",
+		"One yo-yo out at a time.",
+	}),
+	BoxingGloves = table.freeze({
+		"Fast punches, left and right: each one hits ONE monster very hard.",
+		"Made for bosses and big monsters.",
+	}),
+	FryingPan = table.freeze({
+		"Smacks every monster close in front of you.",
+		"A monster it breaks flies on as a spray of bricks that hits the ones behind.",
+	}),
+	Katana = table.freeze({
+		"Every swing sends a wide slash through the crowd and leaves a mark on every monster it cuts.",
+		"Every 6th swing cuts every mark again, all at once.",
+	}),
+	Vacuum = table.freeze({
+		"Pulls in the crowd in front of you and swallows every monster it kills.",
+		"When the tank is full, it BLASTS everything back out.",
+	}),
+	LawnMower = table.freeze({
+		"Mows every monster you push it into, harder while you move.",
+		"Bricks spray out of its side into the crowd.",
+	}),
+	Jackhammer = table.freeze({
+		"Pounds the floor around you: stand your ground and the broken floor grows.",
+		"Every 8th blow breaks through and throws every monster on it up.",
+	}),
+	Scythe = table.freeze({
+		"Every sweep cuts the WHOLE front, and a monster left with little health is reaped at once.",
+		"Every sweep that reaps or hits a boss feeds the blade a soul.",
+		"When it is full, the next swing is the HARVEST: it cuts everything all around you.",
+	}),
+})
+
 local Specials = {}
 
 -- "6th", "12th", "21st".
@@ -112,6 +149,19 @@ local function words(gun: TData.TGun): string?
 		)
 		count += 1
 		lines[count] = Translate.T("Every monster it kills gives you a little health back.")
+	elseif gun.Spell == "Special" then
+		for _, line in MELEE[gun.ModelName] or {} do
+			count += 1
+			lines[count] = Translate.T(line)
+		end
+	elseif gun.Swing then
+		count += 1
+		lines[count] = Translate.T(
+			if gun.Swing.Shape == "Arc"
+				then "Every swing cuts every monster in front of you."
+				elseif gun.Swing.Shape == "Circle" then "Every blow crushes every monster in a circle in front of you."
+				else "Every stab goes through every monster in a line in front of you."
+		)
 	elseif gun.Spell == "Dice" then
 		count += 1
 		lines[count] = Translate.T(

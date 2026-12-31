@@ -179,8 +179,8 @@ export type TEnemyAttack = {
 	HoldSeconds: number?,
 	-- What flies from its caster onto its warning, drawn by the client (EnemiesController, mummyFx): "Orb", a cursed
 	-- orb from a staff; "Rock", the Stone Colossus's boulder, hauled out of the floor on its fist and thrown
-	-- (colossusThrow). It leaves at ThrowShare of Delay, when its clip's blow (ClipImpact) lands, and lands at Delay.
-	Thrown: ("Orb" | "Rock")?,
+	-- (colossusThrow); "Own", drawn by its creature's kind. It leaves at ThrowShare of Delay, when its clip's blow (ClipImpact) lands, and lands at Delay.
+	Thrown: ("Orb" | "Rock" | "Own")?,
 	ThrowShare: number?,
 }
 
@@ -744,6 +744,11 @@ export type TRarity = "Common" | "Uncommon" | "Rare" | "Epic" | "Legendary" | "M
 -- (Client/Utils/axeMotion); a `Tip` as "Melee", at its spike.
 -- "Skull": a long staff carried upright in one hand and planted by its foot, its skull's jaws at the crowd, posed by its
 -- own code (Client/Utils/skullStaffMotion); a `Tip` as "Melee", between its fangs.
+-- "Swing": a plain melee weapon (TGun.Swing: the Knight Sword, the Mace, the Spear) in one hand or both, swung by its own
+-- keys (Client/Utils/meleeKinds on Client/Utils/meleeMotion); a `Tip` as "Melee".
+-- "Special": a melee weapon with a way of its own (TGun.Spell "Special": the Yo-Yo, the Boxing Gloves, the Frying Pan, the
+-- Katana, the Vacuum, the Lawn Mower, the Jackhammer, the Scythe), posed by its own motion (SpecialMeleeController,
+-- Client/Utils/meleeKinds); a `Tip` as "Melee".
 -- "Rock": a rock floating over the open right palm raised beside the body, heaved down the aim, posed by its own code
 -- (Client/Utils/boulderMotion), the rock drawn by its own effects (Client/Utils/boulderFx); a `Tip` as "Melee".
 export type TGunHold =
@@ -766,6 +771,8 @@ export type TGunHold =
 	| "Whip"
 	| "Axe"
 	| "Skull"
+	| "Swing"
+	| "Special"
 
 -- Another look for a gun: its own model, with its own grips and effect kit; every number stays the gun's. A player
 -- picks one of those owned per gun on the weapons screen (TProfile.Loadout.Skins, SkinsOwned) and holds the gun's
@@ -816,6 +823,19 @@ export type TGunSpell =
 	| "Shark"
 	| "Boulder"
 	| "Frog"
+	| "Swing"
+	-- Dealt by its own rule (Core/MeleeRules/<ModelName>), the same one in the match, the range and the tools.
+	| "Special"
+
+-- A plain melee weapon's swing (TGun.Spell "Swing", MeleeCore): "Arc" cuts everything Reach studs out within Width degrees
+-- either side of the aim, "Circle" falls on a circle Width studs wide (its radius) Reach studs ahead, "Line" stabs through
+-- everything Reach studs down the aim within Width studs of it. HitAfter seconds after the press, where its motion has it.
+export type TGunSwing = {
+	Shape: "Arc" | "Circle" | "Line",
+	Reach: number,
+	Width: number,
+	HitAfter: number,
+}
 
 -- What a weapon's damage is (TGun.Kinds): a piece can favour a kind (its damage passive, PassivesCore.KIND_DAMAGE) and
 -- lay a debuff on that kind's hits (TEquipmentMark).
@@ -1129,6 +1149,8 @@ export type TGun = {
 	-- leaps onto a body near the aim and hops on from body to body, each landing a squash and a splash round it; every
 	-- 6th the giant bullfrog; drawn by FrogController.
 	Spell: TGunSpell?,
+	-- A plain melee weapon's swing (Spell "Swing").
+	Swing: TGunSwing?,
 	Puddle: TGunPuddle?,
 	-- "Harpoon"'s numbers (TGunHarpoon).
 	Harpoon: TGunHarpoon?,
@@ -1578,8 +1600,8 @@ export type TEquipmentSlot = "Head" | "Torso" | "Legs" | "Accessory"
 export type TLookPlace = "Head" | "Torso" | "Legs" | "Extra" | "Aura" | "Movement"
 
 -- How a body moves, a Movement cosmetic's (TCosmetic.Movement): the Lich's glide, the Gargoyle's flight on its wings,
--- the Witch's broom, the Minotaur's bull run, the Mandrake's toad (BodyPoseController, rideFx, toadRide), and the Animal Box's fox, turtle and
--- snake (animalBox). Any class moves any way it owns.
+-- the Witch's broom, the Minotaur's bull run, the Mandrake's toad (BodyPoseController, rideFx, toadRide), the Animal Box's fox, turtle and
+-- snake, and the Mine Cart (animalBox). Any class moves any way it owns.
 export type TMovement =
 	"Glide"
 	| "WingFlight"
@@ -1589,6 +1611,7 @@ export type TMovement =
 	| "GhostFox"
 	| "TurtleSurf"
 	| "SnakeBody"
+	| "MineCart"
 
 -- The aura an aura cosmetic (TCosmetic.Aura) draws on its wearer: the Lich's soul fire (doomFx) or a champion's, by its
 -- board (championAura), the Collector's toys (toyParade), or the Animal Box's bats (animalBox).
@@ -1703,6 +1726,8 @@ export type TCosmetic = {
 	-- A donor's (the Donor Shades): owned for good by everybody who has donated anything (DonationsCore), given with the
 	-- first donation and to an earlier donor as they load (LeaderboardService).
 	IsDonor: boolean?,
+	-- A day's prize of the daily rewards (DailyRewardsCore) and the only way to get it.
+	IsDailyPrize: boolean?,
 	-- A class's own part (the class's Name): owned with the class, given as it is (EquipmentCore.ClassLooks). A class's
 	-- movement is its bundle's, never its own: what is seen the most is what the bundle sells.
 	Class: string?,
@@ -1760,6 +1785,7 @@ export type TEquipmentTrick =
 	| "Service"
 	| "CrystalPull"
 	| "Hatch"
+	| "WarCall"
 
 -- A piece of equipment, kept for good once got (TProfile.Equipment) and worn on the avatar while it is in its slot.
 export type TEquipment = {
@@ -1784,6 +1810,8 @@ export type TEquipment = {
 	-- The chance a completed mission, whichever it is, gives it to each player a pod takes home (one roll a
 	-- mission, so one piece at most: EquipmentCore.MissionPieceAt).
 	MissionChance: number?,
+	-- A day's prize of the daily rewards (DailyRewardsCore) and the only way to get it.
+	IsDailyPrize: boolean?,
 	-- Worn over the avatar's own hats and hair, hiding none of them (EquipmentCore.Covers), as TCosmetic's.
 	OverAccessories: boolean?,
 	-- The boss's set it belongs to, by name: a collection and a look, with no bonus of its own.

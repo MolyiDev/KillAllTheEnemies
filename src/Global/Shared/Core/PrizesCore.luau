@@ -29,7 +29,7 @@ export type TKind =
 
 -- Amount for a counted kind (Gems, Xp, Spins, Snacks, Brews, Shards, OutfitSlots, EmoteSlots); Name for a gun, piece,
 -- cosmetic or emote, and for the shards' type; ClassId for a class. A thing held already pays GemsIfOwned instead (a
--- gun or a class with none set: its price; else nothing). IsEquipped puts a gun given in its tier's slot, as a gun
+-- gun or a class with none set: its price; a piece or a cosmetic with none: nothing). IsEquipped puts a gun given in its tier's slot, as a gun
 -- bought is. A piece or a cosmetic is never put on by being given: its receipt's EQUIP does it, or the classes screen.
 export type TPrize = {
 	Kind: TKind,
@@ -132,16 +132,16 @@ function PrizesCore.Class(classId: number): TPrize
 end
 
 -- A piece of equipment, by its Name.
-function PrizesCore.Equipment(name: string): TPrize
+function PrizesCore.Equipment(name: string, gemsIfOwned: number?): TPrize
 	assert(EquipmentCore.ByName[name], `PrizesCore: no piece of equipment named {name}`)
-	return { Kind = "Equipment", Name = name }
+	return { Kind = "Equipment", Name = name, GemsIfOwned = gemsIfOwned }
 end
 
 -- A cosmetic (Data/Cosmetics), by its Name.
-function PrizesCore.Cosmetic(name: string): TPrize
+function PrizesCore.Cosmetic(name: string, gemsIfOwned: number?): TPrize
 	local look = EquipmentCore.LookByName[name]
 	assert(look and look.Cosmetic, `PrizesCore: no cosmetic named {name}`)
-	return { Kind = "Cosmetic", Name = name }
+	return { Kind = "Cosmetic", Name = name, GemsIfOwned = gemsIfOwned }
 end
 
 -- An emote of the wheel (Data/Emotes), by its Name.

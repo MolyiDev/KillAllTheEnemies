@@ -96,7 +96,8 @@ Every file opens in the same order, so anything can be found by where it sits:
 1. The file header comment: what the module owns, in a line or two (rules below).
 2. Services via `game:GetService("...")`; never `game.Workspace` and friends.
 3. Packages (`ReplicatedStorage.Packages.*`), then project modules (Network, sibling Services/Controllers, Cores, ECS,
-   Utils), then Types. One `require` per line, all at the top. Only two stay in the body: the dynamic one
+   Utils), then Types. One `require` per line, all at the top. **`Network` and `NetworkMeta` are required by the
+   `StarterPlayer` path everywhere**: by `PlayerScripts` it is a second copy, Blink throws, and the whole client never starts (2026-12-30, seen only in Studio). Only two stay in the body: the dynamic one
    (`require(data.Module)`) and the lazy one behind `RunService:IsStudio()`, which must not load in production.
 4. Derived locals off the above (`Network.Server.Gifts`, `Players.LocalPlayer`, `Workspace.CurrentCamera`).
 5. The module table, then its constants and module-level state (`Tune`, caches, connections).

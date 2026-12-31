@@ -2,8 +2,8 @@
 -- only read them and call the actions.
 export type Source<T> = (() -> T) & ((value: T) -> T)
 
--- A step's button: Go (not done, nothing asked), Asked (the like asked for in this visit: its claim opens in the
--- next), Ready (the like asked for in an earlier visit: claim it), Waiting (Roblox's prompt is up or the claim is out),
+-- A step's button: Go (not done, nothing asked), Asked (the like, or notifications not seen on, asked for in this
+-- visit: its claim opens in the next), Ready (asked for in an earlier visit: claim it), Waiting (Roblox's prompt is up or the claim is out),
 -- Done (claimed).
 export type TStepStatus = "Go" | "Asked" | "Ready" | "Waiting" | "Done"
 

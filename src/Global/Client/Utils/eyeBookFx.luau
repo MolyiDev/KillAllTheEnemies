@@ -16,10 +16,10 @@ local GraphicsQualityController = require(script.Parent.Parent.Controllers.Graph
 local motorParts = require(script.Parent.motorParts)
 local thrownPieces = require(script.Parent.thrownPieces)
 local burstLayers = require(script.Parent.burstLayers)
+local floorMap = require(script.Parent.floorMap)
 local kitLayers = require(script.Parent.kitLayers)
 local EyeBookCore = require(ReplicatedStorage.GlobalShared.Core.EyeBookCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
-local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
 local TData = require(ReplicatedStorage.Types.TData)
 
 local eyeBookFx = {}
@@ -701,10 +701,8 @@ end
 -- ================================================================ A small eye
 
 local function floorUnder(at: Vector3): (Vector3, Color3)
-	local result = sightCast(at + UP * Tune.FLOOR_LOOK_UP, Vector3.new(0, -(Tune.FLOOR_LOOK_UP + Tune.FLOOR_SEARCH), 0))
-	if not result then return at, Color3.fromRGB(160, 160, 160) end
-	local hit = result.Instance
-	return result.Position, if hit:IsA("BasePart") then hit.Color else Color3.fromRGB(160, 160, 160)
+	local floor, _, part = floorMap.Under(at + UP * Tune.FLOOR_LOOK_UP, Tune.FLOOR_LOOK_UP + Tune.FLOOR_SEARCH)
+	return floor or at, if part then part.Color else Color3.fromRGB(160, 160, 160)
 end
 
 -- A small eye rising out of the pages at `from` (stamping its seal on book `book`'s pages, where Follow last put them;

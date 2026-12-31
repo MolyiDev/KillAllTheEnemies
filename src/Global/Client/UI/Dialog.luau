@@ -416,7 +416,7 @@ function Dialog.Build(spec: TSpec): Frame
 				GroupTransparency = function()
 					return 1 - shown()
 				end,
-				Components.Panel({ Brackets = true, Tall = true }, {
+				Components.Panel({ Brackets = true, Tall = true, HasInsetLine = false }, {
 					Name = "Panel",
 					Position = UDim2.fromOffset(Layout.MARGIN, Layout.MARGIN),
 					Size = UDim2.new(1, -2 * Layout.MARGIN, 1, -2 * Layout.MARGIN),

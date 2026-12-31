@@ -115,6 +115,7 @@ return table.freeze({
 		["Come and get it!"] = "Resist",
 		["It's in COSMETICS."] = "TryIt",
 		["One more thing, Commander..."] = "NextPrize",
+		["Big prize tomorrow, Commander. Don't miss it!"] = "StreakSafe",
 		["Wear my head!"] = "ThatWeapon",
 		["Put it on, Commander!"] = "Resist",
 		["Look, it's you in there!"] = "BiggerPop",

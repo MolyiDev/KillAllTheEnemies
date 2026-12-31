@@ -7,11 +7,11 @@ local Workspace = game:GetService("Workspace")
 local brokenFloor = require(script.Parent.brokenFloor)
 local builtAhead = require(script.Parent.builtAhead)
 local burstLayers = require(script.Parent.burstLayers)
+local floorMap = require(script.Parent.floorMap)
 local fxLater = require(script.Parent.fxLater)
 local fxPaint = require(script.Parent.fxPaint)
 local kitLayers = require(script.Parent.kitLayers)
 local thrownPieces = require(script.Parent.thrownPieces)
-local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
 
 local gargoyleFx = {}
 
@@ -329,10 +329,9 @@ end
 function gargoyleFx.Floor(at: Vector3): (Vector3, Color3)
 	local flat = drawnIn.Floor
 	if flat then return Vector3.new(at.X, flat, at.Z), drawnIn.FloorColor end
-	local result = sightCast(at + UP * Tune.FLOOR_LOOK_UP, -UP * (Tune.FLOOR_LOOK_UP + Tune.FLOOR_SEARCH), floorParams)
-	if not result then return at, Tune.FLOOR_COLOR end
-	local hit = result.Instance
-	return result.Position, if hit:IsA("BasePart") then hit.Color else Tune.FLOOR_COLOR
+	local floor, _, part =
+		floorMap.Under(at + UP * Tune.FLOOR_LOOK_UP, Tune.FLOOR_LOOK_UP + Tune.FLOOR_SEARCH, floorParams)
+	return floor or at, if part then part.Color else Tune.FLOOR_COLOR
 end
 
 -- The kit's parts under folder `name`, kept in `into` once found (empty while the place lacks them).

@@ -37,8 +37,8 @@ local data: TData.TGun = {
 	IsPixelArt = true,
 	Hold = "Pistol",
 	-- On the pistol grip (BlockyPack/bake.py), the left a little lower: the Pistol hold.
-	Hands = { Right = Vector2.new(0.193, 0.397), Left = Vector2.new(0.186, 0.336) },
-	Barrel = 0.811,
+	Hands = { Right = Vector2.new(0.193, 0.405), Left = Vector2.new(0.186, 0.342) },
+	Barrel = 0.826,
 	-- The string lets go at the latch: nothing is thrown out.
 	HasCasing = false,
 	RecoilDeg = 1.4,

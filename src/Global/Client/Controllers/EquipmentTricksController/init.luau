@@ -8,9 +8,11 @@ local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
+local WeaponController = require(script.Parent.WeaponController)
 local hatchlingFx = require(script.Parent.Parent.Utils.hatchlingFx)
 local spiderFx = require(script.Parent.Parent.Utils.spiderFx)
 local trexFx = require(script.Parent.Parent.Utils.trexFx)
+local warHornFx = require(script.Parent.Parent.Utils.warHornFx)
 local Local = require(script.Local)
 local Bite = require(script.Tricks.Bite)
 local BoneShield = require(script.Tricks.BoneShield)
@@ -23,6 +25,7 @@ local SilkTrail = require(script.Tricks.SilkTrail)
 local SoulJar = require(script.Tricks.SoulJar)
 local Stomp = require(script.Tricks.Stomp)
 local Trophies = require(script.Tricks.Trophies)
+local WarCall = require(script.Tricks.WarCall)
 local CharacterCore = require(ReplicatedStorage.GlobalShared.Core.CharacterCore)
 local TricksCore = require(ReplicatedStorage.GlobalShared.Core.TricksCore)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
@@ -51,6 +54,7 @@ local TRICKS: { [TData.TEquipmentTrick]: Types.TTrick } = table.freeze({
 	Service = Service,
 	CrystalPull = CrystalPull,
 	Hatch = Hatch,
+	WarCall = WarCall,
 })
 -- Which trick draws each thing that can go off (TricksCore.FIRED).
 local FIRED_BY: { [number]: Types.TTrick } = {
@@ -83,6 +87,8 @@ local FIRED_BY: { [number]: Types.TTrick } = {
 	[TricksCore.FIRED.SacFill] = Hatch,
 	[TricksCore.FIRED.SacHatch] = Hatch,
 	[TricksCore.FIRED.HatchlingsGone] = Hatch,
+	[TricksCore.FIRED.HornFill] = WarCall,
+	[TricksCore.FIRED.HornBlow] = WarCall,
 }
 for which = 0, TricksCore.TRICKS.Hatch.COUNT - 1 do
 	FIRED_BY[TricksCore.FIRED.HatchlingRuns + which] = Hatch
@@ -111,13 +117,20 @@ function EquipmentTricksController.SetBodyTaker(take: (at: Vector3) -> Local.TBo
 end
 
 -- Where a place draws the body of an id on the wire (its feet, facing its way), nil for one it does not: what a
--- hatchling runs at and holds on to.
+-- hatchling runs at and holds on to, and what the War Horn's front goes through.
 function EquipmentTricksController.SetBodyFinder(find: (id: number) -> CFrame?)
 	hatchlingFx.BodyOf = find
+	warHornFx.BodyOf = find
+end
+
+-- The ids of the bodies a place has standing within `radius` of `center` across the floor.
+function EquipmentTricksController.SetBodiesNear(find: (center: Vector3, radius: number) -> { number })
+	warHornFx.BodiesNear = find
 end
 
 EquipmentTricksController.OnStart = function()
 	RunService.PreRender:Connect(frameLabel("EquipmentTricksController", frame))
+	WeaponController.OnFlash = WarCall.Shot
 end
 
 EquipmentTricksController.OnSelfCharacterAdded = function(character: TCharacter.TCharacter)

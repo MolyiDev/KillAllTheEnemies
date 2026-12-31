@@ -1,11 +1,11 @@
 -- The Crystal Eye's effects (CreaturesController's CrystalEye times them): the light drawn into its eye, the beam torn out of it
--- that strikes the floor before it and rakes out along its line, the rock thrown up on both sides as it passes, where it burns
--- out, the scorch that cools after, its light let loose when it is shot down holding it, and its blades. What it shares with
--- the family is creatureFx's. A rig (ribbons, the gather, the burn) is pooled and capped: every one runs emitters of its own.
+-- that strikes the floor before it and rakes out along its line, where it burns out, the scorch that cools after, its light let
+-- loose when it is shot down holding it, and its blades. What it shares with the family is creatureFx's. A rig (ribbons, the
+-- motes, the burn) is pooled and capped: every one runs emitters of its own, so it has two ribbons, one charge and two emitters
+-- where it burns, and breaks no floor (five firing were 80 draws; the user, 2026-12-31. The scorch costs nothing to measure).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 -- Up through PlayerScripts (this module runs there), the copies that run (see HudController).
-local brokenFloor = require(script.Parent.Parent.Parent.GlobalClient.Utils.brokenFloor)
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
 local creatureFx = require(script.Parent.creatureFx)
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
@@ -22,9 +22,8 @@ local Tune = table.freeze({
 	MAX_RIGS = 6,
 	-- The ribbons' widths (studs), and how far toward the camera each one's ends stand, so they are drawn over one another in
 	-- this order whatever the renderer sorts by (VFX.md 55).
-	WIDTHS = table.freeze({ Glow = 9, Edge = 2.8, Body = 2.2, Stream = 1.9, Core = 0.6 }),
-	LIFTS = table.freeze({ Glow = 0, Edge = 0.06, Body = 0.14, Stream = 0.24, Core = 0.34 }),
-	STREAM_SPEED = 110,
+	WIDTHS = table.freeze({ Body = 2.2, Core = 0.6 }),
+	LIFTS = table.freeze({ Body = 0.14, Core = 0.34 }),
 	-- Lighting: PUNCH times as wide on its first frame, settling over PUNCH_SECONDS.
 	PUNCH = 2.1,
 	PUNCH_SECONDS = 0.18,
@@ -43,14 +42,9 @@ local Tune = table.freeze({
 	GATHER_FROM = 0.2,
 	GATHER_RATE = 85,
 	SILENCE = 0.1,
-	GLOW_MOST = 8.5,
 	TREMBLE = 0.28,
-	-- The rock along the line: a burst every STEP studs as the beam passes, slabs pushed up at both edges every SLAB_STEP.
+	-- The rock along the line: a burst every STEP studs as the beam passes.
 	STEP = 5,
-	SLAB_STEP = 5.5,
-	SLAB_SIDE = 2.3,
-	SLAB_HOLD = 0.75,
-	SLAB_SEEN = 110,
 	-- While it burns, embers jump off the line this often.
 	CRACKLE_EVERY = 0.045,
 	-- The scorch: a joint every JOINT studs, off the line by up to JAG, cooling over COOL and gone over GONE.
@@ -75,10 +69,6 @@ type TRig = {
 	Host: Part,
 	Mouth: Attachment,
 	Motes: ParticleEmitter,
-	Gather: ParticleEmitter,
-	Crackle: ParticleEmitter,
-	Glow: ParticleEmitter,
-	GlowSize: number,
 	Blast: ParticleEmitter,
 	-- What it lets loose shot down: big slow pixels cooling as they fly, in a glow that outlasts them.
 	Loose: ParticleEmitter,
@@ -168,32 +158,11 @@ local function newRibbons(): { [string]: TRibbon }
 		made[name] = newRibbon(name)
 	end
 	-- The body is red paint and only the heart is light: red added over a pale floor is orange, over a bright one white.
-	local glow = made.Glow.Beam
-	glow.Color = ColorSequence.new(C.RED)
-	-- A soft picture stretched along it: a plain ribbon of haze is a pane of glass beside it.
-	glow.Texture = SPRITES.SOFT
-	glow.TextureMode = Enum.TextureMode.Stretch
-	glow.TextureLength = 1
-	glow.TextureSpeed = 0
-	glow.Transparency = NumberSequence.new(0.35)
-	glow.LightEmission = 1
-	local edge = made.Edge.Beam
-	edge.Color = ColorSequence.new(C.RED_DARK, C.RED_DEEP)
-	edge.Transparency = NumberSequence.new(0.2)
-	edge.LightEmission = 0
 	local body = made.Body.Beam
 	body.Color = ColorSequence.new(C.RED)
 	body.Transparency = NumberSequence.new(0)
 	body.LightEmission = 0.1
 	body.Brightness = 1.5
-	local stream = made.Stream.Beam
-	stream.Texture = SPRITES.BLOCK
-	stream.TextureMode = Enum.TextureMode.Wrap
-	stream.TextureLength = 3.2
-	stream.TextureSpeed = Tune.STREAM_SPEED / 3.2
-	stream.Color = ColorSequence.new(C.RED)
-	stream.Transparency = NumberSequence.new(0.3)
-	stream.LightEmission = 1
 	local core = made.Core.Beam
 	core.Color = ColorSequence.new(C.RED_HOT)
 	core.Transparency = NumberSequence.new(0)
@@ -235,36 +204,6 @@ local function newRig(): TRig
 	motes.LightEmission = 0.9
 	motes.Brightness = 1.8
 
-	local gather = creatureFx.NewEmitter("Gather", SPRITES.BLOCK, host)
-	inward(gather, 26)
-	gather.Orientation = Enum.ParticleOrientation.VelocityParallel
-	gather.Squash = NumberSequence.new(-3)
-	gather.Size = numbers({ 0, 0.2, 0.5, 0.5, 1, 0.2 })
-	gather.Transparency = numbers({ 0, 1, 0.25, 0.1, 0.85, 0, 1, 0.6 })
-	gather.Color = ramp(C.RED_DEEP, C.RED, C.RED_HOT)
-	gather.LightEmission = 1
-	gather.Brightness = 2
-
-	-- Light spat out under the lid as it fills.
-	local crackle = creatureFx.NewEmitter("Crackle", SPRITES.BLOCK, mouth)
-	crackle.Lifetime = NumberRange.new(0.14, 0.26)
-	crackle.Speed = NumberRange.new(8, 17)
-	crackle.Drag = 6
-	crackle.Size = numbers({ 0, 0.5, 1, 0 })
-	crackle.Color = ramp(C.RED_HOT, C.RED)
-	crackle.LightEmission = 1
-
-	local glow = creatureFx.NewEmitter("EyeGlow", SPRITES.SOFT, mouth)
-	glow.LockedToPart = true
-	glow.Rate = 24
-	glow.Lifetime = NumberRange.new(0.11, 0.13)
-	glow.Speed = NumberRange.new(0)
-	glow.Transparency = numbers({ 0, 0.35, 1, 0.75 })
-	glow.Color = ramp(C.RED, C.RED_DEEP)
-	glow.LightEmission = 0.8
-	glow.ZOffset = 1
-
-	-- The shot's first frame: long bars and pixels thrown out along the beam.
 	local blast = creatureFx.NewEmitter("Blast", SPRITES.BLOCK, mouth)
 	blast.EmissionDirection = Enum.NormalId.Front
 	blast.SpreadAngle = Vector2.new(34, 34)
@@ -329,48 +268,18 @@ local function newRig(): TRig
 	spray.LightEmission = 0.5
 	spray.Brightness = 1.6
 
-	local streaks = creatureFx.NewEmitter("Streaks", SPRITES.BLOCK, finish)
-	streaks.EmissionDirection = Enum.NormalId.Top
-	streaks.SpreadAngle = Vector2.new(70, 70)
-	streaks.Orientation = Enum.ParticleOrientation.VelocityParallel
-	streaks.Squash = numbers({ 0, -2.6, 1, -1.2 })
-	streaks.Rate = 34
-	streaks.Lifetime = NumberRange.new(0.14, 0.24)
-	streaks.Speed = NumberRange.new(38, 66)
-	streaks.Drag = 3
-	streaks.Size = numbers({ 0, 0.7, 1, 0.25 })
-	streaks.Color = ramp(C.RED_HOT, C.STEEL, C.RED)
-	streaks.LightEmission = 1
-	streaks.Brightness = 1.9
-
-	local smoke = creatureFx.NewEmitter("Smoke", SPRITES.PUFF, finish)
-	smoke.EmissionDirection = Enum.NormalId.Top
-	smoke.SpreadAngle = Vector2.new(40, 40)
-	smoke.Rate = 12
-	smoke.Lifetime = NumberRange.new(0.7, 1.1)
-	smoke.Speed = NumberRange.new(5, 11)
-	smoke.Drag = 2
-	smoke.Size = numbers({ 0, 1.2, 1, 3.6 })
-	smoke.Transparency = numbers({ 0, 1, 0.15, 0.4, 1, 1 })
-	smoke.Color = ramp(C.RED_DEEP, C.ROCK_DEEP, C.ROCK_DEEP)
-	smoke.LightEmission = 0
-
 	return {
 		Ribbons = newRibbons(),
 		Host = host,
 		Mouth = mouth,
 		Motes = motes,
-		Gather = gather,
-		Crackle = crackle,
-		Glow = glow,
-		GlowSize = 0,
 		Blast = blast,
 		Loose = loose,
 		Afterglow = afterglow,
 		Light = light,
 		LightLeft = 0,
 		End = finish,
-		Burn = { heart, spray, streaks, smoke },
+		Burn = { heart, spray },
 	}
 end
 
@@ -624,19 +533,7 @@ end
 local function setGather(beam: TBeam, isOn: boolean)
 	if beam.IsGathering == isOn then return end
 	beam.IsGathering = isOn
-	local rig = beam.Rig
-	rig.Motes.Enabled = isOn
-	rig.Gather.Enabled = isOn
-	rig.Crackle.Enabled = isOn
-end
-
-local function setGlow(rig: TRig, size: number)
-	-- In steps, never every frame: each is a new sequence.
-	local rounded = math.round(size * 4) / 4
-	if rig.GlowSize == rounded then return end
-	rig.GlowSize = rounded
-	rig.Glow.Enabled = rounded > 0
-	if rounded > 0 then rig.Glow.Size = NumberSequence.new(rounded) end
+	beam.Rig.Motes.Enabled = isOn
 end
 
 local function freeRig(rig: TRig)
@@ -647,9 +544,6 @@ local function freeRig(rig: TRig)
 		emitter.Enabled = false
 	end
 	rig.Motes.Enabled = false
-	rig.Gather.Enabled = false
-	rig.Crackle.Enabled = false
-	setGlow(rig, 0)
 	table.insert(rigs, rig)
 end
 
@@ -697,44 +591,10 @@ function crystalEyeFx.Begin(pupilOf: () -> Vector3?, from: Vector3, to: Vector3,
 	return beam
 end
 
--- The slabs its passing breaks out of the floor at both edges of the line, each as it gets there.
-local function breakFloor(beam: TBeam)
-	local middle = beam.From + beam.Way * (beam.Length * 0.5)
-	if not creatureFx.IsNear(middle, Tune.SLAB_SEEN) then return end
-	local share = fxBudget.Share()
-	local color = creatureFx.FloorAt(middle)
-	local templates = creatureFx.Rubble()
-	local pool = creatureFx.Slabs()
-	local side = beam.Way:Cross(UP)
-	local pace = Tune.RAKE_SECONDS / beam.Length
-	local along = Tune.RAKE_FROM
-	local hand = 1
-	while along < beam.Length - 1 do
-		hand = -hand
-		if random:NextNumber() <= share then
-			local spot = beam.From
-				+ beam.Way * (along + random:NextNumber(-1, 1))
-				+ side * (hand * (Tune.SLAB_SIDE + random:NextNumber(0, 0.5)))
-			local facing = spot - side * (hand * 1.6) + UP * 1.1
-			brokenFloor.Push(
-				pool,
-				templates[random:NextInteger(1, 2)],
-				color,
-				spot,
-				facing,
-				along * pace,
-				Tune.SLAB_HOLD + random:NextNumber(0, 0.5)
-			)
-		end
-		along += Tune.SLAB_STEP * 0.5
-	end
-end
-
 local function fire(beam: TBeam, pupil: Vector3)
 	beam.HasFired = true
 	local rig = beam.Rig
 	setGather(beam, false)
-	setGlow(rig, Tune.GLOW_MOST)
 	rig.Mouth.WorldCFrame = CFrame.lookAt(pupil, pupil + beam.Way)
 	fxBudget.Emit(rig.Blast, 16, pupil)
 	creatureFx.Burst("Core", 1, pupil)
@@ -750,7 +610,6 @@ local function fire(beam: TBeam, pupil: Vector3)
 		emitter.Enabled = share > 0.5 or emitter.Name == "Heart"
 	end
 	beam.Scorch = layScorch(beam)
-	breakFloor(beam)
 	-- The kick lifts the dust from under it.
 	creatureFx.Ring("RingRock", 1, beam.From, 0.5)
 end
@@ -776,15 +635,7 @@ local function charge(beam: TBeam, pupil: Vector3)
 	local since, left = clock - beam.StartAt, beam.FireAt - clock
 	local fill = math.clamp(since / math.max(beam.FireAt - beam.StartAt, 1e-3), 0, 1)
 	setGather(beam, since >= Tune.GATHER_FROM and left > Tune.SILENCE)
-	if beam.IsGathering then
-		local rate = Tune.GATHER_RATE * fxBudget.Share()
-		rig.Motes.Rate = rate * (0.3 + 0.7 * fill)
-		rig.Gather.Rate = rate * (0.4 + 0.9 * fill * fill)
-		rig.Crackle.Rate = rate * fill * fill
-	end
-	-- Its last breath: the light squeezed down to a spark behind the shut lid, then the shot.
-	local held = if left < Tune.SILENCE then 0.35 else 1
-	setGlow(rig, Tune.GLOW_MOST * (0.15 + 0.85 * fill * fill) * held)
+	if beam.IsGathering then rig.Motes.Rate = Tune.GATHER_RATE * fxBudget.Share() * (0.3 + 0.7 * fill) end
 	local tremble = Tune.TREMBLE * fill * fill
 	rig.Host.CFrame =
 		CFrame.new(pupil + Vector3.new(math.sin(clock * 53), math.sin(clock * 47), math.cos(clock * 61)) * tremble)
@@ -824,7 +675,6 @@ local function burn(beam: TBeam, pupil: Vector3)
 		+ Tune.THROB.Y * math.sin(clock * 2 * math.pi * Tune.THROB_HZ.Y)
 	drawRibbons(beam, pupil, finish, punch + throb, 0)
 	rig.Host.CFrame = CFrame.new(pupil)
-	setGlow(rig, Tune.GLOW_MOST * (0.75 + 0.25 * punch) * 0.8)
 	rig.End.WorldCFrame = if beam.IsWall and rake >= 1
 		then CFrame.lookAt(finish, finish - beam.Way) * CFrame.Angles(-math.pi / 2, 0, 0)
 		else CFrame.new(finish + UP * 0.15)
@@ -854,7 +704,6 @@ local function letGo(beam: TBeam, isWhole: boolean)
 	beam.ClosedAt = clock
 	local rig = beam.Rig
 	setGather(beam, false)
-	setGlow(rig, 0)
 	for _, emitter in rig.Burn do
 		emitter.Enabled = false
 	end
@@ -891,8 +740,7 @@ function crystalEyeFx.Stop(beam: TBeam, isKilled: boolean)
 	flash(rig)
 	creatureFx.Shake(at, 1.7 * fill, 50)
 	creatureFx.Ring("RingRock", 2, beam.From, 0.7)
-	-- The floor under it goes too, and then its shell.
-	creatureFx.Crater(beam.From + beam.Way, 3 + 2.5 * fill, 0.7, 0.45)
+	-- Then its shell.
 	creatureFx.Later(0.06, function()
 		creatureFx.Burst("Bone", 18, at)
 		creatureFx.Burst("Sparks", math.ceil(16 * fill), at)
@@ -910,24 +758,14 @@ end
 
 -- Its two blades through the floor at `left`, then `right` a hair later.
 function crystalEyeFx.Stab(left: Vector3, right: Vector3)
-	local color = creatureFx.FloorAt(left)
-	local function through(at: Vector3, other: Vector3)
+	local function through(at: Vector3)
 		wake(at, 0, 4, 9)
 		creatureFx.Shake(at, 0.8, 26)
-		if not creatureFx.IsNear(at, 60) then return end
-		local out = (at - other).Unit
-		local templates = creatureFx.Rubble()
-		for i = 0, if fxBudget.Share() > 0.5 then 2 else 0 do
-			local way = CFrame.fromAxisAngle(UP, (i - 1) * 1.15) * out
-			local spot = at + way * 1.25
-			brokenFloor.Push(creatureFx.Slabs(), templates[1], color, spot, at + UP * 1.4, 0.01 * i, 0.55)
-		end
+		creatureFx.Burst("Sparks", 7, at + UP * 0.3)
 	end
-	through(left, right)
-	creatureFx.Burst("Sparks", 7, left + UP * 0.3)
+	through(left)
 	creatureFx.Later(0.034, function()
-		through(right, left)
-		creatureFx.Burst("Sparks", 7, right + UP * 0.3)
+		through(right)
 	end)
 end
 

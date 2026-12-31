@@ -65,6 +65,9 @@ local Tune = table.freeze({
 	SHAKE_ROUGHNESS = 0.07,
 	STRUM_SHAKE_SECONDS = 0.1,
 	JET_SHAKE_SECONDS = 0.22,
+	-- The outline's glow is written on its surfaces as it moves this much: a write there makes the engine build the whole
+	-- body again.
+	GLOW_STEP = 0.04,
 	-- How far out of the strings' face their sparks and light leave.
 	FACE_OUT = 0.12,
 	-- A body hit this long after its holder's strum throws a note (the wave is out in about a third of a second, its
@@ -101,7 +104,9 @@ type THeld = {
 	Neck: Motor6D?,
 	Grip: Weld?,
 	Surfaces: { SurfaceAppearance },
+	-- The outline's glow this frame, and as last written.
 	Glow: number,
+	Drawn: number,
 	-- The strings' Weld off the Handle and its rest (at the tool's unit size, as every measure of the tool here is:
 	-- it is grown with the body that holds it, bodyFit).
 	Strings: Weld?,
@@ -175,6 +180,7 @@ local function newHeld(character: Model, tool: Tool, gun: TData.TGun): THeld?
 		Grip = nil,
 		Surfaces = surfaces,
 		Glow = -1,
+		Drawn = -1,
 		Strings = strings,
 		StringsRest = if strings then bodyFit.Sized(strings.C0, 1 / unit) else CFrame.identity,
 		Cells = cells,
@@ -249,6 +255,8 @@ end
 local function setGlow(held: THeld)
 	local glow = guitarMotion.Glow(held.State)
 	held.Glow = glow
+	if math.abs(glow - held.Drawn) < Tune.GLOW_STEP then return end
+	held.Drawn = glow
 	for _, surface in held.Surfaces do
 		surface.EmissiveStrength = glow
 	end

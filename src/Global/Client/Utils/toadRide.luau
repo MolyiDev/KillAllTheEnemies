@@ -4,10 +4,12 @@
 -- horns with empty hands. Its model is ReplicatedStorage.Models.RideToad (Assets/models/Abilities/RideToad), skinned on
 -- 19 bones this module writes: it has no Animator. Who rides is the ToadRide movement's word; a shop show's hero rides
 -- one of its own (Drive), drawn in the show's world (SetWorld, for the card's copy of this module).
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local bodyFit = require(script.Parent.bodyFit)
 local hiddenBodies = require(script.Parent.hiddenBodies)
+local ownRide = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.ownRide)
 local toadHop = require(script.Parent.toadHop)
 local toadRideFx = require(script.Parent.toadRideFx)
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
@@ -50,7 +52,7 @@ local Tune = table.freeze({
 	-- went there) when its root moves more than this in a frame (both at an avatar's size).
 	OFF_FLOOR = 0.4,
 	PUT_PAST = 6,
-	-- Its rider's first person fades the body past this: none of its effects are drawn then.
+	-- Faded past this, none of its effects are drawn.
 	HIDDEN = 0.5,
 	-- A rider growing (bodyScale: an ultimate, GIANT) has the toad grown to it once the size has moved FIT_STEP, and
 	-- exactly once it has held still FIT_SETTLE seconds: each ScaleTo writes the skinned toad's Size, which rebuilds its
@@ -60,6 +62,18 @@ local Tune = table.freeze({
 	FIT_STEP = 0.05,
 	FIT_SETTLE = 0.1,
 })
+
+-- Its back where its rider sits, facing as they do, and where that is as the toad stands: what its rider's own first person
+-- holds still under them (ownRide).
+local STANDS = CFrame.new(0, -Tune.STAND, 0)
+local UNSTANDS = STANDS:Inverse()
+local ON_BACK = CFrame.new(0, 2.43, -0.15) * TURNED
+local REST_BACK: CFrame
+do
+	local frames: { [string]: CFrame } = {}
+	toadHop.Frames(toadHop.REST, nil, frames)
+	REST_BACK = STANDS * TURNED * frames.Body * ON_BACK
+end
 
 -- What BodyPoseController takes of a seat (its Types' TSeatPose).
 export type TSeatPose = {
@@ -73,6 +87,7 @@ export type TSeatPose = {
 	LeftHand: Vector3,
 	HandUp: Vector3,
 	Legs: { CFrame }?,
+	Ride: string?,
 }
 
 type TRide = {
@@ -239,6 +254,7 @@ local function newRide(character: Model, root: BasePart, stage: Instance?, isDri
 			LeftHand = root.Position,
 			HandUp = UP,
 			Legs = { CFrame.identity, CFrame.identity },
+			Ride = "ToadRide",
 		},
 	}
 	fit(ride, bodyFit.Of(root))
@@ -259,7 +275,7 @@ local function placeOf(ride: TRide, inRoot: CFrame): CFrame
 	return ride.Root.CFrame * CFrame.new(0, -Tune.STAND * ride.Scale, 0) * inRoot
 end
 
--- What the toad did this frame, heard, and seen unless `isHidden` (its rider's first person, which hides it).
+-- What the toad did this frame, heard, and seen unless `isHidden`.
 local function tell(ride: TRide, place: CFrame, isHidden: boolean)
 	local toad, scale = ride.Toad, ride.Scale
 	if #toad.Cues == 0 then return end
@@ -406,18 +422,24 @@ function toadRide.SeatPose(character: Model, legTurn: number, isHolding: boolean
 
 	toadHop.Step(toad, velocity, math.atan2(-look.X, -look.Z) + legTurn, isOffFloor, dt)
 	local inRoot = CFrame.Angles(0, legTurn, 0) * grown(toad.Frame, scale)
-	ride.RootBone.Transform = inRoot
+	-- Its rider's own first person may have it lower, or its head ducked (ownRide): what it throws goes with it.
+	local back = STANDS * CFrame.Angles(0, legTurn, 0) * toad.Frame * toad.Frames.Body * ON_BACK
+	local shift, ducks = ownRide.Shift(character, back, REST_BACK), ownRide.Ducks(character)
+	-- (Told about the root, taken to the toad's floor under it, which its bones go by.)
+	local drawn = if shift then grown(UNSTANDS * shift * STANDS, scale) * inRoot else inRoot
+	ride.RootBone.Transform = drawn
 	toadHop.Transforms(toad.Frames, ride.Transforms)
 	local bones = ride.Bones
 	for name, transform in ride.Transforms do
-		bones[name].Transform = grown(transform, scale)
+		local duck = if ducks then ducks[name] else nil
+		bones[name].Transform = grown(if duck then transform * duck else transform, scale)
 	end
-	local place = placeOf(ride, inRoot)
+	local place = placeOf(ride, drawn)
 	writePose(ride, inRoot, place, legTurn)
 
-	-- First person hides the body by its parts' LocalTransparencyModifier, and what it sits on with it.
+	-- First person hides the body by its parts' LocalTransparencyModifier; what carries it stays (ownRide).
 	local head = ride.Head
-	local fade = if head then head.LocalTransparencyModifier else 0
+	local fade = ownRide.Fade(character, if head then head.LocalTransparencyModifier else 0)
 	if fade ~= ride.Fade then
 		ride.Fade = fade
 		ride.Mesh.LocalTransparencyModifier = fade

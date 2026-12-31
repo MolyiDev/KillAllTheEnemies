@@ -184,6 +184,8 @@ type TAura = {
 	Wakes: { lichFx.TRider },
 	Light: PointLight,
 	Seed: number,
+	-- Kept on and not drawn (Hold).
+	IsHeld: boolean?,
 	-- Its colours as its wearer painted it (auraPaint, the COLORS pass), nil for its own: every rider wears it.
 	Paint: fxPaint.TPaint?,
 }
@@ -520,6 +522,14 @@ local function undress(aura: TAura)
 	aura.Light:Destroy()
 end
 
+-- The aura on `character`, if any, not drawn while `isHeld`: what it threw lives out its life.
+function doomFx.Hold(character: Model, isHeld: boolean)
+	local aura = auras[character]
+	if not aura or (aura.IsHeld == true) == isHeld then return end
+	aura.IsHeld = isHeld
+	aura.Light.Enabled = not isHeld
+end
+
 -- The Lich Aura on `character` in `paint` (nil: its own colours; auraPaint), or taken off (`isOn` false). Put on again
 -- while it is on, it is only repainted.
 function doomFx.Aura(character: Model, isOn: boolean, paint: fxPaint.TPaint?)
@@ -638,6 +648,7 @@ function doomFx.Step(dt: number, timeScale: number)
 			undress(aura)
 			continue
 		end
+		if aura.IsHeld then continue end
 		-- The kit came into the place after the aura was put on.
 		if not aura.Rider or not aura.Feet or #aura.Hands == 0 or #aura.Toes == 0 then dress(aura) end
 		local breath = math.sin((now + aura.Seed) * Tune.AURA_BREATH_HZ * 2 * math.pi)

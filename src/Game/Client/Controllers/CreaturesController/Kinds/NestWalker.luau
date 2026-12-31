@@ -1,20 +1,16 @@
--- The Nest Walker and its eggs as this client draws them. The eggs are bodies the server tells apart (NestEgg) with no rig
--- of their own: they are bones of their walker's, so each egg's row is put on its bone every frame (what this client
--- aims at and draws a blow on), and one gone keeps the last frame of its own clip for as long as she is drawn. What each
--- moment throws is walkerFx's.
+-- The Nest Walker as this client draws it: its steps, its blows, its fall, the eggs it throws (the ones on its back are its
+-- model's) and the young that leap out of them. What each moment throws is walkerFx's.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local EnemiesController = require(script.Parent.Parent.Parent.EnemiesController)
 local creatureFx = require(script.Parent.Parent.Parent.Parent.Utils.creatureFx)
+local lobbedBlock = require(script.Parent.Parent.Parent.Parent.Utils.lobbedBlock)
 local walkerFx = require(script.Parent.Parent.Parent.Parent.Utils.walkerFx)
 local Types = require(script.Parent.Parent.Types)
 local setAimPieces = require(ReplicatedStorage.Shared.Utils.setAimPieces)
 local walkerTune = require(ReplicatedStorage.Shared.Utils.walkerTune)
-local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local EnemyWorldRef = require(ReplicatedStorage.GlobalShared.ECS.References.EnemyWorldRef)
-local EnemyWorld = require(ReplicatedStorage.GlobalShared.ECS.Worlds.EnemyWorld)
 local ECreatureActs = require(ReplicatedStorage.Types.Enums.ECreatureActs)
-local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local TData = require(ReplicatedStorage.Types.TData)
 
 local FLAT = Vector3.new(1, 0, 1)
@@ -37,16 +33,7 @@ local FOOTFALLS: { TFootfall } = table.freeze({
 local Tune = table.freeze({
 	-- Her steps are drawn this near the camera's focus.
 	STEPS_SEEN = 100,
-	-- An egg's clip is stopped here, by when it is gone for good, before its end drops the pose.
-	POPPED_AT = 0.26,
-	HATCHED_AT = 1.3,
-	STRAIN_EVERY = 0.13,
 	SHED_EVERY = 0.05,
-	FUME_EVERY = 0.22,
-	-- An egg is some walker's when it rides within this of where hers would.
-	EGG_NEAR = 5,
-	-- A row is moved only past this.
-	EGG_MOVED = 0.03,
 	-- Her Stomp lifts her fore hoofs here, seconds into it; her Spawn brings her body out here.
 	LIFTS_AT = 0.3,
 	OUT_AT = 1.5,
@@ -54,17 +41,14 @@ local Tune = table.freeze({
 	KNEE_AT = 0.92,
 	BELLY_AT = 1.72,
 	HEAD_AT = 2.38,
-	-- The eggs left on her burst under her weight, this long between two.
-	LEFT_EVERY = 0.09,
 	-- The hatchling's leap in its Pounce clip: from where it is off the floor to its landing.
 	LEAP_FROM = 0.45,
 	LEAP_TO = 1,
 })
+-- The egg she throws, on its arc.
+local EGG = lobbedBlock.NewLook(2.4, Color3.fromRGB(196, 30, 34), 7, 1)
 
 type TWalker = {
-	State: number,
-	-- Each egg gone by its number: which clip holds it gone, when that is stopped, and whether it is.
-	Gone: { [number]: { Clip: string, StopAt: number, IsStopped: boolean } },
 	-- The attack whose clip she is in and when it began.
 	Index: number,
 	ClipAt: number,
@@ -72,26 +56,15 @@ type TWalker = {
 	-- Counts her moves, so what one owes is dropped once another has begun.
 	Move: number,
 	Stride: number,
-	-- The egg opening, when it does, and its next strain.
-	Hatching: number,
-	OutAt: number,
-	NextStrain: number,
-	NextFume: number,
+	-- The egg she threw, until it opens, and whether it is on the floor.
+	Egg: lobbedBlock.TLob?,
+	HasLanded: boolean,
 }
 type TFlight = { From: vector, To: vector, LeftAt: number, NextShed: number, HasClip: boolean }
 
--- Asked for every egg every frame: never put together there.
-local EGG_BONES: { string } = {}
-for number = 1, walkerTune.EGGS do
-	EGG_BONES[number] = `Egg{number}`
-end
-
 local walkers: { [number]: TWalker } = {}
--- Each egg's number and the walker it was last seen on.
-local eggs: { [number]: { Number: number, Walker: number? } } = {}
 local flights: { [number]: TFlight } = {}
 local clock = 0
-local random = Random.new()
 
 local function hoofAt(id: number, name: string): Vector3?
 	local hoof = HOOFS[name]
@@ -100,34 +73,6 @@ local function hoofAt(id: number, name: string): Vector3?
 	if not bone or not ground then return nil end
 	local at = bone * hoof.Offset
 	return Vector3.new(at.X, ground.Position.Y, at.Z)
-end
-
--- Where egg `number` of walker `id` is as drawn, or as the server has it.
-local function eggAt(id: number, number: number): Vector3?
-	local bone = EnemiesController.BoneOf(id, EGG_BONES[number])
-	if bone then return bone.Position end
-	local ground = EnemiesController.GetCFrame(id)
-	local spot = walkerTune.EGG_SPOTS[number]
-	return if ground then ground * (Vector3.new(spot.x, spot.y + walkerTune.EGG_FOOT, spot.z)) else nil
-end
-
--- Egg `number` of walker `id` held gone: its clip stopped near its end. Never left to run out (it would drop the pose),
--- and played as a loop at no speed, so no change of the match's clock sets it going.
-local function stopEgg(id: number, number: number)
-	local gone = walkers[id].Gone[number]
-	local track = EnemiesController.PlayClip(id, gone.Clip, { IsLooped = true, Speed = 0, Fade = 0 })
-	-- Its clip or its rig still loading: tried again next frame.
-	if not track or track.Length <= 0 then return end
-	track.TimePosition = track.Length * 0.96
-	gone.IsStopped = true
-end
-
--- Every egg her state says is gone, shown gone at once unless its own end is on (`Gone` has it already).
-local function takeGone(walker: TWalker)
-	for number = 1, walkerTune.EGGS do
-		if walker.Gone[number] or not walkerTune.IsGone(walker.State, number) then continue end
-		walker.Gone[number] = { Clip = `Popped{number}`, StopAt = clock, IsStopped = false }
-	end
 end
 
 local function later(id: number, seconds: number, run: (walker: TWalker) -> ())
@@ -146,8 +91,29 @@ local function setDown(id: number, walker: TWalker, isDown: boolean)
 	if entity then setAimPieces(entity, if isDown then walkerTune.DOWN else nil) end
 end
 
-local function enrage(id: number)
-	EnemiesController.SetWalkPace(id, walkerTune.RAGE_PACE)
+-- An egg of hers leaves `from` for the floor at `to`.
+local function throwEgg(walker: TWalker, from: Vector3, to: Vector3)
+	local part = lobbedBlock.Take(EGG, CFrame.new(from))
+	walker.HasLanded = false
+	walker.Egg = lobbedBlock.Throw(EGG, part, to, clock, walkerTune.EGG_SECONDS, walkerTune.EGG_LIES)
+end
+
+local function dropEgg(walker: TWalker)
+	local egg = walker.Egg
+	walker.Egg = nil
+	if egg then lobbedBlock.Give(EGG, egg.Part) end
+end
+
+local function stepEgg(id: number, walker: TWalker, egg: lobbedBlock.TLob)
+	local isDown, isDone = lobbedBlock.Step(egg, clock)
+	if isDown and not walker.HasLanded then
+		walker.HasLanded = true
+		walkerFx.Land(egg.To - Vector3.yAxis * EGG.Size / 2)
+		EnemiesController.Say(id, "Hatch", egg.To)
+	end
+	if not isDone then return end
+	dropEgg(walker)
+	walkerFx.Hatch(egg.To)
 end
 
 -- Dust and a thud under each hoof as her Walk clip sets it down.
@@ -171,67 +137,13 @@ local function stepStride(id: number, walker: TWalker, focus: Vector3)
 end
 
 local function stepWalker(id: number, walker: TWalker, focus: Vector3)
-	for number, gone in walker.Gone do
-		if not gone.IsStopped and clock >= gone.StopAt then stopEgg(id, number) end
-	end
-
+	if walker.Egg then stepEgg(id, walker, walker.Egg) end
 	if walker.Index > 0 then
 		local t = clock - walker.ClipAt
 		setDown(id, walker, walkerTune.Lift(walker.Index, t) < walkerTune.DOWN_FROM)
 		if t >= walkerTune.CLIP_LENGTHS[walker.Index] then walker.Index = 0 end
 	end
-	if walker.Hatching > 0 and clock >= walker.NextStrain and clock < walker.OutAt then
-		local u = 1 - (walker.OutAt - clock) / walkerTune.HATCH_OUT
-		-- Quicker and quicker.
-		walker.NextStrain = clock + Tune.STRAIN_EVERY * (1.3 - 0.8 * u)
-		local at = eggAt(id, walker.Hatching)
-		if at then walkerFx.Strain(at, u) end
-	end
-	if walker.State == walkerTune.ALL_GONE and clock >= walker.NextFume then
-		walker.NextFume = clock + Tune.FUME_EVERY * random:NextNumber(0.7, 1.3)
-		local ground = EnemiesController.GetCFrame(id)
-		local body = EnemiesController.BoneOf(id, "Body")
-		if ground and body and (ground.Position - focus).Magnitude < Tune.STEPS_SEEN then
-			local spot = walkerTune.EGG_SPOTS[random:NextInteger(1, walkerTune.EGGS)]
-			walkerFx.Fume(body * Vector3.new(spot.x, 3.2, spot.z))
-		end
-	end
 	stepStride(id, walker, focus)
-end
-
--- The walker egg `number` at `at` rides: the one whose own egg of that number would be nearest.
-local function walkerOf(number: number, at: Vector3): number?
-	local best: number? = nil
-	local bestFar = Tune.EGG_NEAR
-	local spot = walkerTune.EGG_SPOTS[number]
-	if not spot then return nil end
-	for id in walkers do
-		local ground = EnemiesController.GetCFrame(id)
-		if not ground then continue end
-		local far = ((ground * Vector3.new(spot.x, spot.y, spot.z) - at) * FLAT).Magnitude
-		if far >= bestFar then continue end
-		best, bestFar = id, far
-	end
-
-	return best
-end
-
-local function stepEggs()
-	for id, egg in eggs do
-		local entity = EnemyWorldRef:Search(id)
-		local sent = EnemiesController.GetPosition(id)
-		if not entity or not sent then continue end
-		local walkerId = egg.Walker
-		if not walkerId or not walkers[walkerId] then
-			walkerId = walkerOf(egg.Number, sent)
-			egg.Walker = walkerId
-		end
-		local at = if walkerId then eggAt(walkerId, egg.Number) else nil
-		local foot = if at then at - Vector3.yAxis * walkerTune.EGG_FOOT else sent
-		local was = EnemyWorld:get(entity, Components.CFrame)
-		if was and (was.Position - foot).Magnitude < Tune.EGG_MOVED then continue end
-		EnemyWorld:set(entity, Components.CFrame, CFrame.new(foot))
-	end
 end
 
 local function toVector3(at: vector): Vector3
@@ -250,7 +162,7 @@ local function throwYoung(id: number, from: Vector3, to: Vector3, seconds: numbe
 	EnemiesController.Drive(id, function(): CFrame?
 		if flights[id] ~= flight then return nil end
 		local share = math.clamp((clock - flight.LeftAt) / seconds, 0, 1)
-		-- Nose up off her back, down onto the floor.
+		-- Nose up out of its egg, down onto the floor.
 		local pitch = math.rad(-38 + 60 * share) * (1 - share ^ 6)
 		return CFrame.new(toVector3(walkerTune.FlightPoint(start, finish, share)))
 			* CFrame.Angles(0, facing, 0)
@@ -281,30 +193,12 @@ local function stepFlights()
 	end
 end
 
--- She falls: her knee, her belly with every egg left on her, her head. Her corpse is on the rig it died in, so each
--- place is read off its bones, and its eggs' clips are set going there: it has no row to ask by any more.
-local function die(id: number, walker: TWalker, at: Vector3)
+-- She falls: her knee, her belly, her head. Her corpse is on the rig it died in, so each place is read off its bones.
+local function die(id: number, at: Vector3)
 	local death = EnemiesController.GetTrack(id, "Death")
 	local model = EnemiesController.GetModel(id)
 	-- Blown apart, she leaves nothing to fall.
 	if not death or not death.IsPlaying or not model then return end
-	local tracks: { [number]: AnimationTrack } = {}
-	local spots: { [number]: Bone } = {}
-	for number = 1, walkerTune.EGGS do
-		local isGone = walker.Gone[number] ~= nil
-		local name = if isGone then walker.Gone[number].Clip else `Popped{number}`
-		local track = EnemiesController.PlayClip(id, name, {
-			IsLooped = true,
-			Speed = 0,
-			Fade = 0,
-			Priority = Enum.AnimationPriority.Action4,
-		})
-		if track and isGone and track.Length > 0 then track.TimePosition = track.Length * 0.96 end
-		local bone = model:FindFirstChild(`Egg{number}`, true)
-		if isGone or not track or not bone or not bone:IsA("Bone") then continue end
-		tracks[number], spots[number] = track, bone
-	end
-
 	local head = model:FindFirstChild("Head", true)
 	local body = model:FindFirstChild("Body", true)
 	local function floorUnder(bone: Instance?): Vector3?
@@ -324,88 +218,32 @@ local function die(id: number, walker: TWalker, at: Vector3)
 		local spot = floorUnder(head)
 		if spot then walkerFx.Fall(spot, 0.35) end
 	end)
-
-	local order = 0
-	for number, track in tracks do
-		creatureFx.Later(Tune.BELLY_AT + order * Tune.LEFT_EVERY, function()
-			local bone = spots[number]
-			if not floorUnder(bone) then return end
-			walkerFx.EggPop(bone.TransformedWorldCFrame.Position)
-			track:AdjustSpeed(1)
-			creatureFx.Later(Tune.POPPED_AT, function()
-				-- Its rig given to another body meanwhile, its clips were stopped with it.
-				if track.IsPlaying then track:AdjustSpeed(0) end
-			end)
-		end)
-		order += 1
-	end
 end
 
 local NestWalker: Types.TCreatureKind = {
-	Added = function(id: number, enemyData: TData.TEnemy, at: Vector3, state: number, isArriving: boolean)
-		if enemyData.Id == EEnemiesIds.NestEgg then
-			eggs[id] = { Number = state, Walker = nil }
-			return
-		end
-
+	Added = function(id: number, _: TData.TEnemy, at: Vector3, _: number, isArriving: boolean)
 		walkers[id] = {
-			State = state,
-			Gone = {},
 			Index = 0,
 			ClipAt = 0,
 			IsDown = false,
 			Move = 0,
 			Stride = -1,
-			Hatching = 0,
-			OutAt = 0,
-			NextStrain = 0,
-			NextFume = 0,
+			Egg = nil,
+			HasLanded = false,
 		}
-		if state ~= 0 then
-			EnemiesController.KeepPosed(id, true)
-			takeGone(walkers[id])
-			if state == walkerTune.ALL_GONE then enrage(id) end
-		end
 		if not isArriving then return end
 		later(id, Tune.OUT_AT, function()
 			walkerFx.Fall(at, 1)
 		end)
 	end,
+	-- An egg of hers not open yet goes with her.
 	Removed = function(id: number, at: Vector3?, isKilled: boolean)
-		if eggs[id] then
-			eggs[id] = nil
-			return
-		end
 		local walker = walkers[id]
 		if not walker then return end
-		if isKilled and at then die(id, walker, at) end
 		walkers[id] = nil
-	end,
-	-- Every clip was stopped with it: what is gone is put back gone.
-	Posed = function(id: number)
-		local walker = walkers[id]
-		if not walker then return end
-		for _, gone in walker.Gone do
-			gone.IsStopped = false
-		end
-		takeGone(walker)
-	end,
-	State = function(id: number, state: number)
-		local egg = eggs[id]
-		if egg then
-			egg.Number = state
-			return
-		end
-		local walker = walkers[id]
-		if not walker then return end
-		walker.State = state
-		-- Posed however far she stands: past the clips' distance a gone egg would stand whole on her again.
-		EnemiesController.KeepPosed(id, state ~= 0)
-		if state == walkerTune.ALL_GONE then enrage(id) end
-		-- Its act comes with it (a pop, or the opening begun a second ago): what says neither is only shown gone.
-		creatureFx.Later(0.1, function()
-			if walkers[id] == walker and walker.State == state then takeGone(walker) end
-		end)
+		if walker.Egg and isKilled then walkerFx.EggPop(walker.Egg.Part.Position) end
+		dropEgg(walker)
+		if isKilled and at then die(id, at) end
 	end,
 	AttackStarted = function(id: number, index: number, attack: TData.TEnemyAttack)
 		local walker = walkers[id]
@@ -434,45 +272,16 @@ local NestWalker: Types.TCreatureKind = {
 	end,
 	Acted = function(id: number, act: number, at: Vector3, to: Vector3, seconds: number, other: number)
 		local walker = walkers[id]
-		if act == ECreatureActs.EggPopped then
-			local spot = if walker then eggAt(id, other) else nil
-			walkerFx.EggPop(spot or at)
+		if act == ECreatureActs.EggThrown then
 			if not walker then return end
-			if walker.Hatching == other then
-				walker.Hatching = 0
-				EnemiesController.StopClip(id, `Hatch{other}`, 0)
-			end
-			EnemiesController.PlayClip(id, `Popped{other}`, { IsLooped = true })
-			walker.Gone[other] = { Clip = `Popped{other}`, StopAt = clock + Tune.POPPED_AT, IsStopped = false }
-			if seconds <= 0 then return end
-			-- She buckles away from the side it was on: the odd eggs ride her left.
-			walker.Move += 1
-			EnemiesController.StopClip(id, "Brood", 0.1)
-			EnemiesController.PlayClip(id, if other % 2 == 1 then "GrieveL" else "GrieveR", { Fade = 0.08 })
-			EnemiesController.Say(id, "Grieve", spot or at)
-		elseif act == ECreatureActs.EggHatching then
-			if not walker then return end
-			walker.Hatching = other
-			walker.OutAt = clock + seconds
-			walker.NextStrain = clock
-			local clip = `Hatch{other}`
-			EnemiesController.PlayClip(id, clip, { IsLooped = true })
 			EnemiesController.PlayClip(id, "Brood")
-			EnemiesController.Say(id, "Hatch", at)
-			creatureFx.Later(seconds, function()
-				if walkers[id] ~= walker or walker.Hatching ~= other then return end
-				walker.Hatching = 0
-				walker.Gone[other] = { Clip = clip, StopAt = clock + Tune.HATCHED_AT - seconds, IsStopped = false }
-				local spot = eggAt(id, other)
-				if spot then walkerFx.Hatch(spot) end
+			later(id, seconds, function()
+				local ground = EnemiesController.GetCFrame(id)
+				throwEgg(walker, if ground then ground.Position + Vector3.yAxis * walkerTune.EGG_UP else at, to)
 			end)
 		elseif act == ECreatureActs.EggFlung then
 			throwYoung(other, at, to, seconds)
 		end
-	end,
-	Hurt = function(id: number, at: Vector3, from: Vector3?): boolean
-		if eggs[id] then walkerFx.EggHit(at, from) end
-		return false
 	end,
 	Warm = walkerFx.Warm,
 	Step = function(dt: number)
@@ -484,7 +293,6 @@ local NestWalker: Types.TCreatureKind = {
 				stepWalker(id, walker, focus)
 			end
 		end
-		if next(eggs) ~= nil then stepEggs() end
 		if next(flights) ~= nil then stepFlights() end
 		walkerFx.Step()
 	end,

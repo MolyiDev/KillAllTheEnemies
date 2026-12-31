@@ -1,5 +1,6 @@
--- The Burst Tick as this client draws it: its dig into the floor, the mine it waits as, the blow that forces it up out of
--- it or the fuse it burns standing, its burst, and its climb back out. The effects are tickFx's, timed off its clips.
+-- The Burst Tick as this client draws it: its dig into the floor, where it waits still and with no effect of its own (a trap:
+-- its warning comes up as somebody nears it), the blow that forces it up out of there or the fuse it burns standing, its burst,
+-- and its climb back out. The effects are tickFx's, timed off its clips.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local EnemiesController = require(script.Parent.Parent.Parent.EnemiesController)
 local Types = require(script.Parent.Parent.Types)
@@ -31,8 +32,6 @@ local Tune = table.freeze({
 	THROWS_BEFORE = 0.12,
 	-- Gone this near its burst, it burst; sooner in its fuse, it was killed and does not.
 	BURST_MARGIN = 0.2,
-	-- How often each mine is lit or put out by how far it is from this camera, which comes and goes.
-	LOOK_SECONDS = 0.4,
 	-- A mine hit and still standing spits, at most this often.
 	SPIT_SECONDS = 0.15,
 	-- How the crust sits over the floor while it is dug in.
@@ -44,7 +43,6 @@ local MOVE_PRIORITY = Enum.AnimationPriority.Action2
 
 type TBody = {
 	State: number,
-	Mine: tickFx.TMine?,
 	-- Its burst to come: when (enemy clock), where, how far, whether a shot set it off.
 	BurstAt: number?,
 	At: Vector3,
@@ -56,10 +54,8 @@ type TBody = {
 }
 
 local bodies: { [number]: TBody } = {}
--- Those with a burst to come, and those dug in with when they are mines (enemy clock): all that Step looks at.
+-- Those with a burst to come: all that Step looks at.
 local bursting: { [number]: TBody } = {}
-local buried: { [number]: number } = {}
-local lookAt = 0
 
 -- `run` at `seconds` of the move body `id` is in now, if it is still in it then.
 local function after(id: number, body: TBody, seconds: number, run: (at: Vector3) -> ())
@@ -75,28 +71,9 @@ local function placeOf(id: number, body: TBody): Vector3
 	return EnemiesController.GetPosition(id) or body.At
 end
 
-local function dim(body: TBody)
-	if body.Mine then tickFx.Lift(body.Mine) end
-	body.Mine = nil
-end
-
--- It is no mine any more: it goes off, climbs out or is gone.
-local function liftMine(id: number, body: TBody)
-	if not buried[id] then return end
-	buried[id] = nil
-	dim(body)
-	tickFx.Sink(body.At)
-end
-
--- The mine's light and reach, its first beat in `delay` seconds.
-local function plant(id: number, body: TBody, delay: number)
-	if body.Mine then return end
-	body.At = placeOf(id, body)
-	body.Mine = tickFx.Plant(body.At, BLAST_RADIUS, delay)
-end
-
+-- Held on its clip's first frame: it breathes no more, so nothing gives it away.
 local function playBuried(id: number)
-	EnemiesController.PlayClip(id, "Buried", { IsLooped = true, Priority = STATE_PRIORITY, Fade = 0.1 })
+	EnemiesController.PlayClip(id, "Buried", { IsLooped = true, Priority = STATE_PRIORITY, Fade = 0.1, Speed = 0 })
 end
 
 local function dig(id: number, body: TBody)
@@ -106,9 +83,7 @@ local function dig(id: number, body: TBody)
 		creatureFx.Burst("Dust", 9, at + Vector3.new(0, 0.6, 0))
 		creatureFx.Ring("RingRock", 1, at + Vector3.new(0, 0.5, 0), 0.35)
 		creatureFx.Shake(at, 0.4, 28)
-		tickFx.Heap(at)
 	end)
-	buried[id] = TimeCore.EnemyClock + Tune.PLATES_AT
 	for i, seconds in Tune.JERKS_AT do
 		after(id, body, seconds, function(at)
 			-- It screws itself down left, right, left: the rock flies the other way.
@@ -118,17 +93,15 @@ local function dig(id: number, body: TBody)
 			creatureFx.Shake(at, 0.22, 22)
 		end)
 	end
-	-- Its plates clap shut, and it is a mine: the first beat at once.
+	-- Its plates clap shut, and it is a mine.
 	after(id, body, Tune.PLATES_AT, function(at)
 		creatureFx.Burst("Core", 1, at + Vector3.new(0, 3, 0), nil, "Fire")
 		creatureFx.Burst("Sparks", 6, at + Vector3.new(0, 2.6, 0))
-		plant(id, body, 0)
 	end)
 end
 
 local function rise(id: number, body: TBody)
 	body.Move += 1
-	liftMine(id, body)
 	-- It needs no keeping once it stands, seen or not.
 	creatureFx.Later(Tune.RISE_LANDS_AT, function()
 		if bodies[id] == body and body.State == 0 then EnemiesController.KeepPosed(id, false) end
@@ -155,7 +128,6 @@ local function goOff(id: number, body: TBody, at: Vector3, seconds: number, isSh
 	body.Move += 1
 	body.IsShot = isShot
 	body.At = at
-	liftMine(id, body)
 
 	local dome = at + Vector3.new(0, Tune.DOME_UP, 0)
 	creatureFx.Burst("Core", 1, dome, nil, "Fire")
@@ -202,7 +174,6 @@ end
 function BurstTick.Added(id: number, _: TData.TEnemy, at: Vector3, state: number)
 	local body: TBody = {
 		State = state,
-		Mine = nil,
 		BurstAt = nil,
 		At = at,
 		Radius = BLAST_RADIUS,
@@ -213,7 +184,6 @@ function BurstTick.Added(id: number, _: TData.TEnemy, at: Vector3, state: number
 	bodies[id] = body
 	if state ~= BURIED then return end
 	EnemiesController.KeepPosed(id, true)
-	buried[id] = TimeCore.EnemyClock
 end
 
 function BurstTick.Posed(id: number)
@@ -234,8 +204,6 @@ function BurstTick.State(id: number, state: number, old: number)
 		-- Under its dig, which runs out into it.
 		EnemiesController.KeepPosed(id, true)
 		playBuried(id)
-		-- Out of sight as it dug in: it is there already.
-		if not buried[id] then buried[id] = TimeCore.EnemyClock end
 	elseif state == 0 and old == BURIED then
 		rise(id, body)
 	end
@@ -263,11 +231,11 @@ end
 
 function BurstTick.Hurt(id: number): boolean
 	local body = bodies[id]
-	if not body or not body.Mine then return false end
+	if not body or body.State ~= BURIED then return false end
 	local now = TimeCore.EnemyClock
 	if now < body.SpitAt then return false end
 	body.SpitAt = now + Tune.SPIT_SECONDS
-	creatureFx.Burst("Bone", 5, body.At + Vector3.new(0, Tune.DOME_UP, 0))
+	creatureFx.Burst("Bone", 5, placeOf(id, body) + Vector3.new(0, Tune.DOME_UP, 0))
 	return false
 end
 
@@ -275,7 +243,6 @@ function BurstTick.Removed(id: number, _: Vector3?, isKilled: boolean)
 	local body = bodies[id]
 	if not body then return end
 	bodies[id] = nil
-	liftMine(id, body)
 	-- Killed as it bursts, by its own blast or its shooter's: said a moment before this client's own count of it.
 	local burstAt = body.BurstAt
 	if burstAt and isKilled and (body.State == BLOWING or TimeCore.EnemyClock >= burstAt - Tune.BURST_MARGIN) then
@@ -286,24 +253,12 @@ end
 
 BurstTick.Warm = tickFx.Warm
 
-function BurstTick.Step(dt: number, clock: number)
+function BurstTick.Step(_: number, clock: number)
 	for id, body in bursting do
 		local burstAt = body.BurstAt
 		if burstAt and clock >= burstAt then burst(id, body) end
 	end
-	if clock >= lookAt or clock < lookAt - Tune.LOOK_SECONDS then
-		lookAt = clock + Tune.LOOK_SECONDS
-		for id, from in buried do
-			local body = bodies[id]
-			if clock < from then continue end
-			if not tickFx.IsSeen(placeOf(id, body)) then
-				dim(body)
-			else
-				plant(id, body, 0.2)
-			end
-		end
-	end
-	tickFx.Step(dt)
+	tickFx.Step()
 end
 
 return BurstTick

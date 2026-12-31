@@ -36,6 +36,10 @@ Runs are in `runs/` (the 2026-12-17 ones below).
   receipt, the trial's question, the weapons' COLORS, WELCOME BACK, the gift's toast, a donation's rain, a spin, the
   daily gun, the index's and achievements' reveals, the theatre, a visit to the black market, the party's invite list,
   and `tutorial/lobby` (the run's results, then GOOBER's gifts).
+- **What costs a few ms is asked by quick turns** (2026-12-30): `quick/` (255 bodies, fired at), `quick60/` (60) and `quick/settled` (the Lobby) take one thing out and put it back every 0.7 s, some 30 pairs in 42 s, and say what it costs
+  and how sure that is (`tools/bench/turns.py <label>`, about +-1 ms on the A13; `turns/`, four pairs of 3 s, is good for 5 to 10). `quick60/hook <label>` holds one of our per-frame hooks still, the engine's share with it. Never the
+  first case after a join, and `quick60/nothing` says what the measuring reads by itself. **Not for the map** (`quick/map`): its geometry is not built again within 0.7 s, and it reads as nothing (2026-12-30).
+- **`settled/`**: the Lobby's spots once its shut screens are built (a minute and a half after the join); `place/` is its first minutes.
 - **A match's bench is of the map it is on** (2026-12-24): only that map's enemies, bosses and missions are in it. The
   Spider Cave is what a phone that joins the Game place gets; the Fossil Dig has the tutorial, the tomb's family, the
   dinosaurs, the three T-Rexes and his story. `ofmap` asks for what differs by the map alone, and `@` and a map goes

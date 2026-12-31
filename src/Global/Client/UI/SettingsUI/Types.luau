@@ -2,11 +2,18 @@
 -- read them and call the actions.
 export type Source<T> = (() -> T) & ((value: T) -> T)
 
-export type TVolumeRow = {
+export type TSliderRow = {
 	Id: number,
 	Label: string,
+	Description: string?,
+	-- Its section on the screen, by its place down the list. The rows' order is the screen's: a section's sliders stand
+	-- over its switches, so only the first section with switches may have both.
+	Section: number,
 	Default: number,
-	-- A whole percent.
+	-- The value at each end of its track.
+	Min: number,
+	Max: number,
+	-- A whole percent, or whole degrees (the field of view).
 	Value: Source<number>,
 	IsDragging: Source<boolean>,
 	-- The UiClock time its reset button last sent it home.
@@ -18,7 +25,7 @@ export type TToggleRow = {
 	Label: string,
 	Description: string,
 	Default: boolean,
-	-- Its section on the screen, by its place down the list (1 is the volumes').
+	-- Its section on the screen, by its place down the list.
 	Section: number,
 	-- Drawn red: a staff switch that costs frames.
 	IsDanger: boolean?,
@@ -53,7 +60,7 @@ export type TSettingsState = {
 	IsConfirmOpen: Source<boolean>,
 	ConfirmToggledAt: Source<number>,
 
-	Volumes: { TVolumeRow },
+	Sliders: { TSliderRow },
 	Toggles: { TToggleRow },
 	-- Empty on a device with only a touch screen, which has no keys to bind.
 	Keybinds: { TKeybindRow },
@@ -64,7 +71,7 @@ export type TSettingsState = {
 	ListeningRow: Source<number>,
 	ListeningSlot: Source<number>,
 	ListeningAt: Source<number>,
-	-- The row the pad's selection is on, by its place down the screen (the volumes, the toggles, then the keybinds); 0
+	-- The row the pad's selection is on, by its place down the screen (the sliders, the toggles, then the keybinds); 0
 	-- for none. On a keybind row, the slot its left and right have picked (1, 2).
 	PickedRow: Source<number>,
 	PickedSlot: Source<number>,
@@ -75,9 +82,9 @@ export type TSettingsState = {
 export type TActions = {
 	Close: () -> (),
 	-- A slider under the hand: heard at once, saved when it is let go.
-	DragVolume: (row: TVolumeRow, percent: number) -> (),
-	ReleaseVolume: (row: TVolumeRow) -> (),
-	ResetVolume: (row: TVolumeRow) -> (),
+	DragSlider: (row: TSliderRow, value: number) -> (),
+	ReleaseSlider: (row: TSliderRow) -> (),
+	ResetSlider: (row: TSliderRow) -> (),
 	SetToggle: (row: TToggleRow, isOn: boolean) -> (),
 	ResetToggle: (row: TToggleRow) -> (),
 	AskResetAll: () -> (),

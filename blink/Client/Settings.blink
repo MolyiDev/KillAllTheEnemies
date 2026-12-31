@@ -1,5 +1,5 @@
--- A volume slider let go. (ESettings id, whole percent)
-event SetVolume {
+-- A slider let go. (ESettings id, its value: a whole percent, or whole degrees for the field of view)
+event SetSlider {
 	from: Client,
 	type: Reliable,
 	call: SingleAsync,

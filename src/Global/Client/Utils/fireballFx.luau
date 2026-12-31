@@ -16,11 +16,11 @@ local Workspace = game:GetService("Workspace")
 local GraphicsQualityController = require(script.Parent.Parent.Controllers.GraphicsQualityController)
 local blasts = require(script.Parent.blasts)
 local burstLayers = require(script.Parent.burstLayers)
+local floorMap = require(script.Parent.floorMap)
 local heldRide = require(script.Parent.heldRide)
 local heldFx = require(script.Parent.heldFx)
 local houseFire = require(script.Parent.houseFire)
 local kitLayers = require(script.Parent.kitLayers)
-local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
 
 local fireballFx = {}
 
@@ -695,13 +695,13 @@ local function burstAt(ball: TBall)
 	flashAt(at, radius)
 
 	local lookUp = Tune.BURST_FLOOR_LOOK_UP
-	local floor = sightCast(at + UP * lookUp, -UP * (radius * Tune.BURST_FLOOR_REACH + lookUp))
+	local floor, normal = floorMap.Under(at + UP * lookUp, radius * Tune.BURST_FLOOR_REACH + lookUp)
 	local burnsAt: Vector3? = nil
-	if floor and floor.Normal.Y >= Tune.FLOOR_NORMAL_Y then
-		burst("Ground", Tune.GROUND, floor.Position, floor.Normal, size)
-		dustFlat(floor.Position, floor.Normal, size)
-		burnFloor(floor.Position, floor.Normal, radius)
-		burnsAt = floor.Position
+	if floor and normal.Y >= Tune.FLOOR_NORMAL_Y then
+		burst("Ground", Tune.GROUND, floor, normal, size)
+		dustFlat(floor, normal, size)
+		burnFloor(floor, normal, radius)
+		burnsAt = floor
 	end
 
 	local onBurst = fireballFx.OnBurst

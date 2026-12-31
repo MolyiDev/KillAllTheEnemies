@@ -47,6 +47,11 @@ type TVisit = {
 	Fps: number?,
 	PingMs: number?,
 	MemoryMb: number,
+	-- In a run: the wave its frame rates are being added up for, their sum and how many (settleFps).
+	IsInRun: boolean,
+	FpsWave: number,
+	FpsSum: number,
+	FpsCount: number,
 	-- The screen open now, since when, and its line in the log.
 	Screen: string?,
 	ScreenAt: number,
@@ -70,6 +75,8 @@ for name, productId in EProducts :: { [string]: number } do
 end
 
 local visits: { [Player]: TVisit } = {}
+-- The run's last wave to start, 0 before the first.
+local currentWave = 0
 
 local VisitsService = {}
 
@@ -95,6 +102,10 @@ local function visitOf(player: Player): TVisit
 		Fps = nil,
 		PingMs = nil,
 		MemoryMb = 0,
+		IsInRun = false,
+		FpsWave = 0,
+		FpsSum = 0,
+		FpsCount = 0,
 		Screen = nil,
 		ScreenAt = 0,
 		ScreenLine = nil,
@@ -151,6 +162,17 @@ local function lastOf(visit: TVisit): string
 	return table.concat(parts, ", ")
 end
 
+-- `rates` with the wave being played on it.
+local function fpsWith(visit: TVisit): string?
+	if visit.FpsCount == 0 then return visit.Stay.Fps end
+	return VisitsCore.AddFps(visit.Stay.Fps, visit.FpsWave, visit.FpsSum / visit.FpsCount)
+end
+
+local function settleFps(visit: TVisit)
+	visit.Stay.Fps = fpsWith(visit)
+	visit.FpsSum, visit.FpsCount = 0, 0
+end
+
 local function isSaveFull(player: Player): boolean
 	local profile = DatabaseService.Get(player)
 	local length = if profile then lengthOf(profile) else 0
@@ -171,6 +193,7 @@ local function write(player: Player, visit: TVisit)
 	-- A copy: what is written is frozen, and this stay goes on.
 	local copy = table.clone(stay)
 	copy.Log = table.clone(stay.Log)
+	copy.Fps = fpsWith(visit)
 	table.insert(stays, copy)
 	-- Asked once, though a leave writes several times (Note): it reads the whole save.
 	if visit.IsLeaving and visit.IsSaveFull == nil then visit.IsSaveFull = isSaveFull(player) end
@@ -233,6 +256,25 @@ function VisitsService.SetLost(player: Player, isLost: boolean)
 	if not visit then return end
 	visit.LostAt = if isLost then os.clock() else nil
 	visit.IsDowned = false
+end
+
+-- Wave `wave` of the run has started, for everybody in it.
+function VisitsService.SetWave(wave: number)
+	currentWave = wave
+end
+
+-- A run begins for `player` or is over for them: their frame rate is kept wave by wave in between.
+function VisitsService.SetInRun(player: Player, isInRun: boolean)
+	local visit = visits[player]
+	if not visit then return end
+	settleFps(visit)
+	visit.IsInRun = isInRun
+	if isInRun then return end
+	-- The last one out: the next run's first pulses come before its wave 1, and are not this one's last wave.
+	for _, other in visits do
+		if other.IsInRun then return end
+	end
+	currentWave = 0
 end
 
 -- How `player`, who is gone, left; forgets them. Asked once every leave hook has run.
@@ -325,7 +367,9 @@ ClientNetworkAnalytics.Pulse.On(
 		memoryMb: number,
 		idle: number,
 		isLoaded: boolean,
-		isMenuOpen: boolean
+		isMenuOpen: boolean,
+		graphicsLevel: number,
+		drawnPercent: number
 	)
 		local visit = visits[player]
 		if not visit or visit.IsLeaving then return end
@@ -339,6 +383,15 @@ ClientNetworkAnalytics.Pulse.On(
 			visit.IsLoaded = true
 			visit.Stay.LoadSeconds = visit.Stay.LoadSeconds or math.floor(os.clock() - visit.JoinedAt)
 		end
+		-- 0 until it has counted any.
+		if visit.IsInRun and currentWave > 0 and visit.Fps > 0 then
+			if visit.FpsWave ~= currentWave then settleFps(visit) end
+			visit.FpsWave = currentWave
+			visit.FpsSum += visit.Fps
+			visit.FpsCount += 1
+		end
+		local level = if graphicsLevel == 0 then "Automatic" else `level {math.min(graphicsLevel, 10)}`
+		VisitsService.NoteOnce(player, `Graphics: {level}, drawing {math.min(drawnPercent, 200) // 10 * 10}%`)
 		setScreen(player, visit, VisitsCore.SCREENS[screen])
 	end
 )

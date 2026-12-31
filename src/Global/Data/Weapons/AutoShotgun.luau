@@ -26,8 +26,8 @@ local data: TData.TGun = {
 	Length = 4.3,
 	IsPixelArt = true,
 	Hold = "Rifle",
-	Hands = { Right = Vector2.new(0.305, 0.466), Left = Vector2.new(0.633, 0.592) },
-	Barrel = 0.729,
+	Hands = { Right = Vector2.new(0.3, 0.447), Left = Vector2.new(0.633, 0.612) },
+	Barrel = 0.725,
 	-- The bolt's clack is in the shot: a CycleSound would also hold the shell back to the pump's moment.
 	Sound = "AutoShotgun",
 	RecoilDeg = 1.4,

@@ -7,11 +7,12 @@
 -- pressed 0.2 s in, answered 0.1 s later: the wind-up, the burst, the Gems flying to where the HUD's pill is, the
 -- stamp, tomorrow's wink), Week (week 2 picked 0.2 s in), Prize (day 7 waiting, claimed 0.2 s in: the gun spins, then
 -- the screen turns to week 2 and day 8 winks), Owned (day 7 waiting
--- with its gun owned already, so it pays Gems), Refused (day 5 pressed), Locked (week 4 pressed), Focus (opened 0.2 s
+-- with its gun owned already, so it pays Gems), Refused (day 5 pressed), Ahead (day 2 waiting, week 4 looked at), Focus (opened 0.2 s
 -- in from the weapons screen's DAY 7 slab: day 7's card pings twice), Snack (day 5 waiting: its Gems and a BOX SNACK),
 -- SnackClaim (it claimed 0.2 s in), Grand (day 28 waiting: the longest number), Second (day 2's gun claimed 0.2 s in),
 -- SecondOwned (bought already, so Gems), SecondWeek (day 9 waiting: Gems and a spin), Fourth (day 25 waiting: Gems, a
--- brew and shards, and day 28's boss shards), FourthClaim (day 4 claimed 0.2 s in), for `rur-native sequence`. The
+-- brew and shards, and day 28's boss shards), FourthClaim (day 4 claimed 0.2 s in), Horn and Cart (days 14 and 21 waiting:
+-- a piece and a ride), HornClaim and CartClaim (each claimed 0.2 s in), HornOwned (day 14's held already, so Gems), for `rur-native sequence`. The
 -- group-owned images 403 offline, so they are swapped for the local PNGs they were made from. The guns' meshes are
 -- private, so the gun picture comes out empty here: judge it in a playtest.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -21,10 +22,9 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local BakedLooks = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.BakedLooks)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local Showcase = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Showcase)
-local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local RevealScreen = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.RevealScreen)
 local weaponReveal = require(StarterPlayer.StarterPlayerScripts.Client.Utils.weaponReveal)
-local EWeaponsIds = require(ReplicatedStorage.Types.Enums.Data.EWeaponsIds)
+local DailyRewardsCore = require(ReplicatedStorage.Shared.Core.DailyRewardsCore)
 local GemPayout = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GemPayout)
 local Screen = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.DailyRewardsController.Screen)
 local Shell = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.DailyController.Shell)
@@ -107,7 +107,7 @@ return {
 			"Prize",
 			"Owned",
 			"Refused",
-			"Locked",
+			"Ahead",
 			"Focus",
 			"Snack",
 			"SnackClaim",
@@ -117,9 +117,16 @@ return {
 			"SecondWeek",
 			"Fourth",
 			"FourthClaim",
+			"Horn",
+			"HornClaim",
+			"HornOwned",
+			"Cart",
+			"CartClaim",
 		},
 		-- Days away put the streak back a week: the header says it is safe.
 		IsSlipped = false,
+		-- Seconds a prize waits over EQUIP and AWESOME! before AWESOME! is pressed; 0: for good.
+		Answer = 1.5,
 		-- The art behind day 7's prize (Showcase.LOOKS); Game is the look the game draws.
 		Look = { "Game", table.unpack(Showcase.LOOKS) },
 	},
@@ -130,20 +137,21 @@ return {
 		local at = os.clock() + MOMENT_AT
 		local isPrize = moment == "Prize" or moment == "Owned"
 		local isSecond = moment == "Second" or moment == "SecondOwned"
-		-- The gun a claim gives, by its day.
-		local gunId = if moment == "Prize"
-			then EWeaponsIds.RocketLauncher
-			elseif moment == "Second" then EWeaponsIds.Spas12
-			else 0
 		local day = if isPrize
 			then 7
 			elseif moment == "Grand" then 28
+			elseif moment == "Horn" or moment == "HornClaim" or moment == "HornOwned" then 14
+			elseif moment == "Cart" or moment == "CartClaim" then 21
 			elseif moment == "Claim" then 3
 			elseif moment == "SecondWeek" then 9
 			elseif moment == "Fourth" then 25
 			elseif moment == "FourthClaim" then 4
 			elseif moment == "Snack" or moment == "SnackClaim" then 5
 			else 2
+		-- The top prize a claim gives, by its day.
+		local prize = DailyRewardsCore.TopOf(day)
+		local isGiven = moment == "Prize" or moment == "Second" or moment == "HornClaim" or moment == "CartClaim"
+		local topId = if prize and isGiven then prize.Id else 0
 
 		local state = {
 			Scale = source(1),
@@ -154,7 +162,11 @@ return {
 			Day = source(day),
 			IsClaimable = source(true),
 			OwnedPrizes = source(
-				if moment == "Owned" then { [7] = true } elseif moment == "SecondOwned" then { [2] = true } else {}
+				if moment == "Owned"
+					then { [7] = true }
+					elseif moment == "SecondOwned" then { [2] = true }
+					elseif moment == "HornOwned" then { [14] = true }
+					else {}
 			),
 			NextDayAt = source(os.clock() + 13 * 3600 + 24 * 60 + 58),
 			SecondsLeft = source(13 * 3600 + 24 * 60 + 58),
@@ -166,8 +178,8 @@ return {
 			ClaimedDay = source(0),
 			ClaimedAt = source(-math.huge),
 			ClaimedGems = source(0),
-			ClaimedGun = source(0),
-			IsGunOut = source(false),
+			ClaimedTop = source(0),
+			IsTopOut = source(false),
 			ReadyAt = source(if moment == "Enter" or moment == "Focus" then at else -math.huge),
 			FocusDay = source(if moment == "Focus" then 7 else 0),
 			Refused = source(0),
@@ -227,10 +239,17 @@ return {
 			end,
 		}, morph, top, children)
 
-		local isClaim = moment == "Claim" or moment == "SnackClaim" or moment == "FourthClaim" or isPrize or isSecond
+		local isClaim = moment == "Claim"
+			or moment == "SnackClaim"
+			or moment == "FourthClaim"
+			or isPrize
+			or isSecond
+			or isGiven
+			or moment == "HornOwned"
 		local gems = if moment == "Prize"
 			then 2500
-			elseif moment == "Owned" then 5000
+			elseif moment == "Owned" or moment == "HornClaim" then 5000
+			elseif moment == "CartClaim" or moment == "HornOwned" then 7500
 			elseif moment == "SnackClaim" or moment == "SecondOwned" then 1000
 			elseif moment == "Second" then 250
 			else 75
@@ -242,9 +261,9 @@ return {
 		elseif moment == "Refused" then
 			state.Refused(5)
 			state.RefusedAt(at)
-		elseif moment == "Locked" then
-			state.Refused(-4)
-			state.RefusedAt(at)
+		elseif moment == "Ahead" then
+			state.WeekFrom(4)
+			state.Week(4)
 		elseif isClaim then
 			state.IsPending(true)
 			state.PressedAt(at)
@@ -261,15 +280,25 @@ return {
 				state.IsClaimable(false)
 				state.ClaimedDay(day)
 				state.ClaimedGems(gems)
-				state.ClaimedGun(gunId)
+				state.ClaimedTop(topId)
 				state.ClaimedAt(math.max(now, at + 0.14))
-				if gunId ~= 0 then
-					local gun = DataCore.Weapons.ById[gunId]
-					state.ClaimedAt(state.ClaimedAt() + weaponReveal.Seconds(gun))
-					state.IsGunOut(true)
-					weaponReveal.Play(gun, gunPicture((day - 1) % 7 + 1), function()
-						state.IsGunOut(false)
-					end)
+				if prize and topId ~= 0 then
+					state.ClaimedAt(math.huge)
+					state.IsTopOut(true)
+					local sendHome
+					sendHome = weaponReveal.Play(prize, gunPicture((day - 1) % 7 + 1), function()
+						state.IsTopOut(false)
+						state.ClaimedAt(os.clock())
+					end, {
+						Choice = {
+							Equip = noop,
+							-- Its answer, `Answer` seconds after the buttons can be pressed; 0 leaves it waiting.
+							OnAsking = function(isAsking: boolean)
+								local after = props.controls.Answer()
+								if isAsking and after > 0 then task.delay(after, sendHome) end
+							end,
+						},
+					})
 				end
 			end
 			if isAnswered and not isReleased and now >= state.ClaimedAt() and gems > 0 then

@@ -44,8 +44,8 @@ local data: TData.TGun = {
 	Hold = "Shark",
 	-- The right on the rear grip with the trigger, the left on the front one (BlockyPack/bake.py, make_sharklauncher.py's
 	-- `grips`). The barrel is the line through the open mouth.
-	Hands = { Right = Vector2.new(0.358, 0.202), Left = Vector2.new(0.565, 0.203) },
-	Barrel = 0.62,
+	Hands = { Right = Vector2.new(0.358, 0.193), Left = Vector2.new(0.565, 0.194) },
+	Barrel = 0.637,
 	-- The shark is what leaves: nothing is thrown out.
 	HasCasing = false,
 	RecoilDeg = 4,

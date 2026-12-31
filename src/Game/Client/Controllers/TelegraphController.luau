@@ -26,6 +26,7 @@ local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
 local coreLava = require(script.Parent.Parent.Utils.coreLava)
 local telegraphFx = require(script.Parent.Parent.Utils.telegraphFx)
 local doomsdayFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.doomsdayFx)
+local floorMap = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.floorMap)
 local floorWarning = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.floorWarning)
 local ETelegraphs = require(ReplicatedStorage.Types.Enums.ETelegraphs)
 local TCharacter = require(ReplicatedStorage.Types.TCharacter)
@@ -96,24 +97,16 @@ local Tune = table.freeze({
 	-- Pieces kept for reuse.
 	-- A giant's Lock lies in some 1,200 over broken ground: with fewer kept, hundreds were made and thrown away in its frame.
 	POOL_SIZE = 1200,
-	-- Glowing pixels rising off the rim through the wind-up, a second per stud of outline: from START to END as the hit
-	-- nears, so the edge stands up out of the floor (read over a crowd) and boils faster as it comes. A burst of them
-	-- as it appears.
-	RIM_MOTES_START = 0.35,
-	RIM_MOTES_END = 1.4,
+	-- Glowing pixels rising off the rim as it appears, per stud of outline. None after: a boss's dozen warnings at once boiled
+	-- with hundreds, and the floor alone tells the time (the user, 2026-12-31).
 	RIM_MOTES_POP = 0.3,
-	-- Pixels kicked up by the fill's front, a second per stud of front: the timer drawn in the air too.
-	FRONT_MOTES = 0.7,
 	-- Rim pixels sit this far inside the outline, on its bright band.
 	RIM_INSET = 0.3,
-	-- The landing: pixels out of the floor and stud bricks knocked loose, per square stud of what it covers, within a
-	-- range; a shockwave does it along its front as it rolls, per stud of front a second.
-	SPRAY_PER_AREA = 0.12,
-	SPRAY_MIN = 8,
-	SPRAY_MAX = 28,
-	BRICKS_PER_AREA = 0.05,
-	BRICKS_MIN = 3,
-	BRICKS_MAX = 12,
+	-- The landing: pixels out of the floor, per square stud of what it covers, within a range. A shockwave throws them along its
+	-- front as it rolls, with stud bricks knocked loose, per stud of front a second.
+	SPRAY_PER_AREA = 0.04,
+	SPRAY_MIN = 3,
+	SPRAY_MAX = 10,
 	-- An explosion throws this many times what a slam does: the biggest moment an ordinary enemy has.
 	BLAST_SHARE = 1.6,
 	FRONT_SPRAY = 2,
@@ -154,7 +147,6 @@ type TTelegraph = {
 	-- The length of its outline, and what is owed to its rim and its front (a fraction carries over): pixels, and a
 	-- rolling shockwave's bricks.
 	Perimeter: number,
-	RimDebt: number,
 	FrontDebt: number,
 	BrickDebt: number,
 	-- The floor's colour at its centre, read as it lands: its dust.
@@ -538,13 +530,13 @@ local function gatherOutline(
 end
 
 -- Up to `count` points spread over the warning, kept as keepPoint keeps them. Returns how many.
-local function gatherArea(telegraph: TTelegraph, count: number, bricks: number): number
+local function gatherArea(telegraph: TTelegraph, count: number): number
 	local kind, size, width = telegraph.Kind, telegraph.Size, telegraph.Width
 	local found = 0
 	for _ = 1, count * Tune.TRIES do
 		if found >= count then break end
 		local x, z = areaPoint(kind, size, width)
-		if keepPoint(telegraph, found + 1, bricks, x, z) then
+		if keepPoint(telegraph, found + 1, 0, x, z) then
 			found += 1
 		end
 	end
@@ -582,34 +574,6 @@ local function appear(telegraph: TTelegraph)
 	telegraphFx.Motes(telegraph.Palette, reusablePoints, found)
 end
 
--- One wind-up frame's pixels: off the rim, faster as the hit nears, and off the fill's front.
-local function charge(telegraph: TTelegraph, progress: number, dt: number)
-	local share = telegraphFx.Share(middleOf(telegraph))
-	if share <= 0 then return end
-
-	local kind, size = telegraph.Kind, telegraph.Size
-	local perSecond = telegraph.Perimeter
-		* (Tune.RIM_MOTES_START + (Tune.RIM_MOTES_END - Tune.RIM_MOTES_START) * progress * progress)
-	local count
-	count, telegraph.RimDebt = owed(telegraph.RimDebt, perSecond, dt, share)
-	if count > 0 then
-		local found = gatherOutline(telegraph, count, 0, size - Tune.RIM_INSET, false)
-		telegraphFx.Motes(telegraph.Palette, reusablePoints, found)
-	end
-
-	-- A shockwave's fill is its front rolling out after the wind-up (Rolling).
-	if kind == ETelegraphs.Ring then return end
-	local front = if kind == ETelegraphs.Line
-		then telegraph.Width
-		elseif kind == ETelegraphs.Cone then size * progress * math.rad(telegraph.Width)
-		else 2 * math.pi * size * progress
-	count, telegraph.FrontDebt = owed(telegraph.FrontDebt, front * Tune.FRONT_MOTES, dt, share)
-	if count > 0 then
-		local found = gatherOutline(telegraph, count, 0, size * progress, true)
-		telegraphFx.Motes(telegraph.Palette, reusablePoints, found)
-	end
-end
-
 -- Where the blow lands: the shape's centre, or a line's far end (its frame sits on its start), where a charge stops.
 local function landingOf(telegraph: TTelegraph): Vector3
 	if telegraph.Kind ~= ETelegraphs.Line then return telegraph.Frame.Position end
@@ -617,7 +581,7 @@ local function landingOf(telegraph: TTelegraph): Vector3
 end
 
 -- The blow lands: the floor lit, a square shock on a round one, an explosion's heart, pixels shooting out of the
--- whole area and the floor's own bricks knocked loose. A shockwave slams only where it starts; its front does the
+-- whole area. A shockwave slams only where it starts; its front does the
 -- rest as it rolls (roll).
 local function burst(telegraph: TTelegraph)
 	local center = landingOf(telegraph)
@@ -635,12 +599,7 @@ local function burst(telegraph: TTelegraph)
 	local share = telegraphFx.Share(center) * (if telegraph.IsExplosion then Tune.BLAST_SHARE else 1)
 	local area = areaOf(kind, telegraph.Size, telegraph.Width)
 	local sprays = math.ceil(math.clamp(area * Tune.SPRAY_PER_AREA, Tune.SPRAY_MIN, Tune.SPRAY_MAX) * share)
-	local bricks = math.ceil(math.clamp(area * Tune.BRICKS_PER_AREA, Tune.BRICKS_MIN, Tune.BRICKS_MAX) * share)
-	local found = gatherArea(telegraph, math.max(sprays, bricks), bricks)
-	-- Out from where the blow came from: a line's start, not where it lands.
-	local from = telegraph.Frame.Position
-	telegraphFx.Bricks(reusablePoints, reusableFloors, reusableColors, math.min(bricks, found), from)
-	telegraphFx.Spray(telegraph.Palette, reusablePoints, math.min(sprays, found), telegraph.Dust)
+	telegraphFx.Spray(telegraph.Palette, reusablePoints, gatherArea(telegraph, sprays), telegraph.Dust)
 end
 
 -- One frame of a shockwave's front at `reach` from its centre, or of a blow's that far down its line: pixels and dust
@@ -811,7 +770,6 @@ function TelegraphController.Show(
 		IsExplosion = isExplosion,
 		Palette = if isBoss then telegraphFx.BOSS else telegraphFx.ORDINARY,
 		Perimeter = perimeterOf(kind, size, width),
-		RimDebt = 0,
 		FrontDebt = 0,
 		BrickDebt = 0,
 		Dust = Tune.NO_FLOOR_COLOR,
@@ -919,7 +877,6 @@ local function step(telegraph: TTelegraph, dt: number): boolean
 			local ix0, ix1, iz0, iz1 = fillRect(telegraph.Kind, telegraph.Size, telegraph.Width, progress)
 			mapSweeps(telegraph, ix0, ix1, iz0, iz1)
 		end
-		charge(telegraph, progress, dt)
 		if elapsed >= duration then strike(telegraph) end
 		return true
 	end
@@ -993,6 +950,7 @@ end
 local function bakeArena()
 	local arena = Workspace:WaitForChild("Arena", math.huge)
 	if not arena then return end
+	floorMap.Clear()
 	-- Most of each frame while the loading screen is up, a little of it once the player sees the world.
 	local rest = ArenaCore.RestAfter(function()
 		return if LoadingGate.IsLifted then Tune.BAKE_SECONDS else Tune.BAKE_COVERED_SECONDS
@@ -1009,6 +967,8 @@ local function bakeArena()
 		if part.Size.Y > Tune.SKIN_MAX_THICKNESS or math.abs(part.CFrame.UpVector.Y) < 0.99 then continue end
 		stampTrim(nav, part)
 	end
+	local nodeParts = nav.NodeParts
+	if nodeParts then floorMap.Set(nav, nodeParts, rest) end
 end
 
 -- The ground has changed (DeepController): this client's grid again. The old one answers until the new one is whole.

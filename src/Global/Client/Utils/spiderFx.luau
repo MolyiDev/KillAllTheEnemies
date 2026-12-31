@@ -2667,9 +2667,9 @@ function spiderFx.Patch(floor: Vector3, normal: Vector3, radius: number, seconds
 		drawn.Lifetime = NumberRange.new(seconds)
 		sheen.Lifetime = NumberRange.new(seconds)
 	end
-	-- Not through fxBudget: the patch slows whoever stands in it, so it is drawn whatever the tier and the view.
-	drawn:Emit(1)
-	sheen:Emit(1)
+	-- Not thinned (Throw, not Emit): the patch slows whoever stands in it, so it is drawn whatever the tier and the view.
+	fxBudget.Throw(drawn, 1)
+	fxBudget.Throw(sheen, 1)
 end
 
 -- The web patch whose middle is nearest `at`, taken off the floor: it slows nobody and grows no older from now, and its Part
@@ -4070,8 +4070,8 @@ function spiderFx.WornWeb(floor: Vector3, normal: Vector3, radius: number, secon
 		web.Lifetime = NumberRange.new(seconds)
 		sheen.Lifetime = NumberRange.new(seconds)
 	end
-	web:Emit(1)
-	sheen:Emit(1)
+	fxBudget.Throw(web, 1)
+	fxBudget.Throw(sheen, 1)
 	emit(place("Web", floor + normal * 0.3, normal), "Shreds", Tune.PATCH_END_SHREDS)
 	look = worn
 end

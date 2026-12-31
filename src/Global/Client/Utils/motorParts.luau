@@ -221,6 +221,37 @@ function motorParts.WarmFree(
 	return false
 end
 
+export type TWant = { Template: BasePart, Count: number }
+
+-- `counts` (a template's name: how many) as WarmSet takes them; nil while `folder` or a template of it is missing.
+function motorParts.WantsOf(folder: Instance?, counts: { [string]: number }): { TWant }?
+	local wants = {}
+	for name, count in counts do
+		local template = if folder then folder:FindFirstChild(name) else nil
+		if not template or not template:IsA("BasePart") then return nil end
+		wants[#wants + 1] = { Template = template, Count = count }
+	end
+	return wants
+end
+
+-- Copies of several templates parked together, at most `most` this call, until each has its `Count` free (or the pool is
+-- full); true once they do. They enter the world in one Model: asked for one template after another (WarmFree), each piece
+-- of the later ones would enter alone.
+function motorParts.WarmSet(pool: TPool, wants: { TWant }, most: number): boolean
+	local left = most
+	for _, want in wants do
+		local free = pool.Free[want.Template]
+		for _ = (if free then #free else 0) + 1, want.Count do
+			if pool.Count >= pool.Limit then break end
+			if left <= 0 then return false end
+			park(pool, want.Template)
+			left -= 1
+		end
+	end
+	enter(pool)
+	return true
+end
+
 -- The whole of the pool made ready for `template`, `most` pieces a call: what it lacks is built, then what is parked for
 -- others is rebuilt as this. For a pool whose one user changes template (the Spider Queen's white thread after the red
 -- Queen's): Warm took its 900 red threads as built, and each sac rebuilt a hundred in its own frame, 38 ms for three.

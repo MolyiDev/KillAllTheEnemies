@@ -138,7 +138,6 @@ local function newBoard(stat: string, accent: Color3): any
 		Slots = slots,
 		FoundAt = source(-math.huge),
 		SecondsLeft = source(13 * 3600 + 24 * 60),
-		Beat = source(0),
 	}
 end
 
@@ -215,22 +214,19 @@ return {
 			end,
 		}
 
-		local signs = {}
 		local pieces = {}
 		local left = 40
-		for index, board in boards do
+		for _, board in boards do
 			local screen = Instance.new("Part")
 			local studs = SCREENS[board.Stat]
 			screen.Size = Vector3.new(studs.X, studs.Y, 0.1)
 			local canvas = Board.CanvasOf(screen)
 			local root, window = Board.Build(board, actions, canvas)
 			windows[board.Stat] = window
-			local sign = Sign.New()
-			signs[index] = sign
 			local face = Instance.new("Part")
 			local faceStuds = FACES[board.Stat]
 			face.Size = Vector3.new(faceStuds.X, faceStuds.Y, 0.1)
-			local gui = Sign.Build(board, sign, face)
+			local gui = Sign.Build(board, face)
 			-- Drawn flat in the story: the sign's frame laid out at its canvas, shrunk to the board's width.
 			local flat = create("Frame")({
 				Name = `Sign{board.Stat}`,
@@ -260,9 +256,8 @@ return {
 		local isDone = false
 		RunService.Heartbeat:Connect(function()
 			local now = os.clock()
-			for index, board in boards do
+			for _, board in boards do
 				board.Now(now)
-				Sign.Step(signs[index], now)
 			end
 			if isDone or now < at then return end
 			isDone = true

@@ -536,7 +536,7 @@ local function registerTrick()
 		arguments = function()
 			return CommandTypes.trickName(
 				"trick",
-				"roar, shield, stomp, impale, jar, trophy, goober, crystals or hatch."
+				"roar, shield, stomp, impale, jar, trophy, goober, crystals, hatch or horn."
 			)
 		end,
 		callback = function(name: string)
@@ -553,9 +553,13 @@ local function registerTrick()
 				elseif wanted == "goober" then "Service"
 				elseif wanted == "crystals" then "CrystalPull"
 				elseif wanted == "hatch" then "Hatch"
+				elseif wanted == "horn" then "WarCall"
 				else nil
 			if not trick then
-				commandContext.Log("error", "roar, shield, stomp, impale, jar, trophy, goober, crystals or hatch.")
+				commandContext.Log(
+					"error",
+					"roar, shield, stomp, impale, jar, trophy, goober, crystals, hatch or horn."
+				)
 				return
 			end
 			local isWorn = EquipmentTricksService.Force(player, trick)

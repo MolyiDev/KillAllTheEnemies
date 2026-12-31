@@ -1279,7 +1279,7 @@ local function stepDie(die: Goods.TGood)
 	local hop = Tune.HOP * 4 * t * (1 - t)
 	local turn = Tune.TURNS * 2 * math.pi * t
 	local placedAt = die.Rest * CFrame.new(0, die.Middle + hop, 0) * CFrame.Angles(turn, turn * 0.6, turn * 0.3)
-	die.Root.CFrame = placedAt
+	die.Root.CFrame = placedAt * die.Seat
 	die.Written = placedAt
 end
 

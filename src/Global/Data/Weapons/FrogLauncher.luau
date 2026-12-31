@@ -37,7 +37,7 @@ local data: TData.TGun = {
 	Hold = "Frog",
 	-- The right on the rear grip with the thorn trigger, the left on the front one (BlockyPack/bake.py,
 	-- make_froglauncher.py's `grips`). The barrel is the line through the toad's middle.
-	Hands = { Right = Vector2.new(0.342, 0.234), Left = Vector2.new(0.64, 0.235) },
+	Hands = { Right = Vector2.new(0.342, 0.235), Left = Vector2.new(0.64, 0.236) },
 	Barrel = 0.768,
 	-- The toad is what leaves: nothing is thrown out.
 	HasCasing = false,

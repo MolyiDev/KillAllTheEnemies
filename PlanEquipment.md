@@ -10,8 +10,9 @@ PlanAbilities.md the classes.
 
 ## 1. The user's rules
 
-- **Equipment comes from a boss or a shop bundle**, nothing else, two aside: the Commander Headset, everybody's first
-  piece, and squad Bravo's armor, which completed missions give (the user's, 2026-12-21).
+- **Equipment comes from a boss or a shop bundle**, nothing else, three aside: the Commander Headset, everybody's first
+  piece, squad Bravo's armor, which completed missions give (the user's, 2026-12-21), and the War Horn, the daily
+  rewards' day 14 (the user's, 2026-12-30; PlanWeapons.md section 3).
   Never bought with Gems.
 - **Weapons and classes come from one of three places**: Gems, a boss's drop, or a shop bundle.
 - **A bundle is a monster with a class made for it** (section 6): the class, its weapon(s), one accessory, its
@@ -235,7 +236,7 @@ piece:
 | Siren | sustain | first proposal a **Shell Necklace**: kills in quick succession build a song, at full song the wearer and teammates near heal and the Boombox and Guitar charge faster | later (the user's) |
 | Starter Pack | service | **Mini GOOBER** (Epic, not a monster's: a small GOOBER by the shoulder; every 40 kills he throws his wearer a med kit if hurt, a bomb if crowded, else a bag of Gold; +10% Gold from kills) | built 2026-12-21, silent until its round |
 | Gargoyle, Mandrake | open | none yet (`ShopCore` says so) | open |
-| the next | crowd control | the War Horn's Call to Arms can come back here (melee swings wider, shoving twice as far for 6 s), unless the horn goes to the daily rewards' day 14 (proposed 2026-12-29, PlanWeapons.md section 3) | open |
+| the next | open | none yet: the War Horn, and crowd control with it, went to the daily rewards' day 14 (2026-12-30, PlanWeapons.md section 3) | open |
 
 Left out: the Crystal Orb and a floating wisp (a wisp does not go with a lich; it waits for a bundle it suits, a forest
 spirit's, attacking with little rays; a healing wisp would copy the Vampire's Life Drain), the Headphones (a rock

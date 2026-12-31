@@ -81,6 +81,8 @@ export type TNavGrid = {
 	NodeHeight: buffer,
 	NodeCell: buffer,
 	NodeLinks: buffer,
+	-- The part each node's floor was found on, node 0 first: only on a client, whose effects land on it (floorMap).
+	NodeParts: { BasePart }?,
 	-- The same links reversed, packed: node n's incoming links are entries IncomingStart[n] .. IncomingStart[n + 1] - 1
 	-- of IncomingNode (i32, the node the link comes from) and IncomingCost (u8). Flowfields flood over these.
 	IncomingStart: buffer,
@@ -251,6 +253,8 @@ function ArenaCore.Bake(rest: () -> (), isFlooded: boolean)
 	local ledges = ArenaCore.LedgesOf(ledgesFolder, width, depth, cellSize, originX, originZ)
 	-- Floors per cell, highest first, by raycasting.
 	local floors: { { number } } = table.create(width * depth)
+	-- The part of each floor kept, in the order Build numbers its nodes.
+	local nodeParts: { BasePart } = {}
 	local rays = 0
 	local clearBox = Vector3.new(cellSize * 0.8, clearance - 0.6, cellSize * 0.8)
 
@@ -279,7 +283,10 @@ function ArenaCore.Bake(rest: () -> (), isFlooded: boolean)
 					isFloor = #Workspace:GetPartBoundsInBox(box, clearBox, boxParams) == 0
 				end
 
-				if isFloor then table.insert(column, y) end
+				if isFloor then
+					table.insert(column, y)
+					if not isFlooded then table.insert(nodeParts, hit.Instance :: BasePart) end
+				end
 				ceilingY = y
 				fromY = y - 0.05
 			end
@@ -290,6 +297,7 @@ function ArenaCore.Bake(rest: () -> (), isFlooded: boolean)
 
 	local posts = ArenaCore.PostsOf(postsFolder)
 	local nav = ArenaCore.Build(width, depth, cellSize, originX, originZ, floors, rest, not isFlooded)
+	nav.NodeParts = if isFlooded then nil else nodeParts
 	-- With no rest from here: a bake dropped on its way (its thread cancelled in a rest) has changed nothing.
 	ArenaCore.Posts = posts
 	ArenaCore.Nav = nav

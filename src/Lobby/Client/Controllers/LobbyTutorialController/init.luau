@@ -2,7 +2,8 @@
 -- the commander their first gun and their first ability level, paying for both out of its own face, and leaves them
 -- in the lobby: PLAY is never pressed for them. Four presses, each on the real button where it always is, the only
 -- one that works while it is lit (Utils/lobbyGuide, Shield); the HUD's slabs come in one by one as they are asked
--- for, and the rest of the lobby once both gifts are had. Which step the player is on is the server's
+-- for, and the rest of the lobby once both gifts are had. Before it, the day's reward, claimed there and then, and
+-- tomorrow's shown: whoever went straight to PLAY never saw either (the user, 2026-12-29). Which step the player is on is the server's
 -- (LobbyTutorialService): this plays it, so whoever leaves half way comes back to the gift they have not had.
 --
 -- A scene is a phase: what it does over time is its beats (after), and it ends on what the lobby shows (CHECKS), never on
@@ -14,6 +15,8 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
+local DailyController = require(script.Parent.DailyController)
+local DailyRewardsController = require(script.Parent.DailyRewardsController)
 local LobbyController = require(script.Parent.LobbyController)
 local LobbyEnteringController = require(script.Parent.LobbyEnteringController)
 local WeaponsController = require(script.Parent.WeaponsController)
@@ -34,6 +37,7 @@ local lobbyGuide = require(script.Parent.Parent.Utils.lobbyGuide)
 local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 local AbilitiesCore = require(ReplicatedStorage.GlobalShared.Core.AbilitiesCore)
+local DailyRewardsCore = require(ReplicatedStorage.Shared.Core.DailyRewardsCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local LobbyTutorialCore = require(ReplicatedStorage.Shared.Core.LobbyTutorialCore)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
@@ -78,9 +82,15 @@ local Tune = table.freeze({
 	CHEER = 2.7,
 	CHEER_LINE = 0.55,
 	PAGE_GONE = 0.35,
-	-- The lobby is theirs: PLAY comes in, the rest of the HUD once it has been seen to land, and the line stays up this
-	-- long after that, unless they are off to something.
-	OPENS = 1.1,
+	-- The daily rewards: today's lit once the cards have been dealt in; claimed, tomorrow's lit this long into GOOBER's
+	-- line and looked at this long, either in this much dark.
+	DAY_LIT = 1.1,
+	TOMORROW_LIT = 0.35,
+	DAILY_DIM = 0.25,
+	TOMORROW = 3,
+	-- The lobby is theirs: PLAY lands and is all there is to see for this long (GIFT_DIM), then the rest of the HUD comes in
+	-- and the line stays up this long after. The arrow over PLAY stays until they are off to something.
+	PLAY_HOLD = 1.7,
 	FAREWELL = 4.2,
 	-- A button lit and not pressed is louder after this long; a press nothing came of is asked for again.
 	LOUDER = 4,
@@ -101,6 +111,8 @@ local Room = table.freeze({
 	PAGE_BOTTOM = 34,
 	PAGE_MIDDLE = 938,
 	PAGE_MOST = 700,
+	-- The daily page: at its foot, in EXIT's place (DailyController/Shell keeps it away meanwhile).
+	DAILY_BOTTOM = 18,
 	-- What a gift was worth (Payoff): its middle, from the page's top.
 	PAYOFF_Y = 775,
 })
@@ -115,7 +127,13 @@ local function pageSpot(): (number, number, number)
 		wide * scale
 end
 
-type TPhase = "Weapons" | "Gun" | "Armed" | "Character" | "Ability" | "Raised" | "Free"
+local function dailySpot(): (number, number, number)
+	local viewport = Workspace.CurrentCamera.ViewportSize
+	local scale = math.min(viewport.Y / 1080, viewport.X / 1920)
+	return math.round(Room.DAILY_BOTTOM * scale), viewport.X / 2, viewport.X * 0.9
+end
+
+type TPhase = "Weapons" | "Gun" | "Armed" | "Character" | "Ability" | "Raised" | "Daily" | "Tomorrow" | "Free"
 
 -- A button to light: the ScreenGui it is in and its name there, the press it is (lobbyGuide.Allow), and the call by it.
 type TLit = {
@@ -126,16 +144,22 @@ type TLit = {
 	Word: string,
 	PadKey: Enum.KeyCode,
 	-- What the server is told as it is lit (ESeen).
-	Seen: number,
+	Seen: number?,
+	-- A card among others: the button is the one inside the piece of that name, and the others are darkened more, the call
+	-- over it, never across what they give.
+	IsInside: boolean?,
 }
 
 -- The button named `name` in the player's ScreenGui `gui`, nil while it is not drawn. Not GamepadController's finder: a
--- page takes the selection off its buttons that have a pad key of their own, and these are.
-local function drawn(gui: string, name: string): GuiObject?
+-- page takes the selection off its buttons that have a pad key of their own, and these are. `isInside`: the button in the
+-- piece of that name.
+local function drawn(gui: string, name: string, isInside: boolean?): GuiObject?
 	local screen = playerGui:FindFirstChild(gui)
 	if not screen or not (screen :: ScreenGui).Enabled then return nil end
 	for _, found in screen:GetDescendants() do
-		if found.Name ~= name or not found:IsA("GuiButton") or found.AbsoluteSize.X <= 0 then continue end
+		local named = if isInside then found:FindFirstAncestor(name) else found
+		if not named or named.Name ~= name then continue end
+		if not found:IsA("GuiButton") or found.AbsoluteSize.X <= 0 then continue end
 		local node: Instance? = found
 		while node and node:IsA("GuiObject") and node.Visible do
 			node = node.Parent
@@ -147,6 +171,7 @@ local function drawn(gui: string, name: string): GuiObject?
 end
 
 local HUD = "Lobby"
+local DAILY = "Daily"
 local RESULTS = "LobbyEntering"
 local LIT: { [string]: TLit } = table.freeze({
 	Weapons = {
@@ -185,7 +210,12 @@ local LIT: { [string]: TLit } = table.freeze({
 		PadKey = Enum.KeyCode.ButtonX,
 		Seen = ESeen.LevelAsked,
 	},
-})
+} :: { [string]: TLit })
+
+-- The piece a day's card is in on its page (DailyRewardsController/Cards).
+local function dayCard(day: number): string
+	return `Day{(day - 1) % DailyRewardsCore.WEEK + 1}`
+end
 
 local LobbyTutorialController = {}
 
@@ -219,6 +249,13 @@ local lostAt: number? = nil
 local pressedAt: number? = nil
 -- The level's star lights then (its Gems land), nil until the server has given it.
 local landsAt: number? = nil
+-- The day's reward: the claims shown before it, whether its page has been opened, and since when it has waited on what
+-- comes next (the page built, the claim shown), given up on after LOST.
+local claimsBefore = 0
+local isDailyUp = false
+local dailySince = 0
+-- Whether PLAY has been lit: from then on, off to anything is the end of it.
+local isPlayLit = false
 -- The step function (update), connected only while the server has them on a step.
 local stepping: RBXScriptConnection? = nil
 
@@ -264,27 +301,28 @@ local function look(now: number)
 	end
 	if now < lookAt then return end
 	lookAt = now + Tune.LOOK_EVERY
-	local button = drawn(target.Gui, target.Name)
+	local button = drawn(target.Gui, target.Name, target.IsInside)
 	if not button then
 		lostAt = lostAt or now
 		return
 	end
 	litAt, lostAt = now, nil
-	tellSeen(target.Seen)
+	if target.Seen then tellSeen(target.Seen) end
 	lobbyGuide.Allow(target.Press)
 	shield.SetHole(button)
 	if line then spotlight.SetLineFrom(line.Face()) end
 	spotlight.SetUrgent(false)
 	local isOnHud = target.Gui == HUD
+	local isAbove = isOnHud or target.IsInside == true
 	spotlight.Focus(button, target.Color, {
 		Word = target.Word,
-		IsAbove = isOnHud,
+		IsAbove = isAbove,
 		-- Off the panel a page's button is in.
-		Clear = if isOnHud then nil else 32,
+		Clear = if isAbove then nil else 32,
 		PadKey = function(): Enum.KeyCode?
 			return target.PadKey
 		end,
-	})
+	}, nil, if target.IsInside then Tune.DAILY_DIM else nil)
 end
 
 local ENTER: { [TPhase]: () -> () }
@@ -298,12 +336,14 @@ local function go(to: TPhase)
 	ENTER[to]()
 end
 
--- On to the step the server says is next; with none left, the lobby is theirs.
+-- On to the step the server says is next; with none left, the day's reward if it waits, and then the lobby is theirs.
 local function advance()
 	if step == ESteps.Weapon then
 		go("Weapons")
 	elseif step == ESteps.Ability then
 		go("Character")
+	elseif DailyRewardsController.IsClaimable() then
+		go("Daily")
 	else
 		go("Free")
 	end
@@ -451,23 +491,73 @@ ENTER = {
 			From = ability.Damage :: number,
 			To = AbilitiesCore.AtLevel(ability, 2).Damage :: number,
 		}, Translate.Mark("A bigger pop. They'll hate it."), LobbyController.CloseClasses)
+		-- Built while they look, for no wait after it.
+		if DailyRewardsController.IsClaimable() then DailyController.Prepare() end
+	end,
+	-- Opened once it is built (CHECKS).
+	Daily = function()
+		claimsBefore = DailyRewardsController.ClaimsShown()
+		isDailyUp, dailySince = false, UiClock.Now()
+		-- The Gems counter, for its Gems to land in.
+		show("Top")
+	end,
+	Tomorrow = function()
+		say(Translate.Mark("Big prize tomorrow, Commander. Don't miss it!"), "Wink", dailySpot)
+		after(Tune.TOMORROW_LIT, function()
+			local card = drawn(DAILY, dayCard(DailyRewardsController.Day() + 1), true)
+			if not card or not spotlight then return end
+			if line then spotlight.SetLineFrom(line.Face()) end
+			-- Looked at, never pressed.
+			spotlight.Focus(card, Palette.Gold, {
+				Word = Translate.Mark("DON'T MISS TOMORROW"),
+				IsAbove = true,
+				IsNote = true,
+			}, nil, Tune.DAILY_DIM)
+			uiSounds.Play("Stamp")
+		end)
+		after(Tune.TOMORROW, function()
+			if spotlight then spotlight.Leave() end
+			if line then line.Leave() end
+			DailyController.Close()
+		end)
+		after(Tune.TOMORROW + Tune.PAGE_GONE, function()
+			go("Free")
+		end)
 	end,
 	Free = function()
 		say(Translate.Mark("You're ready, Commander. Drop in alone, or bring friends!"), "Glad", hudSpot)
 		slam("PLAY", Tune.SLAB, true)
-		-- Pointed at, never lit: when they go is theirs to say.
-		after(Tune.SLAB + Tune.SLAB_LIT, function()
+		-- Lit for a moment and no more, as the gift's button is: when they go is theirs to say.
+		local litFrom = Tune.SLAB + Tune.SLAB_LIT
+		after(litFrom, function()
+			isPlayLit = true
 			local button = drawn(HUD, "PLAY")
-			if button then arrow = Arrow.Over(Tune.ARROW_ORDER, button, Palette.Pink) end
+			if not button or not spotlight or not shield then return end
+			lobbyGuide.Allow("Play")
+			shield.SetHole(button)
+			if line then spotlight.SetLineFrom(line.Face()) end
+			spotlight.Focus(button, Palette.Pink, {
+				Word = Translate.Mark("DROP IN"),
+				IsAbove = true,
+				PadKey = function(): Enum.KeyCode?
+					return Enum.KeyCode.ButtonY
+				end,
+			}, nil, Tune.GIFT_DIM)
 		end)
-		after(Tune.SLAB + Tune.OPENS, function()
+		after(litFrom + Tune.PLAY_HOLD, function()
 			tellSeen(ESeen.Freed)
+			if spotlight then spotlight.Leave() end
 			if shield then shield.Lift() end
 			lobbyGuide.End(UiClock.Now())
 			lobbyGuide.SetFarewell(true)
 			LobbyController.Stir(2)
+			local button = drawn(HUD, "PLAY")
+			if button then arrow = Arrow.Over(Tune.ARROW_ORDER, button, Palette.Pink) end
 		end)
-		after(Tune.SLAB + Tune.OPENS + Tune.FAREWELL, finish)
+		after(litFrom + Tune.PLAY_HOLD + Tune.FAREWELL, function()
+			if line then line.Leave() end
+			lobbyGuide.SetFarewell(false)
+		end)
 	end,
 }
 
@@ -489,9 +579,44 @@ local CHECKS: { [TPhase]: (now: number) -> () } = {
 		landsAt = landsAt or now + LevelStars.FLIGHT_SECONDS
 		if now >= (landsAt :: number) then go("Raised") end
 	end,
-	-- Off to something already: the line does not stay over it.
+	Daily = function(now: number)
+		-- Never a player kept from the lobby for it.
+		local isLost = now - dailySince >= Tune.LOST
+		if not isDailyUp then
+			if isLost then
+				go("Free")
+				return
+			end
+			if not DailyController.Prepare() then return end
+			isDailyUp = true
+			DailyController.Open(1)
+			say(Translate.Mark("One more thing, Commander..."), "Glad", dailySpot)
+			after(Tune.DAY_LIT, function()
+				light({
+					Gui = DAILY,
+					Name = dayCard(DailyRewardsController.Day()),
+					IsInside = true,
+					Press = "Claim",
+					Color = Palette.Green,
+					Word = Translate.Mark("CLAIM TODAY'S REWARD"),
+					PadKey = Enum.KeyCode.ButtonA,
+				})
+			end)
+			return
+		end
+		if DailyRewardsController.IsClaimable() then
+			dailySince = now
+			return
+		end
+		-- Claimed: its Gems are flying.
+		wanted = nil
+		if isLost or DailyRewardsController.ClaimsShown() > claimsBefore then go("Tomorrow") end
+	end,
+	-- Off to something already: nothing of it stays over that.
 	Free = function()
-		if not lobbyGuide.IsOn() and (state.IsCovered() or state.CurrentPad() ~= 0) then finish() end
+		if not isPlayLit or not (state.IsCovered() or state.CurrentPad() ~= 0) then return end
+		tellSeen(ESeen.Freed)
+		finish()
 	end,
 }
 
@@ -499,10 +624,11 @@ local CHECKS: { [TPhase]: (now: number) -> () } = {
 -- step goes as the server gives it, ahead of its Gems.
 local function isEnding(): boolean
 	if phase == "Gun" or phase == "Ability" then return pressedAt ~= nil end
-	return phase == "Armed" or phase == "Raised" or phase == "Free"
+	return phase ~= nil and phase ~= "Weapons" and phase ~= "Character"
 end
 
 local function begin()
+	isPlayLit = false
 	lobbyGuide.Begin()
 	line = Line.New(Tune.LINE_ORDER)
 	spotlight = Spotlight.New(Tune.SPOTLIGHT_ORDER)
@@ -599,6 +725,10 @@ local function play(now: number)
 	if lostAt and now - lostAt >= Tune.LOST then
 		warn(`[LobbyTutorialController] nothing to press in {phase}: let go`)
 		step = ESteps.None
+		if phase == "Daily" then
+			DailyController.Close()
+			go("Free")
+		end
 	end
 end
 
@@ -663,8 +793,10 @@ ServerNetworkLobby.TutorialStep.On(function(next: number)
 	LobbyEnteringController.LeadTo(if step == ESteps.Weapon then LobbyTutorialCore.GUN else nil)
 	if step ~= ESteps.None then LoadingGate.OnLifted(tellLifted) end
 	if step == ESteps.None or stepping then return end
-	-- Before the HUD slides in: nothing of it is seen to come and go.
+	-- Before the HUD slides in: nothing of it is seen to come and go. Come later than that, it finds the day's rewards
+	-- opened by themselves: they are his to open.
 	begin()
+	DailyController.Close()
 	stepping = RunService.Heartbeat:Connect(frameLabel("LobbyTutorialController", update))
 end)
 

@@ -155,7 +155,7 @@ local function card(state: TState): Frame
 			end,
 		}),
 		ring(state),
-		Components.Panel({ Brackets = true }, {
+		Components.Panel({ Brackets = true, HasInsetLine = false }, {
 			Name = "Panel",
 			Size = UDim2.fromScale(1, 1),
 			ZIndex = 1,

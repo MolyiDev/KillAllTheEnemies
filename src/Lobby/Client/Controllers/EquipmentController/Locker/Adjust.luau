@@ -65,15 +65,17 @@ local function row(
 	end)
 	local resetAt = source(-math.huge)
 	local slider = {
+		Min = 0,
+		Max = 100,
 		Value = value,
 		IsDragging = source(false),
 	}
 	local sliderActions = {
-		DragVolume = function(_, dragged: number)
+		DragSlider = function(_, dragged: number)
 			slider.IsDragging(true)
 			actions.SetAdjust(index, dragged, false)
 		end,
-		ReleaseVolume = function()
+		ReleaseSlider = function()
 			slider.IsDragging(false)
 			actions.SetAdjust(index, value(), true)
 		end,

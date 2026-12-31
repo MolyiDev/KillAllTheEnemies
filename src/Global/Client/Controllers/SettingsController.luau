@@ -1,7 +1,7 @@
 -- The player's settings on this client, in both places: the values the settings screen shows (UI/SettingsUI), what
--- each one does here (the sound buses, the camera's shake, the damage numbers, the debug readout), the key bindings
--- (KeybindsCore: the rows show the list of the device in hand, and a slot pressed waits for the key to put in it),
--- and the screen's opening and shutting.
+-- each one does here (the sound buses, the camera's field of view and shake, the damage numbers, the debug readout),
+-- the key bindings (KeybindsCore: the rows show the list of the device in hand, and a slot pressed waits for the key to
+-- put in it), and the screen's opening and shutting.
 -- A change is applied at once and sent to SettingsService to be saved; the saved values arrive once the profile loads.
 -- MEGA DEBUG alone is neither sent nor saved: staff only, it costs frames, so it ends with the session.
 local GuiService = game:GetService("GuiService")
@@ -61,8 +61,8 @@ local Tune = table.freeze({
 	RESET_STAGGER = 0.05,
 	-- The menu sounds slider is heard as it moves: one click each time it crosses this many percent.
 	TICK_PERCENT = 10,
-	-- The pad's left or right on a slider's row moves it this many percent, again after a beat while held and then
-	-- steadily (GamepadController.HeldDirection).
+	-- The pad's left or right on a slider's row moves it this many percent (or degrees), again after a beat while held
+	-- and then steadily (GamepadController.HeldDirection).
 	PAD_STEP = 5,
 	PAD_REPEAT_DELAY = 0.35,
 	PAD_REPEAT_EVERY = 0.06,
@@ -136,13 +136,17 @@ for id, names in BUSES do
 	busesById[id] = groups
 end
 
-local function volumeRow(id: number, text: string): Types.TVolumeRow
-	local default = SettingsCore.Volumes[id].Default
+local function sliderRow(id: number, section: number, text: string, description: string?): Types.TSliderRow
+	local setting = SettingsCore.Sliders[id]
 	return {
 		Id = id,
+		Section = section,
 		Label = text,
-		Default = default,
-		Value = source(default),
+		Description = description,
+		Default = setting.Default,
+		Min = setting.Min,
+		Max = setting.Max,
+		Value = source(setting.Default),
 		IsDragging = source(false),
 		ResetAt = source(-math.huge),
 	}
@@ -248,10 +252,11 @@ local state: Types.TSettingsState = {
 	ToggledAt = source(-math.huge),
 	IsConfirmOpen = source(false),
 	ConfirmToggledAt = source(-math.huge),
-	Volumes = {
-		volumeRow(ESettings.MusicVolume, "MUSIC"),
-		volumeRow(ESettings.SoundEffectsVolume, "SOUND EFFECTS"),
-		volumeRow(ESettings.MenuSoundsVolume, "MENU SOUNDS"),
+	Sliders = {
+		sliderRow(ESettings.MusicVolume, 1, "MUSIC"),
+		sliderRow(ESettings.SoundEffectsVolume, 1, "SOUND EFFECTS"),
+		sliderRow(ESettings.MenuSoundsVolume, 1, "MENU SOUNDS"),
+		sliderRow(ESettings.FieldOfView, 2, "FIELD OF VIEW", "Higher shows more around you"),
 	},
 	Toggles = toggleRows(),
 	Keybinds = keybindRows(),
@@ -272,11 +277,11 @@ for _, row in state.Keybinds do
 	keybindRowOf[row.Action] = row
 end
 -- The value each slider had when the hand took its knob.
-local draggedFrom: { [Types.TVolumeRow]: number } = {}
+local draggedFrom: { [Types.TSliderRow]: number } = {}
 -- The pad's left (-1) or right (1) held on a row, when it next steps, and the slider it holds.
 local nudgeDirection = 0
 local nudgeAt = 0
-local nudged: Types.TVolumeRow? = nil
+local nudged: Types.TSliderRow? = nil
 -- The slot waiting for a key: its row, the slot, the list it is for, and when it began (os.clock). Nil while none is.
 type TListen = { Row: Types.TKeybindRow, Slot: number, Platform: number, StartedAt: number }
 local listening: TListen? = nil
@@ -341,7 +346,11 @@ function SettingsController.Close()
 	stamp(state.ToggledAt, UiClock.Now())
 end
 
-local function applyVolume(row: Types.TVolumeRow)
+local function applySlider(row: Types.TSliderRow)
+	if row.Id == ESettings.FieldOfView then
+		CameraController.SetBaseFov(row.Value())
+		return
+	end
 	local share = row.Value() / SettingsCore.MAX_VOLUME
 	for _, group in busesById[row.Id] do
 		group.Volume = busLevels[group] * share
@@ -372,10 +381,10 @@ local function markSaved(now: number)
 	stamp(state.SavedAt, now)
 end
 
-local function setVolume(row: Types.TVolumeRow, percent: number)
-	row.Value(percent)
-	applyVolume(row)
-	ClientNetworkSettings.SetVolume.Fire(row.Id, percent)
+local function setSlider(row: Types.TSliderRow, value: number)
+	row.Value(value)
+	applySlider(row)
+	ClientNetworkSettings.SetSlider.Fire(row.Id, value)
 end
 
 -- Whether a switch is kept in the profile (every one but the staff's).
@@ -416,28 +425,28 @@ end
 
 local actions: Types.TActions = {
 	Close = SettingsController.Close,
-	DragVolume = function(row: Types.TVolumeRow, percent: number)
+	DragSlider = function(row: Types.TSliderRow, value: number)
 		local before = row.Value()
 		if not row.IsDragging() then
 			row.IsDragging(true)
 			draggedFrom[row] = before
 		end
-		if percent == before then return end
-		row.Value(percent)
-		applyVolume(row)
+		if value == before then return end
+		row.Value(value)
+		applySlider(row)
 		if row.Id ~= ESettings.MenuSoundsVolume then return end
-		if percent // Tune.TICK_PERCENT ~= before // Tune.TICK_PERCENT then SoundsCore.PlayClick() end
+		if value // Tune.TICK_PERCENT ~= before // Tune.TICK_PERCENT then SoundsCore.PlayClick() end
 	end,
-	ReleaseVolume = function(row: Types.TVolumeRow)
+	ReleaseSlider = function(row: Types.TSliderRow)
 		row.IsDragging(false)
 		-- A knob put back where it was picked up changed nothing.
 		if row.Value() == draggedFrom[row] then return end
-		ClientNetworkSettings.SetVolume.Fire(row.Id, row.Value())
+		ClientNetworkSettings.SetSlider.Fire(row.Id, row.Value())
 		markSaved(UiClock.Now())
 	end,
-	ResetVolume = function(row: Types.TVolumeRow)
+	ResetSlider = function(row: Types.TSliderRow)
 		local now = UiClock.Now()
-		setVolume(row, row.Default)
+		setSlider(row, row.Default)
 		stamp(row.ResetAt, now)
 		markSaved(now)
 	end,
@@ -498,10 +507,10 @@ local actions: Types.TActions = {
 	ConfirmResetAll = function()
 		local now = UiClock.Now()
 		local at = now
-		for _, row in state.Volumes do
+		for _, row in state.Sliders do
 			if row.Value() == row.Default then continue end
 			row.Value(row.Default)
-			applyVolume(row)
+			applySlider(row)
 			stamp(row.ResetAt, at)
 			at += Tune.RESET_STAGGER
 		end
@@ -534,12 +543,12 @@ local function isTakingKey(): boolean
 end
 
 -- The row the pad's selection is on: a slider's, a switch's or a keybind's.
-local function pickedRow(): (Types.TVolumeRow?, Types.TToggleRow?, Types.TKeybindRow?)
+local function pickedRow(): (Types.TSliderRow?, Types.TToggleRow?, Types.TKeybindRow?)
 	local index = state.PickedRow()
-	local volumes, toggles = #state.Volumes, #state.Toggles
-	if index <= volumes then return state.Volumes[index], nil, nil end
-	if index <= volumes + toggles then return nil, state.Toggles[index - volumes], nil end
-	return nil, nil, state.Keybinds[index - volumes - toggles]
+	local sliders, toggles = #state.Sliders, #state.Toggles
+	if index <= sliders then return state.Sliders[index], nil, nil end
+	if index <= sliders + toggles then return nil, state.Toggles[index - sliders], nil end
+	return nil, nil, state.Keybinds[index - sliders - toggles]
 end
 
 -- The slider the pad held is let go: saved once, not at every step.
@@ -547,13 +556,13 @@ local function releaseNudge()
 	nudgeDirection = 0
 	local row = nudged
 	nudged = nil
-	if row then actions.ReleaseVolume(row) end
+	if row then actions.ReleaseSlider(row) end
 end
 
 -- The pad's left and right on the picked row: a slider moves a step, a switch goes off to the left and on to the right,
 -- a keybind's row picks its first slot to the left and its second to the right.
 local function nudge(direction: number)
-	local volume, toggle, keybind = pickedRow()
+	local slider, toggle, keybind = pickedRow()
 	if keybind then
 		local slot = if direction > 0 then KeybindsCore.SLOT_ALT else KeybindsCore.SLOT_PRIMARY
 		if state.PickedSlot() == slot then return end
@@ -561,10 +570,11 @@ local function nudge(direction: number)
 		state.PickedSlot(slot)
 		return
 	end
-	if volume then
-		if nudged ~= volume then releaseNudge() end
-		nudged = volume
-		actions.DragVolume(volume, math.clamp(volume.Value() + direction * Tune.PAD_STEP, 0, SettingsCore.MAX_VOLUME))
+	if slider then
+		if nudged ~= slider then releaseNudge() end
+		nudged = slider
+		local value = slider.Value() + direction * Tune.PAD_STEP
+		actions.DragSlider(slider, math.clamp(value, slider.Min, slider.Max))
 		return
 	end
 	if not toggle or toggle.IsOn() == (direction > 0) then return end
@@ -590,13 +600,13 @@ end
 -- The picked row sent home (the pad's Y, its reset button's work).
 local function resetPicked()
 	if isTakingKey() then return end
-	local volume, toggle, keybind = pickedRow()
+	local slider, toggle, keybind = pickedRow()
 	if keybind and not keybind.IsDefault() then
 		SoundsCore.PlayClick()
 		actions.ResetKeybind(keybind)
-	elseif volume and volume.Value() ~= volume.Default then
+	elseif slider and slider.Value() ~= slider.Default then
 		SoundsCore.PlayClick()
-		actions.ResetVolume(volume)
+		actions.ResetSlider(slider)
 	elseif toggle and toggle.IsOn() ~= toggle.Default then
 		SoundsCore.PlayClick()
 		actions.ResetToggle(toggle)
@@ -805,6 +815,7 @@ ServerNetworkSettings.Sync.On(
 		music: number,
 		effects: number,
 		menu: number,
+		fieldOfView: number,
 		isShakeReduced: boolean,
 		isDragFire: boolean,
 		shouldShowDamage: boolean,
@@ -812,7 +823,12 @@ ServerNetworkSettings.Sync.On(
 		shouldShowHeadTags: boolean,
 		shouldShowRewardFlights: boolean
 	)
-		local volumes = { music, effects, menu }
+		local sliders = {
+			[ESettings.MusicVolume] = music,
+			[ESettings.SoundEffectsVolume] = effects,
+			[ESettings.MenuSoundsVolume] = menu,
+			[ESettings.FieldOfView] = fieldOfView,
+		}
 		local toggles = {
 			[ESettings.IsCameraShakeReduced] = isShakeReduced,
 			[ESettings.IsDragFireToAim] = isDragFire,
@@ -822,10 +838,10 @@ ServerNetworkSettings.Sync.On(
 			[ESettings.ShouldShowRewardFlights] = shouldShowRewardFlights,
 		}
 		vide.batch(function()
-			for index, row in state.Volumes do
+			for _, row in state.Sliders do
 				if row.IsDragging() then continue end
-				row.Value(volumes[index])
-				applyVolume(row)
+				row.Value(sliders[row.Id])
+				applySlider(row)
 			end
 			for _, row in state.Toggles do
 				-- The staff row is in no save.

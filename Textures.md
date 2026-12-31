@@ -724,6 +724,14 @@ totem's `Picture` on a mask that rides its front. Round 1, not shown in the game
   `#33252a #261b21 #1a1318 #110c11 #0a070a`; the mask is the meteor's rock, the heart its fire, the eyes the upgrade
   pod's lamp, the fangs the totem's ivory.
 
+### A crystal alight has no lines on it (the giants' prisms, 2026-12-29, in the films the user approved, not in the game)
+
+The user, of the crystals the Molten Giant's light goes round: "What with those lines on the crystal like 'broken', those don't really go with our style". They had gold zigzag bands and flat stripes.
+
+- **Clean facets, a tone each, one lit edge**, as "A cut gem" above. Alight = the whole crystal brighter from inside; never cracks, bands or stripes drawn on it.
+- What stands beside it in the same scene is the judge: the map's own crystals and the Crystal T-Rex's thrown ones, in one frame with the new one.
+- The new prism and its maps: `Assets/effects/core/style/shattered/prism/`; the audit of the four giants' pictures: `style/shattered/audit/`.
+
 ### A great stone alight, conduits that run on from piece to piece, olive and brass on a gun (the Crystal Siege, 2026-12-11)
 
 `Assets/models/Events/CrystalSiege/siege_paint.py` (Models.md section 88): the Gem
@@ -1985,6 +1993,13 @@ by side). The screen is 1.0 x 0.625 studs on a model painted at 8 a stud.
   the flat that meets the light. The liquid is the only thing alight.
 - **Metal** is hard clean bands along its length, near-white beside dark; blotches make it wood.
 - **A picture of a dark model is lit brighter, never repainted** (`Relics/icons.py`: least light 0.8, sun 0.24): at 0.62 the beetle, the bat and the mosquito were mud at 64 px.
+
+### Hide with scales, leather with light in it, and a baby's skin (the Dragon and the Slime, 2026-12-31: Models.md 146 and 147)
+
+- **Scales**: a dark root, one field, a lit foot; rows round the limb, about 11 pixels wide on the body and 8 toward a face, a third of them dropped to plain skin in groups. Never dark marks for their own sake.
+- **Leather**: the wall wine, a dark hem beside every finger, light in the middle of a field only (tones 3 to 0), a step stronger from below; each field laid along its own finger.
+- **Fire under plates**: a V down both sides of pale plates, white in its middle, orange at its rim. A fire line under every plate was wasp stripes.
+- **Jelly**: mint crown, sky, wall, foot, one mint line at the hem, one long white shine with a dot. The ramp's own cyan and mint burn to plain cyan and white in the game's light: `slime_look.TONES` are a step darker.
 
 ## 5. Measuring a model (the scripts that produced this)
 

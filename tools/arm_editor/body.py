@@ -7,6 +7,7 @@ import game
 PITCHES = [0, 40, -35]
 # What is not in third person, and why
 LEFT_OUT = {
+    "Swing": "the plain melee weapons are held and swung by keys of their own (Client/Utils/meleeKinds), not by a hold set here",
     "Whip": "its lash is a skin bent by bones every frame, which this page cannot draw",
     "Rock": "its rock is built out of pieces by its own effects, which are kept quiet here",
 }

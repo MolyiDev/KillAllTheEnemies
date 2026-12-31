@@ -14,11 +14,13 @@ local Workspace = game:GetService("Workspace")
 local brokenFloor = require(script.Parent.brokenFloor)
 local builtAhead = require(script.Parent.builtAhead)
 local burstLayers = require(script.Parent.burstLayers)
+local floorMap = require(script.Parent.floorMap)
 local floorWarning = require(script.Parent.floorWarning)
 local fxBudget = require(script.Parent.fxBudget)
 local fxLater = require(script.Parent.fxLater)
 local fxPaint = require(script.Parent.fxPaint)
 local kitLayers = require(script.Parent.kitLayers)
+local motorParts = require(script.Parent.motorParts)
 local paintedShapes = require(script.Parent.paintedShapes)
 local thrownPieces = require(script.Parent.thrownPieces)
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
@@ -44,6 +46,20 @@ lichFx.NIGHT = Color3.fromRGB(44, 18, 98)
 lichFx.SOUL_PALE = Color3.fromRGB(216, 238, 255)
 lichFx.SOUL = Color3.fromRGB(132, 190, 255)
 lichFx.BONE = Color3.fromRGB(232, 220, 190)
+
+-- What one Corpse Lance takes past the floor and bricks every blow of it does, counted in the bench (performance/bench/LOOP.md,
+-- 2026-12-30): made by the cast itself they were 190 pieces in the second it lands.
+local SHAPES_AHEAD: { [string]: number } = table.freeze({
+	VioletSpike5 = 36,
+	VioletSpike4 = 8,
+	SoulSpike5 = 20,
+	SoulSpike4 = 6,
+	BoneSpike2 = 6,
+	BoneSpike3 = 3,
+	BoneSpike4 = 3,
+	BoneSpike5 = 3,
+})
+local SLABS_AHEAD: { [string]: number } = table.freeze({ Chunk01 = 80, Chunk03 = 12, Chunk04 = 10, Chunk05 = 10 })
 
 local Tune = table.freeze({
 	-- A blow's burst (the `Slam` template, drawn SLAM_DRAWN studs out at a size of 1), thrown at the nearest of SIZES
@@ -354,10 +370,9 @@ end
 function lichFx.Floor(at: Vector3): (Vector3, Color3)
 	local flat = drawnIn.Floor
 	if flat then return Vector3.new(at.X, flat, at.Z), drawnIn.FloorColor end
-	local result = sightCast(at + UP * Tune.FLOOR_LOOK_UP, -UP * (Tune.FLOOR_LOOK_UP + Tune.FLOOR_SEARCH), floorParams)
-	if not result then return at, Tune.FLOOR_COLOR end
-	local hit = result.Instance
-	return result.Position, if hit:IsA("BasePart") then hit.Color else Tune.FLOOR_COLOR
+	local floor, _, part =
+		floorMap.Under(at + UP * Tune.FLOOR_LOOK_UP, Tune.FLOOR_LOOK_UP + Tune.FLOOR_SEARCH, floorParams)
+	return floor or at, if part then part.Color else Tune.FLOOR_COLOR
 end
 
 -- The first visible part along `direction` from `origin`, among what Floor stands on, and how far it is (nil and the
@@ -434,9 +449,17 @@ local function throwOut(
 	end
 end
 
+-- One more of what a Corpse Lance takes built, true once it all stands ready.
+local function buildShapes(): boolean
+	local spikes = motorParts.WantsOf(lichFx.Template("Shapes"), SHAPES_AHEAD)
+	local chunks = motorParts.WantsOf(lichFx.Template("Rubble"), SLABS_AHEAD)
+	if not spikes or not chunks then return false end
+	return motorParts.WarmSet(shapes.Parts, spikes, 1) and motorParts.WarmSet(slabs.Parts, chunks, 1)
+end
+
 builtAhead.Add("LichFx", slabs, bricks, function()
 	return partsOf("Rubble", rubble), partsOf("Debris", debris)
-end)
+end, buildShapes)
 
 -- `count` of the floor's bricks thrown out of `at` (on the floor): all round it, or within `fanDeg` either side of
 -- the flat unit `way`.

@@ -28,6 +28,7 @@ local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
 local AbilityController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.AbilityController)
 local Bodies = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.AbilityController.Bodies)
 local Steer = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.AbilityController.Steer)
+local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
 local CharacterController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CharacterController)
 local EquipmentTricksController =
 	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.EquipmentTricksController)
@@ -51,6 +52,8 @@ local laserFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.las
 local lightningFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.lightningFx)
 local warmAssets = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.warmAssets)
 local launches = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.launches)
+local SpecialMeleeController =
+	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.SpecialMeleeController)
 local targetHits = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.targetHits)
 local CharacterCore = require(ReplicatedStorage.GlobalShared.Core.CharacterCore)
 local DebuffsCore = require(ReplicatedStorage.GlobalShared.Core.DebuffsCore)
@@ -81,8 +84,6 @@ local LocalPlayer = Players.LocalPlayer
 local source = vide.source
 
 local TAU = math.pi * 2
--- The engine's field of view, which nothing in the lobby changes but the focus's push in (frame).
-local BASE_FOV = 70
 local V3_YAXIS = Vector3.yAxis
 local FLAT_XZ = Vector3.new(1, 0, 1)
 -- Called per dummy every frame, so hoisted out of its module.
@@ -220,7 +221,7 @@ local nextUnseenAt = 0
 local lastFrameAt = os.clock()
 local nextGatherAt = 0
 -- The last FieldOfView written (frame); nil while another holds the camera, so it is written again once given back.
-local fovWritten: number? = BASE_FOV
+local fovWritten: number? = nil
 local selfRoot: BasePart? = nil
 local selfHumanoid: Humanoid? = nil
 -- The pace an ability runs the body at (Steer.Pace) as last laid on its walk.
@@ -727,8 +728,9 @@ local function frame()
 
 	-- The view pushes in while the aim is held and on each heavy shot (WeaponController's focus and ShotFov), and out on
 	-- a punch (fovPunch: an ability, the disco's every bar). Only on the player's own camera: written over a screen's
-	-- room or a scene, which hold it Scriptable at a FOV of their own, a punch threw the view out to 70 and back.
-	local fov = BASE_FOV + fovPunch.Step(dt) - WeaponController.FocusFov() - WeaponController.ShotFov()
+	-- room or a scene, which hold it Scriptable at a FOV of their own, a punch threw the view out to the player's and
+	-- back.
+	local fov = CameraController.BaseFov + fovPunch.Step(dt) - WeaponController.FocusFov() - WeaponController.ShotFov()
 	if camera.CameraType ~= Enum.CameraType.Custom then
 		fovWritten = nil
 	elseif fov ~= fovWritten then
@@ -775,6 +777,16 @@ local function bodyCFrame(index: number): CFrame?
 	return EnemyWorld:get(body.Entity, Components.CFrame)
 end
 
+local function bodiesNear(center: Vector3, radius: number): { number }
+	local found = {}
+	for index in bodies do
+		local cframe = bodyCFrame(index)
+		local away = if cframe then (cframe.Position - center) * Vector3.new(1, 0, 1) else nil
+		if away and away.Magnitude <= radius then table.insert(found, index) end
+	end
+	return found
+end
+
 local function bodyShape(index: number): (vector?, boolean)
 	local body = bodies[index]
 	return if body then body.Dummy.Aim else nil, false
@@ -797,6 +809,14 @@ local function bodyDown(index: number, body: TBody, at: Vector3)
 end
 
 -- ============================== Wiring ==============================
+
+-- Where a dummy's chest is, for what a special melee weapon leaves on it (a katana's marks); nil while it is down.
+SpecialMeleeController.ChestOf = function(index: number): Vector3?
+	local body = bodies[index]
+	if not body or body.IsKilled then return nil end
+	local feet = EnemyWorld:get(body.Entity, Components.CFrame) or body.Dummy.Home
+	return feet.Position + V3_YAXIS * body.Dummy.Aim.x
+end
 
 -- Every blow on a dummy, anybody's: what an enemy shows of it, and the crosshair's and the numbers' share.
 ServerNetworkRange.Hit.On(function(index: number, attackerId: number, damage: number, outcome: number, isCrit: boolean)
@@ -847,10 +867,12 @@ ServerNetworkRange.Hit.On(function(index: number, attackerId: number, damage: nu
 	end
 
 	-- A dummy the Spatula batted flies whole, however hard the blow was; an overkill bursts and leaves no body.
-	local launch = launches.Take(feet.Position)
+	launches.KillDamage = damage
+	local thrown, breaks = launches.AskOf(attackerId, feet.Position)
+	local launch = launches.Take(feet.Position) or (if breaks then nil else thrown)
 	-- One killed frozen through comes apart in ice, however light the blow (freezeFx).
 	local isShattered = not launch and freezeFx.IsFrozen(index, TimeCore.EnemyClock)
-	local isOverkill = (outcome == 2 or isShattered) and not launch
+	local isOverkill = (outcome == 2 or isShattered or breaks == true) and not launch
 	local made = body.Kit
 	local rig = body.Rig
 	bodyDown(index, body, feet.Position)
@@ -992,6 +1014,7 @@ end
 RangeController.OnStart = function()
 	EquipmentTricksController.SetBodyTaker(takeBody)
 	EquipmentTricksController.SetBodyFinder(bodyCFrame)
+	EquipmentTricksController.SetBodiesNear(bodiesNear)
 	-- The class's abilities are cast in the range for free, each back a moment after it is done (the server's word).
 	AbilityController.SetField({
 		CanCast = function(): boolean

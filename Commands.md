@@ -93,7 +93,7 @@ leaderboards; anything that helps their run takes them off. Yours comes off eith
 | `emote luck <super\|mega>` | Your next dap comes out as that one |
 | `emote dap <super\|mega\|plain>` | A copy of you runs in and daps you now, with nobody else needed: in a match its slow motion, its blast and what it does to a boss are a real one's |
 | `gear slot [who]` | Open the next slot to save an outfit in, for good |
-| `trick <roar\|shield\|stomp\|impale\|jar\|trophy\|goober\|crystals\|hatch>` | Set off a worn piece's trick |
+| `trick <roar\|shield\|stomp\|impale\|jar\|trophy\|goober\|crystals\|hatch\|horn>` | Set off a worn piece's trick |
 | `plus on\|off\|reset` | Count as a Roblox Plus member or not |
 | `premium on\|off\|reset` | Count as Premium or not (AFK Gems) |
 | `trial on\|off\|reset` | Count as on Roblox's own free trial of COLORS for this session, or not |
@@ -206,7 +206,7 @@ leaderboards; anything that helps their run takes them off. Yours comes off eith
 | `levels reset` | Unclaim every level reward |
 | `box <action> [count] [box]` | A cosmetic box with no screen, by the real rules, kept from players or not: `open` up to 10 and read what came out, `snacks` gives BOX SNACKS as a free prize does, `show` its counts, `clear` starts it over (its counts, the snacks, everything it gives) |
 | `comeback <days> [day]` | Come back as after that many days away, on that day of the daily streak: WELCOME BACK opens once nothing covers the lobby (3 days or more; the 14 days between two gifts are forgotten) |
-| `tutorial on` / `tutorial off` / `tutorial run` / `tutorial results` (the Lobby's) | Play the tutorial's lobby part again, a made-up tutorial's results first, then from its first gift: your Revolver and your Decoy's levels go back to a new player's, everything else is kept / end it / all of it as a new player has it: sent to its run at once, then back here for the gifts / only a made-up tutorial's results, with the squad's photo to share, nothing of yours changed (the admin panel's TUTORIAL, ONLY ITS RESULTS, on a phone). The run itself is the Game place's `tutorial` |
+| `tutorial on` / `tutorial off` / `tutorial run` / `tutorial results` (the Lobby's) | Play the tutorial's lobby part again, a made-up tutorial's results first, then from its first gift: your Revolver, your Decoy's levels and your daily rewards go back to a new player's, everything else is kept / end it / all of it as a new player has it: sent to its run at once, then back here for the gifts / only a made-up tutorial's results, with the squad's photo to share, nothing of yours changed (the admin panel's TUTORIAL, ONLY ITS RESULTS, on a phone). The run itself is the Game place's `tutorial` |
 | `titles give <title\|all> [who]` | Own a title without its goal (its name without spaces: `armyofone`) |
 | `titles new` / `titles clear` | Make every owned title NEW and its toast due again (it plays next visit) / take back every title given, seen and worn |
 | `index discover\|forget <name\|enemies\|potions\|events\|relics\|passives\|all> [who]` | Discover or forget index entries (an event: met; a relic or a passive: found once) |

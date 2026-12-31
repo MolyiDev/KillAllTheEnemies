@@ -28,6 +28,8 @@ local boosts: { [Player]: { [TData.TPassive]: number } } = {}
 local relics: { [Player]: { [TData.TPassive]: number } } = {}
 -- What the console added to each player's passives, by name.
 local console: { [Player]: { [TData.TPassive]: number } } = {}
+-- What a trick of the local player's piece adds to their passives for now, by name (the War Horn's rally): never one that shapes a weapon.
+local tricks: { [TData.TPassive]: number } = {}
 -- Each player's weapons with their passives laid on, by the plain record: forgotten when what they wear or what
 -- boosts them changes.
 local shaped: { [Player]: { [TData.TGun]: TData.TGun } } = {}
@@ -67,6 +69,11 @@ function wornEquipment.SetConsole(player: Player, name: TData.TPassive, value: n
 	shaped[player] = nil
 end
 
+-- A trick's: `value` more of `name` for the local player while it lasts (0 takes it off), as the server's passives.SetTrick.
+function wornEquipment.SetTrick(name: TData.TPassive, value: number)
+	tricks[name] = if value == 0 then nil else value
+end
+
 -- What an ultimate adds to `player`'s passives while it lasts, by name; nil once it is over. Their weapons are shaped
 -- again from the next shot.
 function wornEquipment.SetBoosts(player: Player, added: { [TData.TPassive]: number }?)
@@ -92,9 +99,9 @@ local function addedStat(player: Player, stat: TData.TPassive): number
 end
 
 -- What the local player's worn pieces add to `stat`, a whole set's own with them (EquipmentCore.StatOfPieces), their
--- relics and the console.
+-- relics, the console and a trick of theirs.
 function wornEquipment.StatOf(stat: TData.TEquipmentStat): number
-	return EquipmentCore.StatOfPieces(piecesOf(LocalPlayer), stat) + addedStat(LocalPlayer, stat)
+	return EquipmentCore.StatOfPieces(piecesOf(LocalPlayer), stat) + addedStat(LocalPlayer, stat) + (tricks[stat] or 0)
 end
 
 -- What `player` wears, drawn or not.

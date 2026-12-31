@@ -42,7 +42,7 @@ paths:
   `Assets/models/GunSources/StarterMinigun/bbrender.py` draws a `.bbmodel` offline, the Blockbench MCP edits the user's
   open tab (`blockbench_load.js`), Models.md 18; **Blockbench turns a mesh about Z first and a cube about X first**
   (compare each mesh's bounds in the tab after the first load, Models.md 59). Guns: `GunSources/BlockyPack/`
-  (Models.md 20-21; **a gun made after a real one: its shape AND proportions from a photo of it, never made taller, flat sides, one small bevel, no part a sliver out of another (`tools/models/seams.py`: 0), every block bevelled, no part ending inside a painted hole (`tools/models/finish.py`: 0), the pack's few colours, the SCAR its example: Models.md 142 and `GunSources/PackRemade/README.md` first**; an invented one: few plain boxes, a taper a mesh, never steps of boxes; grips placed by running the hold code on
+  (Models.md 20-21; **a gun made after a real one: its shape AND proportions from a photo of it, never made taller, its WIDTH the bought gun's (seen in first person), flat sides, one small bevel, no part a sliver out of another (`tools/models/seams.py`: 0), every fitting whole on one flat (`tools/models/seated.py`: nothing under 0), no two bodies biting into each other (`tools/models/overlaps.py`: every line a joint you can name), every block bevelled, no part ending inside a painted hole (`tools/models/finish.py`: 0), the pack's few colours, the SCAR its example: Models.md 142 and `GunSources/PackRemade/README.md` first**; an invented one: few plain boxes, a taper a mesh, never steps of boxes; grips placed by running the hold code on
   a stand-in first, Models.md 23; **`check_winding.py` passes before an upload**: Roblox draws one side of a face, the
   previews both); hand-painted guns on `GunSources/painted/gunkit.py` (Models.md 19). Equipment
   (`Assets/models/Equipment/`, 0.125 studs a pixel; Models.md 22, 36, 37, 41, 62, 73): **the head is round**
@@ -68,6 +68,8 @@ paths:
   its CHARACTER first: `bull.py` lays what fists, feet, chest and head range over beside R6's, before the joints are made good. Then `snaps.py` (no joint's speed changes over 12 degrees from one frame to the next; the user goes through it frame by
   frame), `inside.py` (nothing in anything), and a stride of both bodies in one picture. A leg is solved a whole stride at once and blended as joint angles, never a foot chased a frame at a time.
   **A gun held on the R15 body**: Animations.md 86 (the pose: `hold.py`) and 87 (how it MOVES: `gunlayer.py`, a layer over the player's own run, measured beside people with `motion.py`). A hold is never shown as a still pose alone: standing, firing, running, stopping, sideways.
+  **A boss's clip** (Animations.md 88, the table first): the whole body does what the hands do, one idea a move; a force pushes him ONE way; nothing moves before the blow lands; a hand that
+  travels has a wind-up, a curve and a hit; no hand in a body over 0.5 studs (`inside.py`); what lies on a floor is solved against that floor. A rough of the body alone before any final.
   **A creature's blow**: look the real move up first (Animations.md 35, "Before authoring a creature's blow"). A
   reference animation the user sends is rendered from every side and above first (`tools/reference/render_motion.py`,
   Animations.md 46).

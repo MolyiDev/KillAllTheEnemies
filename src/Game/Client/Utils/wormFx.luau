@@ -23,7 +23,9 @@ local Tune = table.freeze({
 	-- Each layer is taken from these many copies in turn: two worms throwing it in one frame both draw.
 	COPIES = 4,
 	-- Slabs of every trail standing at once, and rocks in the air or lying.
-	MAX_SLABS = 110,
+	MAX_SLABS = 60,
+	-- Of those, built ahead for the ridges (two worms' at once).
+	RIDGE_WARM = 28,
 	MAX_ROCKS = 40,
 	-- Solid pieces are thrown and stood only this near the camera's focus, and never thinner than this share: the ridge is
 	-- how a hunting worm is seen.
@@ -32,6 +34,11 @@ local Tune = table.freeze({
 	-- A step of the ridge breaks the floor unless it is this many studs off the screen: its slabs are gone in a second, and
 	-- each looks for its floor.
 	RIDGE_OFF = 14,
+	-- The ridge is one line of bars laid end to end, each turned this much off the way (degrees), left and right by turns, and
+	-- standing this long: 13 up at most where two rows of slabs were 39 (the user's zigzag, 2026-12-31).
+	RIDGE_TURN = 32,
+	RIDGE_HOLD = 0.8,
+	RIDGE_SIZE = Vector3.new(4.2, 2.8, 2.2),
 	-- A hole opens and shuts in this long.
 	HOLE_RADIUS = 3.5,
 	HOLE_OPENS = 0.08,
@@ -218,24 +225,34 @@ local function throwRocks(at: Vector3, count: number, out: number, up: number, w
 	end
 end
 
--- One step of the ridge over its head at `at`, going `way` (flat unit): the floor split and pushed up to both sides, dust
--- out of the seam, its light in it.
+-- The bar the ridge is made of, in the family's rubble.
+local bar: BasePart? = nil
+local function ridgeBar(): BasePart
+	if bar then return bar end
+	local made = creatureFx.Rubble()[4]:Clone()
+	made.Size = Tune.RIDGE_SIZE
+	bar = made
+	return made
+end
+
+-- One step of the ridge over its head at `at`, going `way` (flat unit): the floor split along a zigzag, dust out of the
+-- seam, its light in it.
 function wormFx.Ridge(at: Vector3, way: Vector3, step: number)
-	local side = Vector3.new(-way.Z, 0, way.X) * (if step % 2 == 0 then 1 else -1)
 	throw(at + UP * 0.3, nil, {
 		{ "Seam", 3 },
 		{ "Grit", 4 },
 		{ "Seep", 2 },
 	})
-	if viewEdges.IsOff(at, Tune.RIDGE_OFF) or not isSolidSeen(at) then return end
+	if viewEdges.IsOff(at, Tune.RIDGE_OFF) or creatureFx.DistanceTo(at) > Tune.SOLID_SEEN then return end
 	-- No slab left to push up: the look for the floor under it was most of what a crowd of trails cost.
 	local pool = slabPool()
 	if #pool.Slabs >= pool.Limit then return end
 	local color, floor = creatureFx.FloorAt(at)
 	if not floor then return end
-	-- The big one on this side, a smaller one leaning on it from the other: a ridge, never a row of teeth.
-	slab(floor + side * 1.1, side, if step % 3 == 0 then 4 else 3, color, 0, 0.45)
-	slab(floor - side * 1 + way * 0.8, -side, if step % 2 == 0 then 2 else 3, color, 0.05, 0.3)
+	local turned = math.rad(if step % 2 == 0 then Tune.RIDGE_TURN else -Tune.RIDGE_TURN)
+	local across = CFrame.fromAxisAngle(UP, turned):VectorToWorldSpace(way):Cross(UP)
+	-- Its studs up and a little to one side: that lays the bar along its own leg of the line.
+	brokenFloor.Push(pool, ridgeBar(), color, floor, floor + UP * 3 + across * 0.7, 0, Tune.RIDGE_HOLD)
 end
 
 -- The rock over it boiling at `at`, `radius` wide, for `seconds`: quicker and higher until it draws its breath, a moment
@@ -285,6 +302,12 @@ function wormFx.Burst(at: Vector3)
 		creatureFx.Burst("Dust", 5, at + UP * 0.3)
 		creatureFx.Burst("Embers", 7, at + UP * 1.5, nil, "Rock")
 	end)
+end
+
+-- A rock it threw breaks on the floor at `at`: what its warning's own landing does not say, that it was a rock.
+function wormFx.RockLands(at: Vector3)
+	creatureFx.Burst("Gravel", 10, at)
+	throwRocks(at, 4, 12, 26)
 end
 
 local function newHolePart(): Part
@@ -433,6 +456,7 @@ function wormFx.Warm(): boolean
 		return false
 	end
 	local rubble = creatureFx.Rubble()
+	if not brokenFloor.Warm(slabPool(), { ridgeBar() }, Tune.RIDGE_WARM, 1) then return false end
 	return brokenFloor.Warm(slabPool(), rubble, Tune.MAX_SLABS, 1)
 		and thrownPieces.Warm(rockPool(), { rubble[1], rubble[2] })
 end

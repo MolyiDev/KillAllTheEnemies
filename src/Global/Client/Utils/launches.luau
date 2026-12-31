@@ -43,8 +43,15 @@ export type TLaunch = {
 	LeftAt: number,
 	Generation: number,
 	IsFlip: boolean,
+	-- Thrown by its own weapon (Thrown), not batted: no chain, no trail.
+	IsThrown: boolean?,
 }
 
+-- A thrown body's fall, studs a second squared (the films' own).
+local THROWN_GRAVITY = 95
+
+type TBurst = { Left: number, Emit: (...any) -> (), With: any }
+local bursts: { TBurst } = {}
 local swings: { TSwing } = {}
 local flying: { TLaunch } = {}
 -- Where a flip's body came down a moment ago: its kills are thrown away from it.
@@ -52,6 +59,17 @@ local landings: { { At: Vector3, Gun: TData.TGun?, Radius: number, Until: number
 
 -- Called for every flight a body starts (with the corpse it is), to draw it. SpatulaController sets it.
 launches.OnFlying = nil :: ((launch: TLaunch, corpse: any) -> ())?
+-- How a body somebody killed leaves, for a weapon that says so (SpecialMeleeController sets it): the throw it takes, and
+-- whether it bursts on the spot (true), never does (false) or as its blow has it (nil), and whether it goes down the
+-- weapon's own mouth with no bricks of its own (true). `damage`: the killing blow's.
+launches.Ask = nil :: ((killerId: number, feet: Vector3, damage: number) -> (TLaunch?, boolean?, boolean?))?
+-- Whether a blow by `attackerId` throws no hit bricks off body `id` now: a weapon that hurts many times a second
+-- (SpecialMeleeController sets it).
+launches.IsQuiet = nil :: ((id: number, attackerId: number) -> boolean)?
+-- How long after a body is broken by its weapon (Ask) its burst comes, set by Ask as it answers.
+launches.BurstDelay = 0
+-- The last kill told of, for whoever drops its body: EnemiesController writes it.
+launches.KillDamage = 0
 
 local function prune(now: number)
 	for index = #swings, 1, -1 do
@@ -170,8 +188,54 @@ function launches.Take(feet: Vector3): TLaunch?
 	return fromSwing(feet, now) or fromFlying(feet, now) or fromLanding(feet, now)
 end
 
+-- A throw of its own from `feet` at `velocity` (studs a second), no swing's: nothing is bowled over by it.
+function launches.Thrown(feet: Vector3, velocity: Vector3): TLaunch
+	local flat = Vector3.new(velocity.X, 0, velocity.Z)
+	return {
+		Swing = nil,
+		Flight = {
+			From = feet,
+			Way = if flat.Magnitude > 1e-3 then flat.Unit else Vector3.zAxis,
+			Speed = flat.Magnitude,
+			Up = velocity.Y,
+			Gravity = THROWN_GRAVITY,
+			Seconds = 2 * math.max(velocity.Y, 0) / THROWN_GRAVITY,
+		},
+		LeftAt = os.clock(),
+		Generation = Tune.GENERATIONS,
+		IsFlip = false,
+		IsThrown = true,
+	}
+end
+
+-- What killed a body with its feet at `feet` does with it (Ask): nil, nil when nobody says.
+function launches.AskOf(killerId: number?, feet: Vector3): (TLaunch?, boolean?, boolean?)
+	local ask = launches.Ask
+	if not ask or not killerId or killerId == 0 then return nil, nil, nil end
+	return ask(killerId, feet, launches.KillDamage)
+end
+
+-- Whether the burst of a body that `breaks` is held back for its weapon's own beat (BurstDelay): `emit` is then called with
+-- the rest once it is due (StepBursts, each frame while a special melee weapon is about).
+function launches.HoldBurst(breaks: boolean?, emit: (...any) -> (), ...: any): boolean
+	if not breaks or launches.BurstDelay <= 0 then return false end
+	table.insert(bursts, { Left = launches.BurstDelay, Emit = emit, With = table.pack(...) })
+	return true
+end
+
+function launches.StepBursts(dt: number)
+	for index = #bursts, 1, -1 do
+		local burst = bursts[index]
+		burst.Left -= dt
+		if burst.Left > 0 then continue end
+		table.remove(bursts, index)
+		burst.Emit(table.unpack(burst.With, 1, burst.With.n))
+	end
+end
+
 -- The corpse thrown on `launch` (EnemiesController's): its chain goes on from it, and it is drawn.
 function launches.Fly(launch: TLaunch, corpse: any)
+	if launch.IsThrown then return end
 	flying[#flying + 1] = launch
 	local onFlying = launches.OnFlying
 	if onFlying then onFlying(launch, corpse) end

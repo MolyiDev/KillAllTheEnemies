@@ -478,14 +478,18 @@ print edge to edge, and FULL PICTURE, the moment whole in its own colours. Nobod
 | 2 | FREE | 900 is struck out in front of them and FREE slams over it; the Gems fly out of GOOBER's own face into the gun; NEW WEAPON, REVOLVER, 30 counted up to 73 damage a second, +142% | "This one's on me." / "Now THAT is a weapon!" |
 | 3 | CHARACTER (slams in) | The classes screen, on the Decoy | "Your Decoy saved you. Let's make it better." |
 | 4 | UPGRADE TO LV 2 | Struck out and paid the same way; LEVEL 2, DECOY, pop damage 100 to 130, +30% | "On me again." / "A bigger pop. They'll hate it." |
-| - | nothing | PLAY slams in, then the rest of the HUD, and the body walks: the lobby is theirs; a little arrow nudges over PLAY while the line is up | "You're ready, Commander. Drop in alone, or bring friends!" |
+| 5 | Day 1's card | The daily rewards open, and today's is claimed there (skipped by who has claimed it already) | "One more thing, Commander..." |
+| - | Day 2's card, not pressed: DON'T MISS TOMORROW over it, no key | The Pump Shotgun waiting tomorrow, for 3 s; then the page goes by itself | "Big prize tomorrow, Commander. Don't miss it!" |
+| - | PLAY, for 1.7 s | PLAY slams in and is all there is to see in the dark (DROP IN); then the rest of the HUD, and the body walks: the lobby is theirs; an arrow stays over PLAY until they open something | "You're ready, Commander. Drop in alone, or bring friends!" |
 
 - **PLAY is never pressed for them** (the user's, 2026-12-21: the first build lit PLAY, then CREATE, and dropped them 3 s
   later with no EXIT; "it takes me right away into a game without letting me invite a friend"). As Survive a Million
   Monkeys' does: "You're ready", "Good luck out there", and the player stands in an ordinary lobby. The first PLAY is an
   ordinary one: the planet opens on Break the Crystals by their level, with its seats to invite into, its clock and its EXIT.
-- The line stays up about 4 s and goes at once if they open something or step on a pad; the daily rewards open by
-  themselves only after it.
+- The line stays up about 4 s and goes at once if they open something or step on a pad.
+- **The day's reward is part of it since 2026-12-29** (the user: "they might miss them entirely and leave after the first run"):
+  the page opened by itself only for whoever stood still after the line, never for who went straight to PLAY as told. 82 of
+  190 new players back from the tutorial never started a run, so PLAY is lit for a moment too, as the results' GET IT is.
 
 - **Buying a gun equips it**, so equipping is not a step. A tier 1 gun, so it is in their hands from the next run's
   first wave; the ability is the first one the run taught.
@@ -496,7 +500,7 @@ print edge to edge, and FULL PICTURE, the moment whole in its own colours. Nobod
   away until the tutorial is over, and the body is held.
 - **Which step is worked out from the save**: whoever leaves half way comes back to the gift they have not had. It is over
   with the second.
-- Daily rewards, orders, the shop, the index, equipment and a gun's levels are not taught in the first session.
+- Orders, the shop, the index, equipment and a gun's levels are not taught in the first session.
 
 **The way in is built (2026-12-21)**: a new player's first join sends them to the tutorial's run before they see the lobby
 (Architecture.md, "A new player's way in"). The teleport was redone on 2026-12-25 (there too) and played in Studio, not live yet.

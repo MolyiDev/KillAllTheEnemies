@@ -17,6 +17,7 @@ local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local DailyRewardsController = require(script.Parent.DailyRewardsController)
 local SpinsController = require(script.Parent.SpinsController)
+local lobbyGuide = require(script.Parent.Parent.Utils.lobbyGuide)
 local Shell = require(script.Shell)
 local Types = require(script.Types)
 local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
@@ -135,7 +136,9 @@ function DailyController.Close()
 end
 
 local function pickTab(tab: number)
-	if tab == state.Tab() or not state.IsOpen() then return end
+	if tab == state.Tab() or not state.IsOpen() or vide.untrack(lobbyGuide.IsOn) then return end
+	-- The prize out of its card goes back into it first.
+	if vide.untrack(DailyRewardsController.IsRevealing) then return end
 	-- The reel holds the SPIN page until its prize has landed.
 	if SpinsController.IsSpinning() then
 		vide.batch(function()
@@ -168,6 +171,8 @@ local actions: Types.TDailyScreenActions = {
 	Close = DailyController.Close,
 	PickTab = pickTab,
 }
+-- GOOBER opens it in the tutorial's last part, for today's reward and nothing else.
+lobbyGuide.Guard(actions :: any, {})
 
 local function updateScale()
 	local viewport = Workspace.CurrentCamera.ViewportSize
@@ -185,11 +190,15 @@ local function padFirst(): GuiObject?
 	return GamepadController.Find(screen, { `Day{slot}>`, "Exit" })
 end
 
+local function stay() end
+
 DailyController.OnStart = function()
 	-- On a pad: the selection on its first card as it opens, B shuts it, LB / RB turn its tabs.
 	GamepadController.Screen({
 		IsOpen = DailyController.IsOpen,
-		Close = DailyController.Close,
+		Close = function()
+			if not lobbyGuide.IsOn() then DailyController.Close() end
+		end,
 		Bench = {
 			Open = function()
 				DailyController.Open(1)
@@ -228,6 +237,17 @@ DailyController.OnStart = function()
 		end,
 		Root = GamepadController.RootOf("Daily"),
 	})
+	-- Over it, a prize waiting for its answer: A on AWESOME!, EQUIP on its left, B as AWESOME!.
+	GamepadController.Screen({
+		Name = "DailyPrize",
+		IsOpen = DailyRewardsController.IsAsking,
+		Close = DailyRewardsController.Dismiss,
+		First = GamepadController.FirstIn("Reveal", { "Continue" }),
+		-- LB / RB turn nothing here: left to the screen under it, they took the selection back to its cards.
+		Prev = stay,
+		Next = stay,
+		Root = GamepadController.RootOf("Reveal"),
+	})
 	Kept.Mount(
 		function()
 			vide.effect(function()
@@ -242,7 +262,9 @@ DailyController.OnStart = function()
 				return Vector2.new(shape.Top, shape.Height)
 			end)
 			local top = Shell.Top(morph, spinPanel)
-			-- Each page on a turn of its own, the rewards' cards on theirs after them.
+			-- Each page on a turn of its own, the rewards' cards on theirs, and SPIN behind them all: the screen opens by
+			-- itself on DAILY and waits for no more than that.
+			local isDailyThere = source(false)
 			local rewardsFlights = source(nil :: Instance?)
 			local spinsFlights = source(nil :: Instance?)
 			local spinsShake = source(nil :: (() -> number)?)
@@ -254,6 +276,7 @@ DailyController.OnStart = function()
 				local isLast = Kept.InTurn()
 				vide.effect(function()
 					isBuilt = isLast()
+					isDailyThere(isBuilt)
 				end)
 				return page
 			end)
@@ -263,7 +286,7 @@ DailyController.OnStart = function()
 				spinsFlights(flights)
 				spinsShake(shake)
 				return page
-			end)
+			end, isDailyThere)
 			local back, middle, front = Shell.Build(state, actions, {
 				Day = DailyRewardsController.Day,
 				HasSlipped = DailyRewardsController.HasSlipped,

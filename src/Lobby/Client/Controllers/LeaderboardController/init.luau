@@ -61,6 +61,10 @@ local Tune = table.freeze({
 	FAR = 95,
 	ROOM = Vector3.new(-68, 8, -73),
 	LOOK_SECONDS = 0.25,
+	-- A board this far from the camera is one picture, and no more from this near (the user:
+	-- near 20 studs, "you had to get closer" to read them anyway).
+	PICTURE_FROM = 20,
+	PICTURE_TO = 18,
 	-- The rows that tick as they land, the first at TICK_PITCH and each a step higher.
 	TICKS = 10,
 	TICK_PITCH = 0.9,
@@ -71,12 +75,6 @@ local Tune = table.freeze({
 	CHANGE_RUN = 1.2,
 	FOUND_RUN = 1.2,
 	FIND_WAIT = 20,
-	-- DONATE's bill: two thumps every BEAT_PERIOD, each BEAT_THUMP long, the second BEAT_SECOND after the first and
-	-- BEAT_SOFT as strong.
-	BEAT_PERIOD = 1.5,
-	BEAT_THUMP = 0.2,
-	BEAT_SECOND = 0.26,
-	BEAT_SOFT = 0.55,
 	-- The donate screen: his 1920 x 1080 fitted whole, over the lobby's HUD and screens, under the receipt.
 	DESIGN = Vector2.new(1920, 1080),
 	DISPLAY_ORDER = 30,
@@ -92,12 +90,14 @@ local ACCENTS = LeaderboardsCore.ACCENTS
 type TView = {
 	Board: Types.TBoard,
 	Stir: (number) -> (),
-	Sign: Sign.TSign,
 	Statue: Statue.TStatue?,
 	Window: ScrollingFrame?,
 	-- The rows of the current deal that have ticked.
 	Ticked: number,
 	Screen: BasePart?,
+	-- Its surfaces, each with the group its content stands in while it is one picture.
+	Pictures: { [SurfaceGui]: CanvasGroup },
+	IsPicture: boolean,
 }
 
 local LeaderboardController = {}
@@ -132,7 +132,6 @@ local function newBoard(stat: LeaderboardsCore.TStat): Types.TBoard
 		Slots = slots,
 		FoundAt = source(-math.huge),
 		SecondsLeft = source(0),
-		Beat = source(0),
 	}
 end
 
@@ -141,11 +140,12 @@ for _, stat in LeaderboardsCore.STATS do
 	views[stat] = {
 		Board = board,
 		Stir = UiClock.Motion(board.Now),
-		Sign = Sign.New(),
 		Statue = nil,
 		Window = nil,
 		Ticked = 0,
 		Screen = nil,
+		Pictures = {},
+		IsPicture = false,
 	}
 end
 
@@ -300,6 +300,33 @@ local actions: Types.TActions = {
 	end,
 }
 
+-- The board's surfaces drawn as one picture each, or piece by piece: the three boards are some 240 draws fewer as
+-- pictures, 4 ms of a phone's frame at the spawn (performance/bench/LOOP.md, 2026-12-30), their small marks a little
+-- harder.
+local function drawAsPicture(view: TView, isOne: boolean)
+	view.IsPicture = isOne
+	for gui, group in view.Pictures do
+		group.Visible = isOne
+		local from, to = if isOne then gui else group, if isOne then group else gui
+		for _, piece in from:GetChildren() do
+			if piece ~= group then piece.Parent = to end
+		end
+	end
+end
+
+-- One board a look: the three in one frame held a phone for 0.1 s.
+local function updatePictures(eye: Vector3)
+	for _, view in views do
+		local screen = view.Screen
+		if not screen or not next(view.Pictures) then continue end
+		local from = if view.IsPicture then Tune.PICTURE_TO else Tune.PICTURE_FROM
+		local isPicture = (screen.Position - eye).Magnitude > from
+		if isPicture == view.IsPicture then continue end
+		drawAsPicture(view, isPicture)
+		return
+	end
+end
+
 -- Every board's own surfaces, once its parts are in.
 local function mount(view: TView, parts: Instance)
 	local board = view.Board
@@ -336,10 +363,19 @@ local function mount(view: TView, parts: Instance)
 				}),
 			}),
 		}
-		if face and face:IsA("BasePart") then table.insert(guis, Sign.Build(board, view.Sign, face)) end
+		if face and face:IsA("BasePart") then table.insert(guis, Sign.Build(board, face)) end
 		if pedestal and pedestal:IsA("Model") then
 			view.Statue = Statue.New(board.Stat, board.Accent, parts, pedestal)
 			if view.Statue and view.Statue.Plate then table.insert(guis, view.Statue.Plate) end
+		end
+		for _, gui in guis do
+			view.Pictures[gui] = create("CanvasGroup")({
+				Name = "Picture",
+				Size = UDim2.fromScale(1, 1),
+				BackgroundTransparency = 1,
+				Visible = false,
+				Parent = gui,
+			})
 		end
 		return guis
 	end, playerGui)
@@ -429,22 +465,6 @@ local function tick(view: TView, now: number)
 	end
 end
 
--- One thump of DONATE's bill starting `at` into its period, `into` it now: 0 to 1 and back over BEAT_THUMP.
-local function thump(into: number, at: number): number
-	local t = (into - at) / Tune.BEAT_THUMP
-	return if t > 0 and t < 1 then math.sin(t * math.pi) else 0
-end
-
--- DONATE's bill: two thumps a period, written only while it moves.
-local function beat(clock: number)
-	local view = views.Donations
-	if not view then return end
-	local into = clock % Tune.BEAT_PERIOD
-	local value = math.max(thump(into, 0), Tune.BEAT_SOFT * thump(into, Tune.BEAT_SECOND))
-	value = math.round(value * 50) / 50
-	if value ~= view.Board.Beat() then view.Board.Beat(value) end
-end
-
 -- The donate screen's frame: its clock while it is up (the bills breathe) or leaving, a dialog that never answered let
 -- go.
 local function stepDonate()
@@ -470,6 +490,7 @@ local function step(dt: number)
 		elseif isNear and distance > Tune.FAR then
 			isNear = false
 		end
+		updatePictures(eye)
 	end
 
 	local stepDt = math.min(dt, UiClock.MAX_STEP)
@@ -477,7 +498,6 @@ local function step(dt: number)
 		if view.Statue then Statue.Step(view.Statue, clock, stepDt, isNear) end
 	end
 	if not isNear then return end
-	beat(clock)
 
 	if clock >= nextSecondAt then
 		nextSecondAt = clock + 1
@@ -493,10 +513,7 @@ local function step(dt: number)
 	end
 
 	local ticking = nearest(eye)
-	for _, view in views do
-		Sign.Step(view.Sign, clock)
-		if view == ticking then tick(view, now) end
-	end
+	if ticking then tick(ticking, now) end
 end
 
 -- The view and period (1 AllTime, 2 Weekly, 3 Daily) of board `index` on the wire.

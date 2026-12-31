@@ -4,7 +4,8 @@
 -- phone, and the graphics slider moves it down or up.
 --
 -- Automatic (SavedQualityLevel 0) cannot be read back as a level from a game script, so it is a guess by device; a
--- client on Automatic that cannot hold MIN_FPS over a CHECK_SECONDS window drops a tier, never back up.
+-- client on Automatic drops a step for a CHECK_SECONDS window under MIN_FPS as the place opens, and for any later one
+-- under FIGHT_FPS (a phone smooth on wave 1 stood at 10 on wave 16). Never back up.
 --
 -- It also sets how the UI's motion is stepped: UiClock's rate by tier, and vide's springs.
 local Lighting = game:GetService("Lighting")
@@ -40,7 +41,11 @@ local Tune = table.freeze({
 	-- What an Automatic client scales them by after dropping no tier, one, two.
 	DROPPED_SCALES = table.freeze({ 1, 0.7, 0.4 }),
 	MIN_FPS = 45,
+	-- After the first window. Under 30, which a phone saving its battery is held to with nothing wrong.
+	FIGHT_FPS = 25,
 	CHECK_SECONDS = 20,
+	-- A frame this long is the app put away or one freeze, not a rate: its window starts again.
+	AWAY_SECONDS = 2,
 	-- Not judged in the first seconds of a place: loading and streaming in are not the game's frame rate.
 	WARMUP_SECONDS = 10,
 	-- How often the UI's gestures are stepped on each tier (UiClock.SetRate): a phone (Medium by default) 24 times a
@@ -75,8 +80,10 @@ local scale = 1
 -- GlobalShadows. Effects made later (a cutscene's focus, the screens' blur) are their owners' alone.
 local placeEnabled: { [PostEffect]: boolean } = {}
 local placeShadows = Lighting.GlobalShadows
--- Tiers an Automatic client dropped for its frame rate.
+-- Steps an Automatic client dropped for its frame rate (DROPPED_SCALES), a tier each while there is one below.
 local droppedTiers = 0
+-- The steps a bench holds it at, whatever the level and the frame rate; nil outside one.
+local heldSteps: number? = nil
 
 -- LOW, MEDIUM or HIGH.
 function GraphicsQualityController.Tier(): number
@@ -105,8 +112,14 @@ local function graphicsLevel(): number
 	return if isRead and type(level) == "number" then level else 0
 end
 
+-- As graphicsLevel: what the visits are told (VisitController).
+function GraphicsQualityController.Level(): number
+	return graphicsLevel()
+end
+
 local function refresh()
-	local level = graphicsLevel()
+	local level = if heldSteps then 0 else graphicsLevel()
+	local dropped = heldSteps or droppedTiers
 	local newTier, newScale
 	if level > 0 then
 		newTier = if level <= 3
@@ -118,8 +131,8 @@ local function refresh()
 		local norm = if GraphicsQualityController.IS_PHONE
 			then GraphicsQualityController.MEDIUM
 			else GraphicsQualityController.HIGH
-		newTier = math.max(norm - droppedTiers, GraphicsQualityController.LOW)
-		newScale = Tune.DROPPED_SCALES[math.min(droppedTiers + 1, #Tune.DROPPED_SCALES)]
+		newTier = math.max(norm - dropped, GraphicsQualityController.LOW)
+		newScale = Tune.DROPPED_SCALES[math.min(dropped + 1, #Tune.DROPPED_SCALES)]
 	end
 	if newTier == tier and newScale == scale then return end
 	tier = newTier
@@ -127,6 +140,12 @@ local function refresh()
 	SoundsCore.SetCrowdVoices(Tune.CROWD_VOICES[tier])
 	scale = newScale
 	GraphicsQualityController.OnChanged:Fire()
+end
+
+-- Held as an Automatic client `steps` down draws, until called with nil (the bench's `turns/quality`).
+function GraphicsQualityController.Hold(steps: number?)
+	heldSteps = steps
+	refresh()
 end
 
 -- The tier's Lighting: the place's own Bloom, SunRays and DepthOfField, and its shadows.
@@ -158,6 +177,43 @@ local function driveSprings()
 	end)
 end
 
+-- Counted for as long as the place lasts, so it is a sum and two comparisons a frame.
+local function watchFrameRate()
+	local elapsed, frames, windowSeconds = 0, 0, 0
+	local least = Tune.MIN_FPS
+	-- A PC draws few frames of a window that is not in front.
+	local isInFront = true
+	UserInputService.WindowFocusReleased:Connect(function()
+		isInFront = false
+	end)
+	UserInputService.WindowFocused:Connect(function()
+		isInFront = true
+	end)
+
+	local connection: RBXScriptConnection
+	connection = RunService.PreRender:Connect(frameLabel("GraphicsQualityController", function(dt: number)
+		if elapsed < Tune.WARMUP_SECONDS then
+			elapsed += dt
+			return
+		end
+		if not isInFront or dt > Tune.AWAY_SECONDS then
+			frames, windowSeconds = 0, 0
+			return
+		end
+		frames += 1
+		windowSeconds += dt
+		if windowSeconds < Tune.CHECK_SECONDS then return end
+
+		local isSlow = frames / windowSeconds < least
+		frames, windowSeconds = 0, 0
+		least = Tune.FIGHT_FPS
+		if not isSlow or graphicsLevel() > 0 then return end
+		droppedTiers += 1
+		refresh()
+		if droppedTiers >= #Tune.DROPPED_SCALES - 1 then connection:Disconnect() end
+	end))
+end
+
 GraphicsQualityController.OnStart = function()
 	driveSprings()
 
@@ -170,20 +226,7 @@ GraphicsQualityController.OnStart = function()
 	GraphicsQualityController.OnChanged:Connect(applyLighting)
 	UserGameSettings:GetPropertyChangedSignal("SavedQualityLevel"):Connect(refresh)
 
-	-- One window per place, after the warmup: a single heavy moment later (a nuke) never takes a tier away.
-	local elapsed, frames, windowSeconds = 0, 0, 0
-	local connection: RBXScriptConnection
-	connection = RunService.PreRender:Connect(frameLabel("GraphicsQualityController", function(dt: number)
-		elapsed += dt
-		if elapsed < Tune.WARMUP_SECONDS then return end
-		frames += 1
-		windowSeconds += dt
-		if windowSeconds < Tune.CHECK_SECONDS then return end
-		connection:Disconnect()
-		if graphicsLevel() > 0 or frames / windowSeconds >= Tune.MIN_FPS then return end
-		droppedTiers += 1
-		refresh()
-	end))
+	watchFrameRate()
 end
 
 return Ignis.Register(GraphicsQualityController)

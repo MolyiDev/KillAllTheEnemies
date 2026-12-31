@@ -58,6 +58,7 @@ local function pay(
 end
 
 LevelRewardsService.OnDataLoaded = function(player: Player)
+	if DatabaseService.Update(player, LevelRewardsCore.Settle) then EquipmentService.SyncLooks(player) end
 	local profile = DatabaseService.Get(player)
 	if profile then send(player, profile, true) end
 end :: TPlayerEvents.OnDataLoaded

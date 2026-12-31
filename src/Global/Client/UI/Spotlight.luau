@@ -48,6 +48,8 @@ export type TCall = {
 	-- The call under its target, for one along the screen's top with others beside it: over it where the speaker's line
 	-- leaves no room under.
 	IsBelow: boolean?,
+	-- Nothing to press: the word alone, on a touch screen and with a pad too, so what is only shown never reads as a button.
+	IsNote: boolean?,
 	-- How far right of the screen's middle a call over or under its target may reach, px at 1080: a panel stands there.
 	Right: number?,
 }
@@ -273,7 +275,8 @@ local function callRow(
 	end)
 
 	local isKeyUp = vide.derive(function(): boolean
-		if call() == nil then return false end
+		local current = call()
+		if not current or current.IsNote then return false end
 		return Pad.IsTouch() or (if Pad.IsActive() then padKey() else key()) ~= nil
 	end)
 	local function word(): string
@@ -818,7 +821,11 @@ function Spotlight.New(order: number): TSpotlight
 				half = arrow.AbsoluteSize / 2
 				to = arrow.AbsolutePosition - originAt + half
 			end
-			if callAt.Visible then
+			-- To the target itself where it stands between the two: on to the key, the squares ran across it.
+			local isBetween = call ~= nil
+				and call.IsAbove == true
+				and face.AbsolutePosition.Y - originAt.Y > tightPosition.Y + tightSize.Y
+			if callAt.Visible and not isBetween then
 				local cap = if capAt.Visible then capAt else callAt
 				half = cap.AbsoluteSize / 2
 				to = cap.AbsolutePosition - originAt + half

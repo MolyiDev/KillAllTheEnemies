@@ -46,7 +46,11 @@ echo "started at battery $warm, status $status"
 adb shell input keyevent KEYCODE_WAKEUP
 sleep 1
 touched=$(timeout 6 adb shell getevent -lt 2> /dev/null | grep -ac ABS_MT_POSITION)
-[ "$touched" = 0 ] || fail "something touches the screen ($touched moves in 6 s: is it face down, or in use?)"
+# No picture of it: it may be in its owner's hands, with their own things on the screen. Exit 3: whoever queues runs stops there.
+if [ "$touched" != 0 ]; then
+    echo "Error: NOT STARTED, something touches the screen ($touched moves in 6 s: is it face down, or in use?)" | tee -a "$log" >&2
+    exit 3
+fi
 adb logcat -c
 nohup python3 -u tools/bench/bench.py phone "$label" "$@" > "$log" 2>&1 &
 # A link opened in a game only leaves it.

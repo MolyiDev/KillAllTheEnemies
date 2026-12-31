@@ -33,20 +33,6 @@ local data: TData.TGun = {
 	FlashOffset = Vector3.new(0, -0.31, 0),
 	CasingPort = Vector3.new(0.6, -0.28, 3.12),
 	RecoilDeg = 0.25,
-	Skins = {
-		-- The same gun in the hand-painted pack's style (Assets/models/GunSources/HeavyMinigun, Models.md section 19).
-		{
-			Name = "Stylized",
-			ModelName = "HeavyMinigun",
-			Icon = EIcons.WeaponHeavyMinigun,
-			Hands = { Right = Vector2.new(0.054, 0.767), Left = Vector2.new(0.245, 0.888) },
-			Barrel = 0.52,
-			-- Its barrels' ring is smaller and its feeder's outer face further in (HeavyMinigun/roblox/bake.json,
-			-- Models.md section 19).
-			FlashOffset = Vector3.new(0, -0.19, 0),
-			CasingPort = Vector3.new(0.62, -0.12, 2.69),
-		},
-	},
 }
 
 return table.freeze(data)

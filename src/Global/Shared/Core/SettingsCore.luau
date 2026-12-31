@@ -4,7 +4,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ESettings = require(ReplicatedStorage.Types.Enums.ESettings)
 
-export type TVolume = { Id: number, Key: string, Default: number }
+export type TSlider = { Id: number, Key: string, Default: number, Min: number, Max: number }
 export type TToggle = { Id: number, Key: string, Default: boolean }
 
 local SettingsCore = {}
@@ -12,19 +12,38 @@ local SettingsCore = {}
 -- Whole percents of each bus's own level in the place.
 SettingsCore.MAX_VOLUME = 100
 
-SettingsCore.Volumes = table.freeze({
-	[ESettings.MusicVolume] = table.freeze({ Id = ESettings.MusicVolume, Key = "MusicVolume", Default = 100 }),
+SettingsCore.Sliders = table.freeze({
+	[ESettings.MusicVolume] = table.freeze({
+		Id = ESettings.MusicVolume,
+		Key = "MusicVolume",
+		Default = 100,
+		Min = 0,
+		Max = SettingsCore.MAX_VOLUME,
+	}),
 	[ESettings.SoundEffectsVolume] = table.freeze({
 		Id = ESettings.SoundEffectsVolume,
 		Key = "SoundEffectsVolume",
 		Default = 100,
+		Min = 0,
+		Max = SettingsCore.MAX_VOLUME,
 	}),
 	[ESettings.MenuSoundsVolume] = table.freeze({
 		Id = ESettings.MenuSoundsVolume,
 		Key = "MenuSoundsVolume",
 		Default = 100,
+		Min = 0,
+		Max = SettingsCore.MAX_VOLUME,
 	}),
-}) :: { [number]: TVolume }
+	-- Whole degrees, top to bottom of the screen. Its most leaves room under the engine's 120 for what widens the view
+	-- on top of it (a run, an ability, a punch).
+	[ESettings.FieldOfView] = table.freeze({
+		Id = ESettings.FieldOfView,
+		Key = "FieldOfView",
+		Default = 70,
+		Min = 60,
+		Max = 100,
+	}),
+}) :: { [number]: TSlider }
 
 SettingsCore.Toggles = table.freeze({
 	[ESettings.IsCameraShakeReduced] = table.freeze({

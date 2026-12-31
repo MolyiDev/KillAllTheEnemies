@@ -12,8 +12,8 @@ local brokenFloor = require(script.Parent.brokenFloor)
 local motorParts = require(script.Parent.motorParts)
 local thrownPieces = require(script.Parent.thrownPieces)
 local burstLayers = require(script.Parent.burstLayers)
+local floorMap = require(script.Parent.floorMap)
 local kitLayers = require(script.Parent.kitLayers)
-local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
 local fxBudget = require(script.Parent.fxBudget)
 local fxLater = require(script.Parent.fxLater)
 local fxPaint = require(script.Parent.fxPaint)
@@ -1082,12 +1082,11 @@ end
 function trexFx.FloorUnder(at: Vector3): (Vector3?, Vector3, Color3)
 	-- Finds the lobby's floor first, where there is no arena.
 	ready()
-	local result = sightCast(at + UP * Tune.FLOOR_LOOK_UP, -UP * (Tune.FLOOR_LOOK_UP + Tune.FLOOR_SEARCH), floorParams)
-	if not result then return nil, UP, floorColor or Color3.new(0.6, 0.6, 0.6) end
-	if floorColor then return result.Position, result.Normal, floorColor end
-	local part = result.Instance
-	local color = if part:IsA("BasePart") and not part:IsA("Terrain") then part.Color else Color3.new(0.55, 0.5, 0.42)
-	return result.Position, result.Normal, color
+	local floor, normal, part =
+		floorMap.Under(at + UP * Tune.FLOOR_LOOK_UP, Tune.FLOOR_LOOK_UP + Tune.FLOOR_SEARCH, floorParams)
+	if not floor or not part then return nil, UP, floorColor or Color3.new(0.6, 0.6, 0.6) end
+	if floorColor then return floor, normal, floorColor end
+	return floor, normal, if part:IsA("Terrain") then Color3.new(0.55, 0.5, 0.42) else part.Color
 end
 
 -- ============================== Its weight ==============================

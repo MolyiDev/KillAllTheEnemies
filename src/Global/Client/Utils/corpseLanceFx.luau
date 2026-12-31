@@ -8,6 +8,7 @@
 -- Timed in the match's seconds from the cast (LichCore.LanceLeaves and the flight the server says), so a spike lands
 -- on the frame its blow is dealt.
 local lichFx = require(script.Parent.lichFx)
+local motorParts = require(script.Parent.motorParts)
 local lichRigs = require(script.Parent.lichRigs)
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local LichCore = require(ReplicatedStorage.GlobalShared.Core.LichCore)
@@ -193,13 +194,17 @@ local Tune = table.freeze({
 	},
 })
 
+-- A lance's model as it is drawn, kept for the next one of its look: its spike, the pieces that fly off as it bursts out, and
+-- its trail.
+type TLance = { Name: string, Model: Model, Part: BasePart, Pieces: { BasePart }, Trail: Trail?, IsSpare: boolean }
+
 type TSpike = {
 	CasterId: number,
 	Index: number,
 	Count: number,
 	Look: any,
 	Part: BasePart?,
-	Model: Model?,
+	Lance: TLance?,
 	Trail: Trail?,
 	From: Vector3,
 	TargetId: number,
@@ -240,13 +245,15 @@ type TRing = {
 	Count: number,
 	IsBurst: boolean,
 }
-type TShard = { Part: BasePart, Velocity: Vector3, Spin: CFrame, Age: number }
+type TShard = { Lance: TLance, Part: BasePart, Velocity: Vector3, Spin: CFrame, Age: number }
 
 local volleys: { TVolley } = {}
 local rings: { TRing } = {}
 -- The rock laid lately: where, and the os.clock it no longer counts.
 local rocks: { { At: Vector3, Until: number } } = {}
 local shards: { TShard } = {}
+-- Lances waiting for their next cast, by look.
+local spareLances: { [string]: { TLance } } = {}
 local random = Random.new()
 
 -- 0 to 1 past 1 and back: `overshoot` is how hard.
@@ -307,43 +314,81 @@ local function broken(at: Vector3, count: number, radius: number, hold: number)
 	end
 end
 
-local function burstOut(spike: TSpike, casterAt: Vector3?)
-	spike.IsOut = true
-	local source = lichFx.Model(spike.Look.Name, "BoneSpike")
+local function newLance(name: string): TLance?
+	local source = lichFx.Model(name, "BoneSpike")
 	local model = if source and source:IsA("Model") then source:Clone() else nil
 	local part = if model then model:FindFirstChild("Spike") else nil
-	if model and part and part:IsA("BasePart") then
-		for _, piece in model:GetChildren() do
-			if not piece:IsA("BasePart") then continue end
-			piece.Anchored = true
-			piece.CanCollide = false
-			piece.CanQuery = false
-			piece.CanTouch = false
-			piece.CastShadow = false
-			piece.Size *= Tune.SIZE
-			if piece == part then continue end
+	if not model or not part or not part:IsA("BasePart") then return nil end
+	local pieces = {}
+	for _, piece in model:GetChildren() do
+		if not piece:IsA("BasePart") then continue end
+		piece.Anchored = true
+		piece.CanCollide = false
+		piece.CanQuery = false
+		piece.CanTouch = false
+		piece.CastShadow = false
+		piece.Size *= Tune.SIZE
+		if piece ~= part then pieces[#pieces + 1] = piece end
+	end
+	for _, attachment in part:GetChildren() do
+		if attachment:IsA("Attachment") then
+			attachment.Position *= Tune.SIZE
+		end
+	end
+	local glow = part:FindFirstChild("Glow")
+	local from = if glow and glow:IsA("Attachment") then glow.Position else Vector3.zero
+	local trail = lichFx.Ribbon("SpikeTrail", part, from - Vector3.xAxis * 0.35, from + Vector3.xAxis * 0.35)
+	return { Name = name, Model = model, Part = part, Pieces = pieces, Trail = trail, IsSpare = false }
+end
+
+-- A lance of look `name`, one that has been thrown before when there is one; nil while the kit lacks it.
+local function takeLance(name: string): TLance?
+	local spares = spareLances[name]
+	local lance = if spares then table.remove(spares) else nil
+	-- One whose place is gone (a show's) went with it.
+	while lance and not lance.Model.Parent do
+		lance = table.remove(spares :: { TLance })
+	end
+	lance = lance or newLance(name)
+	if not lance then return nil end
+	lance.IsSpare = false
+	if lance.Trail then lance.Trail:Clear() end
+	local folder = lichFx.Folder()
+	if lance.Model.Parent ~= folder then lance.Model.Parent = folder end
+	return lance
+end
+
+-- `lance` out of sight, for the next cast.
+local function putLance(lance: TLance)
+	lance.IsSpare = true
+	if lance.Trail then lance.Trail.Enabled = false end
+	lance.Part.CFrame = motorParts.PARK
+	for _, piece in lance.Pieces do
+		piece.CFrame = motorParts.PARK
+	end
+	local spares = spareLances[lance.Name] or {}
+	spareLances[lance.Name] = spares
+	spares[#spares + 1] = lance
+end
+
+local function burstOut(spike: TSpike, casterAt: Vector3?)
+	spike.IsOut = true
+	local lance = takeLance(spike.Look.Name)
+	if lance then
+		spike.Lance, spike.Part, spike.Trail = lance, lance.Part, lance.Trail
+		for _, piece in lance.Pieces do
 			-- A shard flies off as the spike comes up.
 			local out =
 				Vector3.new(random:NextNumber(-1, 1), random:NextNumber(0.4, 1.4), random:NextNumber(-1, 1)).Unit
 			piece.CFrame = CFrame.new(spike.From + UP * 0.8) * CFrame.Angles(random:NextNumber(0, 6), 0, 0)
 			shards[#shards + 1] = {
+				Lance = lance,
 				Part = piece,
 				Velocity = out * random:NextNumber(Tune.SHARD_SPEED.Min, Tune.SHARD_SPEED.Max),
 				Spin = CFrame.Angles(random:NextNumber(-0.3, 0.3), random:NextNumber(-0.3, 0.3), 0),
 				Age = 0,
 			}
 		end
-		for _, attachment in part:GetChildren() do
-			if attachment:IsA("Attachment") then
-				attachment.Position *= Tune.SIZE
-			end
-		end
-		spike.Model = model
-		spike.Part = part
-		local glow = part:FindFirstChild("Glow")
-		local from = if glow and glow:IsA("Attachment") then glow.Position else Vector3.zero
-		spike.Trail = lichFx.Ribbon("SpikeTrail", part, from - Vector3.xAxis * 0.35, from + Vector3.xAxis * 0.35)
-		model.Parent = lichFx.Folder()
 	end
 
 	lichFx.Burst("SpikeBurst", Tune.BURST, spike.From, UP)
@@ -376,8 +421,8 @@ local function crumble(spike: TSpike)
 end
 
 local function release(spike: TSpike)
-	if spike.Model then spike.Model:Destroy() end
-	spike.Model, spike.Part, spike.Trail = nil, nil, nil
+	if spike.Lance then putLance(spike.Lance) end
+	spike.Lance, spike.Part, spike.Trail = nil, nil, nil
 end
 
 -- A volley from Lich `casterId` (standing at `casterAt`, nil when this client does not draw them): spike `index`
@@ -405,7 +450,7 @@ function corpseLanceFx.Volley(
 			Count = count,
 			Look = lookAt(from),
 			Part = nil,
-			Model = nil,
+			Lance = nil,
 			Trail = nil,
 			From = floor,
 			TargetId = targets[index] or 0,
@@ -727,8 +772,8 @@ function corpseLanceFx.Step(dt: number, timeScale: number, casterAtOf: (casterId
 	for index = #shards, 1, -1 do
 		local shard = shards[index]
 		shard.Age += dt
-		if shard.Age >= Tune.SHARD_SECONDS then
-			shard.Part:Destroy()
+		if shard.Lance.IsSpare or shard.Age >= Tune.SHARD_SECONDS then
+			shard.Part.CFrame = motorParts.PARK
 			shards[index] = shards[#shards]
 			shards[#shards] = nil
 			continue
@@ -744,12 +789,13 @@ end
 function corpseLanceFx.Clear()
 	for _, volley in volleys do
 		for _, spike in volley.Spikes do
-			if spike.Model then spike.Model:Destroy() end
+			release(spike)
 		end
 	end
 	table.clear(volleys)
 	table.clear(rings)
 	table.clear(rocks)
+	table.clear(shards)
 end
 
 return corpseLanceFx

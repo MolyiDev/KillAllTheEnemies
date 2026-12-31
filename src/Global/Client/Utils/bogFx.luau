@@ -10,10 +10,10 @@ local brokenFloor = require(script.Parent.brokenFloor)
 local builtAhead = require(script.Parent.builtAhead)
 local fxPaint = require(script.Parent.fxPaint)
 local burstLayers = require(script.Parent.burstLayers)
+local floorMap = require(script.Parent.floorMap)
 local fxLater = require(script.Parent.fxLater)
 local kitLayers = require(script.Parent.kitLayers)
 local thrownPieces = require(script.Parent.thrownPieces)
-local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
 
 local bogFx = {}
 
@@ -342,10 +342,9 @@ end
 function bogFx.Floor(at: Vector3): (Vector3, Color3)
 	local flat = drawnIn.Floor
 	if flat then return Vector3.new(at.X, flat, at.Z), drawnIn.FloorColor end
-	local result = sightCast(at + UP * Tune.FLOOR_LOOK_UP, -UP * (Tune.FLOOR_LOOK_UP + Tune.FLOOR_SEARCH), floorParams)
-	if not result then return at, Tune.FLOOR_COLOR end
-	local hit = result.Instance
-	return result.Position, if hit:IsA("BasePart") then hit.Color else Tune.FLOOR_COLOR
+	local floor, _, part =
+		floorMap.Under(at + UP * Tune.FLOOR_LOOK_UP, Tune.FLOOR_LOOK_UP + Tune.FLOOR_SEARCH, floorParams)
+	return floor or at, if part then part.Color else Tune.FLOOR_COLOR
 end
 
 local function partsOf(name: string, into: { BasePart }): { BasePart }

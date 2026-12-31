@@ -6,6 +6,8 @@ local Tune = require(script.Parent.Tune)
 local Types = require(script.Parent.Types)
 
 local TAU = math.pi * 2
+-- An R6 leg, hip to foot, at an avatar's own size.
+local LEG_LENGTH = 2
 
 local Motion = {}
 
@@ -75,6 +77,8 @@ function Motion.Step(rig: Types.TRig, dt: number)
 		rig.IsBackpedalling = false
 	end
 
+	local still = if speed < Tune.LEG_MIN_SPEED and not isAirborne then 1 else 0
+	rig.SwingStill += (still - rig.SwingStill) * (1 - math.exp(-Tune.LEG_RATE * dt))
 	rig.LegYaw += (legTarget - rig.LegYaw) * (1 - math.exp(-Tune.LEG_RATE * dt))
 end
 
@@ -163,11 +167,13 @@ function Motion.Pose(rig: Types.TRig)
 	local glide = rig.Glide
 	local gliding = if glide then glide.Share else 0
 	local standing = Motion.Standing(rig)
+	local more = rig.SwingMore
+	local leaning = if more and more.IsLevel then 0 else standing
 	local lean = rig.SeatFrame
 		* (if glide and gliding > 0 then glide.Frame else CFrame.identity)
 		* rig.UnfeetCFrame
-		* CFrame.Angles(-rig.LeanPitch * standing, 0, 0)
-		* CFrame.Angles(0, 0, -rig.LeanRoll * standing)
+		* CFrame.Angles(-rig.LeanPitch * leaning, 0, 0)
+		* CFrame.Angles(0, 0, -rig.LeanRoll * leaning)
 		* rig.FeetCFrame
 	local seatPose = rig.SeatPose
 	local seatChest = if seatPose then seatPose.Chest else 0
@@ -175,9 +181,15 @@ function Motion.Pose(rig: Types.TRig)
 	local rootJoint = rig.RootJoint
 	local base = rig.Bases[rootJoint]
 	-- A swing's drop sinks the torso over the legs, which stand where they stood (an R6 landing).
-	local chest = CFrame.new(0, -(rig.SwingDrop + rig.StanceDrop) * rig.Scale, 0)
+	-- A blow stepped into: only by a body on its feet, standing still (a walk's own legs are under it).
+	local step = rig.SwingLunge * rig.SwingStill * standing * rig.Scale
+	local still = rig.SwingStill * standing
+	local sway = if more then (more.Sway or 0) * still * rig.Scale else 0
+	-- Walking, a stance's crouch goes: the walk's own legs do not bend under it, and stood inside the torso.
+	local drop = if more and more.Legs then rig.SwingDrop * still else rig.SwingDrop
+	local chest = CFrame.new(sway, -(drop + rig.StanceDrop) * rig.Scale, -step)
 		* rig.HipCFrame
-		* CFrame.fromAxisAngle(Vector3.yAxis, rig.Twist + rig.SwingTwist)
+		* CFrame.fromAxisAngle(Vector3.yAxis, rig.Twist + rig.SwingTwist + rig.SwingSpin)
 		* CFrame.fromAxisAngle(
 			Vector3.xAxis,
 			rig.Kick * Tune.KICK_CHEST
@@ -187,6 +199,7 @@ function Motion.Pose(rig: Types.TRig)
 				+ seatChest
 				+ (if drink then drink.Chest else 0)
 		)
+		* CFrame.Angles(0, 0, rig.SwingTilt)
 		* rig.UnhipCFrame
 	rig.ChestFrame = chest
 	local rootC0 = lean * chest * base
@@ -200,10 +213,18 @@ function Motion.Pose(rig: Types.TRig)
 	local rest = clip * rootJoint.C1:Inverse()
 	-- Seated, the legs (and the mount: its seat was handed this turn) still turn toward the walk, so a turn reads at once.
 	local legTurn = -rig.LegYaw * (1 - gliding)
-		+ rig.SwingTwist * Tune.LEG_SWING * (1 - seat) * (1 - gliding)
+		+ ((rig.SwingTwist - (if more then more.Stance or 0 else 0)) * Tune.LEG_SWING + rig.SwingSpin) * (1 - seat) * (1 - gliding)
 		+ (if glide and gliding > 0 then glide.LegTwist else 0)
 	rig.LegTurn = legTurn
-	local hipFrame = (rootC0 * rest):Inverse() * (lean * base * rest) * CFrame.Angles(0, legTurn, 0)
+	-- Stepped into a blow, the legs go with the body, split about the hips and as much lower for it.
+	local stride = rig.SwingStride * rig.SwingStill * standing
+	local stepped = if step ~= 0 or stride ~= 0
+		then CFrame.new(0, -LEG_LENGTH * rig.Scale * (1 - math.cos(stride)), -step)
+		else CFrame.identity
+	local under = lean * stepped * base * rest
+	local ownLegs, ownSpread = rig.OwnLegs, rig.OwnSpread or 0
+	if ownLegs then under = ownLegs * under end
+	local hipFrame = (rootC0 * rest):Inverse() * under * CFrame.Angles(0, legTurn, 0)
 	for _, hip in rig.Hips do
 		local hipBase = rig.Bases[hip]
 		if glide and gliding > 0 and seat <= 0 then
@@ -224,21 +245,39 @@ function Motion.Pose(rig: Types.TRig)
 			continue
 		end
 		if seat <= 0 then
-			poseC0(hip, hipFrame * hipBase, hipBase, acted)
+			local frame = hipFrame
+			local stance = if more then more.Legs else nil
+			if stance and still > 0 and gliding <= 0 then
+				-- A stance's own leg, placed from the feet whatever the hips do over it: all of it standing, the walk's walking.
+				local at = stance[if hipBase.Position.X >= 0 then 1 else 2]
+				local scaled = CFrame.new(at.Position * rig.Scale) * at.Rotation
+				local placed = (rootC0 * rest):Inverse()
+					* lean
+					* rig.FeetCFrame
+					* CFrame.Angles(0, rig.SwingSpin - rig.LegYaw, 0)
+					* scaled
+					* hip.C1
+					* hip.Transform:Inverse()
+				poseC0(hip, (hipFrame * hipBase):Lerp(placed, still), hipBase, acted)
+				continue
+			end
+			if stride ~= 0 then
+				local at = hipBase.Position
+				frame *= CFrame.new(at) * CFrame.Angles(if at.X >= 0 then stride else -stride, 0, 0) * CFrame.new(-at)
+			end
+			poseC0(hip, frame * hipBase, hipBase, acted)
 			continue
 		end
 		-- Seated: the thigh lifted forward (its foot toward the torso's -Z) and splayed out, about the hip itself, and
 		-- swung on that by the seat (its idle, a sweep back as it goes).
 		local at = hipBase.Position
 		local side = if at.X >= 0 then 1 else -1
+		local swung = if ownSpread ~= 0
+			then CFrame.new(at) * CFrame.Angles(0, 0, ownSpread * side) * CFrame.new(-at) * hipBase
+			else hipBase
 		local laid = if seatPose then seatPose.Legs else nil
 		if laid then
-			poseC0(
-				hip,
-				hipFrame * CFrame.identity:Lerp(laid[if side > 0 then 1 else 2], seat) * hipBase,
-				hipBase,
-				acted
-			)
+			poseC0(hip, hipFrame * CFrame.identity:Lerp(laid[if side > 0 then 1 else 2], seat) * swung, hipBase, acted)
 			continue
 		end
 		local kick = if seatPose then seatPose.Kicks[if side > 0 then 1 else 2] else 0
@@ -249,7 +288,7 @@ function Motion.Pose(rig: Types.TRig)
 				* CFrame.Angles(0, 0, Tune.SEAT_SPLAY * side * seat)
 				* CFrame.Angles((Tune.SEAT_THIGH + kick) * seat, 0, 0)
 				* CFrame.new(-at)
-				* hipBase,
+				* swung,
 			hipBase,
 			acted
 		)
@@ -265,18 +304,25 @@ function Motion.Pose(rig: Types.TRig)
 		turn *= 1 - drink.Share
 		pitch *= 1 - drink.Share
 	end
+	-- A stance keeps the eyes on what it fights by its own turn of the head, in place of the plain one.
+	local own = if more and more.Head then CFrame.identity:Lerp(more.Head, still) else nil
+	if own then
+		turn = math.clamp(rig.Yaw - rig.Twist, -Tune.TWIST_HEAD, Tune.TWIST_HEAD)
+			+ (turn - (rig.Yaw - rig.Twist)) * (1 - still)
+	end
 	local towardTurn, towardTilt = toward(rig, turn, pitch)
 	if seatPose then
 		turn += seatPose.Look
 		pitch += seatPose.Nod
 	end
 	local neckC0 = CFrame.new(neckBase.Position)
+		* (own or CFrame.identity)
 		* CFrame.fromAxisAngle(Vector3.yAxis, turn + rig.RoarYaw + towardTurn + (if drink then drink.Turn else 0))
 		* CFrame.fromAxisAngle(
 			Vector3.xAxis,
 			pitch
 				+ rig.Kick * Tune.KICK_HEAD
-				+ (rig.LeanPitch * standing + (if glide then glide.DrawnPitch else 0)) * Tune.HEAD_LEVEL
+				+ (rig.LeanPitch * leaning + (if glide then glide.DrawnPitch else 0)) * Tune.HEAD_LEVEL
 				+ rig.RoarRear
 				+ towardTilt
 				+ rig.HeadNod
@@ -285,7 +331,7 @@ function Motion.Pose(rig: Types.TRig)
 		)
 		* CFrame.fromAxisAngle(
 			Vector3.zAxis,
-			(rig.LeanRoll * standing + (if glide then glide.DrawnRoll else 0)) * Tune.HEAD_LEVEL
+			(rig.LeanRoll * leaning + (if glide then glide.DrawnRoll else 0)) * Tune.HEAD_LEVEL
 				+ rig.RoarRoll
 				+ (if rig.Hold then rig.Hold.HeadRoll or 0 else 0) * rig.Raise
 		)

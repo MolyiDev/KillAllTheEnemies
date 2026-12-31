@@ -19,8 +19,8 @@ local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Co
 local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local GunPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GunPicture)
-local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local PrizeButtons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.PrizeButtons)
 local Ribbon = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Ribbon)
 local Showcase = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Showcase)
 local Stamp = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Stamp)
@@ -93,20 +93,14 @@ local Layout = table.freeze({
 	TAG_INSET = 18,
 	-- What a line of words leaves for its tag: the widest, LEGENDARY.
 	TAG_ROOM = 150,
-	BUTTON = Vector2.new(340, 84),
-	BUTTON_TEXT = 34,
-	BUTTON_TRACKING = 3,
+	-- Over the buttons (UI/PrizeButtons), side by side as wide as the lines over them; then the line under them that says
+	-- where what was got is changed.
 	BUTTON_GAP = 34,
-	-- EQUIP and AWESOME! side by side, as wide as the lines over them; the line under them that says where what was got
-	-- is changed.
-	BUTTON_SPREAD = 380,
 	NOTE = 32,
 	NOTE_GAP = 20,
-	NOTE_TEXT = 26,
-	NOTE_WIDTH = 1100,
 	-- Room round a piece in its fading group: its glow, its ring and the tab over its edge (a group clips).
 	MARGIN = 48,
-	-- A row's and CONTINUE's glow reach about 34 and 40 px: at 28 they were cut off while they faded.
+	-- A row's glow reaches about 34 px: at 28 it was cut off while it faded.
 	ROW_MARGIN = 44,
 })
 
@@ -170,11 +164,6 @@ local Look = table.freeze({
 	FINALE_FLASH = 0.5,
 	FINALE_FLASH_SECONDS = 0.3,
 	SHEEN = 0.6,
-	-- CONTINUE grows in from BUTTON_FROM; its glow lifts under the hand, as the lobby's slabs' do.
-	BUTTON_IN = 0.25,
-	BUTTON_FROM = 0.6,
-	BUTTON_GLOW = 0.6,
-	BUTTON_GLOW_LIGHT = 0.3,
 	-- The way out: everything shrinks this share as it fades, the lines a beat apart from the bottom up.
 	LEAVE = 0.24,
 	LEAVE_SHRINK = 0.1,
@@ -238,7 +227,7 @@ function Receipt.Place(receipt: Types.TReceipt): TPlace
 		+ Layout.CARD.Y
 		+ (if rowCount > 0 then Layout.ROWS_GAP + rowsHeight else 0)
 		+ Layout.BUTTON_GAP
-		+ Layout.BUTTON.Y
+		+ PrizeButtons.SIZE.Y
 		+ (if canEquip then Layout.NOTE_GAP + Layout.NOTE else 0)
 	local room = Layout.DESIGN.Y - Layout.TOP_CLEAR
 	local middle = Layout.DESIGN.X / 2
@@ -251,8 +240,8 @@ function Receipt.Place(receipt: Types.TReceipt): TPlace
 	end
 
 	local above = if rowCount > 0 then rowsTop + rowsHeight else cardTop + Layout.CARD.Y
-	local buttonY = above + Layout.BUTTON_GAP + Layout.BUTTON.Y / 2
-	local aside = if canEquip then Layout.BUTTON_SPREAD / 2 else 0
+	local buttonY = above + Layout.BUTTON_GAP + PrizeButtons.SIZE.Y / 2
+	local aside = if canEquip then PrizeButtons.SPREAD / 2 else 0
 	return {
 		CardCenter = Vector2.new(middle, cardTop + Layout.CARD.Y / 2),
 		Rows = rows,
@@ -260,7 +249,7 @@ function Receipt.Place(receipt: Types.TReceipt): TPlace
 		Equip = if canEquip
 			then {
 				Button = Vector2.new(middle - aside, buttonY),
-				Note = Vector2.new(middle, buttonY + Layout.BUTTON.Y / 2 + Layout.NOTE_GAP + Layout.NOTE / 2),
+				Note = Vector2.new(middle, buttonY + PrizeButtons.SIZE.Y / 2 + Layout.NOTE_GAP + Layout.NOTE / 2),
 			}
 			else nil,
 		Pivot = pivot,
@@ -861,98 +850,46 @@ end
 
 -- ============================== The buttons ==============================
 
--- One of the receipt's buttons, in once its reveal is over: `name` its Instance's, `word` its slab's, of gloss `kind`.
-local function button(view: TView, name: string, word: string, kind: string, at: Vector2, press: () -> ()): TextButton
-	local state, now, plan, leave = view.State, view.Now, view.Plan, view.Leave
-	local hand = Hand.React("Operate")
-	local size = Layout.BUTTON
-	local margin = Layout.ROW_MARGIN
-	local appear = derive(function(): number
-		return decelerate(Progress(now(), plan().ButtonAt, Look.BUTTON_IN))
-	end)
-	local shown = derive(function(): number
-		return appear() * (1 - leave())
-	end)
-	local isDone = derive(function(): boolean
-		return now() >= plan().ButtonAt and state.ReceiptLeftAt() == math.huge
-	end)
-
-	return Components.Button({
-		Name = name,
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromOffset(at.X, at.Y),
-		Size = UDim2.fromOffset(size.X + 2 * margin, size.Y + 2 * margin),
-		BackgroundTransparency = 1,
-		ZIndex = 21,
-		Visible = function()
-			return shown() > 0
-		end,
-		Interactable = isDone,
-		Activated = function()
-			hand.Commit()
-			press()
-		end,
-		hand.Events,
-		create("UIScale")({
-			Scale = function()
-				local grown = Look.BUTTON_FROM + (1 - Look.BUTTON_FROM) * appear()
-				return math.max(grown * hand.Scale() * (1 - Look.LEAVE_SHRINK * accelerate(leave())), 0.01)
-			end,
-		}),
-		Components.FadeGroup(name, shown, { Size = UDim2.fromScale(1, 1) }, {
-			Components.Slab({
-				Kind = kind,
-				Brackets = hand.Rise,
-				GlowTransparency = function()
-					return Look.BUTTON_GLOW - Look.BUTTON_GLOW_LIGHT * hand.Light()
-				end,
-			}, {
-				Name = "Slab",
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromScale(0.5, 0.5),
-				Size = UDim2.fromOffset(size.X, size.Y),
-				Hand.WashLayer(hand, 3, 3),
-				Components.Sheen(hand.Glint, 3),
-				Lettered.Tracked({
-					Text = word,
-					Size = Layout.BUTTON_TEXT,
-					Tracking = Layout.BUTTON_TRACKING,
-					Color = Components.SlabColor(kind),
-					AnchorPoint = Vector2.new(0.5, 0.5),
-					Position = UDim2.fromScale(0.5, 0.5),
-					ZIndex = 4,
-				}),
-			}),
-		}),
-	}) :: TextButton
-end
-
--- AWESOME!, and with something to wear EQUIP on its left, the green one, over the line that says where it is changed.
+-- In once the reveal is over: AWESOME!, and with something to wear EQUIP beside it.
 local function buttons(view: TView, actions: Types.TReceiptActions): { Instance }
+	local state, now, plan = view.State, view.Now, view.Plan
 	local receipt, place = view.Receipt, view.Place
 	local wears, equip = receipt.Wears, place.Equip
 	local word = receipt.Button or "AWESOME!"
-	if not wears or not equip then return { button(view, "Continue", word, "Go", place.Button, actions.Continue) } end
-
-	return {
-		button(view, "Equip", "EQUIP", "Go", equip.Button, actions.Equip),
-		button(view, "Continue", word, "Violet", place.Button, actions.Continue),
-		-- Lettered, as it stands on the dimmed lobby with nothing behind it.
-		Lettered.Words({
-			Name = "Where",
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromOffset(equip.Note.X, equip.Note.Y),
-			Size = Layout.NOTE_TEXT,
-			MaxWidth = Layout.NOTE_WIDTH,
-			Color = Palette.Gold,
-			Text = Receipts.WhereOf(wears),
-			TextTransparency = function(): number
-				local shown = decelerate(Progress(view.Now(), view.Plan().ButtonAt, Look.BUTTON_IN))
-				return 1 - shown * (1 - view.Leave())
-			end,
-			ZIndex = 21,
-		}),
+	local shown: PrizeButtons.TView = {
+		Appear = derive(function(): number
+			return PrizeButtons.AppearAt(now(), plan().ButtonAt)
+		end),
+		Leave = view.Leave,
+		IsLive = derive(function(): boolean
+			return now() >= plan().ButtonAt and state.ReceiptLeftAt() == math.huge
+		end),
+		ZIndex = 21,
 	}
+	local function at(middle: Vector2): UDim2
+		return UDim2.fromOffset(middle.X, middle.Y)
+	end
+	if not wears or not equip then
+		return {
+			PrizeButtons.Button(shown, {
+				Name = "Continue",
+				Word = word,
+				Kind = "Go",
+				At = at(place.Button),
+				Press = actions.Continue,
+			}),
+		}
+	end
+
+	return PrizeButtons.Choice(shown, {
+		EquipAt = at(equip.Button),
+		ContinueAt = at(place.Button),
+		NoteAt = at(equip.Note),
+		Word = word,
+		Note = Receipts.WhereOf(wears),
+		Equip = actions.Equip,
+		Continue = actions.Continue,
+	})
 end
 
 -- ============================== The receipt ==============================

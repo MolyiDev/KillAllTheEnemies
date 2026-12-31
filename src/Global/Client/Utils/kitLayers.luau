@@ -40,6 +40,10 @@ export type TKit = {
 -- The most copies of one template thrown from different places in one frame; past it two bursts share a copy and one
 -- of them is lost.
 local COPIES = 24
+-- A sized copy is made in steps of a twenty-fifth of its size, so a burst of another size a hair off takes the copy that is
+-- there: sizes are picked at random or worked out of a radius, and with a copy for each exact one no copy was ever used
+-- again (the guitar's jets cloned two templates a jet, a whole match long: 7 ms of the A13's in a fight, 2026-12-30).
+local SIZE_STEP = math.log(1.04)
 local UP = Vector3.yAxis
 
 -- Every kit made, for ClearAll.
@@ -202,8 +206,10 @@ end
 -- Place of a copy grown to `size`.
 function kitLayers.PlaceSized(kit: TKit, name: string, size: number, at: Vector3, up: Vector3?): TLayers
 	local paint = kit.Paint
-	local key = if size == 1 then name else `{name}{size}`
-	local found = take(kit, if paint then `{key}@{paint.Key}` else key, name, if size == 1 then nil else size)
+	local step = math.round(math.log(math.max(size, 0.01)) / SIZE_STEP)
+	local key = if step == 0 then name else `{name}{step}`
+	local grown = if step == 0 then nil else math.exp(step * SIZE_STEP)
+	local found = take(kit, if paint then `{key}@{paint.Key}` else key, name, grown)
 	found.Attachment.CFrame = if up then kitLayers.Aimed(at, up) else CFrame.new(at)
 	return found
 end

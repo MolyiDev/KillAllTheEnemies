@@ -32,7 +32,6 @@ return table.freeze({
 	NestWalker = 30,
 	CrystalEye = 31,
 	WebSpinner = 32,
-	NestEgg = 33,
 	GiantGrip = 34,
 	GiantPrism = 35,
 	GiantHand = 36,

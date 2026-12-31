@@ -32,6 +32,7 @@ import math
 import os
 import pathlib
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -329,6 +330,19 @@ def sober_is_open():
                                       check=False).stdout
 
 
+def on_main_screen(is_on):
+    """While it is on, bspwm opens Sober's window on the main screen: the user works on the other (2026-12-30)."""
+    if not shutil.which("bspc"):
+        return
+    subprocess.run(["bspc", "rule", "-r", f"{SOBER_ID}:*:*"], check=False, capture_output=True)
+    if not is_on:
+        return
+    main = subprocess.run(["bspc", "query", "-M", "-m", "primary", "--names"], capture_output=True, text=True,
+                          check=False).stdout.strip()
+    if main:
+        subprocess.run(["bspc", "rule", "-a", SOBER_ID, f"monitor={main}"], check=False, capture_output=True)
+
+
 def set_quality(level):
     """The player's saved graphics level, written while it is closed. Returns the one it had."""
     path = max(SOBER.glob("appData/GlobalBasicSettings_*.xml"), key=lambda p: p.stat().st_mtime)
@@ -359,6 +373,7 @@ def sober_run(place, label, only, level, gpu):
     records, start, pieces, spans, case, opened = [], {}, {}, {}, "", None
     log = SOBER / "sober_logs" / "latest.log"
     old = log.resolve()
+    on_main_screen(True)
     game = subprocess.Popen(["flatpak", "run", *unset, *chosen.get(gpu, []), SOBER_ID, link], stdout=subprocess.DEVNULL,
                             stderr=subprocess.DEVNULL, start_new_session=True)
     try:
@@ -423,6 +438,7 @@ def sober_run(place, label, only, level, gpu):
             elif kind == "DONE":
                 break
     finally:
+        on_main_screen(False)
         subprocess.run(["flatpak", "kill", SOBER_ID], check=False)
         game.wait(20)
         time.sleep(1)

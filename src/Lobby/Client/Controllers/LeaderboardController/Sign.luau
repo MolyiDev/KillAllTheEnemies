@@ -1,8 +1,7 @@
 --!nonstrict
 -- A board's title, on the studded band over it (the Sign.Face plate between its two neon lines), as the house writes
 -- a title: the board's mark either side of its name, both lettered in the board's colour (Lettered), lit past the
--- bloom's threshold, a light crossing the words now and then. It has a SurfaceGui of its own: its light moves while a player is near,
--- and a write lays out the whole gui.
+-- bloom's threshold, and still (the user: nothing on the boards moves while idle).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local TextService = game:GetService("TextService")
@@ -29,9 +28,6 @@ local Tune = table.freeze({
 	GAP = 34,
 	-- The row keeps this much of the plate's width clear at each end.
 	MARGIN = 40,
-	-- The light across the words: SWEEP seconds across, every SWEEP_EVERY.
-	SWEEP = 0.9,
-	SWEEP_EVERY = 5.5,
 	BRIGHTNESS = 2.2,
 })
 
@@ -41,24 +37,8 @@ local MARKS = table.freeze({
 	Donations = EIcons.DonateBill,
 })
 
-export type TSign = {
-	-- The light's place across the words, -1 (off the left) to 1 (off the right).
-	Sweep: vide.Source<number>,
-}
-
-function Sign.New(): TSign
-	return { Sweep = source(-1) }
-end
-
--- The light across the words at `now` (seconds on any clock that runs): written only while it crosses.
-function Sign.Step(sign: TSign, now: number)
-	local into = now % Tune.SWEEP_EVERY
-	local sweep = if into < Tune.SWEEP then -1 + 2 * into / Tune.SWEEP else -1
-	if sweep ~= sign.Sweep() then sign.Sweep(sweep) end
-end
-
 -- The title's SurfaceGui, on `face`.
-function Sign.Build(board: Types.TBoard, sign: TSign, face: BasePart): SurfaceGui
+function Sign.Build(board: Types.TBoard, face: BasePart): SurfaceGui
 	local canvas = Vector2.new(math.round(face.Size.X * PX_PER_STUD), math.round(face.Size.Y * PX_PER_STUD))
 	local markSize = math.round(canvas.Y * Tune.MARK)
 	-- Shrunk once, if the words and the marks run past the plate. The words are measured by TextService, never off the
@@ -121,7 +101,6 @@ function Sign.Build(board: Types.TBoard, sign: TSign, face: BasePart): SurfaceGu
 				Text = LeaderboardsCore.TITLES[board.Stat],
 				Size = textSize,
 				Color = board.Accent,
-				Shine = sign.Sweep,
 			}),
 			mark(3),
 		}),

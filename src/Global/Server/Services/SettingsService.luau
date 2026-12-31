@@ -16,7 +16,7 @@ local TProfile = require(ReplicatedStorage.Types.TProfile)
 local ServerNetworkSettings = NetworkMeta.Server.Settings
 local ClientNetworkSettings = NetworkMeta.Client.Settings
 
-local VOLUMES = SettingsCore.Volumes
+local SLIDERS = SettingsCore.Sliders
 local TOGGLES = SettingsCore.Toggles
 -- Each list's key in the profile: its EKeybindsPlatform name, so a save never depends on the wire's numbers.
 local LIST_NAMES: { [number]: string } = {}
@@ -31,9 +31,10 @@ local function send(player: Player, profile: TProfile.TProfile)
 	local saved = profile.Settings
 	ServerNetworkSettings.Sync.Fire(
 		player,
-		saved.MusicVolume or VOLUMES[ESettings.MusicVolume].Default,
-		saved.SoundEffectsVolume or VOLUMES[ESettings.SoundEffectsVolume].Default,
-		saved.MenuSoundsVolume or VOLUMES[ESettings.MenuSoundsVolume].Default,
+		saved.MusicVolume or SLIDERS[ESettings.MusicVolume].Default,
+		saved.SoundEffectsVolume or SLIDERS[ESettings.SoundEffectsVolume].Default,
+		saved.MenuSoundsVolume or SLIDERS[ESettings.MenuSoundsVolume].Default,
+		saved.FieldOfView or SLIDERS[ESettings.FieldOfView].Default,
 		-- False by default; `or false` only makes a boolean of a missing key.
 		saved.IsCameraShakeReduced or false,
 		-- True by default: false is saved, so `or` cannot stand in for the missing key.
@@ -73,10 +74,10 @@ SettingsService.OnDataLoaded = function(player: Player)
 end :: TPlayerEvents.OnDataLoaded
 
 -- The handlers below need no character: a setting is the player's own, changed from either place, alive or down.
-ClientNetworkSettings.SetVolume.On(function(player: Player, id: number, percent: number)
-	local setting = VOLUMES[id]
-	if not setting or percent > SettingsCore.MAX_VOLUME then return end
-	save(player, setting.Key, if percent == setting.Default then nil else percent)
+ClientNetworkSettings.SetSlider.On(function(player: Player, id: number, value: number)
+	local setting = SLIDERS[id]
+	if not setting or value < setting.Min or value > setting.Max then return end
+	save(player, setting.Key, if value == setting.Default then nil else value)
 end)
 
 ClientNetworkSettings.SetToggle.On(function(player: Player, id: number, isOn: boolean)
@@ -117,7 +118,7 @@ ClientNetworkSettings.ResetAll.On(function(player: Player, platform: number)
 			keybinds[listName] = nil
 			if not next(keybinds) then saved.Keybinds = nil end
 		end
-		for _, setting in VOLUMES do
+		for _, setting in SLIDERS do
 			hasChanged = hasChanged or saved[setting.Key] ~= nil
 			saved[setting.Key] = nil
 		end

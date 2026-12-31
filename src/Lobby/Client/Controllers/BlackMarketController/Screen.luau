@@ -46,6 +46,7 @@ local Timing = ScreenMotion.Timing
 local Screen = {}
 
 Screen.DESIGN = Vector2.new(1920, 1080)
+Screen.SCROLL_ROOM = All.SCROLL_ROOM
 
 local Layout = table.freeze({
 	-- The header's row, moved to just under the top bar (panelTop), up on a PC and down on a phone. Its ends are the cards' own: the sign and the
@@ -682,6 +683,18 @@ function Screen.Build(state: Types.TState, actions: Types.TActions): { any }
 		})
 	end
 
+	local exit = ExitButton.Build(
+		derive(function(): number
+			return math.max(ScreenMotion.Gone(state.IsOpen(), elapsed()), hush())
+		end),
+		actions.Close,
+		{
+			Interactable = function()
+				return hush() == 0
+			end,
+		}
+	)
+
 	return {
 		-- A shade behind the cards and the header, so words read over the lair: no dim over her.
 		create("Frame")({
@@ -765,21 +778,11 @@ function Screen.Build(state: Types.TState, actions: Types.TActions): { any }
 					return not isStock()
 				end),
 				function()
-					return All.Build(state, actions, Layout.CARDS_BOTTOM)
+					return All.Build(state, actions, Layout.CARDS_BOTTOM, exit)
 				end
 			),
 		}),
-		ExitButton.Build(
-			derive(function(): number
-				return math.max(ScreenMotion.Gone(state.IsOpen(), elapsed()), hush())
-			end),
-			actions.Close,
-			{
-				Interactable = function()
-					return hush() == 0
-				end,
-			}
-		),
+		exit,
 	}
 end
 

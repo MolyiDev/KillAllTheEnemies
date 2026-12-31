@@ -1,11 +1,13 @@
--- The camera's field of view: a boost with the character's speed, punches, and the push in while the aim is held
--- and on each heavy shot (WeaponController's focus and ShotFov). The match's writer of FieldOfView on the player's own
--- camera; a scene or a held shot (CameraController) writes its own.
+-- The camera's field of view: the player's own (CameraController.BaseFov, the setting), a boost with the character's
+-- speed, punches, and the push in while the aim is held and on each heavy shot (WeaponController's focus and ShotFov).
+-- The match's writer of FieldOfView on the player's own camera; a scene or a held shot (CameraController) writes its
+-- own.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
+local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
 local WeaponController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.WeaponController)
 local fovPunch = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fovPunch)
 local TCharacter = require(ReplicatedStorage.Types.TCharacter)
@@ -13,7 +15,6 @@ local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents
 local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
 
 local Tune = table.freeze({
-	BASE_FOV = 70,
 	-- Horizontal root speed (studs/s) at which the speed boost starts and where it is full. It starts above a walk, so
 	-- walking leaves the view still.
 	FOV_BOOST_FROM_SPEED = 20,
@@ -46,7 +47,11 @@ local function updateFov(dt: number)
 	end
 	fovBoost += (boost - fovBoost) * math.clamp(dt * Tune.FOV_BOOST_RESPONSE, 0, 1)
 
-	local fov = Tune.BASE_FOV + fovBoost + fovPunch.Step(dt) - WeaponController.FocusFov() - WeaponController.ShotFov()
+	local fov = CameraController.BaseFov
+		+ fovBoost
+		+ fovPunch.Step(dt)
+		- WeaponController.FocusFov()
+		- WeaponController.ShotFov()
 	local camera = Workspace.CurrentCamera
 	-- A held shot writes its FOV only as it moves, so a punch written over it (the disco's every bar) stuck.
 	if camera.CameraType ~= Enum.CameraType.Custom then

@@ -193,6 +193,16 @@ function Aim.Grip(rig: Types.TRig, rightAt: Vector3, leftAt: Vector3, up: Vector
 	end
 end
 
+-- Both empty arms where a ride lays them (`arms`, 1 the right, in the torso's space), over the clip by `share`.
+function Aim.Lay(rig: Types.TRig, arms: { CFrame }, share: number)
+	for index = 1, 2 do
+		local joint = if index == 1 then rig.Right else rig.Left
+		local shoulder = if index == 1 then rig.RightShoulder else rig.LeftShoulder
+		local laid = shoulder.C0:Inverse() * arms[index] * shoulder.C1Inverse:Inverse()
+		joint.Transform = if share < 1 then joint.Transform:Lerp(laid, share) else laid
+	end
+end
+
 -- The left hand on `at` (the torso's space, at an avatar's own size), laid over whatever had that arm by `share`.
 function Aim.Left(rig: Types.TRig, at: Vector3, share: number)
 	local joint, shoulder, scale = rig.Left, rig.LeftShoulder, rig.Scale

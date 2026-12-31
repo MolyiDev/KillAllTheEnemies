@@ -1,9 +1,11 @@
 -- How the first-person gun moves in the hands (ViewmodelController draws it): the raise, the look's sway, the walk (both
 -- hands stay on the gun and it stays ready: a run has no pose of its own), jumps, and each shot's kick. Each is a spring or a
 -- curve that starts from where the gun is, so one can cut into another and nothing starts over. The rig (gun and shoulders)
--- takes RigMove and RigTurn, the gun in the hands GunMove and GunTurn on top. Turns are pitch, yaw and roll in radians, moves
--- are studs at a gun's own reach.
+-- takes RigMove and RigTurn, the gun in the hands GunMove and GunTurn on top, and a gun aimed down its sights SightTurn, about
+-- the sight itself: it may swing and jolt as hard as it likes and its point stays on the middle, where the shot goes. Turns are
+-- pitch, yaw and roll in radians, moves are studs at a gun's own reach.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local recoilSpring = require(script.Parent.recoilSpring)
 local TData = require(ReplicatedStorage.Types.TData)
 
 local rad = math.rad
@@ -45,7 +47,7 @@ local FEELS: { [TData.TGunHold]: TFeel } = table.freeze({
 	Rifle = {
 		KickBack = 1.9,
 		KickClimb = 1.7,
-		KickTurn = Vector2.new(rad(2.4), rad(6.5)),
+		KickTurn = Vector2.new(rad(2.4), rad(7.8)),
 		RaiseTurn = turned(-30, -16, 38),
 		Weight = 1,
 	},
@@ -114,28 +116,47 @@ local Tune = table.freeze({
 	AIR_FLOAT = 0.0018,
 	AIR_FLOAT_MAX = 0.06,
 	AIR_RATE = 6,
-	-- A shot: KICK_AT_ONCE of the push is there on the shot's own frame, the rest a spring's. The climb comes after the
-	-- push and the roll after the climb, so the gun is thrown rather than slid, and it carries a little past home.
+	-- A shot: KICK_AT_ONCE of the push and ROLL_AT_ONCE of the roll are there on the shot's own frame, the rest a spring's.
+	-- The climb comes after them, so the gun is thrown rather than slid, and it carries a little past home.
 	KICK_AT_ONCE = 0.55,
 	KICK_RATE = 27,
 	KICK_DAMPING = 0.56,
 	CLIMB_RATE = 21,
 	CLIMB_DAMPING = 0.5,
-	ROLL_RATE = 16,
-	ROLL_DAMPING = 0.42,
+	ROLL_RATE = 24,
+	ROLL_DAMPING = 0.38,
+	ROLL_AT_ONCE = 0.5,
 	KICK_LIFT = 0.35,
 	KICK_MOST = 1.5,
-	-- Each shot throws it another way: steps of the golden ratio never come round to a pattern.
-	KICK_STEP = 0.618034,
 	-- A held trigger works the gun back and up in the hands, and it wanders there.
 	STRAIN_SHOT = 0.13,
 	STRAIN_REST = 2.6,
 	STRAIN_BACK = 0.03,
 	STRAIN_TURN = Vector3.new(0.018, 0.012, 0.022),
 	FOCUS_STEADY = 0.5,
-	-- What is left of the sway, step and lean with the sights up: the shot goes to the middle of the view, and off it the
-	-- sights would lie.
-	SIGHTS_STEADY = 0.1,
+	-- What is left of the sway, step and lean about the wrists with the sights up: the shot goes to the middle of the view, and
+	-- off it the sights would lie. The rest is about the sight (SightTurn), where it may be big.
+	SIGHTS_STEADY = 0.06,
+	-- Strafing, the gun leans into the way it goes, past it and back (Rivals: 9.7 degrees held, 13 at the most, there in 0.23
+	-- s), its butt a little behind; walking ahead lowers the butt.
+	SIGHTS_LEAN = Vector3.new(0.014, 0.02, 0.15),
+	SIGHTS_LEAN_RATE = 15.5,
+	SIGHTS_LEAN_DAMPING = 0.44,
+	-- The look's sway: how much of it swings the butt about the tip, and rolls the gun into the turn.
+	SIGHTS_SWAY = 0.13,
+	SIGHTS_SWAY_ROLL = 0.42,
+	-- The step's own turn (BOB_AIMED_TURN), this many times over.
+	SIGHTS_STEP = 1.5,
+	-- Radians it is rolled per unit of the aim's own speed, so it comes up to the eye with a turn of the wrist and lands level.
+	SIGHTS_DRAW = 0.012,
+	-- A shot through the sights: the shares of the push toward the eye, of its lift (the point jumps a hair and is back) and of
+	-- the climb.
+	SIGHTS_PUSH = 1,
+	SIGHTS_LIFT = 0.07,
+	SIGHTS_CLIMB = 0.6,
+	-- What is left of a shot's kick through a scope: the eye is a quarter of a stud behind it, and a whole one throws it off
+	-- the point.
+	SCOPE_KICK = 0.3,
 	-- The raise: up from low on the right, muzzle down and rolled; the hands get there first and the muzzle swings up
 	-- after them, past the target and back.
 	RAISE = Vector3.new(0.12, -0.45, 0.08),
@@ -159,6 +180,8 @@ export type TViewFrame = {
 	Focus: number,
 	-- How far the gun's sights are up to the eye, 0 to 1.
 	Sighted: number,
+	-- The same for a gun looked through (a scope), 0 for any other.
+	Scoped: number,
 }
 
 local viewMotion = {}
@@ -167,6 +190,7 @@ viewMotion.RigMove = Vector3.zero
 viewMotion.RigTurn = Vector3.zero
 viewMotion.GunMove = Vector3.zero
 viewMotion.GunTurn = Vector3.zero
+viewMotion.SightTurn = Vector3.zero
 
 local function spring(): TSpring
 	return { At = Vector3.zero, Speed = Vector3.zero }
@@ -175,7 +199,9 @@ end
 local feel: TFeel = FEELS.Rifle
 local back, climb = 0, 0
 local sway, land, push, rise, twist = spring(), spring(), spring(), spring(), spring()
-local lean = spring()
+local lean, tilt = spring(), spring()
+-- Sighted as of the last frame, for the aim's speed; nil for a gun just come to hand, which may do so with the aim held.
+local lastSighted: number? = nil
 local raiseMove, raiseTurn = spring(), spring()
 local stride, bobAmount = 0, 0
 local float, fallSpeed = 0, 0
@@ -184,25 +210,13 @@ local shots = 0
 local strain = 0
 local breath = 0
 
--- An underdamped spring's exact step: right at any frame time, a long one included.
 local function settle(moved: TSpring, goal: Vector3, rate: number, damping: number, dt: number)
-	local swing = rate * math.sqrt(1 - damping * damping)
-	local decay = math.exp(-damping * rate * dt)
-	local cos, sin = math.cos(swing * dt), math.sin(swing * dt) / swing
-	local offset, speed = moved.At - goal, moved.Speed
-	moved.At = goal + (offset * cos + (speed + offset * (damping * rate)) * sin) * decay
-	moved.Speed = (speed * cos - (speed * (damping * rate) + offset * (rate * rate)) * sin) * decay
+	moved.At, moved.Speed = recoilSpring.Settle(moved.At, moved.Speed, goal, rate, damping, dt)
 end
 
--- The speed that carries a resting spring out to a peak of 1.
-local function speedFor(rate: number, damping: number): number
-	local ring = math.sqrt(1 - damping * damping)
-	return rate * math.exp(damping / ring * math.atan2(ring, damping))
-end
-
-local PUSH_SPEED = speedFor(Tune.KICK_RATE, Tune.KICK_DAMPING)
-local CLIMB_SPEED = speedFor(Tune.CLIMB_RATE, Tune.CLIMB_DAMPING)
-local ROLL_SPEED = speedFor(Tune.ROLL_RATE, Tune.ROLL_DAMPING)
+local PUSH_SPEED = recoilSpring.SpeedFor(Tune.KICK_RATE, Tune.KICK_DAMPING)
+local CLIMB_SPEED = recoilSpring.SpeedFor(Tune.CLIMB_RATE, Tune.CLIMB_DAMPING)
+local ROLL_SPEED = recoilSpring.SpeedFor(Tune.ROLL_RATE, Tune.ROLL_DAMPING)
 
 local function curbed(value: number, most: number): number
 	return most * math.tanh(value / most)
@@ -217,6 +231,7 @@ function viewMotion.Raise(hold: TData.TGunHold, kickBack: number, kickClimb: num
 	end
 
 	strain = 0
+	lastSighted = nil
 	if not isPlain then return end
 	raiseMove.At = Tune.RAISE
 	raiseTurn.At = feel.RaiseTurn
@@ -226,14 +241,15 @@ function viewMotion.Shot(scale: number)
 	shots += 1
 	if feel.KickBack > 0 then strain = math.min(1, strain + Tune.STRAIN_SHOT * scale) end
 	local kick = math.min(scale, Tune.KICK_MOST)
-	local way = (shots * Tune.KICK_STEP % 1) * 2 - 1
-	local other = (shots * Tune.KICK_STEP * Tune.KICK_STEP % 1) * 2 - 1
 
 	local shove = Vector3.zAxis * (back * kick)
 	push.At += shove * Tune.KICK_AT_ONCE
 	push.Speed += shove * (PUSH_SPEED * (1 - Tune.KICK_AT_ONCE))
 	rise.Speed += Vector3.xAxis * (climb * kick * CLIMB_SPEED)
-	twist.Speed += Vector3.new(0, feel.KickTurn.X * other, feel.KickTurn.Y * way) * (kick * ROLL_SPEED)
+	local turn = feel.KickTurn
+	local thrown = Vector3.new(0, turn.X * recoilSpring.Stray(shots), turn.Y * recoilSpring.Side(shots)) * kick
+	twist.At += thrown * Tune.ROLL_AT_ONCE
+	twist.Speed += thrown * (ROLL_SPEED * (1 - Tune.ROLL_AT_ONCE))
 
 	raiseMove.At *= Tune.RAISE_SHOT_LEFT
 	raiseTurn.At *= Tune.RAISE_SHOT_LEFT
@@ -273,6 +289,7 @@ function viewMotion.Step(frame: TViewFrame, dt: number)
 	stride += dt * frame.Speed * Tune.BOB_STRIDE
 	local moved = Vector3.new(frame.Moved.X, frame.Moved.Y, 0)
 	settle(lean, moved, Tune.LEAN_RATE / math.sqrt(feel.Weight), Tune.LEAN_DAMPING, dt)
+	settle(tilt, moved, Tune.SIGHTS_LEAN_RATE / math.sqrt(feel.Weight), Tune.SIGHTS_LEAN_DAMPING, dt)
 	stepLand(frame, dt)
 	settle(push, Vector3.zero, Tune.KICK_RATE, Tune.KICK_DAMPING, dt)
 	settle(rise, Vector3.zero, Tune.CLIMB_RATE, Tune.CLIMB_DAMPING, dt)
@@ -308,10 +325,29 @@ function viewMotion.Step(frame: TViewFrame, dt: number)
 			side * Tune.LEAN_ROLL - swayYaw * Tune.SWAY_ROLL + land.At.Y * Tune.LAND_ROLL * still
 		)
 
-	local shove = push.At.Z * steady
+	local up = frame.Sighted
+	local jolt = 1 - frame.Scoped * (1 - Tune.SCOPE_KICK)
+	local kept = steady * jolt
+	local shove = push.At.Z * (kept + (Tune.SIGHTS_PUSH - kept) * up * (1 - frame.Scoped))
+	local lift = Tune.KICK_LIFT + (Tune.SIGHTS_LIFT - Tune.KICK_LIFT) * up
 	local wander = Vector3.new(1, math.sin(breath * 2.1), math.sin(breath * 1.37)) * Tune.STRAIN_TURN
-	viewMotion.GunMove = raiseMove.At + Vector3.new(0, shove * Tune.KICK_LIFT, shove + strain * Tune.STRAIN_BACK)
-	viewMotion.GunTurn = raiseTurn.At + (rise.At + twist.At + wander * strain) * steady
+	viewMotion.GunMove = raiseMove.At + Vector3.new(0, shove * lift, shove + strain * Tune.STRAIN_BACK)
+	viewMotion.GunTurn = raiseTurn.At + (rise.At + twist.At + wander * strain) * (kept * (1 - up))
+
+	local draw = if lastSighted and dt > 0 then (up - lastSighted) / dt else 0
+	lastSighted = up
+	if up == 0 then
+		viewMotion.SightTurn = Vector3.zero
+		return
+	end
+	local sweep = curbed(sway.At.Y, Tune.SWAY_MOST.X)
+	viewMotion.SightTurn = (
+		Vector3.new(tilt.At.Y, -tilt.At.X, -tilt.At.X) * Tune.SIGHTS_LEAN
+		+ Vector3.new(curbed(sway.At.X, Tune.SWAY_MOST.Y), sweep, 0) * Tune.SIGHTS_SWAY
+		+ stepTurn * Tune.BOB_AIMED_TURN * (bobAmount * Tune.SIGHTS_STEP)
+		+ Vector3.new(rise.At.X * Tune.SIGHTS_CLIMB, twist.At.Y, twist.At.Z) * jolt
+		- Vector3.new(0, 0, sweep * Tune.SIGHTS_SWAY_ROLL + draw * Tune.SIGHTS_DRAW)
+	) * up
 end
 
 return viewMotion

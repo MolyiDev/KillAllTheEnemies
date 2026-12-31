@@ -22,8 +22,8 @@ local data: TData.TGun = {
 	Length = 1.9,
 	IsPixelArt = true,
 	Hold = "Pistol",
-	Hands = { Right = Vector2.new(0.2, 0.416), Left = Vector2.new(0.191, 0.322) },
-	Barrel = 0.735,
+	Hands = { Right = Vector2.new(0.2, 0.496), Left = Vector2.new(0.191, 0.403) },
+	Barrel = 0.81,
 	Sound = "Starter",
 }
 

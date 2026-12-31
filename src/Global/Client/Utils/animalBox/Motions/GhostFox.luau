@@ -50,6 +50,9 @@ local Tune = {
 	-- How far to a side of the middle of its rider's screen (as a share of the distance) its head begins to go down, and over how much.
 	DUCK_FROM = 0.23,
 	DUCK_OVER = 0.07,
+	-- How far down it goes while its rider looks at it out of their own eyes (1: as far as
+	-- in third person): all the time, wherever it is.
+	DUCK_OWN = 2,
 	ROAR_EVERY = { 5, 8 },
 	-- Standing, it does something of its own so often.
 	ACT_AFTER = 1.4,
@@ -853,14 +856,18 @@ function Motion.Body(state, transforms, now)
 	set(rig, "Fox.3", degrees(breast, 6 * turn, 0))
 	-- On its rider's own screen it runs head down while its ears would stand in what they aim at.
 	local duckAim = 0
-	if now.Aim and Rig.At(rig, "Mask") then
+	if now.IsOwnView then
+		duckAim = Tune.DUCK_OWN
+	elseif now.Aim and Rig.At(rig, "Mask") then
 		local at = now.Aim:PointToObjectSpace(Rig.At(rig, "Mask").Position)
 		duckAim = smooth((Tune.DUCK_FROM - math.abs(at.X / math.min(at.Z, -1))) / Tune.DUCK_OVER)
 	end
 	state.Duck += (duckAim - state.Duck) * (1 - math.exp(-dt * 12))
 	-- (Low before a boss already, it only goes on to the floor, not through it.)
-	neck -= (40 + 3 * math.max(0, up - 1)) * state.Duck * (1 - 0.95 * guard)
-	head += 24 * state.Duck * (1 - guard)
+	local pressed = math.min(state.Duck, 1)
+	local further = state.Duck - pressed
+	neck -= (40 + 3 * math.max(0, up - 1)) * pressed * (1 - 0.95 * guard) + 40 * further
+	head += 24 * (pressed * (1 - guard) + further)
 	-- Its chin never goes into the floor: as low as it may, the nose comes up.
 	local mask = Rig.At(rig, "Mask")
 	local low = if mask then (mask * CHIN).Y - (root.Position.Y - 3) else 1
@@ -872,7 +879,8 @@ function Motion.Body(state, transforms, now)
 	set(rig, "Fox.5", degrees(head + state.LookX * 0.3, looks, 2 * turn + roll))
 	set(rig, "MaskJaw", degrees(state.Jaw, 0, 0))
 	-- (Pressed flat while its head is down for the aim.)
-	local crest = state.Mane * (1 - 0.8 * state.Duck) - 16 * state.Duck
+	-- (Bent further down than that, its lower spikes would come up through the neck: they stand off it instead.)
+	local crest = state.Mane * (1 - 0.8 * pressed) - 16 * pressed + 44 * further
 	set(rig, "Fox.20", degrees(crest, 0, mane))
 	set(rig, "Fox.21", degrees(0, -crest, mane))
 	set(rig, "Fox.22", degrees(0, crest, mane))

@@ -6,14 +6,18 @@
 -- on SPIN), ToSpin / ToDaily (the other tab picked 0.4 s in: the panel takes the new page's shape, the slab glides,
 -- the words change places, a light runs down the rule, the pages swap), Enter (the screen opening 0.2 s in on DAILY),
 -- Close (shutting 0.4 s in), Refused (on SPIN with the reel turning, DAILY pressed 0.4 s in), for `rur-native
--- sequence`. It does what DailyController does on those moments. The group-owned images 403 offline, so they are
+-- sequence`; Claim and Tomorrow, GOOBER's lesson lighting today's card and the next (LobbyTutorialController).
+-- It does what DailyController does on those moments. The group-owned images 403 offline, so they are
 -- swapped for the local PNGs they were made from.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local GemPayout = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GemPayout)
+local Spotlight = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Spotlight)
+local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Controllers = StarterPlayer.StarterPlayerScripts.Client.Controllers
 local Shell = require(Controllers.DailyController.Shell)
 local RewardsScreen = require(Controllers.DailyRewardsController.Screen)
@@ -46,6 +50,7 @@ local SWAPS = {
 	[Icons.Pictures.Shard.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures19.png",
 	[Icons.Pictures.ShoppingBagWhite.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures24.png",
 	[Icons.Pictures.GearWhite.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures25.png",
+	[Icons.Pictures.DailyPack2.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures76.png",
 	[Icons.IMAGE] = ROOT .. "Icons.png",
 	[Icons.PANEL_TEXTURE] = ROOT .. "PanelTexture.png",
 	[Icons.SHOWCASE] = ROOT .. "Showcase.png",
@@ -78,10 +83,11 @@ local SPINS_ACTIONS = { Spin = noop, SetMenu = noop, PickCount = noop }
 return {
 	vide = vide,
 	controls = {
-		Moment = { "Daily", "Spin", "ToSpin", "ToDaily", "Enter", "Close", "Refused" },
+		Moment = { "Daily", "Spin", "ToSpin", "ToDaily", "Enter", "Close", "Refused", "Claim", "Tomorrow" },
 	},
 	story = function(props)
 		local moment = props.controls.Moment()
+		local isLesson = moment == "Claim" or moment == "Tomorrow"
 		local at = os.clock() + MOMENT_AT
 		local now = os.clock()
 		local startTab = if moment == "Spin" or moment == "ToDaily" or moment == "Refused" then 2 else 1
@@ -103,7 +109,8 @@ return {
 			CallAt = source(-math.huge),
 			IsOpen = source(startTab == 1),
 			ToggledAt = source(if startTab == 1 then enteredAt else -math.huge),
-			Day = source(2),
+			-- GOOBER's lesson is a new player's: day 1.
+			Day = source(if isLesson then 1 else 2),
 			IsClaimable = source(true),
 			OwnedPrizes = source({}),
 			NextDayAt = source(now + CLOCK),
@@ -116,8 +123,8 @@ return {
 			ClaimedDay = source(0),
 			ClaimedAt = source(-math.huge),
 			ClaimedGems = source(0),
-			ClaimedGun = source(0),
-			IsGunOut = source(false),
+			ClaimedTop = source(0),
+			IsTopOut = source(false),
 			ReadyAt = source(enteredAt),
 			FocusDay = source(0),
 			Refused = source(0),
@@ -243,6 +250,37 @@ return {
 			layer("Flights", 4, { spinsFlights, payout.Layer }),
 		})
 		swapImages(root)
+		if isLesson then
+			local isNote = moment == "Tomorrow"
+			local spotlight = Spotlight.New(52)
+			local gui = Players.LocalPlayer:WaitForChild("PlayerGui"):WaitForChild("Spotlight")
+			local overlay = create("Frame")({
+				Size = UDim2.fromScale(1, 1),
+				BackgroundTransparency = 1,
+				ZIndex = 50,
+				Parent = root,
+			})
+			for _, child in gui:GetChildren() do
+				child.Parent = overlay
+			end
+			gui.ChildAdded:Connect(function(child)
+				child.Parent = overlay
+			end)
+			task.delay(0.4, function()
+				local card = root:FindFirstChild(if isNote then "Day2" else "Day1", true) :: GuiObject
+				spotlight.Focus(
+					card:FindFirstChild("Card", true) :: GuiObject,
+					if isNote then Theme.Palette.Gold else Theme.Palette.Green,
+					{
+						Word = if isNote then "DON'T MISS TOMORROW" else "CLAIM TODAY'S REWARD",
+						IsAbove = true,
+						IsNote = isNote,
+					},
+					nil,
+					0.25
+				)
+			end)
+		end
 		return root
 	end,
 }

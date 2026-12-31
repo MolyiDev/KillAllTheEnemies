@@ -17,10 +17,11 @@ event Device {
 
 -- How this client is doing, every VisitsCore.PULSE_SECONDS and as the screen it has open changes: that screen's place in
 -- VisitsCore.SCREENS (0 for none), its FPS, its memory in MB, the seconds since anything was pressed, and whether its
--- loading screen has lifted and Roblox's own menu is open.
+-- loading screen has lifted and Roblox's own menu is open. Then its graphics level (1 to 10, 0 for Automatic) and what
+-- share of the norm it draws, in percent (GraphicsQualityController.Scale).
 event Pulse {
 	from: Client,
 	type: Reliable,
 	call: SingleAsync,
-	data: (u8, u16, u16, u16, boolean, boolean)
+	data: (u8, u16, u16, u16, boolean, boolean, u8, u8)
 }

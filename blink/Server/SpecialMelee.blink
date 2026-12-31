@@ -1,0 +1,11 @@
+import "../Types/CharacterInstanceId.blink"
+import "../Types/Vec.blink"
+
+-- To everybody, the holder too: what a special melee weapon's rule says to its effects (MeleeField's Tell: a blade's souls,
+-- a full tank, where a yo-yo stopped). (holder, the rule's own code, its number, a place it is about)
+event Told {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (CharacterInstanceId.Type, u8, u16, Vec.Type?)
+}

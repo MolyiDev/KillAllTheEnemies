@@ -691,6 +691,9 @@ VFX.md 88), the designer's card (`Client/Utils/upgradeCard`) on a SurfaceGui eac
   he did draw (a row with nothing to reset wears his dimmed reset button).
 - **A saved setting is stored only while it is not its default** (`SettingsCore`): no migration to add one, and a
   changed default reaches everybody who never moved it.
+- **A slider is a `SettingsCore.Sliders` row** (its `Min`, `Max`, `Default`; the volumes and FIELD OF VIEW), placed by its `Section`,
+  over that section's switches. **The field of view is read as `CameraController.BaseFov`**, never 70, by whatever writes the player's
+  own camera; a scene keeps its shots' own, and hands back at the player's (`ReturnPose`).
 
 ### A full lobby page: Classes (2026-11-22)
 
@@ -786,6 +789,7 @@ answer): those are a playtest's.
 - **The pill holds what is still in the air** (`LobbyController`'s `GemsHeld`, summed over the screens flying Gems,
   each exposing `HeldGems()` / `IsLandingGems()`): snapped to Gems minus held on every landing, punched on the last.
 - **A ViewportFrame stands over its card's CanvasGroup**, riding the same offset and scale, not inside it.
+- **Every week can be looked at from day 1** (the user, 2026-12-31: "so they can see the prizes that they can get"). Weeks 3 and 4 were behind a lock: a prize that is to bring somebody back for 28 days has to be seen on the first.
 - **Idle life is light only** (today's card glows and sheens every 2.6 s; nothing bobs). The call is a stamp that
   keeps the clock ticking only while its light crosses: a per-frame breathing glow redrew the ScreenGui every frame.
   Today's card pings once dealt in and again when midnight brings a new day; tomorrow's winks once a claim settles; a
@@ -798,6 +802,9 @@ answer): those are a playtest's.
   its pack in the Gems' place, its name where the number stands, and PERMANENT as a tag on its plate with DAY n stepped aside (day 7's ribbon
   covers half a small card). What comes on top of Gems (a snack, a spin, a brew with shards) stands beside them, and a level reward's under
   its title with its own small picture (`LevelRewardsController/Card`); shards are told short there (+3 SHARDS), their type in the picture.
+- **A piece and a cosmetic can be a day's prize too** (`TEquipment` / `TCosmetic.IsDailyPrize`, 2026-12-30: the War Horn on day 14, the Mine Cart on day 21): a day's card reads its top prize
+  (`DailyRewardsCore.TopOf`: a gun, a piece or a cosmetic) for its name, rarity, tag, pack and reveal (`weaponReveal`, by Kind). The equipment's slab says DAY n in pink, the locker's foot DAY n OF THE DAILY REWARDS, and a press
+  shows that day (`EquipmentController.ShowDay`).
 - **A gun only the daily rewards give** (`TGun.IsDailyPrize`) wears DAY n in pink with the gift box where the price
   would be; its cost block (`DetailParts.Cost`'s `Gift`) reads DAILY REWARD over FREE ON DAY n; its slab says DAY n.
 
@@ -901,7 +908,7 @@ rule): `SPIN ODDS`, a panel right of the daily screen's, on show with the page w
 - **A CanvasGroup only while it fades** (`Components.FadeGroup`): a group re-renders its whole texture on any change
   inside, so a panel left in one redraws 1500 x 1000 px on every hover. Content sits in a plain frame at rest.
 - **Render at the scales the game runs at** (0.833, 0.667): a bracket ending on its clipping window's edge lost a leg
-  at 720 (`Components.Brackets` windows reach `BRACKET_SLACK` past the stroke).
+  at 720 (a closing set's windows reach `BRACKET_SLACK` past the stroke).
 - **A slot sized by children sized by it never settles**: size each slot from its word's measured `TextBounds`, not
   AutomaticSize.
 - **One glider, one set of brackets**: the slab gliding under the picked tile has none of its own.
@@ -1046,7 +1053,9 @@ the two rim lights, and its name on a plate.
 - **No dark lip at the top of a face under a light**: it showed as a line under the rim light.
 - **No line inside a card** (it ran behind the pictures and met the name band) **nor inside a button** (2026-12-08,
   the user: "in the panels it's good but not in the buttons": it boxed the word in, a button drawn in a button). A
-  panel keeps its inset line: on a window it reads as the window's frame.
+  panel keeps its inset line: on a window it reads as the window's frame. A question box
+  (`UI/Dialog`), the bubble GOOBER talks in (his lessons, WELCOME BACK) and the PAUSED card have none (the user,
+  2026-12-29 and 30).
 - **A card's name stands on a plate** in the accent (picked over Clean, Window and Bevel; `card-styles.png`): lit at
   its top, deep at its bottom, square where it meets the picture and round only at the card's corners (the rounded
   band with a square top half over it, `plateKeys(accent, share)`). The name is white, edged dark.
@@ -1138,8 +1147,12 @@ Every screen in both places follows these; a new piece follows them before it is
 - **A screen over the HUD sends it aside**. The Gems pill stays over every screen but settings; the level plate stays
   over the daily screen, where spin XP lands; both stand in Roblox's top bar strip in a gui above the lobby's screens,
   the plate shrunk to stop short of Roblox's buttons (`GuiService.TopbarInset.Min.X`).
-- **"Touch me" is a jelly, not a turn** (a turned frame stops clipping, and the brackets' windows clip): SPIN's beckon
-  pops, hops, trades width for height as it dies out and throws one ring (`SpinsController.Beckon`).
+- **A turned frame stops clipping what is in it** (the engine): nothing that wobbles may hold a clipping window. A set of
+  brackets that never closes is an outline faded past its legs by a gradient (`openBrackets`), so it turns with its card;
+  behind windows, each corner of a wobbling Gold pack was a whole square (the user, 2026-12-30). A set that closes
+  (`isClosed`) still clips: its piece never turns.
+- **"Touch me" is a jelly, not a turn**: SPIN's beckon pops, hops, trades width for height as it dies out and throws one
+  ring (`SpinsController.Beckon`).
 
 **The check: worst case, not rest.** A piece's brackets reach furthest at the peak of a press with the hand on it:
 
@@ -1476,6 +1489,7 @@ a time, once Roblox's dialog has closed and the lobby is not showing the last ru
 - **What it gave to wear is offered, never put on** (the user, 2026-12-25): EQUIP in green on the left, AWESOME! in violet on
   the right (alone it stays green and in the middle), and under both where it is changed, CHARACTER > COSMETICS or >
   EQUIPMENT (`TReceipt.Wears`, `Receipts.WhereOf`). A key or a pad's A still means AWESOME!, so nothing goes on by mashing.
+  The buttons are `UI/PrizeButtons`, the daily rewards' reveal's too.
 - **What a receipt says is the server's**: a bundle's gun or class already owned is paid as Gems, and Shop.Granted carries that
   refund as its own line.
 - **A line comes out from under the line above it** (ZIndex falling down the list), never over the landed ones.
@@ -2153,6 +2167,14 @@ kept**. The rarity sets how much (`POWER`: chips, rings, rays, seconds). A calle
   SCAR, over the darkened screen, and **back into the card they came out of: that landing is what claims it** (day 7's card
   stays wound until then, `ClaimedAt` being the moment it is home; the stamp, the spin and the Gems follow). Its picture is
   off the card while it is out (`IsGunOut`). A weapon owned already pays Gems and is not revealed.
+- **What is not on yet waits for EQUIP or AWESOME!** (the user, 2026-12-31; `RevealScreen`'s `Choice`, played in Studio with the mouse, Enter
+  and a pad): a day's weapon, piece or ride hangs in the middle over the receipt's own two buttons (`UI/PrizeButtons`, shared with
+  `ShopController/Receipt`) and the line that says where it is changed; it goes home once one is pressed, and **every moment of the claim is set
+  as it lands** (`DailyRewardsController`'s `letGo`: the stamp, the Gems, the week's turn, on to SPIN), never at the claim. Enter, B and a press
+  beside the buttons are AWESOME!. The screen shut meanwhile sends it home. In GOOBER's lesson, whose shield takes every press, it has no buttons
+  and goes back by itself. The free rewards' SCAR is put on as it is given, so it says EQUIPPED. **A window over a screen with tabs gives
+  `GamepadController.Screen` a `Prev` and `Next` of its own**, even ones that do nothing: LB / RB otherwise reach the screen under it, which takes
+  the selection back to its cards.
 - **`UI/RevealScreen.Play`** is any reveal over the whole screen: its ScreenGui, clock and sounds; a caller hands it the
   layout, the words and the two places read off the screen. A story sets its `Host`. An AbsolutePosition counts from under
   Roblox's top bar: a point projected from the world has the GUI inset taken off first.
@@ -7937,7 +7959,7 @@ after SAMM's room; not Ballarc's kind (backend, filters, run cards). Architectur
 | --- | --- |
 | Data / server | `LeaderboardsCore`, `LeaderboardService` |
 | Screen | `LeaderboardController/Board`: glass panel, `TabBar`, rows in a `Scrollbar.Window`, the pinned own row |
-| Sign | `Sign`: the board's title, lit over the bloom, on a SurfaceGui of its own (it moves every frame near) |
+| Sign | `Sign`: the board's title, lit over the bloom, on a SurfaceGui of its own; still, as DONATE is (the user, 2026-12-30: no pulse or animation while idle) |
 | Statue | `Statue`, `Pose`, `Crown`; aura VFX.md 77, loop Animations.md 45 |
 | Bench | `tools/uimatt/Leaderboard.story.luau`, renders `Assets/ui/leaderboards/preview` |
 
@@ -8200,7 +8222,11 @@ The Spider Queen's shop in her lair (PlanBlackMarket.md section 6). Story `tools
   line), held while a boss or an execution is up.
 - **The ALL page** (`All`, 2026-12-15): two rows of six small cards in the cocoon cards' band, on their columns; the whole
   card buys. Tags stand down the left (rarity, tier, IN STOCK while it hangs in a cocoon), the weapon on the right, the
-  Robux slab under its name. Past 12 weapons it needs to scroll. In the cave it is a tab (`TabBar`, in the header's
+  Robux slab under its name. **Past 12 weapons it scrolls** (16 since 2026-12-31, `Scrollbar.Window`): two rows in view where they stood, the bar in the margin right of the
+  last column, so no column moved. The window reaches 15 px past its rows: a pressed card's brackets whole, the next row's (8 out of a gap of 24) not in view. It comes in on its first rows,
+  or on the one that holds the weapon it was opened for (moment AwayLast), and a row out of view then reads no clock.
+  Each card says where the pad goes from it (`joinWays`): in a scroll the engine goes down from a card onto the gift inside it and stays there, never reaching EXIT. Its scroll keeps
+  15 px round a card, not the usual 30 (`GamepadController.Screen`'s `ScrollRoom`), or a step back up shows a strip of the row above. Walked in Studio, from a slab and in the cave. In the cave it is a tab (`TabBar`, in the header's
   middle); from a weapon's slab it is all there is, that weapon's brackets closed, and EXIT goes back.
 - **The odds are a list, not a line** (`GlobalClient/UI/OddsPanel`, 2026-12-15, after Last Wave's drop rates: a row a
   rarity, best first, its colour and name left, its chance right): a glass panel under RESTOCK, as wide as it, a row an
@@ -8319,7 +8345,7 @@ stays for words that come and go letter by letter. Before / after and lean films
   calls, YOU DIED, AUTO and the abilities' prices ("their prices go up") stand level, the default. A long leaning line
   climbs (30 px over the AFK failure line), which is one more reason titles stand level.
 - **No idle** on a lettered label: it slams in from 1.6x and cools from white on its events (`Clock`, `SlamAt`). A
-  sweep a piece already had is kept through `Shine` (the board sign, the theatre marquee); the band is the colour 0.2
+  sweep a piece already had is kept through `Shine` (the theatre marquee; the leaderboards' titles lost theirs, 2026-12-30); the band is the colour 0.2
   to white, since half to white vanished over a face already white.
 - **A picture beside lettered words is lettered too**, in the words' colour and lean. A white picture tinted before
   (the flame by HOT, YOU DIED's skull) passes `IsLetter`, so its face takes the words' face as a letter's does;

@@ -1,7 +1,9 @@
 -- The free rewards (FreeRewardsCore), in the lobby: each step and the prize for all of them claimed once, paid and
--- recorded in the same write. The community is checked here; the like pays in a later visit than the one it was asked
--- for in, and the favorite and the notifications are the client's word, which Roblox gives a game no way to check.
+-- recorded in the same write. The community and the notifications are checked here; the like, and notifications not
+-- seen on, pay in a later visit than the one they were asked for in. The favorite is the client's word, which Roblox
+-- gives a server no way to check.
 local GroupService = game:GetService("GroupService")
+local HttpService = game:GetService("HttpService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
@@ -22,18 +24,31 @@ local ServerNetworkFreeRewards = NetworkMeta.Server.FreeRewards
 local ClientNetworkFreeRewards = NetworkMeta.Client.FreeRewards
 local Status = FreeRewardsCore.Status
 
+-- Roblox's own answer to whether a player has this experience's notifications on. Its key is an experience secret of
+-- this name, with `user.user-notification:read` and nothing else.
+local OPT_IN_URL = "https://apis.roblox.com/cloud/v2/notification-opt-in?user=%s&universe=%s"
+local OPT_IN_SECRET = "NOTIFY_READ_KEY"
+-- Turned on a moment ago it may not read as on yet: asked this many times, this far apart, on the first press.
+local OPT_IN_TRIES = 3
+local OPT_IN_WAIT = 1
+-- Requests one player can cause in a visit: the limit (1,000 a minute) is shared by every server.
+local OPT_IN_BUDGET = 10
+
 local FreeRewardsService = {}
 
--- A claim in flight, by player: the group check yields, and two presses must not both pass the check before either is
+-- A claim in flight, by player: the checks yield, and two presses must not both pass the check before either is
 -- written down.
 local isClaiming: { [Player]: boolean } = {}
--- The players who asked for the like in this visit: its claim waits for their next.
-local isLikeFresh: { [Player]: boolean } = {}
+-- The steps each player asked for in this visit (FreeRewardsCore.ASKED_KEYS): their claims wait for the next.
+local freshAsks: { [Player]: { [number]: boolean } } = {}
+-- The opt-in requests each player has caused in this visit.
+local optInsRead: { [Player]: number } = {}
+local hasWarnedOptIn = false
 
 local function sendState(player: Player)
 	local profile = DatabaseService.Get(player)
 	if not profile then return end
-	ServerNetworkFreeRewards.State.Fire(player, FreeRewardsCore.Mask(profile.FreeRewards, isLikeFresh[player] == true))
+	ServerNetworkFreeRewards.State.Fire(player, FreeRewardsCore.Mask(profile.FreeRewards, freshAsks[player]))
 end
 
 -- Whether the player is in the game's group, and whether Roblox answered. Player:IsInGroupAsync keeps its first answer
@@ -46,6 +61,57 @@ local function isInGroup(player: Player): (boolean, boolean)
 		if group.Id == FreeRewardsCore.GROUP_ID then return true, true end
 	end
 	return false, true
+end
+
+-- One question to Roblox: whether the player has the notifications on. False as well when it gives no answer (no key,
+-- HTTP requests off, an outage): the claim then waits for a later visit, so nobody is shut out of the prize by it.
+local function readOptIn(player: Player): boolean
+	local isAnswered, result = pcall(function(): boolean
+		local response = HttpService:RequestAsync({
+			Url = string.format(
+				OPT_IN_URL,
+				HttpService:UrlEncode(`users/{player.UserId}`),
+				HttpService:UrlEncode(`universes/{game.GameId}`)
+			),
+			Method = "GET",
+			Headers = { ["x-api-key"] = HttpService:GetSecret(OPT_IN_SECRET) },
+		})
+		if not response.Success then error(`HTTP {response.StatusCode}`, 0) end
+		return HttpService:JSONDecode(response.Body).isOptedIn == true
+	end)
+	if isAnswered then return result end
+	if not hasWarnedOptIn then
+		hasWarnedOptIn = true
+		warn("[FreeRewardsService] notifications not checked, claims wait for a later visit:", result)
+	end
+	return false
+end
+
+local function isOptedIn(player: Player, tries: number): boolean
+	for try = 1, tries do
+		if try > 1 then task.wait(OPT_IN_WAIT) end
+		if not player.Parent then return false end
+		local count = optInsRead[player] or 0
+		if count >= OPT_IN_BUDGET then return false end
+		optInsRead[player] = count + 1
+		if readOptIn(player) then return true end
+	end
+	return false
+end
+
+-- Writes down that step `index` was asked for in this visit (it pays nothing): its claim opens in a later one.
+local function ask(player: Player, index: number, askedKey: string): number
+	local isAsked = DatabaseService.Update(player, function(draft)
+		local claimed = draft.FreeRewards or {}
+		claimed[askedKey] = true
+		draft.FreeRewards = claimed
+		return true
+	end)
+	if not isAsked then return Status.Failed end
+	local fresh = freshAsks[player] or {}
+	fresh[index] = true
+	freshAsks[player] = fresh
+	return Status.Asked
 end
 
 -- Whether every step is done in `claimed`.
@@ -76,21 +142,21 @@ local function claim(player: Player, index: number): number
 	if not profile then return Status.Failed end
 	if profile.FreeRewards and profile.FreeRewards[key] then return Status.Already end
 
-	-- The like: its first press is written down (and pays nothing), its claim waits for a later visit.
-	if index == FreeRewardsCore.LIKE then
-		local claimed = profile.FreeRewards
-		if not (claimed and claimed[FreeRewardsCore.LIKE_ASKED_KEY]) then
-			local isAsked = DatabaseService.Update(player, function(draft)
-				local draftClaimed = draft.FreeRewards or {}
-				draftClaimed[FreeRewardsCore.LIKE_ASKED_KEY] = true
-				draft.FreeRewards = draftClaimed
-				return true
-			end)
-			if not isAsked then return Status.Failed end
-			isLikeFresh[player] = true
-			return Status.Asked
+	-- Asked for in an earlier visit it is paid as it is. Before that, the notifications pay at once when Roblox says they
+	-- are on (asked again on every press, so turning them on later in the visit counts); the like never can.
+	local askedKey = FreeRewardsCore.ASKED_KEYS[index]
+	if askedKey then
+		local isAsked = profile.FreeRewards ~= nil and profile.FreeRewards[askedKey] == true
+		local fresh = freshAsks[player]
+		local isFresh = fresh ~= nil and fresh[index] == true
+		if not isAsked or isFresh then
+			local isDone = index == FreeRewardsCore.NOTIFY and isOptedIn(player, if isAsked then 1 else OPT_IN_TRIES)
+			if not isDone then
+				-- They left while Roblox was asked: nothing to write, and no entry kept for them.
+				if not player.Parent then return Status.Failed end
+				return if isAsked then Status.Rejoin else ask(player, index, askedKey)
+			end
 		end
-		if isLikeFresh[player] then return Status.Rejoin end
 	end
 
 	if key == "Group" then
@@ -99,7 +165,7 @@ local function claim(player: Player, index: number): number
 		if not isMember then return Status.NotInGroup end
 	end
 
-	-- The group check yielded: the document may have closed, and the write checks everything again.
+	-- The checks yielded: the document may have closed, and the write checks everything again.
 	local status = Status.Failed
 	DatabaseService.Update(player, function(draft)
 		status = pay(draft, index, key)
@@ -114,7 +180,8 @@ end :: TPlayerEvents.OnDataLoaded
 
 FreeRewardsService.OnPlayerDisconnected = function(player: Player)
 	isClaiming[player] = nil
-	isLikeFresh[player] = nil
+	freshAsks[player] = nil
+	optInsRead[player] = nil
 end :: TPlayerEvents.OnPlayerDisconnected
 
 -- Needs no character: the rewards are the player's own, claimed from a menu whatever his body is doing. Every claim is

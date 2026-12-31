@@ -33,6 +33,13 @@ paths:
     `Assets/effects/gargoyle/preview_flight.sh follow`). **A drawn reach is filmed from straight above with the dealt
     reach drawn on, counting lit pixels along the axes** (VFX.md 62: a template's own numbers were off by a third).
 
+- **A new move is shown to yourself as a rough first** (small, a few seconds, and once with the body alone: no hands, no effects), then filmed whole. A final is looked at as a sheet at 8 to 15 frames a second round
+  the beat that changed, and its loudness laid beside the old film's each half second. A film on a page the user judges is changed WITH its page (`attacks/kit/swap.py`, `page.py`, `test_page.mjs`): what is not ready is
+  taken off it, never left there old.
+- **Two clips meet in the game's blend, not in the clips**: before a motion is made again, measure how long the way INTO it lasts (Animations.md 88).
+
+- **"Like X" starts with a picture of X**: render or grab the reference in the same state (at rest, at the blow) and lay ours beside it at the same size before the first showing. Numbers read from its code and then "adjusted" were wrong
+  four times over (a sword's idle; Viewmodel.md 29). **A film's arms, hands and holds are drawn by the game's own code** (lifted out of `src`), never by a copy written for the film.
 - **References:** `python3 tools/clipshake.py <clip> <start s> <seconds> [crop]` prints a reference clip's camera
   shake (measure it before tuning ours); `python3 -I tools/unity/psdump.py <Assets> <prefab or folder>` prints a Unity
   game's particle systems (`../Guns N Goblins`); ideas taken from one are filmed before and after first (VFX.md 50).

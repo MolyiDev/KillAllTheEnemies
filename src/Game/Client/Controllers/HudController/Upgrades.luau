@@ -624,14 +624,7 @@ local function pack(state: Types.THudState, index: number, actions: Types.TActio
 				end,
 				create("UICorner")({ CornerRadius = UDim.new(0, 4) }),
 			}),
-			create("Frame")({
-				Name = "SheenWindow",
-				Size = UDim2.fromScale(1, 1),
-				BackgroundTransparency = 1,
-				ClipsDescendants = true,
-				ZIndex = 5,
-				Components.Sheen(Hand.Sheen(hand, bought), 5),
-			}),
+			Components.Sheen(Hand.Sheen(hand, bought), 5),
 			-- The sack and the Gold it brings, lettered in the slab's gold.
 			Lettered.Picture({
 				Picture = EIcons.GoldSack,

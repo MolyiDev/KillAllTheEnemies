@@ -499,14 +499,14 @@ local function lay(floor: Vector3, normal: Vector3, puddle: TData.TGunPuddle, po
 	local size = radius / Tune.FOG_DRAWN
 	local frame = kitLayers.Aimed(floor, up)
 
-	-- Not through fxBudget: it is where the damage is, so it is drawn whatever the tier and wherever the camera looks
+	-- Not thinned (Throw, not Emit): it is where the damage is, so it is drawn whatever the tier and wherever the camera looks
 	-- (a ground warning's rule).
 	local layers = place("FogStain", floor + up * Tune.STAIN_LIFT, up, size)
 	if layers then
 		for _, emitter in layers.Emitters do
 			-- Per copy: each holds the lifetime it was last given.
 			if emitter.Lifetime.Min ~= seconds then emitter.Lifetime = NumberRange.new(seconds) end
-			emitter:Emit(1)
+			fxBudget.Throw(emitter, 1)
 		end
 	end
 

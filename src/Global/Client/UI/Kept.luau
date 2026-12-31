@@ -21,8 +21,14 @@ local finish: () -> ()
 -- The content `build` returns (a list of pieces), for a frame's children. `version`, read as the screen comes up: what
 -- it was built for, and once it is another (the shop's offers changed) the content is built again. `isAhead`: built on
 -- its turn once the loading screen has lifted (Kept.Due), if it has not come up before, and again while it is shut as its
--- version changes, never in the frame it opens (the shop's prices come after it is built): for a screen most open.
-function Kept.Show(isDrawn: () -> boolean, build: () -> { any }, version: (() -> any)?, isAhead: boolean?): () -> any
+-- version changes, never in the frame it opens: for a screen most open. A source in its place: not ahead until it is true,
+-- for a version still waiting on an answer (the shop's prices), or what was built would be thrown away as it comes.
+function Kept.Show(
+	isDrawn: () -> boolean,
+	build: () -> { any },
+	version: (() -> any)?,
+	isAhead: (boolean | () -> boolean)?
+): () -> any
 	-- Which of the switch's two builds is up: the same content, in turns.
 	local turn = source(nil :: number?)
 	local wasDrawn = false
@@ -54,6 +60,7 @@ function Kept.Show(isDrawn: () -> boolean, build: () -> { any }, version: (() ->
 		end
 		vide.effect(function()
 			if version then version() end
+			if type(isAhead) == "function" and not isAhead() then return end
 			vide.untrack(function()
 				queueAhead(buildNow, true, true)
 			end)
@@ -112,6 +119,9 @@ end
 
 -- How much of a frame the pieces built in turn may take, past the first of them.
 local TURN_SECONDS = 0.005
+-- And under the loading screen, whose frames are few and long (0.6 s each on a phone, a card 30 ms): a card a frame, what
+-- the lobby opens on came up to 3 s after it had lifted.
+local LOADING_TURN_SECONDS = 0.1
 type TTurn = {
 	IsBuilt: (boolean?) -> boolean,
 	IsWanted: () -> boolean,
@@ -194,7 +204,8 @@ local function buildTurns()
 	local from = os.clock()
 	-- One is half built: a shut screen's next waits for it.
 	local isGapOver = from >= nextTurnAt and not halfBuilt
-	while os.clock() - from < TURN_SECONDS do
+	local share = if LoadingGate.IsLifted then TURN_SECONDS else LOADING_TURN_SECONDS
+	while os.clock() - from < share do
 		local at = nextTurn(isGapOver)
 		if not at then break end
 		local piece = table.remove(turns, at) :: TTurn
@@ -253,8 +264,9 @@ end
 -- A part of a page built as it is picked (a class's panel), for a frame's children: on its turn, in the order they are
 -- given, the first in the same frame. Whole, such a panel was a 320 ms frame on a phone at every pick. What comes in on
 -- a wave is given in the wave's order; a part read by others (a list it fills) is asked for only once it is there.
-function Kept.Part(build: () -> any): () -> any
-	return vide.show(inTurn(nil, true), build)
+-- `isWanted`: not before it is, for what may wait for the rest.
+function Kept.Part(build: () -> any, isWanted: (() -> boolean)?): () -> any
+	return vide.show(inTurn(isWanted, true), build)
 end
 
 -- How long after the loading screen starts lifting the shut screens start being built, and the least time left between

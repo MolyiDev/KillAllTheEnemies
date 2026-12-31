@@ -69,6 +69,9 @@ for round = 1, 400 do
 		VisitsCore.Add(stay, line * 60, string.rep("W", 200))
 	end
 	stay.LoadSeconds = 99999
+	for wave = 1, 300 do
+		stay.Fps = VisitsCore.AddFps(stay.Fps, wave, 999)
+	end
 	stay.End = if round % 4 == 0 then "StuckTeleport" else "SentOn"
 	stay.Last = string.rep("last words, ", 14)
 	at += 1215
@@ -105,6 +108,18 @@ for _ = 1, 50 do
 end
 check(#stays == Limits.MAX_VISITS * 3, `the last {Limits.MAX_VISITS} visits whole: {#stays} stays`)
 check(#VisitsCore.Trim({}, lengthOf) == 0, "none from none")
+
+print("\nThe frame rate by wave")
+local rates: string? = nil
+for wave = 1, 400 do
+	rates = VisitsCore.AddFps(rates, wave, 57.6)
+	if #(rates :: string) > Limits.FPS_CHARS or not string.match(rates :: string, "^%d+:58") then
+		check(false, `wave {wave}: {rates}`)
+		break
+	end
+end
+check(string.sub(rates :: string, -7) == " 400:58", `400 waves are {#(rates :: string)} characters, the newest kept`)
+check(VisitsCore.AddFps("1:60 2:58", 1, 30) == "1:60 2:58 / 1:30", "a run after another is told apart")
 
 print("\nWords no DataStore takes")
 local line = VisitsCore.Line(3725, `Opened \u{1F480} {string.rep("é", 90)}`)

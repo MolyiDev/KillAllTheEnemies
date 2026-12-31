@@ -42,6 +42,8 @@
 -- at the nearest body once one is in the lash's reach, its cracker reaching that body's distance (WhipCore.Reach), and
 -- WhipCore CRACK_AFTER later the bodies at its sweet spot take the crack's Power there (the survivors shoved on along
 -- it) and those its lash crossed LINE_SHARE of it, on a flat floor.
+-- A plain melee weapon (TGun.Spell "Swing") is dealt as WeaponService/Spells/Swing deals it on MeleeCore's numbers, at the
+-- nearest body, once one is in its reach.
 -- The Double Axe (TGun.Spell "Chop") is dealt as WeaponService/Spells/Chop deals it on AxeCore's numbers: the player
 -- swings at the nearest body once one is in a sweep's reach; a sweep lands on each body in its arc as the blade reaches
 -- it and shoves the survivors away from the player, and every SLAM_EVERY-th swing is the slam, bursting ahead and running
@@ -122,6 +124,8 @@ return function(H)
 	local WhipCore = H.require("ReplicatedStorage/GlobalShared/Core/WhipCore")
 	local Whip = WhipCore.Tune
 	local AxeCore = H.require("ReplicatedStorage/GlobalShared/Core/AxeCore")
+	local MeleeCore = H.require("ReplicatedStorage/GlobalShared/Core/MeleeCore")
+	local Specials = require("./specials")(H)
 	local HarpoonCore = H.require("ReplicatedStorage/GlobalShared/Core/HarpoonCore")
 	local HarpoonTune = HarpoonCore.Tune
 	local SharkCore = H.require("ReplicatedStorage/GlobalShared/Core/SharkCore")
@@ -922,6 +926,51 @@ return function(H)
 			end
 		end
 
+		-- The plain melee weapons' swings on their way: { CastAt, Kind, Way, Damage, Struck }.
+		-- A special melee weapon in the hand: its own rule, dealt on this crowd (specials.luau).
+		local special = if gun.Spell == "Special"
+			then Specials.New(gun, {
+				Bodies = function()
+					return table.clone(crowd)
+				end,
+				Land = function(damage)
+					land(damage, nil)
+				end,
+				CritScale = function()
+					return if Crowd.RollCrit(critRandom) then GunsCore.Tune.CRIT_MULTIPLIER else 1
+				end,
+			})
+			else nil
+		local specialFaces = nil
+		-- The plain melee weapons' swings on their way: { CastAt, Kind, Way, Damage, Struck }.
+		local swings = {}
+
+		-- Each swing's blows that are due, the survivors shoved from the holder (a circle's blow: from its near half).
+		local function stepSwings(now)
+			for index = #swings, 1, -1 do
+				local swing = swings[index]
+				local age = now - swing.CastAt
+				local damage = {}
+				for _, body in crowd do
+					if swing.Struck[body] then continue end
+					local at = MeleeCore.At(gun, swing.Kind, body.x, body.z, body.aim.z, swing.Way.X, swing.Way.Z)
+					if not at or at > age then continue end
+					swing.Struck[body] = true
+					damage[body] = swing.Damage
+				end
+				land(damage, nil)
+				local from = MeleeCore.ShoveFrom(gun, Vector3.zero, swing.Way)
+				for body in damage do
+					if body.hp <= 0 or body.data.IsBoss then continue end
+					local dx, dz = body.x - from.X, body.z - from.Z
+					local distance = math.max(math.sqrt(dx * dx + dz * dz), 0.1)
+					body.x += dx / distance * (gun.Knockback or 0) / body.mass
+					body.z += dz / distance * (gun.Knockback or 0) / body.mass
+				end
+				if age >= MeleeCore.Ends(gun) then table.remove(swings, index) end
+			end
+		end
+
 		-- The Skull Staff's bites to come ({ At, Body, Damage }) and its Death's Heads out ({ CastAt, Start, Way,
 		-- Reach, Damage, Chomped }).
 		local skullBites = {}
@@ -1609,6 +1658,8 @@ return function(H)
 			if #waves > 0 then stepWaves(now) end
 			if #cracks > 0 then stepCracks(now) end
 			if #chops > 0 then stepChops(now) end
+			if #swings > 0 then stepSwings(now) end
+			if special then special.Step(now, DT, specialFaces) end
 			if #harpoons > 0 then stepHarpoons(now) end
 			if #skullBites > 0 or #skullHeads > 0 then stepSkulls(now) end
 			if #sharks > 0 then stepSharks(now) end
@@ -1682,6 +1733,31 @@ return function(H)
 					local isNear = false
 					for _, body in crowd do
 						local far = AxeCore.Reach(gun) + Axe.GRACE + body.aim.z
+						if body.x * body.x + body.z * body.z <= far * far then
+							isNear = true
+							break
+						end
+					end
+					if not isNear then break end
+				end
+				-- A plain melee weapon's swing waits for a body it would reach.
+				-- A special one's too (its rule's own reach).
+				if special then
+					local reach = Specials.Rule(gun).Reach(gun)
+					local isNear = false
+					for _, body in crowd do
+						local far = reach + body.aim.z
+						if body.x * body.x + body.z * body.z <= far * far then
+							isNear = true
+							break
+						end
+					end
+					if not isNear then break end
+				end
+				if gun.Spell == "Swing" then
+					local isNear = false
+					for _, body in crowd do
+						local far = MeleeCore.QueryRadius(gun) + body.aim.z
 						if body.x * body.x + body.z * body.z <= far * far then
 							isNear = true
 							break
@@ -1910,6 +1986,25 @@ return function(H)
 						Damage = gun.Damage * (if kind == "Slam" then Axe.SLAM_SCALE else 1) * (if isCrit
 							then GunsCore.Tune.CRIT_MULTIPLIER
 							else 1),
+						Struck = {},
+					}
+					continue
+				end
+
+				if special then
+					specialFaces = target
+					special.Cast(now, target, shots)
+					local wait = Specials.Rule(gun).Wait
+					if wait then nextShotAt = math.max(nextShotAt, now + wait(gun)) end
+					continue
+				end
+
+				if gun.Spell == "Swing" then
+					swings[#swings + 1] = {
+						CastAt = now,
+						Kind = MeleeCore.Kind(shots),
+						Way = MeleeCore.Way(EYE, Vector3.new(target.x, 0, target.z), Vector3.new(0, 0, -1)),
+						Damage = gun.Damage * (if isCrit then GunsCore.Tune.CRIT_MULTIPLIER else 1),
 						Struck = {},
 					}
 					continue

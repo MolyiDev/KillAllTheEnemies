@@ -19,6 +19,7 @@ Change `build`, `armFrame` or `place` in the client and `pose.js` (and `client_f
 
 The remade guns (`game.py`, `REMADE`) come from `Assets/models/GunRemakes/<Name>/` or `Assets/models/GunSources/<Name>/` (`hold.py`, `out/`), the rest from the game, with the holds and sights that wait for it in `round-rivals/round47_src/holds.py` (`game.py`, `WAITING`). A gun whose own `hand.py` changes `try_hold.py` (`tried`: the Heavy Sniper's fades its `Barrel` too when aimed) is read with that one.
 The remade tools that pose themselves (`remade_tools.py`) have no hold of their own: their new model is built from its bake into `data/models/`, on the game's hold. A new model on the old one's box keeps its `signature`, so what is saved on it stands.
+A tool that poses itself with a NEW pose that waits for the game (`game.py`, `WAITING_MOTIONS`: the Double Axe had one, 2026-12-30) is drawn from that motion file and hold. Its arms are judged and saved like any other's; `in_game.py` says it is off the page until the pose is in `src`, and then its entry goes, and its hands' offsets with it (they are in the motion's own pose by then: `HOME` in `axeMotion`): its `saved.json` entry is left with no `changes` and a newer `at`, or the page lays them on twice.
 Not in first person: Eye Book, Whip, Boulder (their own controllers move them; `game.py`, `LEFT_OUT`).
 
 Copy and Paste (`web/copy.js`) put one weapon's hold on others: the shoulders, the hands' offsets from each weapon's own grips, the roll, the weapon's place and tilt. The arms' thickness (so their length), the size, the kick and the sights stay the target's: the user's word, 2026-12-28. "What to paste" has a tick for each NUMBER the panel shows (`ROWS` in `copy.js`; "only the forward and right but not up"), kept over a reload; the word over a column or before a row ticks all of it. A number not ticked reads the same after the paste. The numbers a paste changed are lit for six seconds, and a weapon that already had the same settings is told of (all pistols start with one hold, and most long guns in third person): "Pasted" over nothing changed read as a paste that did not work.
@@ -48,15 +49,18 @@ Third person's edits that are not saved yet are in `unsaved_third.json`. Under `
 - `points`, for `Left` and `Right`: `handInHandleSpace` (guns), `handInViewHeld` / `handInViewAimed` and the arm's centre in the view (+x right, +y up, -z ahead of the eye), `shoulderInHoldSpace` (the hold's `Left` / `Right`), `thickness`, `length`, `handEndPastPoint`, `rollRadians`.
 - `signature`: the hold and hand points it was made on; the page says when they have changed since.
 
+## Whether the game holds them so
+
+`python3 tools/arm_editor/in_game.py ["<weapon>" ...]`: `src` and the served models as they are, against what the page shows and what is saved. Every weapon under 0.002 studs.
+
 ## The fields first person needs in `src`
 
 `client_fields.py` has each as an exact replacement in `ViewmodelController.luau`, used on a copy; make the same change in `src` when a hold needs one.
 
 | Field | What it does |
 | --- | --- |
-| `LeftAhead` | the left hand forward along the gun, beside `LeftSide` and `LeftDrop` (`try_hold.py` has it too) |
-| `RightSide`, `RightAhead` | the right hand left of the gun's middle and forward, beside `RightDrop` |
-| `RightRoll` | the right arm turned about its length, as `LeftRoll` |
+| `LeftAhead`, `RightSide`, `RightAhead`, `ScopeDrop` | **in `src` since 2026-12-30** (a tool that poses itself reads its right hand's three; its left hand's are not in `src`) |
+| `RightRoll` | **in `src` since 2026-12-30**: the right arm turned about its length, as `LeftRoll` |
 | `LeftArm` | the left arm's own `Arm` (nil: `Arm`) |
 | `Arm` without a `Fist` | scales the arms of a hold sized by depth too |
 | the Side, Drop and Ahead fields on a tool that poses itself | move its hands off the points its own motion gives |

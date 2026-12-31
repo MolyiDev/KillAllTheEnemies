@@ -289,14 +289,14 @@ local function firePixel(pool: TPool, at: Vector3, dust: ColorSequence?, dustKey
 
 	copy.Attachment.Position = at
 	local emitters = copy.Emitters
-	emitters.Pixels:Emit(1)
+	fxBudget.Throw(emitters.Pixels, 1)
 	if dust then
 		local puffs = emitters.Puffs
 		if copy.Dust ~= dustKey then
 			copy.Dust = dustKey
 			puffs.Color = dust
 		end
-		puffs:Emit(1)
+		fxBudget.Throw(puffs, 1)
 	end
 	return true
 end
@@ -351,7 +351,7 @@ function telegraphFx.Ping(palette: number, center: Vector3, radius: number)
 	if not copy then return end
 	sizeFor(pool, copy, math.min(radius, Tune.PING_RADIUS_MAX))
 	copy.Attachment.Position = center
-	copy.Emitters.Frame:Emit(1)
+	fxBudget.Throw(copy.Emitters.Frame, 1)
 end
 
 local function flashLight(color: Color3, position: Vector3, radius: number)
@@ -393,8 +393,8 @@ function telegraphFx.Land(palette: number, center: Vector3, radius: number, hasS
 	if ground and shock then
 		sizeFor(ground, shock, radius)
 		shock.Attachment.Position = center
-		shock.Emitters.Wash:Emit(1)
-		shock.Emitters.Shock:Emit(1)
+		fxBudget.Throw(shock.Emitters.Wash, 1)
+		fxBudget.Throw(shock.Emitters.Shock, 1)
 	end
 
 	local blast = if isExplosion then poolOf("Blast", palette) else nil

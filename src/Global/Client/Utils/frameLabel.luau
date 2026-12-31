@@ -8,6 +8,10 @@ local frameCosts = require(ReplicatedStorage.GlobalShared.Utils.frameCosts)
 return function<A...>(name: string, callback: (A...) -> ()): (A...) -> ()
 	return function(...: A...)
 		debug.profilebegin(name)
+		if frameCosts.IsOn and frameCosts.Held[name] then
+			debug.profileend()
+			return
+		end
 		if frameCosts.IsOn then
 			local from = os.clock()
 			callback(...)

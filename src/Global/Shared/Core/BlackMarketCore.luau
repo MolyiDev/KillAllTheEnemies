@@ -60,6 +60,11 @@ BlackMarketCore.ROBUX = table.freeze({
 	},
 	["Harpoon Gun"] = { Price = 499, Product = EProducts.MarketHarpoonGun, Gift = EProducts.GiftMarketHarpoonGun },
 	["Laser Cannon"] = { Price = 649, Product = EProducts.MarketLaserCannon, Gift = EProducts.GiftMarketLaserCannon },
+	-- Each at what its tier's other weapon of its rarity costs.
+	["Boxing Gloves"] = { Price = 49, Product = EProducts.MarketBoxingGloves, Gift = EProducts.GiftMarketBoxingGloves },
+	["Katana"] = { Price = 299, Product = EProducts.MarketKatana, Gift = EProducts.GiftMarketKatana },
+	["Vacuum"] = { Price = 349, Product = EProducts.MarketVacuum, Gift = EProducts.GiftMarketVacuum },
+	["Jackhammer"] = { Price = 499, Product = EProducts.MarketJackhammer, Gift = EProducts.GiftMarketJackhammer },
 	["Eye Book"] = { Price = 799, Product = EProducts.MarketEyeBook, Gift = EProducts.GiftMarketEyeBook },
 } :: { [string]: { Price: number, Product: number, Gift: number } })
 

@@ -12,6 +12,7 @@ local copyCharacter = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Ut
 local hiddenBodies = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.hiddenBodies)
 local fxBudget = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fxBudget)
 local houseFire = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.houseFire)
+local shownBooks = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.shownBooks)
 local voxels = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.voxels)
 local backGunModel = require(script.Parent.Parent.Parent.Utils.backGunModel)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
@@ -360,6 +361,7 @@ function Body.Carry(body: TBody, gun: TData.TGun?)
 	weld.Parent = handle
 	model.Parent = body.Puppet
 	body.Gun, body.GunData = model, gun
+	if gun.Hold == "Book" then shownBooks.Track(model) end
 end
 
 -- The sparks a weapon put away bursts into, made on first use.

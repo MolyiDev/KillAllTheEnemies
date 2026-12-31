@@ -277,7 +277,7 @@ return function(ROOT: string)
 	local function shoot(_, gun)
 		table.insert(shots, gun)
 	end
-	local SPELLS = "Beat Boulder Chop Crack Dice Eye Fireball Flask Frog Harpoon Shark Skulls Smack Strum"
+	local SPELLS = "Beat Boulder Chop Crack Dice Eye Fireball Flask Frog Harpoon Shark Skulls Smack Strum Swing"
 	for name in string.gmatch(SPELLS, "%a+") do
 		H.Stub(`{SERVICES}WeaponService/Spells/{name}`, { Cast = shoot, Step = function() end, Clear = function() end })
 	end

@@ -1835,6 +1835,8 @@ like.
 - **Thread, rope and cloth are thin parts on `motorParts` between points** (`layThread`), not Beams (a faint ribbon
   that turns with the camera). Even a 220 stud line is parts. Glowing thread is Neon a little short of white; what it
   lies on is matte.
+  **But a straight, taut thread of a common monster is one Beam** (the Web Spinner's, `silkLine.NewStrand`; the user, 2026-12-30): eight spinners' threads
+  3.3 ms a frame as lengths, 0.2 as Beams, on the A13. Filmed beside the old first.
 - **Shapes of thread are a few small helpers, not a function a shape** (`layCord`, `layRing`, `windRound`, `layToes`).
 - **A bench of looks is a switch in the module while it runs, and gone on the pick**: losers' code, numbers, templates
   and switch leave together; their films stay.
@@ -5773,12 +5775,14 @@ lights, the shake, calls owed later); each kind's own is `crystalEyeFx`, `skullC
   makers needed it: it is why four of them could judge about fifteen moves in one evening. Its one fault cost the most: it gave a body's facing
   turned round to the game's (a body faces its CFrame's **ZVector**).
 - **Beam** (Crystal Eye): light drawn into the eye, a breath of 0.1 s with nothing, then the beam strikes 7 studs out and rakes to its end in 0.17 s,
-  slabs and fire thrown as it passes; the scorch cools to soot. Killed charging, its light blows up in its face.
-- **A mine** (Burst Tick): a dim ring on the floor at exactly the blast's edge, a wave rolling out to it on each beat and lighting it; the beat
-  doubles as somebody comes near, twice. Seen from 40 studs, understood with no words.
+  fire thrown as it passes; the scorch cools to soot. Two ribbons, one charge, no slabs since 2026-12-31 (five firing were 80 draws); its scorch costs nothing to measure. Killed charging, its light blows up in its face.
+- **A mine** (Burst Tick): a trap, its shell alone, dead still, with no light, ring or sound (the user, 2026-12-31; its ring and wave were most of what it cost a
+  phone). Its warning comes up as somebody nears it.
+- **What waits stands still until the player is in its prompt's reach** (the user, 2026-12-31, every graphics level): a weapon pad with no fire, a chest under a
+  steady column, a map's crystals with no beat (`weaponPadShow`, `chestBeam`, `meteorPieces`' `IsSteady`). A new thing that waits for a player is built so.
 - **Steel or flesh** (Cart Crab): shut, a hit is sparks, a ping and a faint flash; open, it glows from inside as a forge does and gushes gold light. A full white
   flash on a shrugged-off blow says it hurt: the kind's `Hurt` returning true makes the flash faint (`EnemiesController.onDamaged`).
-- **The worm**: a ridge of cracking floor, the rock boiling, the burst, then a collar of slabs. **Broken floor may not lie on the next warning**: the
+- **The worm**: a ridge of cracking floor (one zigzag of single bars, 13 where there were 39: `wormFx.Ridge`), the rock boiling, the burst, then a collar of slabs. **Broken floor may not lie on the next warning**: the
   collar was 5 studs of big slabs held 2.4 s, and it hid the lunge's cone from whoever stood in it; now 4 studs, small, gone in 0.7 s. Seen only in
   Studio, never in a film from the side.
 - **A throw needs a way out**: somebody standing still is the exact middle of a blow aimed at them, so it threw them straight up and back down inside the
@@ -6156,3 +6160,66 @@ throws them (a kit a loan, handed back), `loanerColors` has each weapon's four m
   (`preview.luau` has the other fields: a late Tool, teammates, the Low tier, `FPS=20`). `"Use":true` fires it into a crowd that dies, with the shipped effects of the laser, the axe, the spatula and
   the bodies. It records twice: a recording keeps no Attachment moved under a welded part, so the second run lays the fire where the first said it is. `"Fire":"House"` films the other colour,
   `"Quiet":true` only holds it, `"Front":true` is the camera of the Guitar's blaze films, `"Gun":"Electric Guitar","Holds":[7,3]` films the real Guitar at full charge.
+
+## 144. Kill All The Monsters: the giants of the pool, brought back to the game's own look (2026-12-29, 32 films in five rounds, all "GOOD"; filmed in ror through the real client code, not in `src`, not seen in Studio)
+
+The user, after 18 of the giants' 42 first films: "the more I see, the more I know some things are not in the new art direction that we are aiming for and we have in the game right now". Each kit had been drawn with shapes of its own.
+**So: name the shipped effect a new one is copied from, and film the two side by side, before anybody else sees it.** The code waits in `~/Documents/Headless/overlay_style`; the motion is Animations.md 88, the words are in `Assets/effects/core/style/BRIEF.md`.
+
+| Sent back | Now, and where it comes from |
+| --- | --- |
+| Walls of fire that were one flat pixel picture ("I Don't like the sprites") | studded voxels and the house fire (101, 105), the floor's own bricks heaved up. A thing with volume and weight, never a picture stood on edge |
+| The Molten Giant's ray: a wide band of violet noise with torn edges | the breaker's ray and the Orbital Cannon (131, 133), shape by shape: comets feed a ball, a dark breath, one white frame, one Beam a layer opening from a thin start, brightest where it LANDS (`moltenRay`, `deepCharge`, `deepRay`, `deepBurn`) |
+| Bars, fans and needles of white | the bosses' shines (`storyScene/Props`, 51, 132): few, all round the picture, white core and halo of his colour |
+| Gold zigzags on a crystal alight ("those lines on the crystal like 'broken'") | the whole crystal brighter from inside, clean facets (Textures.md, "A crystal alight has no lines") |
+| A honeycomb for safe ground ("looks like something futuristic and all around there is just lava and a big rock guy") | the game's own telegraph, below |
+| A hammer's circle beside the hammer, smaller than it | **the mark is where the thing truly lands, and as big as it** |
+| Three crystals leave his back, another count lands | the count that leaves is the count that lands, each followed from his back to the floor, shaken loose by force as the Crystal T-Rex's (130) |
+| A limb of his going see-through before the lens | **never on a boss's body**: it hides the very move. What stands loose on the map may fade (141) |
+
+- **Safe ground is a telegraph too** (the user's design; `coreSafe`, `floorSign`): yellow green like the pods' landing zones (`floorWarning`), unlit, a rim whole round it, a fill that is full as the blow lands, and the lobby pads' arrow over it, pointing down. On platforms only while the tide is up: light over lava sends them into it. **A green spot is safe at every moment it shows**, tested by points against the server's shapes (`molten/safe/struck.py`), never by eye; the next gap lies there as a dim rim ahead, 0.6 s to spare for the slowest player.
+- **An eye's shine sits in the middle of the eye, both ways** ("make it the center of the y axis of the eye and in the center of the x axis too"). It hung on the outer upper corner, and it was laid out with the lens of the frame before: read the lens of THIS frame. Under 5% of the eye off centre on all four.
+- **Light that leaks between fingers** (`shatteredSlits`): each leak out of its own gap, thin at the hand and opening, soft end, all of different lengths, none within 20 degrees of opposite another. The first try paired them into one long white line through the core and then an X: the needle look again. They flicker each alone, thinner and brighter as he closes; the side whose hand breaks pours broad light for 0.42 s. Written as each flickers (5.7 writes a frame), three below High.
+- **What circles a weak spot goes under it**: the floor's pieces going round his core hid the hands that players must shoot. In that move they go round lower.
+- **A rising core is told by what cannot hold it** (the Shattered Giant's end, the user's own story): rays pump out, one hand is slapped on it, light still comes; the other; both are forced off; dark; it bursts.
+- **A scene keeps its lens clean**: while one is up the tide throws no splash within 14 studs of the lens, and a platform that sinks within 16 smokes 3 puffs for 12 (a lava cube crossed the picture, and a grey veil hung over his face as his eye went out). A giant's warnings throw no pixel within 14 studs of the player's camera.
+- **A lamp may be moved to show a contact, never at the face's cost**: the floor under the last hand was black, so nothing was seen to touch it. The lamp that was there was moved nearer, chips and dust thrown at each claw, and his head's brightness measured before and after (80.9 against 81.1).
+
+Not checked: a phone, the cost of a frame, Low, two players, a skip half way.
+
+**Lava answers whatever touches it (2026-12-30, `overlay_r6`: `lavaTouch`, wired in `Giant.luau`; filmed, not judged yet).** The user: "when I see the giants go into the lava there is no effect, and when they move there is no effect too". One module reads the drawn bones and finds the crossings itself, so no clip is keyed for it.
+
+- In fast: a crown of sheets (white hot root, orange, dark tips), a ring running out, few clots. Out: strands that stretch and tear, drips. Slow in it: a bow wave and a seam. On a platform: bricks and dust, never lava. By size and speed, the largest few at once.
+- **On a floor of bright lava, balls of yellow are not seen**: height, shape and dark tips are. The first version was a low heap of cubes.
+- **Near the lens a sheet is a flat orange flag**: over 0.87% of the picture it is split into 3 to 5 tongues (`SHEET_SEEN`).
+- The old splashes ran only in the entrances and deaths; an effect wired by hand to a clip is missing in every clip nobody wired.
+
+## 145. Kill All The Monsters: the War Horn's front, the horn's own mouth in studs (built 2026-12-30; filmed in ree / ror, played on the Lobby's range by probe, its look not seen in Studio)
+
+`Client/Utils/warHornFx` (kit `Effects.WarHornFx`, `Assets/effects/warhorn`): the eight-sided bell leaves the horn, lies down round the wearer and runs out to its reach, 32 Beams on one part, kept and used again.
+
+- **Sent back once for its texture alone** ("I need to see the texture of the horn shockwave, I don't think its on our style"): thin vertical grain, a bottom that dripped, a hard white line along the top. It was painted after the horn's
+  model, and nothing else in the game is drawn so. **A wall of light is painted in a language the game has**: the warnings' climbing squares (109), the Minotaur's calm bands (105) or the studs. All three were filmed on the same shape at the
+  same moment beside the old one (`make_wall_looks.py`, `looks/compare.sh`); the user picked **studs**: courses of studded plates, white-hot where the wall meets the floor, cooling as it climbs, its top courses broken.
+- **The white line goes where a front meets the floor**, never along its top edge.
+- **One tint past 1 makes the ramp** (113): greys from 0.26 to 0.86 under a Brightness of 1.75 come out pale gold, orange and deep, and a painted horn's follow its colour. Under the place's own colours a narrow range (0.5 to 0.84) came out one flat
+  orange: give it twice the range the flat sheet needs.
+- A Beam's picture wraps across its width: the foot's light came out as a seam on the strip above it. Clear rows under the foot.
+- Broad painted tongues with square shoulders are a city's skyline; a tongue leans and has one tip.
+- A picture just uploaded logs "No asset content representation" at each start for its first hour or so, then draws.
+
+## 146. Kill All The Monsters: what the eight melee weapons' first play in the game sent back (the user, 2026-12-31)
+
+- **Speed lines are air: thin, white, nothing at either end, clear of the thing.** The Boxing Gloves' were fat, on the glove's face and in its own cream and cherry: "they look like the model is tearing apart". **None in first person**: the
+  eye looks down along them, and even thin ones are chips beside the glove. What stretches (the coil) tells the speed there. Before and now: `Assets/effects/melee/specials/BoxingGloves/preview/lines_before_now_2026-12-31.jpg`.
+- **A Beam that fades at both ends needs `Segments`** (10): on one segment only its two ends are read, both clear, and nothing is drawn, with no error.
+- **The lobby has no `Workspace.Arena`: an effect that looks for its floor is told the lobby's** (`FloorParams`, what a weapon's effects are made with: `SpecialMeleeController`, `MeleeController`). Without it `brokenPatch` and `brokenFloor`
+  found no floor and drew nothing, with no error (the Jackhammer on the range), and thrown bricks fell through it. A new kit with a pool of slabs or bricks sets `Params` / `FloorParams` in its `New`, and is tried on the range too.
+- **A blade's stroke is ONE Beam a layer, as a ray is (131, round 4; 133)**: "I can see the sword trails connections, we've fixed this on the lasers vfx". The Katana's slash was 8 Beams end to end and 8 of light, the Knight Sword's stroke and the
+  Frying Pan's 11, the Spear's lance 2. A Beam that turns to the camera turns by itself, so at a joint two edges do not meet: a line of what is behind shows through, from some places and not from others. Now `GlobalClient/Utils/meleeStroke`:
+  - The outline (thin tail, thickest a little behind the front, a point) is painted in the picture (`Assets/effects/melee/strokes/make_sprites.py`, `images.json`); both ends of a picture are empty rows, for it wraps. The code dresses the kit's own Beam with it, so no template changes.
+  - `Fit` lays one cubic through the row of places by least squares (closed form, then each place's share of the curve looked for again, three passes: without that an arc of 168 degrees missed by 0.42 studs at a radius of 17, with it 0.05). In play: the swords and the pan under 0.1 studs,
+    the Katana's finish 0.46, of which 0.12 across the eye's line. An arc to about 210 degrees is one Beam (0.19); a whole ring is not.
+  - It cools along itself: a ColorSequence from the ages of its tail, middle and front (`Cooling`), each made once. As its tail goes out the strip begins where a place is just gone, never a place at a time. While it is being laid the whole picture is on the part there is.
+  - **Beams that do not turn to the camera may stand end to end** (`FaceCamera` off: the Scythe's crescent, the Mace's smear, the YoYo's strokes, the Double Axe's slash): they share the frame at each joint, so their edges are the same edge. Left as they are; seen whole in ror, not yet looked at in Studio.
+  - ror shows the joint only as a hair, on a dark colour over a glow. `strokes/studio_probe.luau` stands old and new together in Edit mode; `strokes/pair.sh` films both by the real code (`BEFORE=1`: `before/`). Pictures: `strokes/preview/`.

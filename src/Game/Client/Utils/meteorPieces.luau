@@ -577,6 +577,8 @@ export type TCrystal = {
 	-- How see-through it is for standing between the eye and the player's body, and as last written.
 	Fade: number,
 	Faded: number,
+	-- Its light stands steady: no beat, and its shine lies where it is (a map's crystals, which stand by the dozen).
+	IsSteady: boolean,
 }
 
 -- The faces of a prism's shell the shine is laid on: every side and the top (its crown's facets look up).
@@ -789,6 +791,7 @@ function meteorPieces.NewCrystal(
 		Woken = 0,
 		Fade = 0,
 		Faded = 0,
+		IsSteady = false,
 	}
 end
 
@@ -1019,10 +1022,19 @@ function meteorPieces.MineTo(crystal: TCrystal, stage: number, broke: ((Vector3,
 	crystal.IsAwake = true
 end
 
--- Every prism thrown off it at once, hard (mined out, or burst): its rock stays to sink.
-function meteorPieces.Shatter(crystal: TCrystal, clock: number)
-	for _, item in crystal.Prisms do
-		if item.IsOn then throwOff(crystal, item, clock, Tune.SHATTER) end
+-- Every prism off it at once, hard (mined out, or burst): thrown, or with `every` one in that many and the rest gone. Its rock
+-- stays to sink.
+function meteorPieces.Shatter(crystal: TCrystal, clock: number, every: number?)
+	local least = every or 1
+	for index, item in crystal.Prisms do
+		if not item.IsOn then continue end
+		if index % least == 0 then
+			throwOff(crystal, item, clock, Tune.SHATTER)
+			continue
+		end
+		item.IsOn = false
+		item.Part.Parent = nil
+		dropShell(item)
 	end
 	crystal.Light.Enabled = false
 	crystal.Fall = nil
@@ -1122,7 +1134,7 @@ local function fuseOf(crystal: TCrystal, left: number, fuse: number, dt: number,
 		local share = 1 - math.max(left, 0) / Tune.WARN
 		return flash, Tune.SHAKE * (0.2 + 0.8 * share)
 	end
-	local beat = 0.5 + 0.5 * math.sin(crystal.Phase)
+	local beat = if crystal.IsSteady then 0.5 else 0.5 + 0.5 * math.sin(crystal.Phase)
 	local glow = (Tune.GLOW_FROM + (1 - Tune.GLOW_FROM) * u ^ Tune.GLOW_CURVE)
 		* (1 - Tune.BEAT_DEPTH + Tune.BEAT_DEPTH * beat)
 	return glow, 0
@@ -1225,7 +1237,7 @@ local function stepShine(crystal: TCrystal, dt: number, distance: number, isStil
 	for _, item in crystal.Prisms do
 		if not item.IsOn then continue end
 		-- Negative climbs on the side faces.
-		local offset = -((pixel + item.ShinePhase) % SHINE_TILE) * shineTexelStuds
+		local offset = -(((if crystal.IsSteady then 0 else pixel) + item.ShinePhase) % SHINE_TILE) * shineTexelStuds
 		local toward = eye - item.Heart
 		local facets, away = item.Facets, item.Away
 		for index, texture in item.Skin do

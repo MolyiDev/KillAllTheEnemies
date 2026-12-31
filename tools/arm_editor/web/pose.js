@@ -131,8 +131,9 @@ export function pose(weapon, hold, focus, tune, motion = STILL, posed = weapon.p
 		// the scope's drop is only of the hand: the way off the barrel's line is the hold's
 		const own = isRight ? rightHand : leftHand;
 		const away = posed ? sub(hand, position(handle)) : turnOf(handle, [own[0] - anchor[0], own[1] - anchor[1], 0]);
-		const drawn = armFrame(hand, shoulder, thick * tune.ARM_LENGTH_RATIO, reach(thick), away, shift(thick), posed ? rig : handle, (isRight ? hold.RightRoll : hold.LeftRoll) ?? 0);
-		return { ...drawn, hand, shoulder, thick, long: thick * tune.ARM_LENGTH_RATIO, reach: reach(thick), size: [thick, thick * tune.ARM_LENGTH_RATIO, thick], from, nudgeFrame, shoulders, behind };
+		const long = thick * tune.ARM_LENGTH_RATIO;
+		const drawn = armFrame(hand, shoulder, long, reach(thick), away, shift(thick), posed ? rig : handle, (isRight ? hold.RightRoll : hold.LeftRoll) ?? 0);
+		return { ...drawn, hand, shoulder, thick, long, reach: reach(thick), size: [thick, long, thick], from, nudgeFrame, shoulders, behind };
 	};
 	return { handle, parts: weapon.parts.map((p) => mul(handle, p.offset)), Right: arm("Right"), Left: arm("Left") };
 }

@@ -56,6 +56,10 @@ return table.freeze({
 	MarketHarpoonGun = 3746121337,
 	MarketLaserCannon = 3746121338,
 	MarketEyeBook = 3746121342,
+	MarketBoxingGloves = 3756776312,
+	MarketKatana = 3756776337,
+	MarketVacuum = 3756776376,
+	MarketJackhammer = 3756776420,
 	-- A mission of the story opened before its level, once the one before it is finished (MissionsCore.ROBUX): 49, 49
 	-- and 99 Robux.
 	MissionDrill = 3751511972,
@@ -135,4 +139,8 @@ return table.freeze({
 	GiftMarketHarpoonGun = 3752259739,
 	GiftMarketLaserCannon = 3752259770,
 	GiftMarketEyeBook = 3752259802,
+	GiftMarketBoxingGloves = 3756776466,
+	GiftMarketKatana = 3756776519,
+	GiftMarketVacuum = 3756776565,
+	GiftMarketJackhammer = 3756776622,
 })

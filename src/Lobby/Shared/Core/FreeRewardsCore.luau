@@ -3,10 +3,11 @@
 -- the SCAR (TGun.IsFreeReward). Opened from the plaza's gift (its prompt, PROMPT) and from the gun's slab on the
 -- weapons screen.
 --
--- Roblox lets a game check only the community. The like is done the way other games do it: a first press asks the
--- player to leave, like the game on its page and come back, and the claim opens only in a later visit than the ask
--- (Roblox gives a game no way to ask for or check a like). The favorite and the notifications are Roblox's own prompts
--- answering on the client.
+-- Roblox lets a server check the community and the notifications. The like is done the way other games do it: a first
+-- press asks the player to leave, like the game on its page and come back, and the claim opens only in a later visit
+-- than the ask (Roblox gives a game no way to ask for or check a like). Notifications not seen on wait for a later visit
+-- the same way: an account Roblox shows no prompt to (under 13) must still reach the prize. The favorite is Roblox's own
+-- prompt answering on the client.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
@@ -33,8 +34,12 @@ FreeRewardsCore.STEPS = table.freeze({
 	table.freeze({ Key = "Group", Title = "JOIN THE GROUP", How = "JOIN OUR COMMUNITY", Go = "JOIN", Gems = 100 }),
 } :: { TStep })
 FreeRewardsCore.LIKE = 1
--- The profile's key for a like asked for (TProfile.FreeRewards): its claim opens in any later visit.
-FreeRewardsCore.LIKE_ASKED_KEY = "LikeAsked"
+FreeRewardsCore.NOTIFY = 3
+-- The steps whose claim can wait for a later visit, and the profile's key for each one asked for (TProfile.FreeRewards).
+FreeRewardsCore.ASKED_KEYS = table.freeze({
+	[FreeRewardsCore.LIKE] = "LikeAsked",
+	[FreeRewardsCore.NOTIFY] = "NotifyAsked",
+}) :: { [number]: string }
 
 -- The prize for every step done: FreeRewards.Claim's index for it, its profile key, its gun and its Gems.
 FreeRewardsCore.GRAND = #FreeRewardsCore.STEPS + 1
@@ -61,29 +66,37 @@ FreeRewardsCore.Status = table.freeze({
 	-- The prize before every step is done.
 	NotReady = 4,
 	Failed = 5,
-	-- The like's first press: asked for, its claim opens after a rejoin.
+	-- A first press on the like, or on notifications not seen on: asked for, its claim opens after a rejoin.
 	Asked = 6,
-	-- The like pressed again in the visit it was asked for.
+	-- Pressed again in the visit it was asked for.
 	Rejoin = 7,
 })
 
--- FreeRewards.State's bits past the claims (the steps' and the prize's): the like asked for, and asked in an earlier
+-- FreeRewards.State's bits past the claims (the steps' and the prize's), by step: asked for, and asked in an earlier
 -- visit than this one (its claim open).
-FreeRewardsCore.LIKE_ASKED_BIT = FreeRewardsCore.GRAND + 1
-FreeRewardsCore.LIKE_READY_BIT = FreeRewardsCore.GRAND + 2
+FreeRewardsCore.ASKED_BITS = table.freeze({
+	[FreeRewardsCore.LIKE] = FreeRewardsCore.GRAND + 1,
+	[FreeRewardsCore.NOTIFY] = FreeRewardsCore.GRAND + 3,
+}) :: { [number]: number }
+FreeRewardsCore.READY_BITS = table.freeze({
+	[FreeRewardsCore.LIKE] = FreeRewardsCore.GRAND + 2,
+	[FreeRewardsCore.NOTIFY] = FreeRewardsCore.GRAND + 4,
+}) :: { [number]: number }
 
--- The steps (and the prize) claimed, a bit a claim, and the like's two bits: FreeRewards.State's mask. `isLikeFresh`
--- says the like was asked for in this visit.
-function FreeRewardsCore.Mask(claimed: { [string]: boolean }?, isLikeFresh: boolean): number
+-- The steps (and the prize) claimed, a bit a claim, and the asked steps' two bits each: FreeRewards.State's mask.
+-- `fresh` holds the steps asked for in this visit.
+function FreeRewardsCore.Mask(claimed: { [string]: boolean }?, fresh: { [number]: boolean }?): number
 	if not claimed then return 0 end
 	local mask = 0
 	for index, step in FreeRewardsCore.STEPS do
 		if claimed[step.Key] then mask = bit32.bor(mask, bit32.lshift(1, index - 1)) end
 	end
 	if claimed[FreeRewardsCore.GRAND_KEY] then mask = bit32.bor(mask, bit32.lshift(1, FreeRewardsCore.GRAND - 1)) end
-	if claimed[FreeRewardsCore.LIKE_ASKED_KEY] then
-		mask = bit32.bor(mask, bit32.lshift(1, FreeRewardsCore.LIKE_ASKED_BIT - 1))
-		if not isLikeFresh then mask = bit32.bor(mask, bit32.lshift(1, FreeRewardsCore.LIKE_READY_BIT - 1)) end
+	for index, key in FreeRewardsCore.ASKED_KEYS do
+		if not claimed[key] then continue end
+		mask = bit32.bor(mask, bit32.lshift(1, FreeRewardsCore.ASKED_BITS[index] - 1))
+		if fresh and fresh[index] then continue end
+		mask = bit32.bor(mask, bit32.lshift(1, FreeRewardsCore.READY_BITS[index] - 1))
 	end
 	return mask
 end

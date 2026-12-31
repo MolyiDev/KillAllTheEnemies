@@ -4,7 +4,8 @@
 --
 -- A claim is shown in the order it is paid: the card winds up while the server is asked, lets go on the answer, and
 -- its Gems fly into the HUD's Gems pill (GemPayout), which holds what is still in the air (HeldGems) and takes each slice
--- as it lands. A week's gun is revealed between the two (weaponReveal), and its card let go as it slams back in.
+-- as it lands. A top prize is revealed between the two (weaponReveal), waits there for EQUIP or AWESOME!, and its card is
+-- let go as it slams back in.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -12,20 +13,22 @@ local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local vide = require(ReplicatedStorage.Packages.vide)
 local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
+local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local DailyRewardsCore = require(ReplicatedStorage.Shared.Core.DailyRewardsCore)
-local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local GemPayout = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GemPayout)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local Screen = require(script.Screen)
+local lobbyGuide = require(script.Parent.Parent.Utils.lobbyGuide)
 local weaponReveal = require(StarterPlayer.StarterPlayerScripts.Client.Utils.weaponReveal)
 local Types = require(script.Types)
-local TData = require(ReplicatedStorage.Types.TData)
 local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 
 local ServerNetworkDailyRewards = NetworkMeta.Server.DailyRewards
 local ClientNetworkDailyRewards = NetworkMeta.Client.DailyRewards
+local ClientNetworkEquipment = NetworkMeta.Client.Equipment
+local ClientNetworkLoadout = NetworkMeta.Client.Loadout
 local source = vide.source
 local create = vide.create
 
@@ -69,8 +72,8 @@ local state: Types.TDailyState = {
 	ClaimedDay = source(0),
 	ClaimedAt = source(-math.huge),
 	ClaimedGems = source(0),
-	ClaimedGun = source(0),
-	IsGunOut = source(false),
+	ClaimedTop = source(0),
+	IsTopOut = source(false),
 	ReadyAt = source(-math.huge),
 	FocusDay = source(0),
 	Refused = source(0),
@@ -91,11 +94,14 @@ local stir = UiClock.Motion(state.Now)
 -- The newest State, applied at once unless a claim is waiting on its answer (that State is the claim's own, and is
 -- applied with it).
 local latest: { Day: number, IsClaimable: boolean, SecondsLeft: number, Owned: { number }, Slipped: number }? = nil
--- A gun as it is drawn on its day's card, by the day's place in the week (what it is revealed out of), and one to
+-- A top prize as it is drawn on its day's card, by the day's place in the week (what it is revealed out of), and one to
 -- reveal and when.
-local gunPicture: ((slot: number) -> GuiObject?)? = nil
-local revealGun: TData.TGun? = nil
+local topPicture: ((slot: number) -> GuiObject?)? = nil
+local revealTop: DailyRewardsCore.TTop? = nil
 local revealAt = math.huge
+-- Sends the prize being revealed back to its card unanswered, nil with none out; and whether its buttons can be pressed.
+local sendHome: (() -> ())? = nil
+local isAsking = source(false)
 -- A claim's let-go, still to come: its moment, and the impact its stamp makes.
 local releaseAt = math.huge
 local impactAt = math.huge
@@ -134,6 +140,21 @@ end
 -- The Gems a claim paid that are still flying to the HUD's pill: the pill shows that many fewer. Reads a vide source.
 function DailyRewardsController.HeldGems(): number
 	return heldGems()
+end
+
+-- Whether a claimed prize is out of its card, being revealed: the screen under it turns no page. Reads a vide source.
+function DailyRewardsController.IsRevealing(): boolean
+	return state.IsTopOut()
+end
+
+-- Whether that prize waits for EQUIP or AWESOME!. Reads a vide source.
+function DailyRewardsController.IsAsking(): boolean
+	return isAsking()
+end
+
+-- AWESOME!: the prize goes back to its card, not put on.
+function DailyRewardsController.Dismiss()
+	if sendHome then sendHome() end
 end
 
 -- How many claims have finished showing (the card settled, the week turned, the Gems landed). Reads a vide source, so
@@ -198,6 +219,8 @@ function DailyRewardsController.SetShown(isShown: boolean, delay: number?)
 			-- Taken off before it came in: it stays out, rather than showing up to fade.
 			stamp(state.ToggledAt, if now < state.ToggledAt() then -math.huge else now)
 		end)
+		-- What is still out would wait for its answer over the lobby.
+		DailyRewardsController.Dismiss()
 		return
 	end
 
@@ -205,8 +228,8 @@ function DailyRewardsController.SetShown(isShown: boolean, delay: number?)
 	local week = if focus > 0 then DailyRewardsCore.WeekOf(focus) else nextWeek()
 	local at = UiClock.Now() + (delay or 0)
 	for slot = 1, DailyRewardsCore.WEEK do
-		local gun = DailyRewardsCore.GunOf((week - 1) * DailyRewardsCore.WEEK + slot)
-		if gun then weaponReveal.Warm(gun) end
+		local top = DailyRewardsCore.TopOf((week - 1) * DailyRewardsCore.WEEK + slot)
+		if top then weaponReveal.Warm(top) end
 	end
 	vide.batch(function()
 		state.IsOpen(true)
@@ -243,19 +266,20 @@ local actions: Types.TDailyActions = {
 	end,
 	PickWeek = function(week: number)
 		if week == state.Week() then return end
-		if week > Screen.LastOpenWeek(state.Day()) then
-			refuse(-week)
-			return
-		end
 		showWeek(week)
 	end,
 	Refuse = refuse,
 }
+lobbyGuide.Guard(actions :: any, {})
 
--- The week `step` on from the one on show, held at the ends (the pad's triggers): a locked one is refused as a press
--- on its tab is.
+-- Claims today's reward, as its card's press does (the benchmark's).
+function DailyRewardsController.Claim()
+	actions.Claim()
+end
+
+-- The week `step` on from the one on show, held at the ends (the pad's triggers).
 function DailyRewardsController.TurnWeek(step: number)
-	if not state.IsOpen() then return end
+	if not state.IsOpen() or state.IsTopOut() then return end
 	actions.PickWeek(math.clamp(state.Week() + step, 1, DailyRewardsCore.WEEKS))
 end
 
@@ -289,7 +313,7 @@ local function release(now: number)
 	local gems = state.ClaimedGems()
 	local slot = slotOf(state.ClaimedDay())
 	-- A gun was heard as it was revealed.
-	if state.ClaimedGun() == 0 then uiSounds.Reward(DAY_RARITIES[slot]) end
+	if state.ClaimedTop() == 0 then uiSounds.Reward(DAY_RARITIES[slot]) end
 	local glyph = glyphs[slot]
 	if gems <= 0 or not payout or not glyph or not state.IsOpen() then
 		heldGems(0)
@@ -301,6 +325,53 @@ local function release(now: number)
 		heldGems(owed)
 		isLanding(owed > 0)
 	end)
+end
+
+-- The claim lets go of its card at `at`, and everything after it follows from there.
+local function letGo(at: number)
+	local day = state.ClaimedDay()
+	releaseAt = at
+	state.ClaimedAt(at)
+	stir(at + Screen.CLAIM_SECONDS + Tune.MOTION_SECONDS)
+	shownAt = at + Screen.CLAIM_SECONDS + Tune.SHOWN_AFTER
+	-- A week's last day: once the card has settled, the screen turns to the week coming, so it reads as going on.
+	if day % DailyRewardsCore.WEEK ~= 0 or day >= DailyRewardsCore.DAYS then return end
+	turnAt = at + Screen.TURN_SECONDS
+	turnWeek = DailyRewardsCore.WeekOf(day + 1)
+	shownAt = math.max(shownAt, turnAt + Screen.WINK_AFTER_TURN_SECONDS + Tune.SHOWN_AFTER)
+end
+
+-- Puts `top` on: a gun in its tier, in its own look; a piece or a cosmetic on the body. The server checks it is owned.
+-- Heard as it lands on its card (RevealScreen).
+local function equip(top: DailyRewardsCore.TTop)
+	if top.Kind == "Gun" then
+		ClientNetworkLoadout.Equip.Fire(top.Id, 0)
+	else
+		ClientNetworkEquipment.PutOn.Fire({ EquipmentCore.LookByName[top.Name].Id })
+	end
+end
+
+-- Takes `top` out of its card (`picture`), shows it, and lets go of the claim as it is back.
+local function reveal(top: DailyRewardsCore.TTop, picture: GuiObject)
+	state.IsTopOut(true)
+	-- GOOBER's lesson takes every press but the one it asks for: no buttons then, and it goes back by itself.
+	local canAsk = not vide.untrack(lobbyGuide.IsHeld)
+	sendHome = weaponReveal.Play(top, picture, function()
+		sendHome = nil
+		vide.batch(function()
+			state.IsTopOut(false)
+			letGo(UiClock.Now())
+		end)
+	end, {
+		Choice = if canAsk
+			then {
+				Equip = function()
+					equip(top)
+				end,
+				OnAsking = isAsking,
+			}
+			else nil,
+	})
 end
 
 -- Whether the page is on show. Reads a vide source.
@@ -321,9 +392,9 @@ function DailyRewardsController.BuildPage(lift: () -> number): (Frame, Instance)
 		return glyph.AbsolutePosition + glyph.AbsoluteSize / 2
 	end)
 	payout = built
-	local children, cardGlyphs, gunPiece = Screen.Build(state, actions, lift)
+	local children, cardGlyphs, packPiece = Screen.Build(state, actions, lift)
 	glyphs = cardGlyphs
-	gunPicture = gunPiece
+	topPicture = packPiece
 
 	return create("Frame")({
 		Name = "DailyRewards",
@@ -343,14 +414,15 @@ end
 DailyRewardsController.OnStart = function()
 	RunService.PreRender:Connect(frameLabel("DailyRewardsController", function()
 		local now = UiClock.Now()
-		local gun = revealGun
-		local picture = if gun and gunPicture and now >= revealAt then gunPicture(slotOf(state.ClaimedDay())) else nil
-		if gun and picture then
-			revealGun = nil
-			state.IsGunOut(true)
-			weaponReveal.Play(gun, picture, function()
-				state.IsGunOut(false)
-			end)
+		local top = revealTop
+		if top and now >= revealAt then
+			revealTop = nil
+			local picture = if topPicture and state.IsOpen() then topPicture(slotOf(state.ClaimedDay())) else nil
+			if picture then
+				reveal(top, picture)
+			else
+				letGo(now)
+			end
 		end
 		if now >= releaseAt then release(now) end
 		if now >= impactAt then
@@ -401,7 +473,7 @@ ServerNetworkDailyRewards.State.On(
 )
 
 -- Always after the State it changed (DailyRewardsService), so `latest` is the claim's own.
-ServerNetworkDailyRewards.Claimed.On(function(day: number, gems: number, gunId: number)
+ServerNetworkDailyRewards.Claimed.On(function(day: number, gems: number, topId: number)
 	local now = UiClock.Now()
 	vide.batch(function()
 		state.IsPending(false)
@@ -415,23 +487,16 @@ ServerNetworkDailyRewards.Claimed.On(function(day: number, gems: number, gunId: 
 		heldGems(gems)
 		state.ClaimedDay(day)
 		state.ClaimedGems(gems)
-		state.ClaimedGun(gunId)
-		releaseAt = math.max(now, state.PressedAt() + Screen.WIND_UP_SECONDS)
-		-- A gun is revealed first: its card stays wound until it slams back in, and is let go by it.
-		local gun = DataCore.Weapons.ById[gunId]
-		if gun and gunPicture and gunPicture(slotOf(day)) and state.IsOpen() then
-			revealGun, revealAt = gun, releaseAt
-			releaseAt += weaponReveal.Seconds(gun)
+		state.ClaimedTop(topId)
+		local woundAt = math.max(now, state.PressedAt() + Screen.WIND_UP_SECONDS)
+		local top = if topId ~= 0 then DailyRewardsCore.TopOf(day) else nil
+		if not top or not state.IsOpen() then
+			letGo(woundAt)
+			return
 		end
-		stamp(state.ClaimedAt, releaseAt)
-		stir(releaseAt + Screen.CLAIM_SECONDS + Tune.MOTION_SECONDS)
-		shownAt = releaseAt + Screen.CLAIM_SECONDS + Tune.SHOWN_AFTER
-		-- A week's last day: once the card has settled, the screen turns to the week coming, so it reads as going on.
-		if day % DailyRewardsCore.WEEK == 0 and day < DailyRewardsCore.DAYS then
-			turnAt = releaseAt + Screen.TURN_SECONDS
-			turnWeek = DailyRewardsCore.WeekOf(day + 1)
-			shownAt = math.max(shownAt, turnAt + Screen.WINK_AFTER_TURN_SECONDS + Tune.SHOWN_AFTER)
-		end
+		-- A top prize is revealed first: its card stays wound until it slams back in, whenever that is, and is let go by it.
+		revealTop, revealAt = top, woundAt
+		state.ClaimedAt(math.huge)
 	end)
 end)
 

@@ -3,24 +3,17 @@ table, and these replacements are the change to make in ViewmodelController.luau
 
 VIEWMODEL = "Controllers/ViewmodelController.luau"
 MOTION = "Utils/viewMotion.luau"
-# (what is in the file, what it becomes); a list of two "what is in the file" is either form (src's, or try_hold.py's, which adds LeftAhead)
+# (what is in the file, what it becomes); a list of two "what is in the file" is either form
 CHANGES = [
-    # RightSide and RightAhead beside RightDrop; a gun's left hand gets LeftAhead
-    (["grips.Right - Vector3.yAxis * (hold.RightDrop or 0)", "grips.Right - Vector3.new((hold :: any).RightSide or 0, hold.RightDrop or 0, (hold :: any).RightAhead or 0)"], "grips.Right - Vector3.new((hold :: any).RightSide or 0, hold.RightDrop or 0, (hold :: any).RightAhead or 0)"),
-    (["Vector3.new(hold.LeftSide, hold.LeftDrop, 0)", "Vector3.new(hold.LeftSide, hold.LeftDrop, hold.LeftAhead or 0)"], "Vector3.new(hold.LeftSide, hold.LeftDrop, (hold :: any).LeftAhead or 0)"),
     # Arm also without a Fist, and LeftArm: the left arm's own
     ("else Tune.ARM_THICKNESS * rightDepth", "else Tune.ARM_THICKNESS * rightDepth * (hold.Arm or 1)"),
     ("\tlocal leftLength = leftThickness * Tune.ARM_LENGTH_RATIO", """\tlocal leftShare = (hold :: any).LeftArm or hold.Arm or 1
 	leftThickness *= if fist or isPosed then leftShare / (hold.Arm or 1) else leftShare
 	local leftLength = leftThickness * Tune.ARM_LENGTH_RATIO"""),
     ("\t\tArmReach = if fist then thickness * fist else Tune.PLACED_ARM_REACH * (hold.Reach or 1),", """\t\tArmReach = if fist then thickness * fist else Tune.PLACED_ARM_REACH * (hold.Reach or 1),
-		LeftReach = if fist then leftThickness * fist else Tune.PLACED_ARM_REACH * (hold.Reach or 1),
-		RightRoll = CFrame.Angles(0, (hold :: any).RightRoll or 0, 0),"""),
+		LeftReach = if fist then leftThickness * fist else Tune.PLACED_ARM_REACH * (hold.Reach or 1),"""),
     ("\t\t\tcurrent.LeftLength,\n\t\t\tcurrent.ArmReach,", "\t\t\tcurrent.LeftLength,\n\t\t\t(current :: any).LeftReach,"),
-    ("\t\t\tif posed then rig else handle,\n\t\t\tCFrame.identity\n", "\t\t\tif posed then rig else handle,\n\t\t\t(current :: any).RightRoll\n"),
-    # a tool that poses itself: the same six offsets, off the hand points its own motion gives
-    ("local hand = if rightAt then posedRig * rightAt else handle * current.RightHand", """local hand = if rightAt then posedRig * rightAt else handle * current.RightHand
-		if rightAt then hand -= handle:VectorToWorldSpace(Vector3.new((hold :: any).RightSide or 0, hold.RightDrop or 0, (hold :: any).RightAhead or 0)) end"""),
+    # a tool that poses itself: the left hand's three offsets too, off the hand point its own motion gives (the right one's are in src)
     ("local hand = if leftAt then posedRig * leftAt else leftHandle * current.LeftHand", """local hand = if leftAt then posedRig * leftAt else leftHandle * current.LeftHand
 		-- a left hand on the tool moves with it; one that hangs out of the view is off the view
 		local isOnTool = current.PoseHold == "Axe" or current.PoseHold == "Guitar"
@@ -48,6 +41,10 @@ def tell(client):
     open(path, "w").write(head + """
 (ViewmodelController :: any).EditorHold = function(name: string, kind: any)
 	return OWN_HOLDS[name] or HOLDS[kind]
+end
+-- What a scope clears as it is aimed is still a part of the gun: skipped, the parts after it would be counted as others.
+(ViewmodelController :: any).EditorScoped = function(part: BasePart)
+	return view ~= nil and table.find(view.ScopeParts, part) ~= nil
 end
 (ViewmodelController :: any).EditorTune = Tune
 

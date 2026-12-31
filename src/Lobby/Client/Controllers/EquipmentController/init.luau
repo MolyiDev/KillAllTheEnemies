@@ -25,6 +25,7 @@ local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
+local DailyRewardsCore = require(ReplicatedStorage.Shared.Core.DailyRewardsCore)
 local HowTo = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.HowTo)
 local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local Switched = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Switched)
@@ -102,6 +103,8 @@ local EquipmentController = {}
 EquipmentController.FADE_SECONDS = Parts.Timing.COVER
 -- Set by the classes screen: shows class `classId` on CLASSES (a locked class's own look pressed in the locker).
 EquipmentController.ShowClass = function(_classId: number) end
+-- Shows day `day` of the daily rewards, which gives the piece or the look asked for: LobbyController's, as the classes.
+EquipmentController.ShowDay = function(_day: number) end
 
 local state: Types.TEquipmentState = {
 	Now = source(UiClock.Now()),
@@ -430,6 +433,11 @@ local function getLook(look: TLook)
 	local class = if cosmetic and cosmetic.Class then Sections.ClassNamed(cosmetic.Class) else nil
 	if class then
 		EquipmentController.ShowClass(class.Id)
+		return
+	end
+	local day = DailyRewardsCore.DayOf(look.Name)
+	if day then
+		EquipmentController.ShowDay(day)
 		return
 	end
 	local offer = Parts.BundleOf(look)
@@ -1128,9 +1136,14 @@ Parts.IsOfferOver = function(name: string): boolean
 	return name == ShopCore.STARTER and ShopController.IsStarterOver()
 end
 
--- The slab of a piece not owned: the bundle that gives it shows its card (ShopController's offer card); else the
+-- The slab of a piece not owned: the day of the daily rewards that gives it is shown, the bundle that does shows its card (ShopController's offer card); else the
 -- press is refused and the ? says where it comes from.
 local function pressLocked(item: any)
+	local day = DailyRewardsCore.DayOf(item.Name)
+	if day then
+		EquipmentController.ShowDay(day)
+		return
+	end
 	local offer = Parts.BundleOf(item)
 	if offer then
 		ShopController.ShowOffer(offer.Name)

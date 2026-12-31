@@ -37,7 +37,6 @@ local LocalPlayer = Players.LocalPlayer
 local UP = Vector3.yAxis
 
 local Tune = table.freeze({
-	FOV = 70,
 	-- The camera lifting off the body: from where it was to over it, backed off and to one side, turning a little as
 	-- it goes.
 	LIFT_SECONDS = 1.85,
@@ -226,6 +225,8 @@ end
 local function cameraStep(dt: number): (CFrame, number)
 	local now = os.clock()
 	local since = now - DownedController.DownAt
+	-- The player's own: they go on watching the fight, it is no film.
+	local watching = CameraController.BaseFov
 	local goal
 	local startedBack = returnAt
 	if startedBack then
@@ -233,7 +234,7 @@ local function cameraStep(dt: number): (CFrame, number)
 		local t = math.clamp((now - startedBack) / Tune.RETURN_SECONDS, 0, 1)
 		t = t * t * t * (t * (t * 6 - 15) + 10)
 		if pose then shown = returnFrom:Lerp(pose, t) end
-		return shown, Tune.FOV + (fov - Tune.FOV) * t
+		return shown, watching + (fov - watching) * t
 	elseif isRebuilding then
 		local back = -flatLook(shown)
 		local side = back:Cross(UP)
@@ -246,7 +247,7 @@ local function cameraStep(dt: number): (CFrame, number)
 		local t = math.clamp(since / Tune.LIFT_SECONDS, 0, 1)
 		t = t * t * (3 - 2 * t)
 		shown = liftFrom:Lerp(liftedOver(downAt, t), t)
-		return shown, Tune.FOV
+		return shown, watching
 	else
 		local watched = DownedController.Watched
 		local root = if watched then rootOf(watched) else nil
@@ -254,7 +255,7 @@ local function cameraStep(dt: number): (CFrame, number)
 	end
 	shown = shown:Lerp(goal, 1 - math.exp(-dt * Tune.GLIDE_RATE))
 
-	return shown, Tune.FOV
+	return shown, watching
 end
 
 -- A scene holds the camera: a boss's intro or execution, the pods', a mission's, or any of the tutorial's.

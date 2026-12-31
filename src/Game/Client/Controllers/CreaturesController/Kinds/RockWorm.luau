@@ -1,24 +1,29 @@
 -- The Rock Worm as this client draws it: out of sight while it hunts under the floor, only the ridge it pushes up seen
 -- (the server's legs of its way, told to everybody: nobody holds a body down there), then the burst, its hole, its blows
--- and its way back down. What each throws is wormFx's.
+-- the rocks it throws, and its way back down. What each breaks is wormFx's.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local EnemiesController = require(script.Parent.Parent.Parent.EnemiesController)
 local creatureFx = require(script.Parent.Parent.Parent.Parent.Utils.creatureFx)
+local lobbedBlock = require(script.Parent.Parent.Parent.Parent.Utils.lobbedBlock)
 local loopCue = require(script.Parent.Parent.Parent.Parent.Utils.loopCue)
 local wormFx = require(script.Parent.Parent.Parent.Parent.Utils.wormFx)
 local Types = require(script.Parent.Parent.Types)
 local setAimPieces = require(ReplicatedStorage.Shared.Utils.setAimPieces)
 local wormTune = require(ReplicatedStorage.Shared.Utils.wormTune)
+local RockWormData = require(ReplicatedStorage.Data.Enemies.RockWorm)
 local EnemyWorldRef = require(ReplicatedStorage.GlobalShared.ECS.References.EnemyWorldRef)
 local ECreatureActs = require(ReplicatedStorage.Types.Enums.ECreatureActs)
 local TData = require(ReplicatedStorage.Types.TData)
 
 local FLAT = Vector3.new(1, 0, 1)
+local THROW = RockWormData.Attacks[wormTune.THROW]
+-- When in its wind-up the rock leaves its jaws.
+local LETS_GO_AT = THROW.Delay * (THROW.ThrowShare :: number)
 
 local Tune = table.freeze({
 	-- A step of its ridge every this many studs, drawn this near the camera's focus.
-	RIDGE_STEP = 1.7,
+	RIDGE_STEP = 3.2,
 	RIDGE_SEEN = 110,
 	-- Behind the server by more than this (seconds of its way not drawn yet), it is drawn catching up.
 	BEHIND = 0.35,
@@ -46,7 +51,14 @@ local Tune = table.freeze({
 	-- A dead one's hole stays under it until it has sunk; one blown apart leaves it a moment.
 	DEATH_SHUTS = 3.6,
 	GONE_SHUTS = 0.5,
+	-- The rock it throws: up in its jaws this long before it lets go, this far down its head's bone (its foot's place and this
+	-- high while its clips do not play).
+	HELD_FOR = 0.5,
+	MOUTH = 2.4,
+	MOUTH_UP = 8,
 })
+-- The rock itself, on its arc.
+local ROCK = lobbedBlock.NewLook(2.8, creatureFx.COLORS.ROCK, 7, 1.5)
 
 type TLeg = { From: Vector3, To: Vector3, Seconds: number, At: number }
 type TTrail = { Legs: { TLeg }, Head: Vector3, Walked: number, Steps: number, QuietFor: number }
@@ -60,10 +72,15 @@ type TWorm = {
 	NextHaul: number,
 	IsStuck: boolean,
 	NextChip: number,
+	-- The throw it is in: where to, when it lets go, and the rock in its jaws.
+	Throw: TThrow?,
 }
+type TThrow = { To: Vector3, LeavesAt: number, Rock: Part? }
 
 local worms: { [number]: TWorm } = {}
 local trails: { [number]: TTrail } = {}
+-- Rocks in the air: they land whatever becomes of who threw them.
+local lobs: { lobbedBlock.TLob } = {}
 local trailLoop = loopCue.New()
 local clock = 0
 local nextRumble = 0
@@ -133,6 +150,48 @@ local function lunge(id: number, delay: number)
 		local foot = footOf(id)
 		if head and foot then wormFx.Snap(head, foot) end
 	end)
+end
+
+-- The rock it has not let go of yet, dropped.
+local function dropThrow(worm: TWorm)
+	local throw = worm.Throw
+	worm.Throw = nil
+	if throw and throw.Rock then lobbedBlock.Give(ROCK, throw.Rock) end
+end
+
+local function mouthOf(id: number): CFrame?
+	local head = EnemiesController.BoneOf(id, "Head")
+	if head then return head * CFrame.new(0, Tune.MOUTH, 0) end
+	local foot = footOf(id)
+	return if foot then CFrame.new(foot + Vector3.yAxis * Tune.MOUTH_UP) else nil
+end
+
+-- The rock in its jaws, and off out of them.
+local function stepThrow(id: number, worm: TWorm, throw: TThrow)
+	if clock < throw.LeavesAt - Tune.HELD_FOR then return end
+	local mouth = mouthOf(id)
+	if not mouth then
+		dropThrow(worm)
+		return
+	end
+	local rock = throw.Rock or lobbedBlock.Take(ROCK, mouth)
+	throw.Rock = rock
+	rock.CFrame = mouth
+	if clock < throw.LeavesAt then return end
+	worm.Throw = nil
+	table.insert(lobs, lobbedBlock.Throw(ROCK, rock, throw.To, throw.LeavesAt, THROW.Delay - LETS_GO_AT, 0))
+	creatureFx.Burst("Gravel", 5, mouth.Position)
+end
+
+local function stepLobs()
+	for i = #lobs, 1, -1 do
+		local lob = lobs[i]
+		local _, isDone = lobbedBlock.Step(lob, clock)
+		if not isDone then continue end
+		table.remove(lobs, i)
+		lobbedBlock.Give(ROCK, lob.Part)
+		wormFx.RockLands(lob.To)
+	end
 end
 
 -- Its way along its legs this frame: a step of the ridge every RIDGE_STEP studs of it.
@@ -214,6 +273,7 @@ local RockWorm: Types.TCreatureKind = {
 			NextHaul = 0,
 			IsStuck = false,
 			NextChip = 0,
+			Throw = nil,
 		}
 		worms[id] = worm
 		if isArriving then EnemiesController.Say(id, "Burst", at) end
@@ -221,6 +281,7 @@ local RockWorm: Types.TCreatureKind = {
 	Removed = function(id: number, at: Vector3?, isKilled: boolean)
 		local worm = worms[id]
 		if not worm then return end
+		dropThrow(worm)
 		worms[id] = nil
 		local model = if isKilled then EnemiesController.GetModel(id) else nil
 		local hole = worm.Hole
@@ -251,6 +312,7 @@ local RockWorm: Types.TCreatureKind = {
 		if state ~= wormTune.UNDER then return end
 		local worm = worms[id]
 		worms[id] = nil
+		if worm then dropThrow(worm) end
 		if worm and worm.Hole then wormFx.Shut(worm.Hole, 0) end
 		hide(id)
 	end,
@@ -259,6 +321,14 @@ local RockWorm: Types.TCreatureKind = {
 		if not worm then return end
 		worm.Move += 1
 		worm.IsStuck = false
+		dropThrow(worm)
+		if index == wormTune.THROW then
+			worm.BlowAt = clock + LETS_GO_AT
+			worm.Windup = LETS_GO_AT
+			-- Where to comes with its warning (Shown).
+			worm.Throw = { To = Vector3.zero, LeavesAt = math.huge, Rock = nil }
+			return
+		end
 		worm.BlowAt = clock + attack.Delay
 		worm.Windup = attack.Delay
 		if index == wormTune.STRIKE then
@@ -266,6 +336,13 @@ local RockWorm: Types.TCreatureKind = {
 		else
 			lunge(id, attack.Delay)
 		end
+	end,
+	Shown = function(id: number, warning: Types.TWarning)
+		local worm = worms[id]
+		local throw = if worm then worm.Throw else nil
+		if not throw then return end
+		throw.To = warning.Center
+		throw.LeavesAt = clock + warning.Seconds - (THROW.Delay - LETS_GO_AT)
 	end,
 	Acted = function(id: number, act: number, at: Vector3, to: Vector3, seconds: number)
 		if act == ECreatureActs.WormTrail then
@@ -310,6 +387,7 @@ local RockWorm: Types.TCreatureKind = {
 	Step = function(dt: number)
 		clock += dt
 		for id, worm in worms do
+			if worm.Throw then stepThrow(id, worm, worm.Throw) end
 			if worm.BlowAt <= clock or clock < worm.NextHaul then continue end
 			local u = 1 - (worm.BlowAt - clock) / worm.Windup
 			if u < Tune.HAUL_FROM or u > Tune.HAUL_TO then continue end
@@ -318,6 +396,7 @@ local RockWorm: Types.TCreatureKind = {
 			local foot = footOf(id)
 			if head and foot then wormFx.Haul(head, foot, u) end
 		end
+		stepLobs()
 		stepTrails(dt)
 		wormFx.Step(dt)
 	end,

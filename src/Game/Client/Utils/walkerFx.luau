@@ -1,6 +1,5 @@
 -- What the Nest Walker breaks and spills (its kind in CreaturesController times it): the floor under its hoofs and its
--- belly, and its eggs: hit, burst, opening, and what flies out of them. An egg popped is the loudest thing here: it is
--- the player's right answer. Stepped by its kind.
+-- belly, and the egg it throws, opening or burst with it, and what flies out of it. Stepped by its kind.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 -- Up through PlayerScripts (this module runs there), the copies that run (see HudController).
@@ -86,7 +85,7 @@ local function build()
 			it.Color = ramp(C.SILK, C.BONE, C.BONE_DEEP)
 			it.LightEmission = 0
 		end)
-		-- The same, a little of it: an egg hit, or straining.
+		-- The same, a little of it: off a hatchling in the air.
 		layer("Flakes", SPRITES.BLOCK, anchor, function(it)
 			it.EmissionDirection = Enum.NormalId.Top
 			it.SpreadAngle = Vector2.new(70, 70)
@@ -107,7 +106,7 @@ local function build()
 			it.LightEmission = 1
 			it.ZOffset = 1.5
 		end)
-		-- Bone dust breathed out of an empty cup: she is enraged. Pale: red, it is a wound smoking.
+		-- Bone dust out of an opened egg. Pale: red, it is a wound smoking.
 		layer("Fume", SPRITES.PUFF, anchor, function(it)
 			it.EmissionDirection = Enum.NormalId.Top
 			it.SpreadAngle = Vector2.new(16, 16)
@@ -225,14 +224,7 @@ function walkerFx.Crush(at: Vector3, radius: number)
 	billow(at, radius * 0.7, 5)
 end
 
--- A shot into an egg at `at` from `from`.
-function walkerFx.EggHit(at: Vector3, from: Vector3?)
-	local back = if from then (from - at).Unit + UP * 0.8 else UP
-	throw(at, back, { { "Flakes", 5 }, { "Heart", 1 } })
-	creatureFx.Burst("Bone", 2, at, back)
-end
-
--- An egg bursts at `at`: white-hot on its first frame, its shell all over her back, embers after.
+-- An egg bursts at `at`, whoever threw it dead: white-hot on its first frame, its shell all round, embers after.
 function walkerFx.EggPop(at: Vector3)
 	creatureFx.Burst("Core", 2, at, nil, "Egg")
 	creatureFx.Burst("Glow", 3, at, nil, "Egg")
@@ -249,12 +241,6 @@ function walkerFx.EggPop(at: Vector3)
 		creatureFx.Burst("Embers", 12, at, nil, "Egg")
 		throw(at - UP * 0.8, nil, { { "Fume", 3 }, { "Flakes", 6 } })
 	end)
-end
-
--- An egg about to open at `at`, `u` (0 to 1) of the way: its light beats quicker, its shell gives.
-function walkerFx.Strain(at: Vector3, u: number)
-	throw(at, nil, { { "Heart", if u > 0.6 then 2 else 1 }, { "Flakes", math.round(1 + 4 * u) } })
-	if u > 0.35 then creatureFx.Burst("Bone", 2, at + UP) end
 end
 
 -- It opens at `at`: its shell goes up and out.
@@ -276,11 +262,6 @@ end
 function walkerFx.Land(at: Vector3)
 	throw(at + UP * 0.2, nil, { { "Press", 4 }, { "Flakes", 5 } })
 	creatureFx.Shake(at, 0.35, 26)
-end
-
--- One breath of her rage out of the empty cup at `at`.
-function walkerFx.Fume(at: Vector3)
-	throw(at, nil, { { "Fume", 2 }, { "Flakes", 1 } })
 end
 
 -- Her weight on the floor at `at` as she dies, or as she comes out of it; `strength` 1 her belly.

@@ -56,7 +56,7 @@ type THeld = {
 	Emotes: TProfile.TEmotesSave?,
 	-- What the lobby's part of the tutorial takes back, and whether it has. Kept as the bench starts, never as that case
 	-- does: its word comes a frame after the console's `tutorial on`, which goes by a remote of its own.
-	Gifts: { Tutorial: any, Loadout: any, AbilityLevels: any },
+	Gifts: { Tutorial: any, Loadout: any, AbilityLevels: any, Daily: any },
 	AreGiftsOut: boolean,
 }
 local held: { [Player]: THeld } = {}
@@ -253,6 +253,7 @@ local function restoreGifts(player: Player)
 		profile.Tutorial = DatabaseService.DeepClone(gifts.Tutorial)
 		profile.Loadout = DatabaseService.DeepClone(gifts.Loadout)
 		profile.AbilityLevels = DatabaseService.DeepClone(gifts.AbilityLevels)
+		profile.Daily = DatabaseService.DeepClone(gifts.Daily)
 		return true
 	end)
 end
@@ -284,6 +285,7 @@ function BenchService.Start(player: Player, filter: string): boolean
 				Tutorial = DatabaseService.DeepClone(profile.Tutorial),
 				Loadout = DatabaseService.DeepClone(profile.Loadout),
 				AbilityLevels = DatabaseService.DeepClone(profile.AbilityLevels),
+				Daily = DatabaseService.DeepClone(profile.Daily),
 			},
 			AreGiftsOut = false,
 		}

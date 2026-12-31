@@ -12,7 +12,7 @@ local Workspace = game:GetService("Workspace")
 local motorParts = require(script.Parent.motorParts)
 local thrownPieces = require(script.Parent.thrownPieces)
 local burstLayers = require(script.Parent.burstLayers)
-local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
+local floorMap = require(script.Parent.floorMap)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 
 local orbitalFx = {}
@@ -263,10 +263,9 @@ end
 
 -- The floor under `position` and the part it is, or `position` itself over nothing.
 local function floorUnder(position: Vector3): (Vector3, BasePart?)
-	local result =
-		sightCast(position + Vector3.new(0, Tune.FLOOR_LOOK_UP, 0), Vector3.new(0, -Tune.FLOOR_SEARCH, 0), floorParams)
-	if not result then return position, nil end
-	return result.Position, result.Instance :: BasePart
+	local floor, _, part =
+		floorMap.Under(position + Vector3.new(0, Tune.FLOOR_LOOK_UP, 0), Tune.FLOOR_SEARCH, floorParams)
+	return floor or position, part
 end
 
 -- Stands a column `width` across on `ground`, up to the sky.

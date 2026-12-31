@@ -28,10 +28,11 @@ def digest(paths, *extra):
 def inputs(weapon, isBody=False):
     """What a weapon's data is made from, as one word."""
     made = weapon["remade"]
-    files = ([f"{game.ROOT}/{p}" for p in SHARED_BODY] + body.sources(weapon["kind"]) if isBody else [f"{game.ROOT}/{p}" for p in SHARED]) + [f"{game.WEAPONS}/{weapon['file']}"]
+    motion = body.MOTIONS.get(weapon["kind"])  # a tool that poses itself is held by its motion
+    files = ([f"{game.ROOT}/{p}" for p in SHARED_BODY] + body.sources(weapon["kind"]) if isBody else [f"{game.ROOT}/{p}" for p in SHARED] + ([f"{game.ROOT}/src/Global/Client/Utils/{motion}Motion.luau"] if motion else [])) + [f"{game.WEAPONS}/{weapon['file']}"]
     if made:
         folder = os.path.dirname(made["model"])
-        files += [made["model"]] + ([made["tried"]["hand"]] if made["tried"] else []) + ([made["bake"]] + sorted(f"{folder}/{f}" for f in os.listdir(folder) if f.endswith(".mesh") or f == "color.png") if made["bake"] else [])
+        files += ([made["motion"]["file"]] if made.get("motion") else []) + [made["model"]] + ([made["tried"]["hand"]] if made["tried"] else []) + ([made["bake"]] + sorted(f"{folder}/{f}" for f in os.listdir(folder) if f.endswith(".mesh") or f == "color.png") if made["bake"] else [])
     else: files.append(weapon["model"])
     return digest(files, made and made["hold"])
 

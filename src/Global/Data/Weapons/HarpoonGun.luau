@@ -45,7 +45,7 @@ local data: TData.TGun = {
 	IsPixelArt = true,
 	Hold = "Rifle",
 	-- The right on the trigger grip, the left under the tank (BlockyPack/bake.py, make_harpoongun.py's `hands`).
-	Hands = { Right = Vector2.new(0.225, 0.371), Left = Vector2.new(0.443, 0.33) },
+	Hands = { Right = Vector2.new(0.225, 0.371), Left = Vector2.new(0.443, 0.331) },
 	Barrel = 0.721,
 	-- The harpoon is what leaves, on its line: nothing is thrown out.
 	HasCasing = false,

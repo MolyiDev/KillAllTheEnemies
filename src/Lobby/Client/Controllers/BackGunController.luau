@@ -17,6 +17,7 @@ local GunPaintController = require(Players.LocalPlayer.PlayerScripts.GlobalClien
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local boomboxFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.boomboxFx)
 local boomboxSounds = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.boomboxSounds)
+local shownBooks = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.shownBooks)
 local eyeBookFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.eyeBookFx)
 local boomboxMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.boomboxMotion)
 local eyeBookMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.eyeBookMotion)
@@ -71,7 +72,8 @@ type TBack = {
 	Model: Model,
 	Weld: Weld,
 	Parts: { BasePart },
-	Welds: { WeldConstraint },
+	-- Every part's to the Handle: a book's eye is on Welds, which shownBooks moves.
+	Welds: { WeldConstraint | Weld },
 	-- The handle in the torso's space at rest, and the model's scale at full size.
 	Slot: CFrame,
 	Scale: number,
@@ -230,7 +232,7 @@ local function putOn(wearer: TWearer, gun: TData.TGun, isMoved: boolean): TBack?
 	for _, item in model:GetDescendants() do
 		if item:IsA("BasePart") then
 			table.insert(parts, item)
-		elseif item:IsA("WeldConstraint") then
+		elseif item:IsA("WeldConstraint") or item:IsA("Weld") then
 			table.insert(welds, item)
 		end
 	end
@@ -256,7 +258,10 @@ local function putOn(wearer: TWearer, gun: TData.TGun, isMoved: boolean): TBack?
 		Body = nil,
 	}
 	GunPaintController.Track(model, wearer.Player, gun)
-	if gun.Hold == "Book" then table.insert(books, back) end
+	if gun.Hold == "Book" then
+		shownBooks.Track(model)
+		table.insert(books, back)
+	end
 	if gun.Hold == "Shoulder" then
 		local body = model:FindFirstChild("Body", true)
 		back.Body = if body and body:IsA("BasePart") then body else nil

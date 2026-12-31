@@ -38,6 +38,23 @@ local Tune = {
 	WIND_LATE = 0.16,
 	-- In the air it streams out below and behind: how steep.
 	LEAP_STEEP = math.rad(50),
+	-- In its rider's own first person it lies away from the way they really go, seen from where they look: how fast it goes over to
+	-- that and back (a second), the speed that is all of it (studs a second), a spring's radians a second after how they go, and how
+	-- far round it lies as they go sideways and backward (radians off straight behind).
+	OWN_RATE = 6,
+	OWN_SPEED = 20,
+	OWN_SWINGS = 9,
+	OWN_SIDE = math.rad(104),
+	OWN_BACK = math.rad(138),
+	-- A turn swings it to the outside: how far, and the turn that is all of it (radians a second).
+	OWN_THROWN = math.rad(104),
+	OWN_TURN = 1.1,
+	-- How soon each joint goes after the one before it (a second): the hips first, the rattle last.
+	OWN_LATE = 58,
+	-- Its S then: how long, and how much of it is left as they go sideways or backward, or turn. And how fast it unwinds.
+	OWN_LONG = 17,
+	OWN_STILL = 0.28,
+	OWN_UNWIND = 13,
 	-- An answer to a coin and to a blow comes at most this often (seconds).
 	COIN_EVERY = 5,
 	HIT_EVERY = 4.5,
@@ -55,6 +72,9 @@ local KEPT = 72
 
 -- The dust's: the film's floor as it is lit, a third to white. The game hands it the part stood on.
 local FLOOR = Color3.fromRGB(188, 220, 176)
+
+-- How wide its S swings in its rider's own view, by the place down the body (studs, radians): widest under them, where they see it.
+local OWN_AT, OWN = { 0.7, 1.7, 3.6, 6, 10 }, { 0, 2.3, 1.9, 0.8, 0.5 }
 
 local function smooth(k: number): number
 	k = math.clamp(k, 0, 1)
@@ -82,6 +102,12 @@ end
 
 local function wrapped(angle: number): number
 	return (angle + math.pi) % (2 * math.pi) - math.pi
+end
+
+-- A swing from side to side, `turns` of it gone: longer at either side than on the way across.
+local function swung(turns: number): number
+	local side = math.sin(turns * 2 * math.pi)
+	return side * (1.5 - 0.5 * side * side)
 end
 
 -- The way over the floor of an angle: 0 is straight behind a player who looks along -Z.
@@ -171,6 +197,22 @@ function Motion.New(rig: any, stage: any): any
 		RearSpeed = 0,
 		Leap = 0,
 		LeapSpeed = 0,
+		-- Its rider's own view of it: how far it is laid out for that; where they were; how they go to their right and ahead
+		-- (1: at a run), each with its speed; the side it comes round them by (1: their left); how they turn (+ to their left); how far its S
+		-- is laid down for any of these; each joint's bearing.
+		Own = 0,
+		OwnFrom = nil :: Vector3?,
+		OwnRight = 0,
+		OwnRightSpeed = 0,
+		OwnAhead = 0,
+		OwnAheadSpeed = 0,
+		OwnSide = 1,
+		OwnTurn = 0,
+		OwnTurnSpeed = 0,
+		OwnCalm = 0,
+		OwnYaw = table.create(count, 0),
+		-- How far they went: `Gone` goes back a piece at once as they turn about, and the S would leap with it.
+		OwnGone = 0,
 		Lean = 0,
 		LeanSpeed = 0,
 		Nod = 0,
@@ -347,7 +389,8 @@ end
 local function director(state: any, now: any, dt: number)
 	local clock = now.Clock
 	local random = state.Random
-	local isStill = now.Run < 0.25 and not now.InAir
+	-- (Turned about, its rider is still for a moment too: in their own view it does not begin to coil for that.)
+	local isStill = now.Run < 0.25 and not now.InAir and math.abs(state.OwnRight) + math.abs(state.OwnAhead) < 0.35
 	local beat = state.Stage.Beat
 
 	local want = if isStill then 1 else 0
@@ -464,6 +507,54 @@ function Motion.Body(state: any, transforms: { CFrame }, now: any): ({ CFrame },
 	return transforms, root
 end
 
+-- Where the body lies for its rider's own eyes: each joint's bearing into `state.OwnYaw`.
+local function layOwn(state: any, now: any, dt: number)
+	state.Own += ((if now.IsOwnView then 1 else 0) - state.Own) * (1 - math.exp(-dt * Tune.OWN_RATE))
+	local root: CFrame = now.Holders.HumanoidRootPart
+	local _, yaw = root:ToOrientation()
+	local yaws = state.OwnYaw
+	local from = state.OwnFrom
+	state.OwnFrom = root.Position
+	if state.Own < 1e-3 or not from then
+		state.OwnRight, state.OwnRightSpeed, state.OwnAhead, state.OwnAheadSpeed = 0, 0, 0, 0
+		state.OwnTurn, state.OwnTurnSpeed = 0, 0
+		for index = 1, state.Count do
+			yaws[index] = yaw
+		end
+		return
+	end
+
+	if dt > 0 then
+		local went = root:VectorToObjectSpace(root.Position - from) / (dt * Tune.OWN_SPEED)
+		local rate = Tune.OWN_SWINGS
+		state.OwnRightSpeed = pulled(state.OwnRight, state.OwnRightSpeed, math.clamp(went.X, -1, 1), rate, 0.9, dt)
+		state.OwnAheadSpeed = pulled(state.OwnAhead, state.OwnAheadSpeed, math.clamp(-went.Z, -1, 1), rate, 0.9, dt)
+		local turns = math.clamp(wrapped(yaw - yaws[1]) / dt / Tune.OWN_TURN, -1, 1)
+		state.OwnTurnSpeed = pulled(state.OwnTurn, state.OwnTurnSpeed, turns, rate, 0.9, dt)
+		state.OwnTurn += state.OwnTurnSpeed * dt
+		state.OwnRight += state.OwnRightSpeed * dt
+		state.OwnAhead += state.OwnAheadSpeed * dt
+		state.OwnGone += math.min(Vector3.new(went.X, 0, went.Z).Magnitude, 1.5) * Tune.OWN_SPEED * dt
+	end
+	-- (Its S comes back slowly: as they turned about it threw the body forward on its way across.)
+	local calm = math.clamp(math.max(math.abs(state.OwnRight), -state.OwnAhead, math.abs(state.OwnTurn)), 0, 1)
+	state.OwnCalm += (calm - state.OwnCalm) * (1 - math.exp(-dt * (if calm > state.OwnCalm then 12 else 3)))
+	-- Backward it comes round them by the side it is on, their left (clear of the gun) when on none.
+	local right, backward = math.clamp(state.OwnRight, -1, 1), smooth(-state.OwnAhead / 0.8)
+	local side = if right < -0.3 then -1 elseif right > -0.1 then 1 else state.OwnSide
+	state.OwnSide += (side - state.OwnSide) * (1 - math.exp(-dt * 8))
+	local away = math.clamp(Tune.OWN_SIDE * right - Tune.OWN_THROWN * state.OwnTurn, -Tune.OWN_SIDE, Tune.OWN_SIDE)
+	away += (Tune.OWN_BACK * state.OwnSide - away) * backward
+	-- (The column stands as they look: a body that lies the other way from their legs would be bent past half a turn, and flip.)
+	yaws[1], yaws[2] = yaw, yaw
+	local before = yaw - away
+	local later = 1 - math.exp(-dt * Tune.OWN_LATE)
+	for index = 3, state.Count do
+		before = yaws[index] + wrapped(before - yaws[index]) * later
+		yaws[index] = before
+	end
+end
+
 function Motion.Step(state: any, now: any)
 	local dt = math.min(now.Dt, 1 / 30)
 	local clock = now.Clock
@@ -501,6 +592,13 @@ function Motion.Step(state: any, now: any)
 	state.LeapSpeed =
 		pulled(state.Leap, state.LeapSpeed, if now.InAir then 1 else 0, if now.InAir then 15 else 20, 0.85, dt)
 	state.Leap = math.clamp(state.Leap + state.LeapSpeed * dt, 0, 1.1)
+	layOwn(state, now, now.Dt)
+	local ownView = state.Own
+	-- (No S before its end is off the coil: it would throw its rattle ahead of them.)
+	local ownSwing = run
+		* smooth(1 - state.Wound[count] / 0.3)
+		* (1 - math.min(state.Leap, 1))
+		* (1 - (1 - Tune.OWN_STILL) * state.OwnCalm)
 	state.SlidSpeed = pulled(state.Slid, state.SlidSpeed, state.SlidTo, 2.6, 1, dt)
 	state.Slid += state.SlidSpeed * dt
 	if state.IsNew then state.CoilYaw = yaw end
@@ -514,7 +612,7 @@ function Motion.Step(state: any, now: any)
 	behind = wrapped(yaw - state.CoilYaw)
 
 	-- How much of the coil each stretch is in.
-	local rate = if state.Asked == 1 then Tune.WIND else Tune.UNWIND
+	local rate = if state.Asked == 1 then Tune.WIND else mix(Tune.UNWIND, Tune.OWN_UNWIND, ownView)
 	for index = 1, count do
 		local share = along[index] / along[count]
 		local asked = if clock > state.AskedAt + Tune.WIND_LATE * (if state.Asked == 1 then 1 - share else share)
@@ -639,6 +737,13 @@ function Motion.Step(state: any, now: any)
 			state.Slip[index] = math.clamp(state.Slip[index] - leapt, -math.pi, math.pi)
 		end
 		state.Slip[index] *= settles
+		local lies = own
+		if ownView > 1e-3 then
+			local swings = ownSwing * read(OWN_AT, OWN, far) * swung((state.OwnGone - far) / Tune.OWN_LONG)
+			local looks = state.OwnYaw[1]
+			lies += (yaw + wrapped(looks - yaw) + wrapped(state.OwnYaw[index] - looks) + swings - own) * ownView
+			state.Slip[index] *= 1 - ownView
+		end
 		runAt += heading(own) * reach
 		-- In the coil: round under the player.
 		local slid = slides * smooth((far - 2.4) / 2)
@@ -646,7 +751,7 @@ function Motion.Step(state: any, now: any)
 		local coil = yaw - behind * smooth(far / 2) - turnedAt(state, middle)
 		coil -= 0.05 * math.sin(clock * 0.8 - far * 0.35) * smooth((far - 3) / 4)
 		local wound = state.Wound[index]
-		local aimed = own + (coil - own) * wound + state.Slip[index] * (1 - math.min(wound, 1))
+		local aimed = lies + (coil - lies) * wound + state.Slip[index] * (1 - math.min(wound, 1))
 		-- What runs down it: a blow's jerk, a landing.
 		local share = far / along[count]
 		aimed += 0.85 * state.HitSide * passing(clock, state.HitAt, far, 34, 4.5) * (0.35 + 0.65 * share)

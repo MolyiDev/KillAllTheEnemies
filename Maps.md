@@ -345,8 +345,8 @@ sh Assets/models/Lobby/AfkWorld/preview_levitation.sh [north|south|close|east]  
   comes in, flush with the blocks either side. **Lines meet at the corners**: the long sides' lines run past each
   corner by half a line, the short sides' stop at their edge.
 - **Nobody leaves the map**: invisible walls (`AfkWorld.Blockers`, Transparency 1) flush with the floor's own edges,
-  from 100 under the floor to 200 over it, closing every side but the range's front (walls 2 studs past the floor's
-  end let a body slide out under them).
+  from 100 under the floor to 200 over it, with a lid, closing every side but the range's doorway (walls 2 studs past the
+  floor's end let a body slide out under them). `walls()` in `layout.py`; section 16 has the check.
 - **Lit as the lobby is** (a night look was "too dark"), and **no results** (`ResultsService` shows none here).
 
 ### Engine and tool facts found here
@@ -667,6 +667,23 @@ python3 tools/lobby/audit.py lobby|afk      # counts, then the first 60 of each 
 - **It sees collision, not the picture**: a mesh's rays meet its collision geometry, and "occupied" reads bounding
   boxes, so a mesh wall's bevelled foot is judged by its box. Look at walls' feet in ror (a level ray at z -13 slips
   through the end wall's alcove mesh where its two halves meet; nothing shows there).
+
+**Nobody leaves the plaza** (2026-12-30; a player's clip: up the bare wall beside the LEADERBOARDS, over its roof and the market's, and off
+into space). `Workspace.Lobby.Map.Blockers` is a ring of invisible walls flush with the buildings' own faces, from the floor or from y 18 over
+a doorway, with a lid at y 66 that ends against PLAY's arch. `tools/lobby/blockers.luau` makes them again: change its list, never the place.
+
+```
+python3 tools/studio_mcp.py run lobby tools/lobby/blockers.luau     # in Edit; then both checks, then save_place
+python3 tools/lobby/escape.py lobby                                 # what a jump reaches from the spawns
+python3 tools/lobby/escape.py lobby --climb                         # what climbing any height reaches
+```
+
+- **Run both after any change to the lobby's buildings**: "0 with nothing overhead, 0 ways off the edge" or it does not ship (before the
+  walls: 4,171 by jumps, 25,808 and 331,321 by climbing). Jumps are not enough to judge by: players hop up a flat wall.
+- **A blocker is one tall piece**, never two stacked: a seam is what a wall is hopped up by.
+- **The AFK world has its own** (`AfkWorld.Blockers`, `walls()` in `tools/afk/layout.py`), with a lid at y 200: `python3 tools/afk/blockers.py`
+  puts them alone into the place, and the same two checks take `afk`. Until 2026-12-30 they left the range's front open over its sign (206,460
+  ways off the edge by climbing) and its two recesses led round behind the side walls.
 
 ## 17. The black market's cave
 

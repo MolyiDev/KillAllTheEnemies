@@ -69,6 +69,7 @@ local MOUNTED = table.freeze({
 	GhostFox = true,
 	TurtleSurf = true,
 	SnakeBody = true,
+	MineCart = true,
 } :: { [string]: boolean })
 
 export type TStage = "Seat" | "Out" | "Hand" | "Walk" | "Stand"

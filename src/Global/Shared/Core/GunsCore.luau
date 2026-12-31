@@ -54,6 +54,25 @@ local lineDistances: { number } = {}
 -- next; its `Ram` is the shark's name), the others work on each shot
 -- (Client/Utils/gunAction).
 GunsCore.PIECES = table.freeze({
+	-- The special melee weapons' (meleeKinds' Pieces).
+	"Glove",
+	"Spring",
+	"Cuff",
+	"Left_Glove",
+	"Left_Spring",
+	"Left_Cuff",
+	"Disc",
+	"String",
+	"RestString",
+	"Loop",
+	"Fan",
+	"Bag",
+	"Blade",
+	"WheelFR",
+	"WheelFL",
+	"WheelBR",
+	"WheelBL",
+	"Chisel",
 	"Slide",
 	"Bolt",
 	"Barrel",

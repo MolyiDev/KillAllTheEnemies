@@ -241,7 +241,8 @@ local function step()
 	weaponPadShow.StepFrame(TimeCore.TimeScale)
 	local pad = entry.Pad
 	local distance = (eyeOf() - pad.Spot).Magnitude
-	if not weaponPadShow.Step(pad, clock, dt, glowView.Frame(camera), distance, entry.Held) then
+	local isInReach = distance <= entry.Reach
+	if not weaponPadShow.Step(pad, clock, dt, glowView.Frame(camera), distance, entry.Held, isInReach) then
 		weaponPadShow.Free(pad)
 		shown = nil
 		return
