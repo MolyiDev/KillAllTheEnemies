@@ -9,16 +9,38 @@ local Watch = require(script.Parent.Watch)
 
 local Geysers = {}
 
+-- What one takes beside a blow of his own, where it comes up while he turns, drinks or is down: many small mistakes, never one.
+Geysers.LESS = 0.25
+-- One that follows a blow of his.
+Geysers.AFTER = 0.5
+-- Their way out is asked for with so many seconds fewer than they give: they come often, and under somebody on a small platform too.
+Geysers.SPARES = 0.3
+-- How long ahead one is told that no blow of his sets the time of.
+Geysers.WARNS = 1.5
+
 local FLAT = vector.create(1, 0, 1)
+
+-- Where one is tried for somebody: where they will be, then so far to a side, where it leaves them a way out on a small platform.
+Geysers.Places = table.freeze({
+	vector.zero,
+	vector.create(4, 0, 0),
+	vector.create(-4, 0, 0),
+	vector.create(0, 0, 4),
+	vector.create(0, 0, -4),
+	vector.create(6, 0, 0),
+	vector.create(-6, 0, 0),
+	vector.create(0, 0, 6),
+	vector.create(0, 0, -6),
+})
 
 local Tune = table.freeze({
 	RADIUS = 7,
 	-- Clear floor between two of them.
 	APART = 5,
-	-- Those that follow a blow: so far apart in time that the way out of one is never the next (giant.luau's rule for two circles), told
-	-- as long ahead as a fist of the last two is.
+	-- Those that follow a blow: so far apart in time that the way out of one is never the next (giant.luau's rule for two circles).
 	EVERY = 1.6,
-	WARNS = 1.25,
+	-- One after a blow is over before his next is told.
+	WARNS_AFTER = 1.25,
 })
 
 -- Of each giant, those still to come up, and when.
@@ -34,7 +56,8 @@ function Geysers.Lay(
 	many: number,
 	seconds: number,
 	laidAt: { [any]: boolean },
-	isStruck: (at: vector) -> boolean
+	isStruck: (at: vector) -> boolean,
+	share: number?
 )
 	if many == 0 or not Escape.IsOn() then return end
 	local circles: { Blows.TCircle } = {}
@@ -54,6 +77,14 @@ function Geysers.Lay(
 		end
 		return false
 	end
+	-- On a floor, and clear of every other.
+	local function isFree(at: vector): boolean
+		if math.abs(tools.FloorAt(at.x, at.z, at.y) - at.y) > 0.5 then return false end
+		for _, other in near do
+			if vector.magnitude((other.At - at) * FLAT) < 2 * Tune.RADIUS + Tune.APART then return false end
+		end
+		return true
+	end
 	local order = table.clone(giant.Watch.List)
 	table.sort(order, function(a, b)
 		return a.LaidAt < b.LaidAt
@@ -62,23 +93,24 @@ function Geysers.Lay(
 	for _, watched in order do
 		if #circles >= many then break end
 		if laidAt[watched.Entity] or whom[watched.Entity] then continue end
-		local at = Watch.Ahead(tools, watched, now, seconds)
-		if math.abs(tools.FloorAt(at.x, at.z, at.y) - at.y) > 0.5 then continue end
-		local isNear = false
-		for _, other in near do
-			isNear = isNear or vector.magnitude((other.At - at) * FLAT) < 2 * Tune.RADIUS + Tune.APART
-		end
-		if isNear then continue end
-		table.insert(near, { At = at, LandsAt = now + seconds })
-		if Escape.IsFair(giant, now, isShut, seconds) then
-			whom[watched.Entity] = true
-			table.insert(circles, { At = at, Radius = Tune.RADIUS })
-		else
+		local ahead = Watch.Ahead(tools, watched, now, seconds)
+		for _, aside in Geysers.Places do
+			local at = ahead + aside
+			if not isFree(at) then continue end
+			table.insert(near, { At = at, LandsAt = now + seconds })
+			if Escape.IsFair(giant, now, isShut, seconds - Geysers.SPARES) then
+				whom[watched.Entity] = true
+				table.insert(circles, { At = at, Radius = Tune.RADIUS })
+				break
+			end
 			table.remove(near)
 		end
 	end
 	if #circles == 0 then return end
-	local how: Blows.TBlow = { Shared = Escape.Stuck(giant, now, isShut, seconds) }
+	local how: Blows.TBlow = {
+		Share = if share then Blows.ShareOf(body) * share else nil,
+		Shared = Escape.Stuck(giant, now, isShut, seconds),
+	}
 	for _, circle in circles do
 		Blows.Circle(body, circle.At, circle.Radius, seconds, how)
 		tools.FireMove(body, EBossMoves.GiantWell, 0, giant.Root, circle.At, seconds, circle.Radius)
@@ -94,23 +126,38 @@ local function isNowhere(): boolean
 	return false
 end
 
--- A blow of his has struck at `now` and its lava lies: `times` in a row his lava comes up under `many` of them where they went, while
--- he rests.
+-- `times` in a row from `now` his lava comes up under `many` of them where they went, while he rests after a blow whose own lava lies.
 function Geysers.After(
 	tools: Types.TTools,
 	body: Types.TBody,
 	giant: Types.TGiant,
 	now: number,
 	many: number,
-	times: number
+	times: number,
+	share: number?,
+	warns: number?
 )
 	if not Escape.IsOn() then return end
+	local seconds = warns or Tune.WARNS_AFTER
 	for index = 1, times do
 		local at = now + (index - 1) * Tune.EVERY
 		tools.Schedule(body, at, function()
-			Geysers.Lay(tools, body, giant, at, many, Tune.WARNS, {}, isNowhere)
+			Geysers.Lay(tools, body, giant, at, many, seconds, {}, isNowhere, share or Geysers.AFTER)
 		end)
 	end
+end
+
+-- The same for the `seconds` in which he has no blow of his own on the floor (he turns, drinks, is down), the last one over by then.
+function Geysers.Through(
+	tools: Types.TTools,
+	body: Types.TBody,
+	giant: Types.TGiant,
+	now: number,
+	many: number,
+	seconds: number
+)
+	local times = (seconds - Geysers.WARNS) // Tune.EVERY + 1
+	Geysers.After(tools, body, giant, now, many, times, Geysers.LESS, Geysers.WARNS)
 end
 
 return Geysers

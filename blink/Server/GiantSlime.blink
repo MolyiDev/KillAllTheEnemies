@@ -1,0 +1,89 @@
+import "../Types/CharacterInstanceId.blink"
+import "../Types/EnemyInstanceId.blink"
+import "../Types/Vec.blink"
+
+-- The Slime's ultimate (AbilityService/Kinds/GiantSlime), in a match and in the shooting range alike.
+
+-- A giant slime falls onto its caster, to everybody. (caster, the floor it lands on, seconds it falls, its reach, seconds
+-- it lasts once down)
+event Dropped {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (CharacterInstanceId.Type, Vec.Type, f32, f32, f32)
+}
+
+-- It is down: what it came down on is in it. (caster, the floor under it, the reach of its landing's blow)
+event Landed {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (CharacterInstanceId.Type, Vec.Type, f32)
+}
+
+-- Its size as it grows or squeezes, and once a second whatever it is, so who came in meanwhile draws it. (caster, reach,
+-- bodies swallowed so far, seconds left)
+event Sized {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (CharacterInstanceId.Type, f32, u16, f32)
+}
+
+-- It swallowed these monsters. (caster, the monsters)
+event Swallowed {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (CharacterInstanceId.Type, EnemyInstanceId.Type[])
+}
+
+-- These got out of it alive (left behind over a ledge). (caster, the monsters)
+event Loosed {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (CharacterInstanceId.Type, EnemyInstanceId.Type[])
+}
+
+-- It ran into one too big to swallow and bounces off. (caster, where they met)
+event Bumped {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (CharacterInstanceId.Type, Vec.Type)
+}
+
+-- It is full: it swells and trembles before it bursts. (caster, seconds)
+event Swelling {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (CharacterInstanceId.Type, f32)
+}
+
+-- It bursts, a moment before the blow is dealt. (caster, the floor under it, the blow's reach, bodies swallowed in all,
+-- slimelings thrown)
+event Burst {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (CharacterInstanceId.Type, Vec.Type, f32, u16, u8)
+}
+
+-- Slimelings going after a monster each, from wherever they are: at the burst, and again when theirs fell to somebody
+-- else. (caster, the slimelings, the monster of each, 0 for none left; seconds until each is on its head)
+event Hunting {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (CharacterInstanceId.Type, u8[], EnemyInstanceId.Type[], f32[])
+}
+
+-- Gone with no burst: its caster went down or left, or the run is over. (caster)
+event Ended {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: CharacterInstanceId.Type
+}

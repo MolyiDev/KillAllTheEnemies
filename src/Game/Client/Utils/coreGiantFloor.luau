@@ -4,6 +4,7 @@
 -- break up out of it, and go down into it again. Drawn alone: the floor under every body stays what it was.
 local Workspace = game:GetService("Workspace")
 local coreGiantGround = require(script.Parent.coreGiantGround)
+local coreLava = require(script.Parent.coreLava)
 local creatureFx = require(script.Parent.creatureFx)
 local rockCut = require(script.Parent.rockCut)
 
@@ -32,6 +33,16 @@ local Tune = table.freeze({
 	MEND = 0.6,
 	-- At most this many broken at once, none past this from what the camera looks at.
 	MOST = 3,
+	-- Pressed: what lies under his palm (within PALM) goes down by DEEP, and round it the blocks heave up by RIM at most and tip in, so far.
+	PALM = 3.6,
+	-- It starts with a jerk this hard.
+	PRESS_HOP = 0.04,
+	DEEP = 0.22,
+	RIM = 1.5,
+	-- And where it cannot be cut they are this tall, their feet in what they come out of, and come up by this.
+	TALL = 3.6,
+	HEAVES = 2.8,
+	TIPS = 0.3,
 	SEEN = 120,
 })
 -- How proud of the shelf its blocks lie, and its light between them; not lit before the blow has run out through them.
@@ -54,6 +65,10 @@ type TTile = {
 	Axis: Vector3,
 	Spin: number,
 	Off: CFrame,
+	-- How far it goes and tips with a weight on it, and round what.
+	Sinks: number,
+	Tips: number,
+	Round: Vector3,
 }
 type TJump = {
 	-- What was cut out of the map's floor, nil on the shelf; where it is.
@@ -63,9 +78,15 @@ type TJump = {
 	Tiles: { TTile },
 	Beds: { Part },
 	StartsAt: number,
+	MendsAt: number,
+	-- Under his weight: since when, and how long it takes him.
+	PressedAt: number?,
+	Presses: number,
 	Lit: number,
 	IsStill: boolean,
 	IsLit: boolean,
+	-- Its blocks come up out of what they stand on, whole under them.
+	IsOver: boolean?,
 }
 
 local jumps: { TJump } = {}
@@ -117,6 +138,34 @@ local function isLevel(at: Vector3, half: number): boolean
 	return true
 end
 
+-- How high the blow throws what lies `off` from it, `half` wide.
+local function highAt(off: Vector3, half: number, size: number): number
+	local far = off.Magnitude / (half * 1.2)
+	return Tune.HIGH * size * math.max(1 - far * far, 0.04) * (1 + Tune.OWN * random:NextNumber(-1, 1))
+end
+
+local function airOf(high: number): number
+	return 2 * math.sqrt(2 * math.max(high, 0) / Tune.FALL)
+end
+
+-- What lies pressed is thrown from where it lies, by the same blow.
+local function throwAgain(jump: TJump, half: number, size: number)
+	for _, tile in jump.Tiles do
+		tile.High = highAt((tile.Rest - jump.At) * Vector3.new(1, 0, 1), half, size)
+		tile.Air = airOf(tile.High)
+	end
+	jump.StartsAt, jump.MendsAt = clock, clock + Tune.MENDS
+	jump.IsStill = false
+end
+
+local function jumpAt(spot: Vector3, half: number): TJump?
+	for _, jump in jumps do
+		local off = (jump.At - spot) * Vector3.new(1, 0, 1)
+		if math.max(math.abs(off.X), math.abs(off.Z)) < half * 2 then return jump end
+	end
+	return nil
+end
+
 -- The floor round `at` struck: `half` studs each way of it (whole tiles), `size` 1 the hardest. False where it cannot be cut (its owner
 -- throws its own rubble there).
 function coreGiantFloor.Jump(at: Vector3, half: number, size: number): boolean
@@ -125,9 +174,11 @@ function coreGiantFloor.Jump(at: Vector3, half: number, size: number): boolean
 	-- Its edges on the ground's own cells, so the studs run on.
 	local spot = Vector3.new(math.round(at.X / 2) * 2, at.Y, math.round(at.Z / 2) * 2)
 	local isLaid = coreGiantGround.IsLaid(at)
-	for _, jump in jumps do
-		local off = (jump.At - spot) * Vector3.new(1, 0, 1)
-		if math.max(math.abs(off.X), math.abs(off.Z)) < half * 2 then return isLaid end
+	local standing = jumpAt(spot, half)
+	if standing then
+		if not standing.PressedAt then return isLaid end
+		throwAgain(standing, half, size)
+		return true
 	end
 	-- As wide as the floor is level there: over a ledge its cells would hang open on their side.
 	local wide = half
@@ -139,7 +190,18 @@ function coreGiantFloor.Jump(at: Vector3, half: number, size: number): boolean
 		then rockCut.Plan(rockCut.GroundsOf(arena), spot, half, Tune.THICK + 1, false)
 		else nil
 	if not cut and not isLaid then return false end
-	if #jumps >= Tune.MOST then shut(1) end
+	if #jumps >= Tune.MOST then
+		-- The oldest, never what he leans on.
+		local oldest = nil
+		for index, jump in jumps do
+			if not jump.PressedAt then
+				oldest = index
+				break
+			end
+		end
+		if not oldest then return isLaid end
+		shut(oldest)
+	end
 	if cut then rockCut.Open(cut) end
 
 	local like: BasePart? = if cut then cut.Like else coreGiantGround.ShelfPart(at) or coreGiantGround.ShelfPart(spot)
@@ -161,7 +223,10 @@ function coreGiantFloor.Jump(at: Vector3, half: number, size: number): boolean
 				rises = top - spot.Y
 			end
 			local far = off.Magnitude / (half * 1.2)
-			local high = Tune.HIGH * size * math.max(1 - far * far, 0.04) * (1 + Tune.OWN * random:NextNumber(-1, 1))
+			local high = highAt(off, half, size)
+			-- Round his palm, most right by it, none at the edge.
+			local rim = math.clamp((half - off.Magnitude) / (half - Tune.PALM), 0, 1)
+			local isUnder = off.Magnitude < Tune.PALM
 			local part = newPart("Block", Vector3.new(Tune.TILE - Tune.GAP, Tune.THICK, Tune.TILE - Tune.GAP))
 			part.Material, part.MaterialVariant, part.Color = like.Material, like.MaterialVariant, like.Color
 			if isLaid then wear(part, coreGiantGround.ShelfPart(spot + off), spot + off) end
@@ -174,7 +239,10 @@ function coreGiantFloor.Jump(at: Vector3, half: number, size: number): boolean
 				Rest = rest,
 				High = high,
 				From = off.Magnitude / Tune.RUNS,
-				Air = 2 * math.sqrt(2 * high / Tune.FALL),
+				Air = airOf(high),
+				Sinks = if isUnder then -Tune.DEEP else Tune.RIM * rim * random:NextNumber(0.55, 1),
+				Tips = if isUnder then 0 else -Tune.TIPS * (0.3 + 0.7 * rim) * random:NextNumber(0.6, 1.2),
+				Round = if off.Magnitude > 0.1 then UP:Cross(off.Unit) else Vector3.xAxis,
 				Axis = if off.Magnitude > 0.1
 					then (UP:Cross(off.Unit) + random:NextUnitVector() * 0.6).Unit
 					else Vector3.xAxis,
@@ -230,10 +298,111 @@ function coreGiantFloor.Jump(at: Vector3, half: number, size: number): boolean
 		Tiles = tiles,
 		Beds = beds,
 		StartsAt = clock,
+		MendsAt = clock + Tune.MENDS,
+		PressedAt = nil,
+		Presses = 0,
 		Lit = STEPS,
 		IsStill = false,
 		IsLit = false,
 	})
+	return true
+end
+
+-- What is stood on at `at`, and how high: a platform or his shelf (drawn alone, nothing hits them), or the map's floor.
+local function standsOn(at: Vector3): (number?, BasePart?)
+	local platform = coreLava.PlatformAt(at.X, at.Z)
+	if platform then return coreLava.TopAt(at.X, at.Z), platform end
+	local _, floor, under = creatureFx.FloorAt(at)
+	local laid = coreLava.TopAt(at.X, at.Z)
+	if laid and laid <= at.Y + 3 and (not floor or laid > floor.Y) then
+		return laid, coreGiantGround.ShelfPart(at) or under
+	end
+	return if floor then floor.Y else nil, under
+end
+
+-- The blocks round a palm on what cannot be cut (a platform): inside it till they are heaved up out of it, in its own look.
+local function heave(at: Vector3, spot: Vector3, half: number): TJump?
+	local _, under = standsOn(at + UP)
+	if not under then return nil end
+	local folder = Instance.new("Folder")
+	folder.Name = "CoreGiantFloor"
+	local tiles: { TTile }, beds: { Part } = {}, {}
+	local count = half * 2 / Tune.TILE
+	for x = 1, count do
+		for z = 1, count do
+			local off = Vector3.new((x - 0.5) * Tune.TILE - half, 0, (z - 0.5) * Tune.TILE - half)
+			local far = off.Magnitude
+			if far < Tune.PALM or far > half then continue end
+			local top, like = standsOn(spot + off + UP)
+			if not top or not like or math.abs(top - at.Y) > SLOPE then continue end
+			local block = newPart("Block", Vector3.new(Tune.TILE - Tune.GAP, Tune.TALL, Tune.TILE - Tune.GAP))
+			block.Material, block.MaterialVariant, block.Color = like.Material, like.MaterialVariant, like.Color
+			wear(block, like, spot + off)
+			local rest = Vector3.new(spot.X + off.X, top - Tune.TALL / 2 - 0.03, spot.Z + off.Z)
+			block.CFrame = CFrame.new(rest)
+			block.Parent = folder
+			local rim = math.clamp((half - far) / (half - Tune.PALM), 0, 1)
+			table.insert(tiles, {
+				Part = block,
+				Rest = rest,
+				High = 0,
+				From = far / Tune.RUNS,
+				Air = 0,
+				Axis = (UP:Cross(off.Unit) + random:NextUnitVector() * 0.6).Unit,
+				Spin = random:NextNumber(0.4, 1) * Tune.SPIN,
+				Off = CFrame.identity,
+				Sinks = Tune.HEAVES * (0.35 + 0.65 * rim) * random:NextNumber(0.6, 1),
+				Tips = -Tune.TIPS * (0.3 + 0.7 * rim) * random:NextNumber(0.6, 1.2),
+				Round = UP:Cross(off.Unit),
+			})
+			-- The light under it, seen as it stands up off it.
+			local bed = newPart("Bed", Vector3.new(Tune.TILE - 0.5, 0.06, Tune.TILE - 0.5))
+			bed.Material, bed.Color, bed.Transparency = Enum.Material.Neon, HOT, 1
+			bed.CFrame = CFrame.new(rest.X, top + 0.02, rest.Z)
+			bed.Parent = folder
+			table.insert(beds, bed)
+		end
+	end
+	if #tiles == 0 then
+		folder:Destroy()
+		return nil
+	end
+	folder.Parent = Workspace
+	local jump: TJump = {
+		Cut = nil,
+		At = spot,
+		Folder = folder,
+		Tiles = tiles,
+		Beds = beds,
+		StartsAt = clock,
+		MendsAt = clock + Tune.MENDS,
+		PressedAt = nil,
+		Presses = 0,
+		Lit = STEPS,
+		IsStill = false,
+		IsLit = false,
+		IsOver = true,
+	}
+	table.insert(jumps, jump)
+	return jump
+end
+
+-- His weight comes onto the floor round `at` and lies on it, all of it after `seconds`: pressed down under his palm, heaved up round it,
+-- and the light of the lava in the cracks. A blow there (Jump) throws it from so. False where it cannot be cut.
+function coreGiantFloor.Press(at: Vector3, half: number, seconds: number): boolean
+	-- A platform, or his shelf, is never cut.
+	local isLaid = coreGiantGround.IsLaid(at)
+	local spot = Vector3.new(math.round(at.X / 2) * 2, at.Y, math.round(at.Z / 2) * 2)
+	local jump = jumpAt(spot, half)
+	if not jump then
+		jump = if not isLaid and coreGiantFloor.Jump(at, half, Tune.PRESS_HOP)
+			then jumpAt(spot, half)
+			else heave(at, spot, half)
+	end
+	if not jump then return false end
+	jump.PressedAt, jump.Presses = clock, seconds
+	jump.MendsAt = clock + seconds + Tune.MENDS
+	jump.IsStill = false
 	return true
 end
 
@@ -245,7 +414,16 @@ local function stepJump(jump: TJump): boolean
 			bed.Transparency = 0
 		end
 	end
-	local lit = math.ceil(math.clamp(1 - since / Tune.COOLS, 0, 1) * STEPS)
+	local pressedAt = jump.PressedAt
+	local pressed = 0
+	if pressedAt then
+		local u = math.clamp((clock - pressedAt) / jump.Presses, 0, 1)
+		pressed = 1 - (1 - u) * (1 - u)
+	end
+	-- As hot as he leans on it, till it cools under him too.
+	local hot = math.clamp(1 - since / Tune.COOLS, 0, 1)
+	if pressedAt then hot = math.max(hot, pressed * math.clamp((jump.MendsAt - clock) / Tune.COOLS, 0, 1)) end
+	local lit = math.ceil(hot * STEPS)
 	if lit ~= jump.Lit then
 		jump.Lit = lit
 		local color = COLD:Lerp(if jump.Cut then HOT else EMBER, (lit / STEPS) ^ 1.3)
@@ -255,18 +433,20 @@ local function stepJump(jump: TJump): boolean
 			if not jump.Cut and lit == 0 then bed.Transparency = 1 end
 		end
 	end
-	local mend = math.clamp((since - Tune.MENDS) / Tune.MEND, 0, 1)
+	local mend = math.clamp((clock - jump.MendsAt) / Tune.MEND, 0, 1)
 	if mend >= 1 then return true end
 	if jump.IsStill and mend == 0 then return false end
 
 	table.clear(parts)
 	table.clear(frames)
-	local isStill = true
+	local isStill = not pressedAt or pressed >= 1
+	local down = pressed * (1 - mend)
 	for index, tile in jump.Tiles do
 		local age = since - tile.From
 		parts[index] = tile.Part
 		if age <= 0 then
-			frames[index] = CFrame.new(tile.Rest)
+			frames[index] = CFrame.new(tile.Rest + UP * tile.Sinks * down)
+				* CFrame.fromAxisAngle(tile.Round, tile.Tips * down)
 			isStill = false
 			continue
 		end
@@ -282,10 +462,14 @@ local function stepJump(jump: TJump): boolean
 			high = 4 * tile.High * Tune.HOP * u * (1 - u)
 			isStill = false
 		end
-		if not jump.Cut then
+		if not jump.Cut and not jump.IsOver then
 			high += PROUD * settled * (1 - mend)
 		end
 		local off = CFrame.identity:Lerp(tile.Off, settled * (1 - mend))
+		if down > 0 then
+			high += tile.Sinks * down
+			off = CFrame.fromAxisAngle(tile.Round, tile.Tips * down) * off
+		end
 		frames[index] = CFrame.new(tile.Rest + UP * high) * CFrame.fromAxisAngle(tile.Axis, turn) * off
 	end
 	jump.IsStill = isStill

@@ -95,6 +95,7 @@ return {
 			Index = 1,
 			Phase = source(EPhase.Open),
 			Count = source(2),
+			Bots = source(0),
 			MaxPlayers = source(4),
 			Mission = source(if props.controls.Longest() then 2 else 1),
 			HostId = source(1),

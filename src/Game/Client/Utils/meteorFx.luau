@@ -13,6 +13,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local brokenFloor = require(script.Parent.Parent.Parent.GlobalClient.Utils.brokenFloor)
 local builtAhead = require(script.Parent.Parent.Parent.GlobalClient.Utils.builtAhead)
+local burstHost = require(script.Parent.Parent.Parent.GlobalClient.Utils.burstHost)
 local floorWarning = require(script.Parent.Parent.Parent.GlobalClient.Utils.floorWarning)
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
 local fxPaint = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxPaint)
@@ -669,9 +670,7 @@ end
 local function kitOf(): TKit
 	local found = kit
 	if found then return found end
-	local anchor = Instance.new("Attachment")
-	anchor.Name = "MeteorBursts"
-	anchor.Parent = Workspace.Terrain
+	local anchor = burstHost.New("MeteorBursts")
 	local bursts: { [string]: ParticleEmitter } = {}
 	buildFire(anchor, bursts)
 	buildCrystal(anchor, bursts, Crystal, "")
@@ -701,7 +700,7 @@ local function emit(name: string, count: number, at: Vector3)
 	local made = kitOf()
 	local emitter = if isBlue then made.Bursts[`{name}{BLUE_SUFFIX}`] or made.Bursts[name] else made.Bursts[name]
 	if not emitter or count <= 0 then return end
-	made.Anchor.WorldPosition = at
+	burstHost.PlaceAt(made.Anchor, at)
 	fxBudget.Emit(emitter, count, at)
 end
 

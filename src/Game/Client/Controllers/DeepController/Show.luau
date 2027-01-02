@@ -6,6 +6,9 @@ local Workspace = game:GetService("Workspace")
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
 local MapCrystalsController = require(script.Parent.Parent.MapCrystalsController)
 local coreLavaModule = require(script.Parent.Parent.Parent.Utils.coreLava)
+local coreSafe = require(script.Parent.Parent.Parent.Utils.coreSafe)
+local giantLens = require(script.Parent.Parent.Parent.Utils.giantLens)
+local tideSafe = require(script.Parent.Parent.Parent.Utils.tideSafe)
 local fovPunch = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fovPunch)
 local warmAssets = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.warmAssets)
 local DeepCore = require(ReplicatedStorage.Shared.Core.DeepCore)
@@ -22,6 +25,8 @@ local Tune = table.freeze({
 })
 
 local Show = {}
+
+local steppedAt = 0
 
 local function feel(at: Vector3, shake: number, seconds: number, punch: number?)
 	local camera = Workspace.CurrentCamera
@@ -51,11 +56,27 @@ end
 
 function Show.Clear()
 	MapCrystalsController.Unblue()
+	tideSafe.Clear()
 	coreLava.Clear()
 end
 
 function Show.Step(dt: number, scale: number)
 	coreLava.Step(dt, scale)
+	-- What stays is marked from the first of a tide, before the giant is up and after he is gone; never over a scene of his.
+	if giantLens.IsOn() then
+		tideSafe.Clear()
+		if giantLens.IsGliding() then
+			-- (They go out as the lens leaves: the match's own time stands.)
+			coreSafe.LetGo()
+			dt = math.min(os.clock() - steppedAt, 0.1)
+		else
+			coreSafe.Clear()
+		end
+	else
+		tideSafe.Step(dt)
+	end
+	steppedAt = os.clock()
+	coreSafe.StepAlone(dt)
 end
 
 function Show.Burst(at: Vector3, seconds: number)

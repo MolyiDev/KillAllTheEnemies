@@ -1,4 +1,4 @@
--- The classes screen's requests: buying a class with Gems (TClass.Price, TProfile.OwnedClasses), raising a class ability
+-- The classes screen's requests: buying a class with Gems (AbilitiesCore.GemsPrice, TProfile.OwnedClasses), raising a class ability
 -- a level with Gems, the last two with shards as well (TProfile.AbilityLevels, AbilitiesCore; MutationService sends
 -- what is left of them), and wearing an owned class (TProfile.SelectedClass). Every
 -- request is answered, a refused one too, so the screen waiting on it always hears back: a purchase or an upgrade with
@@ -84,7 +84,7 @@ end :: TPlayerEvents.OnDataLoaded
 -- profile changes.
 ClientNetworkClasses.Buy.On(function(player: Player, classId: number)
 	local class = DataCore.Classes.ById[classId]
-	local price = if class and isOffered(class) then class.Price else nil
+	local price = if class and isOffered(class) then AbilitiesCore.GemsPrice(class) else nil
 	local isBought = class ~= nil
 		and price ~= nil
 		and DatabaseService.Update(player, function(profile)

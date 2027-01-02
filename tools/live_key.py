@@ -96,17 +96,22 @@ def for_live(fallback=None):
     return unlocked if answer.returncode == 0 and unlocked else sys.exit("The live key stays locked. Nothing was sent.")
 
 
-def scopes_of(key):
+def about(key):
+    """What Roblox says of it: whose it is ("authorizedUserId") and its scopes."""
     request = urllib.request.Request("https://apis.roblox.com/api-keys/v1/introspect", data=json.dumps({"apiKey": key}).encode(),
                                      headers={"Content-Type": "application/json"})
     try:
         with urllib.request.urlopen(request, timeout=30) as answer:
-            about = json.load(answer)
+            told = json.load(answer)
     except urllib.error.HTTPError as error:
         raise DeadKey(f"Roblox does not take this key ({error.code})") from None
-    if not about.get("enabled") or about.get("expired"):
+    if not told.get("enabled") or told.get("expired"):
         raise DeadKey("Roblox says this key is off or expired")
-    return about.get("scopes", [])
+    return told
+
+
+def scopes_of(key):
+    return about(key).get("scopes", [])
 
 
 def universes_of(scope):

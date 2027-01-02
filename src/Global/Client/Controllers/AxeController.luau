@@ -27,6 +27,7 @@ local jointWrites = require(script.Parent.Parent.Utils.jointWrites)
 local gunGrips = require(script.Parent.Parent.Utils.gunGrips)
 local viewPunch = require(script.Parent.Parent.Utils.viewPunch)
 local wholeTool = require(script.Parent.Parent.Utils.wholeTool)
+local worldParams = require(script.Parent.Parent.Utils.worldParams)
 local wornEquipment = require(script.Parent.Parent.Utils.wornEquipment)
 local wornLooks = require(script.Parent.Parent.Utils.wornLooks)
 local targetHits = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.targetHits)
@@ -302,24 +303,10 @@ local function hasBodyInReach(feet: Vector3, way: Vector3, kind: AxeCore.TSwingK
 	return false
 end
 
--- The arena in a match (sightCast's own), the lobby's world in the lobby (its range's floor and walls).
-local lobbyParams: RaycastParams? = nil
-local function castParams(): RaycastParams?
-	if Workspace:FindFirstChild("Arena") then return nil end
-	if lobbyParams then return lobbyParams end
-	local lobby = Workspace:FindFirstChild("Lobby")
-	if not lobby then return nil end
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Include
-	params.FilterDescendantsInstances = { lobby }
-	lobbyParams = params
-	return params
-end
-
 -- The floor under `at` (cast down from FLOOR_PROBE over it) and its colour, or `at` itself and a stone grey when
 -- there is none in reach.
 local function floorUnder(at: Vector3): (Vector3, Color3)
-	local floor, _, part = floorMap.Under(at + Vector3.yAxis * Tune.FLOOR_PROBE, Tune.FLOOR_DROP, castParams())
+	local floor, _, part = floorMap.Under(at + Vector3.yAxis * Tune.FLOOR_PROBE, Tune.FLOOR_DROP, worldParams())
 	return floor or at, if part and not part:IsA("Terrain") then part.Color else Tune.FLOOR_COLOR
 end
 
@@ -378,7 +365,7 @@ local function strike(held: THeld, impact: TImpact, handle: CFrame, now: number)
 			Way = impact.Way,
 			Fury = fury,
 			Color = color,
-			Params = castParams(),
+			Params = worldParams(),
 			IsClose = isClose,
 			IsOwn = isOwn,
 		})

@@ -147,9 +147,13 @@ export type TLeg = {
 	-- Its blade's point in the shin's moved space (the waist attachment's at rest), and the leg's motion this frame.
 	Tip: Vector3,
 	Moved: CFrame,
+	-- The same point from the knee's pivot, and the knee's pivot from the hip's.
+	ShinTip: Vector3,
+	Between: CFrame,
 	-- Its poses table for the solver: angles, and where each puts the blade.
 	Seeds: { TAngles },
 	SeedTips: { Vector3 },
+	SeedBiases: { number },
 	-- The gait's group (0 or 0.5 of a step) and its own breath.
 	Step: number,
 	Breath: number,
@@ -205,13 +209,25 @@ local function turn(joint: TJoint, pitch: number, yaw: number): CFrame
 		* joint.Unpivot
 end
 
--- The leg's motion for `angles` (degrees), in the waist attachment's space.
-local function legFrame(leg: TLeg, angles: TAngles): CFrame
-	return turn(leg.Thigh, angles[2] * RAD, angles[1] * RAD) * turn(leg.Shin, angles[3] * RAD, angles[4] * RAD)
+-- `at` turned `pitch` about X, then `yaw` about Y, each by its sine and cosine.
+local function swung(at: Vector3, sinPitch: number, cosPitch: number, sinYaw: number, cosYaw: number): Vector3
+	local x, y, z = at.X, at.Y, at.Z
+	local out = sinPitch * y + cosPitch * z
+	return Vector3.new(cosYaw * x + sinYaw * out, cosPitch * y - sinPitch * z, cosYaw * out - sinYaw * x)
 end
 
+-- The blade's point for a shin at `fold` and `out` (degrees), as the thigh's own turn takes it: in the hip pivot's space.
+local function shinTip(leg: TLeg, fold: number, out: number): Vector3
+	local pitch, yaw = fold * RAD, out * RAD
+	return leg.Between * swung(leg.ShinTip, math.sin(pitch), math.cos(pitch), math.sin(yaw), math.cos(yaw))
+end
+
+-- The blade's point for `angles` (degrees), in the waist attachment's space: turn's two joints without their frames, for a
+-- stab looks at thousands.
 local function tipAt(leg: TLeg, angles: TAngles): Vector3
-	return legFrame(leg, angles) * leg.Tip
+	local yaw, pitch = angles[1] * RAD, angles[2] * RAD
+	local at = shinTip(leg, angles[3], angles[4])
+	return leg.Thigh.Pivot * swung(at, math.sin(pitch), math.cos(pitch), math.sin(yaw), math.cos(yaw))
 end
 
 -- The poses table the solver is seeded from (BroodReach.SEED_RANGE), built once a leg is put on.
@@ -224,95 +240,89 @@ local function seedsOf(leg: TLeg)
 					local angles = { yaw, lift, fold, out }
 					table.insert(leg.Seeds, angles)
 					table.insert(leg.SeedTips, tipAt(leg, angles))
+					-- Of two as near, the one less far from rest.
+					table.insert(leg.SeedBiases, 0.01 * (math.abs(yaw) + math.abs(lift) + math.abs(out)))
 				end
 			end
 		end
 	end
 end
 
--- Solves a 4 x 4 system (Gaussian elimination with pivoting).
-local function solve4(a: { { number } }, b: { number }): { number }
-	for col = 1, 4 do
-		local pivot = col
-		for row = col + 1, 4 do
-			if math.abs(a[row][col]) > math.abs(a[pivot][col]) then pivot = row end
-		end
-		a[col], a[pivot] = a[pivot], a[col]
-		b[col], b[pivot] = b[pivot], b[col]
-		local d = a[col][col]
-		if math.abs(d) < 1e-9 then continue end
-		for row = col + 1, 4 do
-			local f = a[row][col] / d
-			for k = col, 4 do
-				a[row][k] -= f * a[col][k]
-			end
-			b[row] -= f * b[col]
-		end
-	end
-	local x = { 0, 0, 0, 0 }
-	for row = 4, 1, -1 do
-		local sum = b[row]
-		for k = row + 1, 4 do
-			sum -= a[row][k] * x[k]
-		end
-		x[row] = if math.abs(a[row][row]) > 1e-9 then sum / a[row][row] else 0
-	end
-	return x
-end
-
 -- `steps` steps of the solver from `angles` toward putting the blade on `target` (waist space, studs): damped least
--- squares, each joint pulled toward rest (make_brood.py's leg_solve, its numbers BroodReach's). make_brood.py works in
--- units of an eighth of a stud: its Jacobian is 8 times this one, so its damping and pull are 64 times these.
+-- squares, each joint pulled toward rest (make_brood.py's leg_solve, its numbers BroodReach's).
+-- make_brood.py works in units of an eighth of a stud: its Jacobian is 8 times this one, so its damping and pull are 64
+-- times these. In plain numbers and in the hip pivot's space (a turn of all of it changes no length): a stab's two
+-- solves were 30 to 50 ms of a phone's, twice a second.
 local function refine(leg: TLeg, angles: TAngles, target: Vector3, steps: number): TAngles
-	local x = table.clone(angles)
-	local pull = BroodReach.PULL
-	local damping, scale = BroodReach.DAMPING / 64, 1 / 64
+	local yaw, lift, fold, out = angles[1], angles[2], angles[3], angles[4]
+	local pull, scale, most = BroodReach.PULL, 1 / 64, BroodReach.STEP
+	local damping = BroodReach.DAMPING / 64
+	local pullYaw, pullLift, pullFold, pullOut = pull[1] * scale, pull[2] * scale, pull[3] * scale, pull[4] * scale
+	local goal = leg.Thigh.Unpivot * target
+	local half = 0.5 * RAD
+	local sinHalf, cosHalf = math.sin(half), math.cos(half)
 	for _ = 1, steps do
-		local miss = tipAt(leg, x) - target
-		local columns = table.create(4)
-		for k = 1, 4 do
-			local up, down = table.clone(x), table.clone(x)
-			up[k] += 0.5
-			down[k] -= 0.5
-			columns[k] = tipAt(leg, up) - tipAt(leg, down)
-		end
-		local a = table.create(4)
-		local b = table.create(4)
-		for i = 1, 4 do
-			local row = table.create(4)
-			for j = 1, 4 do
-				row[j] = columns[i]:Dot(columns[j]) + (if i == j then damping + pull[i] * scale else 0)
-			end
-			a[i] = row
-			b[i] = -columns[i]:Dot(miss) - pull[i] * scale * x[i]
-		end
-		local step = solve4(a, b)
-		local size = math.sqrt(step[1] ^ 2 + step[2] ^ 2 + step[3] ^ 2 + step[4] ^ 2)
-		local cap = if size > BroodReach.STEP then BroodReach.STEP / size else 1
-		for k = 1, 4 do
-			x[k] += step[k] * cap
-		end
+		local sinYaw, cosYaw = math.sin(yaw * RAD), math.cos(yaw * RAD)
+		local sinLift, cosLift = math.sin(lift * RAD), math.cos(lift * RAD)
+		local shin = shinTip(leg, fold, out)
+		local miss = swung(shin, sinLift, cosLift, sinYaw, cosYaw) - goal
+		-- How the blade moves for a degree of each joint, half a degree either side of where it is.
+		local sinMore, cosMore = sinYaw * cosHalf + cosYaw * sinHalf, cosYaw * cosHalf - sinYaw * sinHalf
+		local sinLess, cosLess = sinYaw * cosHalf - cosYaw * sinHalf, cosYaw * cosHalf + sinYaw * sinHalf
+		local byYaw = swung(shin, sinLift, cosLift, sinMore, cosMore) - swung(shin, sinLift, cosLift, sinLess, cosLess)
+		sinMore, cosMore = sinLift * cosHalf + cosLift * sinHalf, cosLift * cosHalf - sinLift * sinHalf
+		sinLess, cosLess = sinLift * cosHalf - cosLift * sinHalf, cosLift * cosHalf + sinLift * sinHalf
+		local byLift = swung(shin, sinMore, cosMore, sinYaw, cosYaw) - swung(shin, sinLess, cosLess, sinYaw, cosYaw)
+		local byFold =
+			swung(shinTip(leg, fold + 0.5, out) - shinTip(leg, fold - 0.5, out), sinLift, cosLift, sinYaw, cosYaw)
+		local byOut =
+			swung(shinTip(leg, fold, out + 0.5) - shinTip(leg, fold, out - 0.5), sinLift, cosLift, sinYaw, cosYaw)
+
+		-- (JtJ + damping) step = -Jt miss - pull, by its square root (it is symmetric and, damped, never singular).
+		local a11 = byYaw:Dot(byYaw) + damping + pullYaw
+		local l21, l31, l41 = byLift:Dot(byYaw) / a11, byFold:Dot(byYaw) / a11, byOut:Dot(byYaw) / a11
+		local a22 = byLift:Dot(byLift) + damping + pullLift - l21 * l21 * a11
+		local l32 = (byFold:Dot(byLift) - l31 * l21 * a11) / a22
+		local l42 = (byOut:Dot(byLift) - l41 * l21 * a11) / a22
+		local a33 = byFold:Dot(byFold) + damping + pullFold - l31 * l31 * a11 - l32 * l32 * a22
+		local l43 = (byOut:Dot(byFold) - l41 * l31 * a11 - l42 * l32 * a22) / a33
+		local a44 = byOut:Dot(byOut) + damping + pullOut - l41 * l41 * a11 - l42 * l42 * a22 - l43 * l43 * a33
+		local b1 = -byYaw:Dot(miss) - pullYaw * yaw
+		local b2 = -byLift:Dot(miss) - pullLift * lift - l21 * b1
+		local b3 = -byFold:Dot(miss) - pullFold * fold - l31 * b1 - l32 * b2
+		local b4 = -byOut:Dot(miss) - pullOut * out - l41 * b1 - l42 * b2 - l43 * b3
+		local d4 = b4 / a44
+		local d3 = b3 / a33 - l43 * d4
+		local d2 = b2 / a22 - l32 * d3 - l42 * d4
+		local d1 = b1 / a11 - l21 * d2 - l31 * d3 - l41 * d4
+
+		local size = math.sqrt(d1 * d1 + d2 * d2 + d3 * d3 + d4 * d4)
+		local cap = if size > most then most / size else 1
+		yaw, lift, fold, out = yaw + d1 * cap, lift + d2 * cap, fold + d3 * cap, out + d4 * cap
 	end
-	return x
+	return { yaw, lift, fold, out }
 end
 
 -- The angles that put `leg`'s blade on `target` (waist space): refined from the nearest few of its seed poses.
 local function solveFor(leg: TLeg, target: Vector3): TAngles
 	local count = BroodReach.SEEDS
-	local best: { { number } } = {}
+	local picks, scores = table.create(count, 0), table.create(count, math.huge)
+	local biases = leg.SeedBiases
 	for index, tip in leg.SeedTips do
-		local seed = leg.Seeds[index]
-		local score = (tip - target).Magnitude * 8 + 0.01 * (math.abs(seed[1]) + math.abs(seed[2]) + math.abs(seed[4]))
-		if #best >= count and score >= best[#best][1] then continue end
-		table.insert(best, { score, index })
-		table.sort(best, function(p, q)
-			return p[1] < q[1]
-		end)
-		if #best > count then table.remove(best) end
+		local score = (tip - target).Magnitude * 8 + biases[index]
+		if score >= scores[count] then continue end
+		-- Among the nearest: in its order, the last of them out.
+		local place = count
+		while place > 1 and score < scores[place - 1] do
+			picks[place], scores[place] = picks[place - 1], scores[place - 1]
+			place -= 1
+		end
+		picks[place], scores[place] = index, score
 	end
 	local found, foundOff = nil, math.huge
-	for _, pick in best do
-		local angles = refine(leg, leg.Seeds[pick[2]], target, BroodReach.REFINE)
+	for _, pick in picks do
+		if pick == 0 then continue end
+		local angles = refine(leg, leg.Seeds[pick], target, BroodReach.REFINE)
 		local off = (tipAt(leg, angles) - target).Magnitude
 		if not found or off < foundOff - 0.5 / 8 then
 			found, foundOff = angles, off
@@ -335,16 +345,21 @@ function Brood.Rig(parts: { equipmentPieces.TPiece }): TRig?
 			local shin = byName[`Leg{row}{side}Shin`]
 			if not thigh or not thigh.Pivot or not shin or not shin.Pivot then continue end
 			local sign = if side == "Right" then 1 else -1
-			local tip = BroodReach.TIPS[row]
+			local rest = BroodReach.TIPS[row]
+			local tip = Vector3.new(rest.X * sign, rest.Y, rest.Z)
+			local hip, knee = jointOf(thigh, thigh.Pivot), jointOf(shin, shin.Pivot)
 			local leg: TLeg = {
 				Row = row :: any,
 				Side = sign,
-				Thigh = jointOf(thigh, thigh.Pivot),
-				Shin = jointOf(shin, shin.Pivot),
-				Tip = Vector3.new(tip.X * sign, tip.Y, tip.Z),
+				Thigh = hip,
+				Shin = knee,
+				Tip = tip,
 				Moved = CFrame.identity,
+				ShinTip = knee.Unpivot * tip,
+				Between = hip.Unpivot * knee.Pivot,
 				Seeds = {},
 				SeedTips = {},
+				SeedBiases = {},
 				-- The alternating threes: Upper Right, Middle Left, Lower Right against the other three.
 				Step = if (index + (if sign > 0 then 0 else 1)) % 2 == 0 then 0.5 else 0,
 				Breath = math.random() * math.pi * 2,

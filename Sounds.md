@@ -483,7 +483,9 @@ pieces, `HudController/Results`): a beat 0.3 s late is dropped, never played in 
   takes no new version** (Open Cloud: "Updating Audio is not supported yet"): a replaced file ships under a new stem.
   **The group's audio uploads are capped**: on 2026-12-12 Open Cloud answered 429 "The limit of 2000 has been reached.
   Please try again at 2026-12-25" with four event rounds shipping. The quota is the key owner's ("User does not have
-  available quota"): the user's account, opened again on 2026-12-25, and since 2026-12-28 the only one (the second key is an alt's, which cannot upload as the user). Upload only picks, and a bag no bigger than it needs.
+  available quota"): the user's account, opened again on 2026-12-25, and since 2026-12-28 the only one (the second key is an alt's, which cannot upload as the user). Upload only picks, and a bag no bigger than it needs. **Spent again on 2026-12-31, until 2027-01-24 05:54 UTC.**
+  Other accounts' keys (`upload.py --group`, on the user's word; each owns its sounds if its key has `asset-permissions:write`, else the group does): `.env`'s `ROBLOX_AUDIO_KEY_2`, `_3` and on, taken in
+  order, the next as one is spent. `upload.py --room` says what each has left. The second is spent until 2027-01-11 05:37 UTC; the third (MolyiEZ3, owns its own) opened 2027-01-01 with 2,000.
   **"Asset has not been reviewed"** is a fresh upload, not a fault: approval took up to a few minutes (2026-12-17, 70
   files). `GET /assets/v1/assets/<id>`'s `moderationResult` says when; then check `IsLoaded` once more. A ship script that
   lists only what has no id yet (`Review/Shared/ship_picks.py new`) is simply run again after a dropped connection.
@@ -1922,6 +1924,23 @@ The tutorial's drop and the mission map's planet, one family for both (`Sounds.S
 - Levels: one Volume a speaker (`TARGET_DB` -13 in game, on Focus, so the crowd ducks under it), kept in `ship.py`'s
   `VOLUMES` (worked out again with each line added, it moved every older one), the lines' balance as reviewed. `late_swell.py` flags lines that start a sentence again after a pause: speech, not a fault.
 
+### The Dragon class and its two movements (`Review/Dragon/`, 43 moments, C for 41 of them by the user 2026-12-31; its voice, its breath out and its near flames made in round 2, in the bank, NOT heard by the user yet; its claw went on in a round of its own, the last section here)
+
+`Sounds.Abilities.<FireBreath*, FireTornado*, FireFloorLoop, WildfireLeap, DragonForm*, Dragon*, DragonWings*>`, `Sounds.Cosmetics.DragonRide.<Step, Jump, Stroke, Land, Lick>` and `DragonFlight.<Stroke, Surge, Glide, Land, Brake>`. What is seen at each is `Assets/sounds/Abilities/SlimeDragon/cues_*.md`.
+
+- **Hits with nothing under them read as a sound that stops** (2027-01-01; sent back twice as "the sound stops or there is a silence moment"): `DragonFormChange` fell 20 dB between its hits three times. Lay the cue on the move and print each 50 ms before looking for a cut in the code. Now a fire
+  burns under it from the press to the flame (`Review/Dragon/make_gap.py`, D, passed by the user).
+- **The dragon roars WITH its flame and never on its own** (the user, on round 1's page: "There shouldn't be a roar or something?", "a dragon breath going out, after a roar"). Their older "never roars" was about the change stopping to roar: read what a no was said about before it is made a rule for the whole creature. The change stays without a voice.
+- **One voice, three sizes** (`make_round2.py`, `SIZE`): the same lions, alligator, grizzly and dinosaurs 9, 7 and 5.5 half steps down, 2.3, 1.45 and 1.25 s. Slowed that far it held -27 dB over 4 kHz: breath through teeth and a real flame that opens and closes with the voice bring it to -15, never a filter.
+- **A long voice rides the mouth**: a start cue of 1 s could stand where it was played, one of 2.5 s cannot. It is kept (`form.Roar`) and fades with the flame.
+- **"Sounds like a vacuum" is a level that stands still**: over 700 Hz the sent-back near flames moved 1.2 to 1.4 dB from one 25 ms to the next, the new ones 3.6 to 5 (`checks2.py`). `grains`' evening made them so. Leave close fire as recorded, tear single tongues off over it, hold only its half seconds to one level, and look for a line that hums (`steady`).
+- **A flame that is thrown is not a fire that burns**: the library has fires and explosions, nothing from a nozzle. The jets are flamethrowers, a balloon's burner and roofers' torches (Freesound, CC0, `_sources/README.md`), deep fire under them.
+- **A loop heard near and far is two loops**, `<name>` and `<name>Near` (the hiss, `LinearSquare`, gone at 80 studs): `Cues.Loop` plays the brother by itself when the bank has one. Never a filter.
+- **A road of fire is one bed** at the burning floor nearest the player (`FireFloorLoop`), as loud as how much burns there; never one a patch.
+- **A flame starts when it is seen to leave the mouth**, 0.1 s after the press, not at the press: its loop began under the breath drawn in.
+- **A heavy foot is 0.3 s long, not 0.06**: the big footsteps of the packs are cut short, and one on its own is a tap. Earth, a thud and what it breaks loose after it are what makes it weigh. `checks.py` prints how long each is heard to -20 and -30 dB: hold it beside the family's.
+- **What a player wears all match is told apart from what they cast**: the worn wings at -25 to -28 and only when they do something big, the ridden dragon's paws at -27, the casts at -15 and up.
+
 ### Sources
 
 The library is `/mnt/HDD/Assets/Sounds`, each pack's archive beside its unpacked folder (older packs' in `Zips/`).
@@ -2135,3 +2154,34 @@ GOOBER's five lines say only their first words: `UI/Radio/Voices` names one file
 - **One blow, for any weapon**: a rack and a lock after it were taken out. Nothing is seen to lock, and what is handed over may be a spatula or a book.
 - **Levelled over what is held then**: the Laser Cannon held with its hits stands at -13.5, so a warning at -15 was 1 to 4 dB under it; it starts at -8.5 and sinks into the fight.
 - **GOOBER's voice says syllables, not words**: a line with another number in it needs no take of its own when the number is as many syllables.
+
+### The Slime class (`Review/SlimeClass/`, 35 moments, 171 files, C for every one, approved by the user in one round 2026-12-31)
+
+`Abilities/{SlimeBall,BouncePad,GiantSlime}<Cue>` and `Cosmetics/SlimeHat/{Gulp,Squish}`. The page to change a pick is `round1/Slime_sounds_1.html`, the films with what is in the game `round1/video/`; a changed pick is a letter in `ship_picks.py`.
+Three voices in every moment: jelly, rubber, everything. The library alone (its `Slime/`, `Rubber/`, `Balloon/`, `Foam/`, Gamemaster's wet punches, mud and water), nothing generated.
+
+- **What multiplies is heard smaller by its own recordings**: the ball's four generations sit at 440, 1,180, 1,640 and 2,190 Hz (middle pitch), each from splats of that size, level going 3 dB down a step as the number doubles. No file is another one pitched.
+- **A slap, a pull, a snap**: where a thing is seen drawn out for 0.13 s and let go, the pull swells under the slap and the snap lands on its frame, 4 to 5 dB under it, so it stays one sound.
+- **A thing thrown higher each time grows by its length and its low end** (the pad's three flings: 0.25, 0.29, 0.34 s to 20 dB under, an octave lower), 1 dB at most by its level.
+- **Takes are chosen out of many, not written one by one**: each layer has five to eight recordings, the layers turn against one another (`slime_kit.at`), and `chosen` keeps the ones 2 to 4 apart on alike.py's measure, none that sings, the leading recordings shared as little as can be.
+- **A crowd of one cue is a patter by its gap**: `Cues.GAPS` (AbilityController) holds the least seconds between two of a name (a pop 0.045, a splat 0.07, a little one's hop 0.11) over SoundsCore's 35 ms merge. The streams (splats, catches, gulps, digests, the little ones) are on Crowd (`SoundsCore`'s `CROWD_ABILITIES`): ducked under the shots, on kept voices, inside a phone's cap.
+- **A throb is drawn on the picture's own formula** (`slime_bake.throbbing`: the giant's swelling, sin(2 pi 3.5 s^2)), never by ear.
+- The hat says only what no ability voices: a gulp on a run of kills, a press on a real fall (over 56 studs a second; a jump lands at 50).
+- **Two uploads at once lost each other's ids**: `tools/sounds/upload.py` now adds each to `asset_ids.json` as it is by then, under a lock.
+- When the PC is full, work split into one-thread parts (`slime_bake.py 2/6`) goes through the queue long before one job of eight.
+
+### The Giant Hands (`Review/GiantHands/`, 37 files, all approved by Roblox; in the game 2027-01-01)
+
+The user of the first round: "underwhelming for when it goes out and in, the actual clap is good". Kept from it (C): the clap's Meet, the heart, its beat, Full and Equip; the hand's coming and going (Crack, Rise, Fall, Shut, ClapRise, Sink) is set H, picked
+among five. `ship_picks.py` holds the picks; why each is made so is in its `NOTES.md`.
+
+### The Slime Blaster and the Dragon Claw (`Review/SlimeBlaster/`, 12 moments, 65 files, C; `Review/DragonClaw/`, 7 moments, 35 files, D; both approved by the user 2026-12-31, the Blaster's spit without its three cartoon squirts: made again, not heard yet)
+
+`Sounds.Guns.SlimeBlaster.<Spit, Stick1 to 3, Swell, Pop, ChainPop, BossSwell, BossPop, Splat, Peek, Joy>` and `Sounds.Guns.DragonClaw.<Swipe, SwipeDown, Bite, Full, Palm, GiantFall, GiantRake>`. Pages: `round1/Slime_Blaster_sounds_1.html`, `round1/Dragon_Claw_sounds_2.html`; films with what is in the game in each `round1/video/`.
+
+- **A thing that fills says how full it is by its middle pitch**: one, two, three blobs at about 300, 600 and 1,200 Hz. The takes are chosen towards that pitch (`blaster_bake.chosen`, `mid`), or the bags overlap and nothing climbs.
+- **A chain is heard apart by where its energy is, not by its gap**: nearly all of a pop in its first 0.06 s, ten takes. `video.py` prints how far each stands over what rings before it (25 dB at a pop every 0.1 s).
+- **A small creature's voice is a real small body's**: a pigeon's coo 7 to 9 semitones up, its end drawn up so that it asks, over the wet turn of the body. Never on what repeats: only as it looks at you and as it hops for joy.
+- **A tear is three things one after another**, 0.024 s apart (real claws, and foam torn by something sharp), at the flame's own level: 7 dB under the swing they were not there at all.
+- **A cue shorter than what is seen reads as a tap** (the palm 0.17 s, the burning hand 0.23): `tail=` on `blow` and a longer `hold`, never a louder peak.
+- **Two makers can be given the same thing**: the claw was in the bank before its round began. Look in `Sounds.txt` first. A round that takes cues over from another takes them out of that one's `ship_picks.py` too, or its next `bank` puts the old ones back.

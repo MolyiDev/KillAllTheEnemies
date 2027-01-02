@@ -23,6 +23,8 @@ paths:
 - **A MODEL ROJO SERVES IS CHANGED IN ITS FILE, never only in the place** (every `$path` outside `src` in the three project files: `Guns/`, `Abilities/*_models.rbxm`,
   `equipment_models.rbxm`...). A part changed in Studio alone looks right until that place is opened again: Rojo then puts the file's ids back (2026-12-27: 158 gun and ability parts, minutes before a save).
   The file, then what its builder reads (its `ids.json`, its `upload.rbxm`), then the places. Mesh, map and texture pack ids: `Assets/models/margins/served.py`; `rojo build` and a search for the old ids says if any is left.
+- **NO FACE IS SEEN THROUGH** (the user, 2026-12-31: "some triangles see-through around the eye ... make sure this doesn't happen in any of the models"): `python3 tools/models/seethrough.py <model>.bbmodel --sheet out.png` (3 s; a worn piece on its body, a moving one in
+  its poses too) before every showing and every upload: 0, or each spot named. It finds the first face the eye meets being a back, which no other check does.
 - **NO BLEEDING EDGES: every island of every texture, glow maps too, has 2 pixels of margin in its own colour, and no pixel is left clear** (Textures.md, "Bleeding edges", read before a texture is laid out; the user, 2026-12-27). Before any upload:
   `python3 tools/models/margins.py <model.fbx> <colour.png> [glow.png]` (or a `.bbmodel`) says ok, or `--mend <folder>` makes it so, last, after every other step. A gun that can be painted: `--most 256`, and its paint map and `Seams` written again.
 - **Models** (each kind's section is the method: read it first). Enemy rigs: `tools/rig/`, Models.md 7-8; **a

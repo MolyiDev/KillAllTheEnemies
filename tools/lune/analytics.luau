@@ -345,6 +345,15 @@ local function since(from: number, player: any?, method: string?): { TLogged }
 	return out
 end
 
+-- The steps of the funnel called `name`.
+local function funnel(from: number, player: any?, name: string): { TLogged }
+	local out = {}
+	for _, entry in since(from, player, "LogFunnelStepEvent") do
+		if entry.Args[1] == name then table.insert(out, entry) end
+	end
+	return out
+end
+
 local function customs(from: number, player: any?, name: string): { TLogged }
 	local out = {}
 	for _, entry in since(from, player, "LogCustomEvent") do
@@ -550,7 +559,7 @@ G.Run.EndAll("Wiped", 40, clock)
 for _, player in squad do
 	local steps = {}
 	local sessions = {}
-	for _, entry in since(from, player, "LogFunnelStepEvent") do
+	for _, entry in funnel(from, player, "Run") do
 		table.insert(steps, entry.Args[4])
 		sessions[entry.Args[2]] = true
 	end
@@ -564,7 +573,7 @@ for _, player in squad do
 	check(table.concat(steps, " ") == wanted, `{player.Name}'s funnel, each step once and in order: {#steps} steps`)
 	check(count == 1, `{player.Name} has one session`)
 end
-check(#since(from, late, "LogFunnelStepEvent") == 0, "who came in late is in no funnel")
+check(#funnel(from, late, "Run") == 0, "who came in late is in no funnel")
 check(
 	#customs(from, late, "LateRunEnded") == 1 and #customs(from, late, "RunEnded") == 0,
 	"and their end is LateRunEnded"
@@ -591,7 +600,12 @@ end
 check(netOf(from, squad[4], "Gold") == goldLeft, "the quitter's Gold adds up too")
 check(netOf(from, squad[4], "Gems") == gemsLeft, "and their Gems")
 
-local runLogged = since(from)
+-- The service's clock does not run here, so the minutes played are added by hand: one a minute for each of the four.
+local PLAYTIME_A_MINUTE = 4
+local runLogged = {}
+for _, entry in since(from) do
+	if entry.Args[1] ~= "Playtime" then table.insert(runLogged, entry) end
+end
 local minutes: { [number]: number } = {}
 for _, entry in runLogged do
 	local minute = entry.At // 60
@@ -599,10 +613,10 @@ for _, entry in runLogged do
 end
 local busiest = 0
 for _, count in minutes do
-	busiest = math.max(busiest, count)
+	busiest = math.max(busiest, count + PLAYTIME_A_MINUTE)
 end
 local runMinutes = clock / 60
-local average = #runLogged / runMinutes
+local average = #runLogged / runMinutes + PLAYTIME_A_MINUTE
 local allowed = LIMIT.Base + LIMIT.PerPlayer * 4
 print(string.format("\nEvents: %d in %.1f minutes with four in the run", #runLogged, runMinutes))
 print(
@@ -640,7 +654,7 @@ join(guest)
 from = mark()
 startRun(G, { dev, guest })
 playWaves(G, 1, 3)
-check(#since(from, guest, "LogFunnelStepEvent") == 5, "counted until it is used")
+check(#funnel(from, guest, "Run") == 5, "counted until it is used")
 local touched = mark()
 -- What the command itself does comes before its runner is marked.
 Characters.OnCharacterDied:Fire(nil, guest, nil)
@@ -762,7 +776,7 @@ join(new)
 startRun(G, { new })
 playWaves(G, 1, 1)
 tellSteps(G, new, "ArrivedInTutorial", "Wave1Cleared")
-check(#since(from, new, "LogFunnelStepEvent") == 0, "the tutorial is no run of theirs")
+check(#funnel(from, new, "Run") == 0, "the tutorial is no run of theirs")
 check(#since(from, new, "LogEconomyEvent") == 0, "and its Gold is not told")
 -- Closed in the middle of it, and back.
 local dropAt = mark()
@@ -829,7 +843,7 @@ for at, index in indices do
 end
 check(isAscending, "in order")
 local numbers = {}
-for _, entry in since(from, new, "LogFunnelStepEvent") do
+for _, entry in funnel(from, new, "Run") do
 	if entry.Args[4] == "Started" then table.insert(numbers, field(entry, 3)) end
 end
 check(table.concat(numbers, " ") == "First Second", "their runs are told First and Second")
@@ -864,7 +878,7 @@ for _, entry in since(from, guestNew, "LogOnboardingFunnelStepEvent") do
 end
 check(table.concat(followed, " ") == "Joined", "counted as joined and no further: nothing says they did the tutorial")
 numbers = {}
-for _, entry in since(from, guestNew, "LogFunnelStepEvent") do
+for _, entry in funnel(from, guestNew, "Run") do
 	if entry.Args[4] == "Started" then table.insert(numbers, field(entry, 3)) end
 end
 check(table.concat(numbers, " ") == "First Second", "and their runs are still First and Second")
@@ -1102,6 +1116,98 @@ end
 check(#saved[`User_{sleeper.UserId}`].Visits == 1, "a night in the AFK world is one stay")
 check(lastStay(sleeper).Seconds > 39 * 1140, `of {Visits.Clock(lastStay(sleeper).Seconds)}`)
 
+-- ============================== Playtime ==============================
+
+print("\nThe minutes of a visit: the lobby, the tutorial, the lobby, the AFK world, the lobby")
+-- The services' long waits are kept here and let go by hand.
+local waits: { { Seconds: number, Thread: thread } } = {}
+H.Task = setmetatable({
+	wait = function(seconds: number?)
+		if not seconds or seconds < 1 then return task.wait(seconds) end
+		table.insert(waits, { Seconds = seconds, Thread = coroutine.running() })
+		return coroutine.yield()
+	end,
+}, { __index = task })
+local function playtimeOf(at: number, player: any): (string, string)
+	local told, ids = {}, {}
+	for _, entry in funnel(at, player, "Playtime") do
+		table.insert(told, `{entry.Args[3]}:{entry.Args[4]}`)
+		if not table.find(ids, entry.Args[2]) then table.insert(ids, entry.Args[2]) end
+	end
+	return table.concat(told, " "), table.concat(ids, " ")
+end
+-- `player` plays `seconds` at `place`, looked at every 5 s as the service does, and leaves: sent on to `where`, if
+-- given.
+local function stayAt(place: number, player: any, seconds: number, where: string?)
+	table.clear(waits)
+	G = load(place)
+	G.Analytics.OnStart()
+	join(player)
+	for _ = 5, seconds, 5 do
+		skipped += 5
+		for _, one in table.clone(waits) do
+			if one.Seconds ~= 5 then continue end
+			table.remove(waits, table.find(waits, one))
+			task.spawn(one.Thread)
+		end
+	end
+	pulseOf(player)
+	if where then
+		H.require("ServerScriptService/GlobalServer/Services/VisitsService").MarkSent(player, where)
+		skipped += 1
+	end
+	leave(G, player)
+	skipped += 8
+end
+
+local walker = newPlayer("Walker")
+from = mark()
+stayAt(PLACES.Lobby, walker, 30, "tutorial")
+check(playtimeOf(from, walker) == "1:Joined", "half a minute in the lobby: joined, and no minute yet")
+stayAt(PLACES.Game, walker, 100, "lobby")
+check(playtimeOf(from, walker) == "1:Joined 2:1 min 3:2 min", "100 s of the tutorial on top: two minutes")
+stayAt(PLACES.Lobby, walker, 60, "AFK world")
+local beforeAfk = playtimeOf(from, walker)
+check(beforeAfk == "1:Joined 2:1 min 3:2 min 4:3 min", "a minute more of the lobby: three")
+stayAt(PLACES.Afk, walker, 900, "AFK world")
+stayAt(PLACES.Afk, walker, 900, "lobby")
+check(playtimeOf(from, walker) == beforeAfk, "half an hour in the AFK world counts for nothing")
+stayAt(PLACES.Lobby, walker, 3600)
+local wantedMinutes = { "1:Joined" }
+for minute = 1, 45 do
+	table.insert(wantedMinutes, `{minute + 1}:{minute} min`)
+end
+local toldMinutes, visitIds = playtimeOf(from, walker)
+check(toldMinutes == table.concat(wantedMinutes, " "), "an hour more: every minute to 45, once and in order, no more")
+check(not string.find(visitIds, " "), `all of it one session: {visitIds}`)
+check(#wantedMinutes <= 100, `{#wantedMinutes} steps of Roblox's 100`)
+local firstSteps = funnel(from, walker, "Playtime")
+check(field(firstSteps[1], 1) == "First visit", "told as their first visit")
+skipped += 3600
+from = mark()
+stayAt(PLACES.Lobby, walker, 65)
+local nextMinutes, nextId = playtimeOf(from, walker)
+check(nextMinutes == "1:Joined 2:1 min" and nextId ~= visitIds, "back an hour later: a session of its own")
+check(field(funnel(from, walker, "Playtime")[1], 1) == "Later visit", "told as a later one")
+local oldHand = newPlayer("OldHand")
+saved[`User_{oldHand.UserId}`] = saved[`User_{veteran.UserId}`]
+from = mark()
+stayAt(PLACES.Lobby, oldHand, 10)
+check(
+	field(funnel(from, oldHand, "Playtime")[1], 1) == "Later visit",
+	"as is one with runs from before visits were kept"
+)
+local cheater = newPlayer("Commander")
+from = mark()
+G = load(PLACES.Lobby)
+join(cheater)
+mark()
+G.Cheats.Mark(cheater)
+skipped += 130
+leave(G, cheater)
+check(playtimeOf(from, cheater) == "1:Joined", "and a console command silences the minutes after it")
+H.Task = task
+
 -- ============================== Roblox's limits ==============================
 
 print("\nEverything above against Roblox's other limits")
@@ -1139,14 +1245,18 @@ check(size(types) <= LIMIT.Types, `transaction types seen: {size(types)} of {LIM
 local Data = G.Data
 -- All an item can be. What else is bought (an ability, a potion, a good of the stall) rides field 3
 -- (AnalyticsEventsService's BOUGHT_IN_FIELD).
-local items = { WoodenChest = true, RareChest = true, EpicChest = true, LegendaryChest = true }
+local items = {}
 for _, source in G.Sources do
 	items[source] = true
 end
-for _, kind in { Data.Weapons.All, Data.Classes.All } do
-	for _, thing in kind do
-		items[thing.Name] = true
-	end
+-- A weapon is told as it is bought with Gems or Robux (its levels and what a run's Gold buys ride field 3), which one that an
+-- achievement gives never is.
+for _, gun in Data.Weapons.All do
+	if not gun.Achievement then items[gun.Name] = true end
+end
+-- A class is told only as it is bought: the Human and a level's prize (TClass.LevelPrize) never are (ClassesService.Buy).
+for _, class in Data.Classes.All do
+	if class.Price and not class.LevelPrize then items[class.Name] = true end
 end
 check(size(items) <= LIMIT.Skus, `items (itemSku) at the very most: {size(items)} of {LIMIT.Skus}`)
 local strays = {}
@@ -1160,7 +1270,10 @@ for _, entry in logged do
 	local detail = field(entry, 3)
 	if entry.Method == "LogEconomyEvent" and detail then toldInField[detail] = true end
 end
-check(toldInField["Potion Toss"] and toldInField["Vampire Fangs"], "an ability and a good of the stall told in field 3")
+check(
+	toldInField["Potion Toss"] and toldInField["Vampire Fangs"] and toldInField["RareChest"],
+	"an ability, a good of the stall and a chest told in field 3"
+)
 print(`    field combinations seen: {size(combinations)} of {LIMIT.Fields}`)
 
 -- ============================== Writes with no source ==============================

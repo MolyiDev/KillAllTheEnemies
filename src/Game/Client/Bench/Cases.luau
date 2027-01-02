@@ -1613,7 +1613,7 @@ local function addMissions(cases: { Types.TCase })
 				local why = emptied()
 				if why then return why end
 				stagesCame = 0
-				-- From a wave with no boss's way behind it: one full (it fills by time alone in a long bench) or a boss's rest
+				-- From a wave with no boss's way behind it: one full or a boss's rest
 				-- holds every stage back, and a phone's run measured both missions on an empty map (2026-12-26).
 				Kit.Command(`wave {Tune.MISSION_WAVE}`)
 				Kit.Command("nextwave")
@@ -1716,6 +1716,8 @@ end
 -- The story's scenes on the map they are staged on, and Rescue Bravo's group hug, which is none of EStoryScenes.
 local function addStory(cases: { Types.TCase })
 	for name, id in EStoryScenes :: { [string]: number } do
+		-- (A giant's fall is on him alone, in his own fight.)
+		if StoryScenesCore.GiantFall(id) then continue end
 		if StoryScenesCore.StageOf(id, MatchController.MapName) then addScene(cases, name, sceneSeconds(id, 0)) end
 	end
 	if bravoHug.PLACES[MatchController.MapName] then addScene(cases, bravoHug.NAME, bravoHug.SECONDS + 2) end

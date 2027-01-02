@@ -136,6 +136,7 @@ return function(ROOT: string)
 		"ServerScriptService/GlobalServer/", "ServerScriptService/Server/Services/", "ServerScriptService/Server/Utils/"
 	H.Stub(GLOBAL .. "Network", network())
 	H.Stub(GLOBAL .. "NetworkMeta", network())
+	H.Stub(GLOBAL .. "NetworkClasses", network())
 	local profiles: { [any]: any } = {}
 	H.Stub(GLOBAL .. "Services/DatabaseService", {
 		Get = function(player)
@@ -277,7 +278,8 @@ return function(ROOT: string)
 	local function shoot(_, gun)
 		table.insert(shots, gun)
 	end
-	local SPELLS = "Beat Boulder Chop Crack Dice Eye Fireball Flask Frog Harpoon Shark Skulls Smack Strum Swing"
+	local SPELLS =
+		"Beat Blob Boulder Chop Crack Dice Drum Eye Fireball Flask Frog Harpoon Shark Skulls Smack Strum Swing"
 	for name in string.gmatch(SPELLS, "%a+") do
 		H.Stub(`{SERVICES}WeaponService/Spells/{name}`, { Cast = shoot, Step = function() end, Clear = function() end })
 	end
@@ -655,7 +657,8 @@ return function(ROOT: string)
 	scene.IsOn = true
 	rate = 0
 	play(3)
-	rate = 30
+	-- One at a time: with a quarter of it left the next countdown would begin (WayCore.OpensNext).
+	rate = 4
 	play(30, function()
 		local left, whole = RoundService.WaveLeft()
 		return left < whole * 0.5
@@ -782,7 +785,7 @@ return function(ROOT: string)
 	)
 
 	where = "one after another"
-	begin(1, 8)
+	begin(1, 21)
 	rate = 0
 	local came: { [number]: number }, kinds, lentAll = {}, 0, 0
 	for _, gun in DataCore.Weapons.All do
@@ -791,7 +794,8 @@ return function(ROOT: string)
 		end
 	end
 	check(lentAll >= 18, `only {lentAll} to come`)
-	for index = 1, lentAll + 2 do
+	-- One past them all, no more: from a wave whose boss is far enough off for all of them, as one due holds the next back.
+	for index = 1, lentAll + 1 do
 		table.clear(sent)
 		LoanerService.ComeNow()
 		check(isDropped(), `none comes the {index}th time`)

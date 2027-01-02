@@ -55,10 +55,8 @@ event Rewards {
 	data: (u16, u32, u32, f32)
 }
 
--- The way to the next boss: (which boss of the run, how full the way is as bodies, bodies it takes). It fills from the
--- kills since the last boss, whichever bodies fell, and with time (RoundCore.GetWayShare); the waves not opened yet
--- are counted for the party as it stands. Sent as it moves, at most ten times a second, and full from then until that
--- boss falls.
+-- The way to the next boss: (which boss of the run, how far the run is to him in steps, all the steps). It fills with the
+-- waves since the last boss. Sent as it moves, at most ten times a second, and full from his wave's opening until he falls.
 event BossWay {
 	from: Server,
 	type: Reliable,

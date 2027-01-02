@@ -108,6 +108,13 @@ H.Stub(SERVICES .. "DeepService", {
 	end,
 	Reset = function() end,
 })
+-- Whether the boss that falls has just done so in a scene of its own.
+local hasPlayed = false
+H.Stub(SERVICES .. "StoryScenesService", {
+	HasPlayed = function()
+		return hasPlayed
+	end,
+})
 H.Stub("ReplicatedStorage/Shared/Utils/bravoHug", { PLACES = {} })
 H.Stub("ReplicatedStorage/Shared/Core/PodCore", {})
 -- A body to be killed: its data, by itself as the entity.
@@ -400,9 +407,17 @@ for _, name in { "CrystalGiant", "MoltenGiant", "ShatteredGiant" } do
 	check(last("Started") == nil and not RestService.IsResting(), "a rest opens in the next run")
 end
 where = "a giant whose lava falls longer than he does"
-tideFalls = 14.2
+tideFalls = 17.2
 local waitedFor = fell("ShatteredGiant", 3, true)
-check(math.abs(waitedFor - 14.2) <= 3 * STEP, `his rest opens at {waitedFor} s, the lava gone at 14.2`)
+check(math.abs(waitedFor - 17.2) <= 3 * STEP, `his rest opens at {waitedFor} s, the lava gone at 17.2`)
+where = "a giant who fell in his scene"
+hasPlayed = true
+waitedFor = fell("ShatteredGiant", 0, true)
+check(math.abs(waitedFor - 17.2) <= 3 * STEP, `his rest opens at {waitedFor} s, the lava gone at 17.2`)
+tideFalls = 3
+waitedFor = fell("ShatteredGiant", 0, true)
+check(math.abs(waitedFor - 3) <= 3 * STEP, `his rest opens at {waitedFor} s, the lava gone at 3`)
+hasPlayed = false
 tideFalls = 0
 where = "The Core"
 check(fell("TheCore", 23.6, true) <= 23.6 + STEP, "his ending over, the rest waits again")

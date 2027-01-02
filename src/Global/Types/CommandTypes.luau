@@ -422,7 +422,7 @@ return {
 	crownBoard = choice("crown_board", wordsOf({ "kills", "wave", "both", "donations", "clear" })),
 	trickName = choice(
 		"trick_name",
-		wordsOf({ "roar", "shield", "stomp", "impale", "jar", "trophy", "goober", "crystals", "hatch" })
+		wordsOf({ "roar", "shield", "stomp", "impale", "jar", "trophy", "goober", "crystals", "hatch", "horn", "hoard" })
 	),
 	dapLuck = choice("dap_luck", wordsOf({ "super", "mega" })),
 	dapKind = choice("dap_kind", wordsOf({ "super", "mega", "plain" })),

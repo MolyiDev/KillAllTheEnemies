@@ -137,7 +137,7 @@ return function(Context)
 		controllers.CameraController,
 		"return { PullOut = function() end, IsArmed = false, IsShoulderLocked = function() return false end }"
 	)
-	Context.StandIn(controllers.WeaponController, "return { IsMounted = false }")
+	Context.StandIn(controllers.WeaponController, "return { SetMounted = function() end }")
 	Context.StandIn(controllers.FootstepsController, "return { StepOn = function() end, Forget = function() end }")
 	Context.StandIn(controllers.EquipmentWearController, "return { StandIn = function() return {} end }")
 	Context.StandIn(controllers.EmotesController, "return { Stop = function() end }")

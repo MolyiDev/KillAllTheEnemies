@@ -4,9 +4,9 @@
 local Players = game:GetService("Players")
 local GraphicsQualityController =
 	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GraphicsQualityController)
-local Piece = require(script.Parent.Piece)
 local Track = require(script.Parent.Track)
 local Types = require(script.Parent.Types)
+local Waves = require(script.Parent.Waves)
 
 local Air = {}
 
@@ -14,10 +14,6 @@ local Air = {}
 local HALO = "rbxassetid://73630841936567"
 
 local Tune = table.freeze({
-	SEGMENTS = 12,
-	-- The wider line behind its own: this many times as wide, this much of its light.
-	BACK_WIDE = 3.2,
-	BACK_CLEAR = 0.6,
 	-- A light this near what was written last is not written again.
 	LIGHT_STEP = 1 / 128,
 	-- A field's light across it: nothing at its ends, all of it in its middle.
@@ -29,15 +25,7 @@ local Tune = table.freeze({
 	SOFT_LEAST = 0.01,
 })
 
--- A wave is four curves, a quarter each, so eight Beams with its two colours; laid by lengths it was ninety-six. Where
--- each begins, from the wave's middle.
-local QUARTERS = table.freeze({ Vector3.xAxis, Vector3.yAxis, -Vector3.xAxis, -Vector3.yAxis })
-
-type TWave = { Anchor: Part, Ends: { Attachment }, Lines: { Beam }, Backs: { Beam }, Clear: number }
-type THeld = { Wave: TWave, FreeAt: number }
--- `Bend`: how far a quarter's curve is pulled out, a share of its reach (0.55 a circle, more a rounded square).
-type TRing =
-	{ Data: Types.TRing, Wave: TWave, Bend: number, Frame: CFrame, Way: Vector3, IsOn: boolean, IsOver: boolean }
+type THeld = { Wave: Waves.TWave, FreeAt: number }
 type TField = { Beam: Beam, Low: Attachment, Top: Attachment, Data: Types.TGlow, Bright: Track.TTrack, Written: number }
 type TSoft = {
 	Beam: Beam,
@@ -48,44 +36,7 @@ type TSoft = {
 	Wide: number,
 	IsOn: boolean,
 }
-export type TAir = { Rings: { TRing }, Fields: { TField }, Softs: { TSoft }, Stage: CFrame, IsOn: boolean }
-
--- At the world's middle: an attachment on it stands where its Position says.
-local function newAnchor(holder: Folder): Part
-	local part = Piece.Unseen("Air", Vector3.one * 0.2, holder)
-	part.CFrame = CFrame.identity
-	return part
-end
-
-local function newEnd(anchor: Part): Attachment
-	local made = Instance.new("Attachment")
-	made.Parent = anchor
-	return made
-end
-
-local function newBeam(from: Attachment, to: Attachment, segments: number, emission: number, anchor: Part): Beam
-	local beam = Instance.new("Beam")
-	beam.Attachment0, beam.Attachment1 = from, to
-	beam.FaceCamera, beam.Segments = true, segments
-	beam.LightInfluence, beam.LightEmission, beam.Brightness = 0, emission, 1
-	beam.Enabled = false
-	beam.Parent = anchor
-	return beam
-end
-
-local function newWave(holder: Folder): TWave
-	local anchor = newAnchor(holder)
-	local wave: TWave = { Anchor = anchor, Ends = {}, Lines = {}, Backs = {}, Clear = -1 }
-	for i in QUARTERS do
-		wave.Ends[i] = newEnd(anchor)
-	end
-	for i, from in wave.Ends do
-		local to = wave.Ends[i % #QUARTERS + 1]
-		wave.Lines[i] = newBeam(from, to, Tune.SEGMENTS, 0.8, anchor)
-		wave.Backs[i] = newBeam(from, to, Tune.SEGMENTS, 0.8, anchor)
-	end
-	return wave
-end
+export type TAir = { Rings: { Waves.TRing }, Fields: { TField }, Softs: { TSoft }, Stage: CFrame, IsOn: boolean }
 
 function Air.New(data: Types.TScene, holder: Folder, pace: () -> ()): TAir
 	local air: TAir = { Rings = {}, Fields = {}, Softs = {}, Stage = CFrame.identity, IsOn = false }
@@ -107,7 +58,7 @@ function Air.New(data: Types.TScene, holder: Folder, pace: () -> ()): TAir
 			end
 		end
 		if not free then
-			local made: THeld = { Wave = newWave(holder), FreeAt = 0 }
+			local made: THeld = { Wave = Waves.New(holder), FreeAt = 0 }
 			table.insert(waves, made)
 			free = made
 			pace()
@@ -115,21 +66,13 @@ function Air.New(data: Types.TScene, holder: Folder, pace: () -> ()): TAir
 		local held = free :: THeld
 		-- A frame clear of the one before it, whose end puts the beams out.
 		held.FreeAt = one.T + one.Seconds + 0.05
-		table.insert(air.Rings, {
-			Data = one,
-			Wave = held.Wave,
-			Bend = (8 * 2 ^ (-1 / one.Square) - 4) / 3,
-			Frame = CFrame.identity,
-			Way = Vector3.zAxis,
-			IsOn = false,
-			IsOver = false,
-		})
+		table.insert(air.Rings, Waves.Ring(one, held.Wave))
 	end
 
 	for _, one in data.Glows or {} do
-		local anchor = newAnchor(holder)
-		local low, top = newEnd(anchor), newEnd(anchor)
-		local beam = newBeam(low, top, 12, one.Emission, anchor)
+		local anchor = Waves.Anchor(holder)
+		local low, top = Waves.End(anchor), Waves.End(anchor)
+		local beam = Waves.Beam(low, top, 12, one.Emission, anchor)
 		beam.Texture, beam.TextureMode = HALO, Enum.TextureMode.Stretch
 		beam.Color = ColorSequence.new(one.Color)
 		beam.Width0, beam.Width1 = one.Wide, one.Wide
@@ -141,9 +84,9 @@ function Air.New(data: Types.TScene, holder: Folder, pace: () -> ()): TAir
 	end
 
 	for _, one in data.Softs or {} do
-		local anchor = newAnchor(holder)
-		local low, top = newEnd(anchor), newEnd(anchor)
-		local beam = newBeam(low, top, 1, 0.6, anchor)
+		local anchor = Waves.Anchor(holder)
+		local low, top = Waves.End(anchor), Waves.End(anchor)
+		local beam = Waves.Beam(low, top, 1, 0.6, anchor)
 		beam.Brightness = 1.6
 		beam.Texture, beam.TextureMode = HALO, Enum.TextureMode.Stretch
 		beam.Color = ColorSequence.new(one.Color)
@@ -171,69 +114,7 @@ function Air.Begin(air: TAir, stage: CFrame, _: number)
 		field.Low.Position, field.Top.Position = at - half, at + half
 	end
 	for _, ring in air.Rings do
-		local way = stage:VectorToWorldSpace(ring.Data.Way).Unit
-		ring.Way, ring.Frame = way, CFrame.lookAlong(stage * ring.Data.At, way)
-	end
-end
-
-local function light(wave: TWave, isOn: boolean)
-	for i, line in wave.Lines do
-		line.Enabled, wave.Backs[i].Enabled = isOn, isOn
-	end
-end
-
-local function start(ring: TRing)
-	local data, wave = ring.Data, ring.Wave
-	local colors = data.Colors
-	for i, line in wave.Lines do
-		local back = wave.Backs[i]
-		line.Color, back.Color = ColorSequence.new(colors[1]), ColorSequence.new(colors[2] or colors[1])
-		line.Width0, line.Width1 = data.Thick, data.Thick
-		back.Width0, back.Width1 = data.Thick * Tune.BACK_WIDE, data.Thick * Tune.BACK_WIDE
-	end
-	-- Each end's X the way round the ring goes there: what its curves leave and arrive along.
-	for i, one in wave.Ends do
-		one.CFrame = ring.Frame.Rotation * CFrame.Angles(0, 0, i / #QUARTERS * 2 * math.pi)
-	end
-	wave.Clear = -1
-	light(wave, true)
-end
-
-local function stepRing(ring: TRing, t: number)
-	local data = ring.Data
-	local u = (t - data.T) / data.Seconds
-	if u < 0 then return end
-	if u >= 1 then
-		ring.IsOver = true
-		if ring.IsOn then light(ring.Wave, false) end
-		return
-	end
-	if not ring.IsOn then
-		ring.IsOn = true
-		start(ring)
-	end
-
-	local wave = ring.Wave
-	-- Fast at first, then spent.
-	local far = 1 - (1 - u) ^ 1.8
-	local wide = data.From + (data.To - data.From) * far
-	local frame = ring.Frame + ring.Way * (data.Drift * far)
-	for i, one in wave.Ends do
-		one.Position = frame * (QUARTERS[i] * wide)
-	end
-	local bend = ring.Bend * wide
-	for i, line in wave.Lines do
-		local back = wave.Backs[i]
-		line.CurveSize0, line.CurveSize1 = bend, bend
-		back.CurveSize0, back.CurveSize1 = bend, bend
-	end
-
-	local clear = data.Bright * (1 - u) ^ (if data.Square < 4 then 2 else 1)
-	if math.abs(clear - wave.Clear) < Tune.LIGHT_STEP then return end
-	wave.Clear = clear
-	local lineClear, backClear = NumberSequence.new(1 - clear), NumberSequence.new(1 - clear * Tune.BACK_CLEAR)
-	for i, line in wave.Lines do
-		line.Transparency, wave.Backs[i].Transparency = lineClear, backClear
+		Waves.Place(ring, stage * ring.Data.At, stage:VectorToWorldSpace(ring.Data.Way).Unit)
 	end
 end
 
@@ -275,7 +156,7 @@ end
 function Air.Step(air: TAir, t: number, _: number)
 	if not air.IsOn then return end
 	for _, ring in air.Rings do
-		if not ring.IsOver then stepRing(ring, t) end
+		if not ring.IsOver then Waves.Step(ring, t) end
 	end
 	for _, field in air.Fields do
 		stepField(field, t)
@@ -289,7 +170,7 @@ function Air.End(air: TAir)
 	if not air.IsOn then return end
 	air.IsOn = false
 	for _, ring in air.Rings do
-		if ring.IsOn and not ring.IsOver then light(ring.Wave, false) end
+		if ring.IsOn and not ring.IsOver then Waves.Light(ring.Wave, false) end
 	end
 	for _, field in air.Fields do
 		field.Beam.Enabled = false

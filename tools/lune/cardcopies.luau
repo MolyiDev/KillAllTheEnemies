@@ -39,6 +39,10 @@ for _, file in fs.readDir(CARDS) do
 		end
 		for line in string.gmatch(fs.readFile(path), "[^\n]+") do
 			if string.match(line, "^%s*%-%-") then continue end
+			-- Out of its folder a copy finds nothing (kitLayers asked GraphicsQualityController so, and no card was drawn).
+			if string.find(line, "require(script.Parent.Parent", 1, true) then
+				fail(`{card}: {name} requires what is no sibling: {line}`)
+			end
 			local sibling = string.match(line, "require%(script%.Parent%.(%w+)%)")
 				or string.match(line, 'require%(script%.Parent:WaitForChild%("(%w+)"%)%)')
 			if sibling and not copied[sibling] and not GIVEN[sibling] then

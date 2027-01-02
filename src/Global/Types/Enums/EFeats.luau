@@ -48,4 +48,10 @@ return table.freeze({
 	UnhitBosses = "UnhitBosses",
 	-- The best wave cleared by a full squad none of whom had gone down in the run.
 	WaveTogether = "WaveTogether",
+	-- The best wave cleared with no weapon of their own but melee ones since the run began (GOOBER's loans are forgiven).
+	WaveMelee = "WaveMelee",
+	-- Monsters killed with one of GOOBER's loans in hand, and mega daps landed in a match.
+	LoanKills = "LoanKills",
+	MegaDaps = "MegaDaps",
+	-- And one a mission and difficulty wave 100's boss was beaten on, by name: MissionsCore.FinalFeat.
 })

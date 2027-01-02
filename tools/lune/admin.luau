@@ -64,7 +64,7 @@ end
 local icons = {}
 local drawn = fs.readFile(`{ROOT}/src/Global/Client/UI/Icons.luau`)
 for _, icon in EIcons do
-	icons[icon] = string.find(drawn, `\n\t{icon} = table.freeze({"{"} Image`, 1, true) ~= nil
+	icons[icon] = string.find(drawn, `\n\t{icon} = table%.freeze%({"{"}%s+Image`) ~= nil
 end
 local HELD = { "Count", "Level", "Owned", "Order", "Orders", "Done", "Achievements", "Share", "Playing", "On", "Of" }
 table.insert(HELD, "Difficulty")

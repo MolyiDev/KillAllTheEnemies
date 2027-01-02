@@ -869,6 +869,7 @@ function Emotes.Build(state: Types.TEquipmentState, actions: Types.TEquipmentAct
 		end)
 	end
 	local rows = math.ceil(#LISTED / Layout.COLUMNS)
+	local firstDealt = Bits.Dealt(state, 0)
 	local cardsHolder, scroller = Scrollbar.Window({
 		Name = "EmoteCards",
 		Width = Layout.PANEL_SIZE.X,
@@ -877,8 +878,9 @@ function Emotes.Build(state: Types.TEquipmentState, actions: Types.TEquipmentAct
 			return height() - Layout.FOOT_FROM_BOTTOM - 20 - cardsTop
 		end,
 		Canvas = Layout.CARD_TOP + (rows - 1) * Layout.CARD_STEP.Y + Layout.CARD.Y + Scrollbar.Room.UNDER,
+		-- Drawn out once the first card has landed, each time the page or the section comes up.
 		Shown = function(): number
-			return if isOn() then 1 else 0
+			return if isOn() then firstDealt() else 0
 		end,
 		Room = room,
 	}, cards)

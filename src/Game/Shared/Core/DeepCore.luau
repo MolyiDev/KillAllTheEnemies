@@ -109,40 +109,6 @@ DeepCore.Coming = table.freeze({
 	BAKES = 7.8,
 })
 
--- A run goes no slower than this to each boss (game seconds of its way), whoever plays it: past it the waves come smaller,
--- each body worth as much more. And no wave is let grow past WAVE_SECONDS.
-local WAY_SECONDS = table.freeze({ 500, 900, 1000, 1000, 1000 })
-local WAVE_SECONDS = 75
-local LEAST_SHARE = 0.3
--- What a whole wave takes the model's player alone, in straight lines between these: what a squad's own waves are set
--- against. To wave 20 tools/lune/run.luau's; past it deep.luau's, who buys relics, cards and weapon levels (DEEP=1
--- DEEP_WHOLE=1 WAVES=1 SKIP=0 PACE=1, the median of eight runs, with no class and with the Human's). Measure again after
--- changing HEALTH. The steps down are the gun steps.
-local MODEL = table.freeze({
-	table.freeze({ Round = 1, Seconds = 5 }),
-	table.freeze({ Round = 3, Seconds = 10 }),
-	table.freeze({ Round = 4, Seconds = 7 }),
-	table.freeze({ Round = 9, Seconds = 19 }),
-	table.freeze({ Round = 10, Seconds = 12 }),
-	table.freeze({ Round = 17, Seconds = 28 }),
-	table.freeze({ Round = 18, Seconds = 12 }),
-	table.freeze({ Round = 20, Seconds = 12.5 }),
-	table.freeze({ Round = 21, Seconds = 10 }),
-	table.freeze({ Round = 30, Seconds = 17 }),
-	table.freeze({ Round = 40, Seconds = 22 }),
-	table.freeze({ Round = 41, Seconds = 26 }),
-	table.freeze({ Round = 50, Seconds = 34 }),
-	table.freeze({ Round = 60, Seconds = 42 }),
-	table.freeze({ Round = 61, Seconds = 50 }),
-	table.freeze({ Round = 80, Seconds = 61 }),
-	table.freeze({ Round = 81, Seconds = 71 }),
-	table.freeze({ Round = 100, Seconds = 90 }),
-	table.freeze({ Round = 101, Seconds = 92 }),
-	table.freeze({ Round = 110, Seconds = 165 }),
-	table.freeze({ Round = 120, Seconds = 310 }),
-	table.freeze({ Round = 130, Seconds = 460 }),
-})
-
 export type TPool = {
 	-- The middle, at the height his hands rest on.
 	Center: Vector3,
@@ -253,38 +219,6 @@ end
 function DeepCore.GemsScale(round: number): number
 	local stage = DeepCore.StageOf(round)
 	return if stage == 0 then 1 else GEMS[stage]
-end
-
--- What wave `round` takes the model's player alone with its own number of bodies, its countdown apart.
-function DeepCore.ModelSeconds(round: number): number
-	local index = 2
-	while index < #MODEL and round > MODEL[index].Round do
-		index += 1
-	end
-	local from, to = MODEL[index - 1], MODEL[index]
-	local along = (round - from.Round) / (to.Round - from.Round)
-	local _, surge = DeepCore.Surge(round)
-	return math.max(from.Seconds + (to.Seconds - from.Seconds) * along, 1) * surge
-end
-
--- The share of wave `round`'s bodies that come: all of them (and the surge's: Surge) for who keeps the pace, less for who is
--- behind it, each then worth as much more, so that the boss is on its wave and the way to it is never long. `seconds`: game seconds of waves on the way to
--- boss `bossNumber` so far; `pace`: how many times the model's seconds this squad's waves have lately taken; `rest`: the
--- countdown before each.
-function DeepCore.WaveShare(round: number, bossNumber: number, seconds: number, pace: number, rest: number): number
-	local surge = DeepCore.Surge(round)
-	local share = math.min(WAVE_SECONDS / (pace * DeepCore.ModelSeconds(round)), surge)
-	local limit = WAY_SECONDS[bossNumber]
-	local bossRound = DeepCore.BossWave(bossNumber)
-	if limit and round <= bossRound then
-		local fighting = 0
-		for at = round, bossRound do
-			local more = DeepCore.Surge(at)
-			fighting += pace * DeepCore.ModelSeconds(at) * more
-		end
-		share = math.min(share, (limit - seconds - rest * (bossRound - round + 1)) / fighting * surge)
-	end
-	return math.clamp(share, LEAST_SHARE, surge)
 end
 
 -- ============================== The ground

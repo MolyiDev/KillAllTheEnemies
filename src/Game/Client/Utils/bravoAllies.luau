@@ -2,13 +2,13 @@
 -- their crystal as it took them (bravoShut); as it bursts, their own scene out of it (bravoHome: Reyes, Mira, Doc, and
 -- Kane with Doc), played on the spot with nobody's camera or controls taken; then the live body that takes over from
 -- the acted one, walking with the squad and firing where the server says (MissionsService/Troopers: BravoMoves ten
--- times a second, BravoShots a volley). Its gun is held by the game's own hold (bravoSquad), its legs swung here off
--- the ground it covers.
+-- times a second, BravoShots a volley). Its gun is held by the game's own hold (bravoSquad), its walk is
+-- allyWalk's.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
-local bravoFace = require(script.Parent.bravoFace)
+local bravoFace = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.bravoFace)
 local Acts = require(script.Parent.bravoHome.Acts)
 local Doc = require(script.Parent.bravoHome.Doc)
 local Handover = require(script.Parent.bravoHome.Handover)
@@ -18,10 +18,12 @@ local Reyes = require(script.Parent.bravoHome.Reyes)
 local Stage = require(script.Parent.bravoHome.Stage)
 local bravoShut = require(script.Parent.bravoShut)
 local bravoSquad = require(script.Parent.bravoSquad)
+local allyWalk = require(script.Parent.allyWalk)
 local Signal = require(ReplicatedStorage.Packages.Signal)
 local blasts = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.blasts)
 local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
 local fxLater = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fxLater)
+local BotsCore = require(ReplicatedStorage.GlobalShared.Core.BotsCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local bravoOut = require(ReplicatedStorage.Shared.Utils.bravoOut)
 local breakerTune = require(ReplicatedStorage.Shared.Utils.breakerTune)
@@ -41,49 +43,13 @@ local Tune = table.freeze({
 	MAKE_SECONDS = 0.7,
 	TAKE_SECONDS = 0.4,
 	LOOK_SECONDS = 0.25,
-	-- Their feet drawn between the server's last two words, SPACING apart; past JUMP studs they are simply there.
-	SPACING = 0.1,
-	JUMP = 14,
-	-- Sprung after that place and round to their facing (how stiffly, a second), so a walk starts and stops as a body
-	-- does.
-	FOLLOW_RATE = 16,
-	TURN_RATE = 13,
-	-- The legs: a stride's studs for both feet, how far each swings (radians) at WALK_SPEED, how the body dips; eased
-	-- in and out at GAIT_RATE. Slower than STILL studs a second they stand.
-	STRIDE = 7.2,
-	SWING = 0.72,
-	WALK_SPEED = 18,
-	DIP = 0.13,
-	GAIT_RATE = 11,
-	STILL = 1.2,
 	-- The longest frame that is stepped whole.
 	CATCH_UP = 0.4,
-	-- Off their place and still going, and off their facing, by less than this in all: at rest.
-	AT_REST = 0.004,
 	-- Fired at a body: how far up it.
 	CHEST = 2.4,
-	-- The face each goes on with, out and fighting.
-	MOODS = table.freeze({ "Aim", "Determined", "Aim", "Determined" }),
 })
 
-type TAlly = {
-	Trooper: bravoSquad.TTrooper,
-	Hips: { { Joint: Motor6D, Rotation: CFrame, Side: number } },
-	-- The server's last two words of their feet, when the last came, and the way it says they face.
-	From: Vector3,
-	To: Vector3,
-	ToldAt: number,
-	Yaw: number,
-	-- As drawn.
-	At: Vector3,
-	Going: Vector3,
-	Facing: number,
-	Turning: number,
-	Phase: number,
-	Gait: number,
-	-- Placed at rest: nothing to draw again until something moves them.
-	IsStill: boolean,
-}
+type TAlly = { Trooper: bravoSquad.TTrooper, Walk: allyWalk.TWalk }
 
 -- A scene out of a crystal being acted: the body each of its actors gives way to (made ahead, or the live one taken
 -- into it), the pose the taken ones were in and the scene second they were taken at.
@@ -155,21 +121,6 @@ local function drop(trooper: bravoSquad.TTrooper)
 	trooper.Model:Destroy()
 end
 
-local function hipsOf(model: Model): { { Joint: Motor6D, Rotation: CFrame, Side: number } }
-	local torso = model:FindFirstChild("Torso")
-	local hips = {}
-	for _, name in { "Right Hip", "Left Hip" } do
-		local joint = if torso then torso:FindFirstChild(name) else nil
-		if not joint or not joint:IsA("Motor6D") then continue end
-		table.insert(hips, {
-			Joint = joint,
-			Rotation = joint.C0.Rotation,
-			Side = if name == "Right Hip" then 1 else -1,
-		})
-	end
-	return hips
-end
-
 -- The four caught in their crystals: `ground` where everything of theirs stands (bravoOut.Site), those still shut in
 -- alone. Bodies come as they are made.
 function bravoAllies.Hang(ground: bravoOut.TSite, shut: { [number]: boolean })
@@ -195,49 +146,19 @@ local function hangWaiting()
 	shuts[index] = { Trooper = trooper, Frame = frame }
 end
 
-local function stepLegs(ally: TAlly, covered: number, speed: number, dt: number)
-	local want = if speed > Tune.STILL then math.min(speed / Tune.WALK_SPEED, 1.15) else 0
-	local gait = ally.Gait + (want - ally.Gait) * (1 - math.exp(-Tune.GAIT_RATE * dt))
-	if gait < 0.01 then gait = 0 end
-	if gait == 0 and ally.Gait == 0 then return end
-	ally.Gait = gait
-	ally.Phase = (ally.Phase + covered / Tune.STRIDE * 2 * math.pi) % (2 * math.pi)
-end
-
--- Their legs as they walk, straight from the hip, ahead of it and behind it by turns, in the torso's frame. Written
--- after the Animator, which puts every joint of theirs back at rest (none of its clips plays), and before the joints
--- are solved.
+-- Their legs as they walk, after the Animator (allyWalk.Swing).
 local function swingLegs()
 	if isHidden then return end
 	for _, ally in allies do
-		if ally.Gait == 0 then continue end
-		for _, hip in ally.Hips do
-			local swing = math.sin(ally.Phase) * hip.Side * Tune.SWING * ally.Gait
-			local rotation = hip.Rotation
-			hip.Joint.Transform = rotation:Inverse() * CFrame.Angles(swing, 0, 0) * rotation
-		end
+		allyWalk.Swing(ally.Walk)
 	end
 end
 
 local function newAlly(index: number, trooper: bravoSquad.TTrooper, feet: Vector3, yaw: number): TAlly
-	local ally: TAlly = {
-		Trooper = trooper,
-		Hips = hipsOf(trooper.Model),
-		From = feet,
-		To = feet,
-		ToldAt = clock,
-		Yaw = yaw,
-		At = feet,
-		Going = Vector3.zero,
-		Facing = yaw,
-		Turning = 0,
-		Phase = 0,
-		Gait = 0,
-		IsStill = false,
-	}
+	local ally: TAlly = { Trooper = trooper, Walk = allyWalk.New(trooper.Model, feet, yaw, clock) }
 	allies[index] = ally
 	bravoFace.SetStill(index, false)
-	setMood(index, Tune.MOODS[index])
+	setMood(index, BotsCore.BRAVO[index].Mood)
 	bravoSquad.Place(trooper, CFrame.new(feet + ROOT_UP) * CFrame.Angles(0, yaw + math.pi, 0))
 	if not legsConnection then legsConnection = RunService.PreSimulation:Connect(frameLabel("BravoLegs", swingLegs)) end
 	return ally
@@ -318,7 +239,7 @@ local function act(who: number, from: number)
 					pose[1] = origin:ToObjectSpace(ally.Trooper.Root.CFrame * pose[1])
 					was[index] = pose
 				end
-				told[index] = { At = ally.To, Yaw = ally.Yaw }
+				told[index] = { At = ally.Walk.To, Yaw = ally.Walk.Yaw }
 				live[index] = ally.Trooper
 				allies[index] = nil
 			end
@@ -340,7 +261,7 @@ local function giveBack(one: TActing, index: number)
 			local ally = newAlly(index, trooper, frame.Position - ROOT_UP, math.atan2(look.X, look.Z))
 			local last = told[index]
 			if last then
-				ally.To, ally.Yaw = last.At, last.Yaw
+				ally.Walk.To, ally.Walk.Yaw = last.At, last.Yaw
 			end
 		end
 		actor.Model:Destroy()
@@ -465,15 +386,7 @@ function bravoAllies.Moves(who: { number }, feet: { Vector3 }, yaws: { number })
 			add(index, at, yaw)
 			continue
 		end
-		-- From where they are drawn now, so a late word never throws them back.
-		local isFar = (at - ally.At).Magnitude > Tune.JUMP
-		ally.From = if isFar then at else ally.At
-		if isFar then
-			ally.At, ally.Going = at, Vector3.zero
-		end
-		ally.To = at
-		ally.ToldAt = clock
-		ally.Yaw = yaw
+		allyWalk.Told(ally.Walk, at, yaw, clock)
 	end
 end
 
@@ -492,39 +405,7 @@ function bravoAllies.Shots(index: number, instanceId: number, rounds: number)
 end
 
 local function stepAlly(ally: TAlly, dt: number)
-	local share = math.clamp((clock - ally.ToldAt) / Tune.SPACING, 0, 1)
-	local goal = ally.From:Lerp(ally.To, share)
-	local off = ally.At - goal
-	local turn = (ally.Yaw - ally.Facing + math.pi) % (2 * math.pi) - math.pi
-	-- Stood where they are to be: not placed again for nothing.
-	local isStill = ally.Gait == 0
-		and off.Magnitude + ally.Going.Magnitude < Tune.AT_REST
-		and math.abs(turn) + math.abs(ally.Turning) < Tune.AT_REST
-	if isStill and ally.IsStill then return end
-	ally.IsStill = isStill
-
-	-- Critically damped, in its closed form: a slow frame never throws it.
-	local rate = Tune.FOLLOW_RATE
-	local fade = math.exp(-rate * dt)
-	local push = (ally.Going + off * rate) * dt
-	local at = goal + (off + push) * fade
-	ally.Going = (ally.Going - push * rate) * fade
-	local moved = (at - ally.At) * Vector3.new(1, 0, 1)
-	ally.At = at
-	rate = Tune.TURN_RATE
-	fade = math.exp(-rate * dt)
-	local swing = (ally.Turning - turn * rate) * dt
-	ally.Facing += turn + (swing - turn) * fade
-	ally.Turning = (ally.Turning - swing * rate) * fade
-
-	-- Walking backwards or sideways off the way they face, their legs go the way they go.
-	local ahead = Vector3.new(math.sin(ally.Facing), 0, math.cos(ally.Facing))
-	local covered = moved.Magnitude
-	-- A frame with no time in it moves nobody.
-	local speed = if dt > 0 then covered / dt else 0
-	stepLegs(ally, if moved:Dot(ahead) < 0 then -covered else covered, speed, dt)
-	local dip = -Tune.DIP * ally.Gait * (0.5 - 0.5 * math.cos(2 * ally.Phase))
-	bravoSquad.Place(ally.Trooper, CFrame.new(at + ROOT_UP + UP * dip) * CFrame.Angles(0, ally.Facing + math.pi, 0))
+	if allyWalk.Step(ally.Walk, clock, dt) then bravoSquad.Place(ally.Trooper, allyWalk.Frame(ally.Walk)) end
 end
 
 -- Once a frame, with the real seconds since the last.
@@ -550,21 +431,21 @@ function bravoAllies.SetHidden(isOn: boolean)
 	if isOn then endActing() end
 	isHidden = isOn
 	for _, ally in allies do
-		ally.IsStill = false
+		ally.Walk.IsStill = false
 	end
 	for _, shut in shuts do
 		bravoSquad.Place(shut.Trooper, if isOn then shut.Frame + AWAY else shut.Frame)
 	end
 	if not isOn then return end
 	for _, ally in allies do
-		bravoSquad.Place(ally.Trooper, CFrame.new(ally.At + AWAY))
+		bravoSquad.Place(ally.Trooper, CFrame.new(ally.Walk.At + AWAY))
 	end
 end
 
 -- Where trooper `index` stands, once out.
 function bravoAllies.At(index: number): Vector3?
 	local ally = allies[index]
-	if ally then return ally.At end
+	if ally then return ally.Walk.At end
 	local one = acting
 	local actor = if one then one.Stage.Actors[NAMES[index]] else nil
 	return if one and actor then one.Stage.Origin * actor.Body.Frame.Position - ROOT_UP else nil
@@ -582,8 +463,7 @@ end
 function bravoAllies.Stand(index: number, feet: Vector3, yaw: number)
 	local ally = allies[index]
 	if not ally then return end
-	ally.From, ally.To, ally.At, ally.ToldAt = feet, feet, feet, clock
-	ally.Yaw, ally.Facing, ally.Phase, ally.Gait = yaw, yaw, 0, 0
+	allyWalk.Stand(ally.Walk, feet, yaw, clock)
 	if not isHidden then
 		bravoSquad.Place(ally.Trooper, CFrame.new(feet + ROOT_UP) * CFrame.Angles(0, yaw + math.pi, 0))
 	end

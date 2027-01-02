@@ -11,6 +11,7 @@ local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.
 local MusicController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.MusicController)
 local CutsceneController = require(script.Parent.Parent.CutsceneController)
 local clearView = require(script.Parent.Parent.Parent.Utils.clearView)
+local giantEnding = require(script.Parent.Parent.Parent.Utils.giantEnding)
 local MapParts = require(script.Parent.Parent.Parent.Utils.coreLava.MapParts)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local UiFade = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiFade)
@@ -343,7 +344,8 @@ end
 
 -- `frame`: his Root's place, looking the way he looks; `roof` the hole in the map's roof, where it has one.
 function GiantEnd.Begin(frame: CFrame, roof: TRoof?)
-	if scene then return end
+	-- (His ending as a scene has a lens of its own.)
+	if scene or giantEnding.IsPlaying() then return end
 	GiantEnd.Warm()
 	local shots = table.clone(SHOTS)
 	local sky = SKY

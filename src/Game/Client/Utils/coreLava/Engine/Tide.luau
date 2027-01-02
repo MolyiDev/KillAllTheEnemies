@@ -155,7 +155,17 @@ type TFlight = {
 	To: number,
 	OffV: number,
 }
-type TLoose = { Part: Part, Glow: Part, Rest: Vector3, Far: number, From: number, Phase: number, High: number }
+type TLoose = {
+	Part: Part,
+	Glow: Part,
+	Rest: Vector3,
+	Far: number,
+	From: number,
+	Phase: number,
+	High: number,
+	-- The step its glow was last lit to.
+	Heat: number?,
+}
 type TUnder = { Part: BasePart, Far: number, Sinks: boolean, Rest: CFrame, IsOut: boolean }
 
 local folder: Instance? = nil
@@ -848,16 +858,20 @@ local function stepLoose(eye: Vector3, isRising: boolean)
 			CFrame.new(brick.Rest + UP * (y + jar * random:NextNumber(-0.03, 0.03)))
 				* CFrame.Angles(math.sin(clock * 47 + brick.Phase) * 0.022 * jar, 0, math.sin(clock * 53) * 0.022 * jar)
 		)
-		local heat = math.round((0.25 + 0.5 * u + 0.25 * fit) * 6) / 6
-		local lit = LOOSE_LOW:Lerp(LOOSE_LIT, heat)
-		if brick.Glow.Color ~= lit then brick.Glow.Color = lit end
+		local heat = math.round((0.25 + 0.5 * u + 0.25 * fit) * 6)
+		if brick.Heat ~= heat then
+			brick.Heat = heat
+			brick.Glow.Color = LOOSE_LOW:Lerp(LOOSE_LIT, heat / 6)
+		end
 	end
 end
 
 -- ============================== What lies under it
 
 -- Under the front, what stands a little over the lava goes down with it; all of it is out of the world once it is covered, and back before the lava draws off.
+local areUndersOut = false
 local function stepUnders(isDry: boolean)
+	if areUndersOut then return end
 	local left = MOVED
 	for _, under in unders do
 		if isDry then
@@ -894,6 +908,8 @@ local function stepUnders(isDry: boolean)
 		left -= 1
 		if left <= 0 then return end
 	end
+	-- It lies over all of them: none is asked again till it moves.
+	areUndersOut = phase == EPhases.Up
 end
 
 -- ============================== As it lies
@@ -1175,15 +1191,23 @@ local function flush()
 	table.clear(reusableFrames)
 end
 
+-- A scene is up: its lens lies low where the front goes by, and nothing is thrown this near it (studs), which would fill the picture.
+local LENS_CLEAR = 14
+local isInScene = false
+function Tide.InScene(isOn: boolean)
+	isInScene = isOn
+end
+
 -- What the front throws, where the eye is.
-local function throwAt(cell: TCell, isFall: boolean)
+local function throwAt(cell: TCell, isFall: boolean, eye: Vector3)
 	if seconds < nextFlameAt then return end
-	nextFlameAt = seconds + 0.035 / math.max(fxBudget.Share(), 0.3)
 	local at = Vector3.new(
 		cell.X + random:NextNumber(-0.5, 0.5) * cell.Wide,
 		cell.Top + 0.6,
 		cell.Z + random:NextNumber(-0.5, 0.5) * cell.Long
 	)
+	if isInScene and (at - eye).Magnitude < LENS_CLEAR then return end
+	nextFlameAt = seconds + 0.035 / math.max(fxBudget.Share(), 0.3)
 	if isFall then
 		Air.Splash(at, 3, 4)
 	else
@@ -1210,6 +1234,7 @@ function Tide.Set(of: number, at: number, who: number, now: number)
 	local camera = Workspace.CurrentCamera
 	local eye = if camera then camera.CFrame.Position else origin
 	if isNew then
+		areUndersOut = false
 		Air.Lake = if phase == EPhases.Up then openAt else nil
 		Flow.IsCovered = phase == EPhases.Up
 		climbedAtFall = climbed
@@ -1283,7 +1308,7 @@ function Tide.Set(of: number, at: number, who: number, now: number)
 				if cell.Step ~= 200 then lie(cell) end
 			else
 				isWhole = false
-				if age >= 0 and age < 0.12 and isNear(cell, eye) then throwAt(cell, false) end
+				if age >= 0 and age < 0.12 and isNear(cell, eye) then throwAt(cell, false, eye) end
 			end
 		end
 		if isWhole then setSlabs(true) end
@@ -1355,7 +1380,7 @@ function Tide.Set(of: number, at: number, who: number, now: number)
 						first += 1
 					end
 				elseif age >= 0 and age < 0.2 and isNear(cell, eye) then
-					throwAt(cell, true)
+					throwAt(cell, true, eye)
 				end
 			end
 			stepUnders(true)
@@ -1404,6 +1429,14 @@ function Tide.IsOn(): boolean
 	return phase ~= 0 or Platforms.HasKept()
 end
 
+function Tide.Rattle(size: number)
+	Platforms.Rattle(size)
+end
+
+function Tide.Break(number: number, at: Vector3, late: number)
+	Platforms.Break(number, at, late)
+end
+
 function Tide.Sink(number: number, since: number)
 	Platforms.Sink(number, since)
 end
@@ -1422,6 +1455,25 @@ function Tide.TopAt(x: number, z: number): number?
 	local top = Platforms.TopAt(x, z)
 	if top then return top end
 	return Tide.LavaAt(x, z)
+end
+
+-- TopAt as it is now, for thousands of places asked in one go: how far the front is, asked once and not for each.
+function Tide.Tops(): (x: number, z: number) -> number?
+	local isDry = phase ~= EPhases.Rise and phase ~= EPhases.Up and phase ~= EPhases.Fall
+	local isAll, isBehind = phase == EPhases.Up, phase == EPhases.Rise
+	local pool = DeepCore.PoolOf(mapName)
+	if not isAll and not pool then isDry = true end
+	local middleX, middleZ = if pool then pool.Center.X else 0, if pool then pool.Center.Z else 0
+	local front = if isAll or isDry then 0 else coreTide.Front(mapName, phase, seconds, boss) ^ 2
+	local up = climbed
+	local platformAt = Platforms.TopAt
+	return function(x: number, z: number): number?
+		local stood = platformAt(x, z)
+		if stood or isDry then return stood end
+		if not isAll and ((x - middleX) ^ 2 + (z - middleZ) ^ 2 <= front) ~= isBehind then return nil end
+		local top = lavaAt(x, z)
+		return if top > -math.huge then top + up else nil
+	end
 end
 
 -- Nothing of it is left, at once. isFallen: it ran back to its end, and the platforms that came with that stay.

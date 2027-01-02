@@ -218,7 +218,10 @@ do
 		if not gun then continue end
 		owned += 1
 		check(gun.Price > gems and (gems + 500) / gun.Price >= 0.5, `{gun.Name} at {gems}`)
-		check(not (gun.IsBlackMarket or gun.Bundle or gun.IsDailyPrize or gun.IsFreeReward), `{gun.Name} is sold`)
+		check(
+			not (gun.IsBlackMarket or gun.Bundle or gun.IsDailyPrize or gun.IsFreeReward or gun.Achievement),
+			`{gun.Name} is sold`
+		)
 	end
 	check(owned > 0, "some weapon is close")
 	profile.Gems = 310

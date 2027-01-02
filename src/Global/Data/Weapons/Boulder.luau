@@ -30,7 +30,7 @@ local data: TData.TGun = {
 	Range = 140,
 	Pierce = 0,
 	HitRadius = 1.1,
-	SplashRadius = 14,
+	SplashRadius = 15.5,
 	Knockback = 4,
 	ProjectileSpeed = 100,
 	-- The 8th throw's rock at its file's size, with its crystals and debris (make_boulder.py's bake_spec): the model

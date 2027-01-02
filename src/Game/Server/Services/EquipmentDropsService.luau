@@ -174,7 +174,12 @@ EnemiesService.OnEnemyDied:Connect(function(_, enemyData: TData.TEnemy)
 		for _, item in own do
 			give(player, item)
 		end
-		if #drops > 0 then roll(player, enemyData, drops) end
+		if #drops > 0 then
+			roll(player, enemyData, drops)
+		elseif enemyData.IsBoss then
+			-- One that drops nothing (the giants) is a boss fought all the same.
+			countFight(player, enemyData, false)
+		end
 	end
 end)
 

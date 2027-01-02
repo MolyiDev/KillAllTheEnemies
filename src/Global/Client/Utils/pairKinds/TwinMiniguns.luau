@@ -1,0 +1,100 @@
+-- The Twin Miniguns: heavy. The barrels wind up before they fire and run on after, their hearts heat to white, the two streams
+-- close like scissors on the aim and open again, and they sag, smoking, when the trigger is let go.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local pairMotion = require(script.Parent.Parent.pairMotion)
+local OWN = require(ReplicatedStorage.Data.Weapons.TwinMiniguns).Pair
+local V = Vector3.new
+
+return table.freeze({
+	Motion = pairMotion,
+	Grip = V(1.78, 0, 0),
+	Finger = V(0, 0, -0.5),
+	Hold = table.freeze({
+		Scale = 0.52,
+		Grip = V(0, -0.95, -1.5),
+		Hand = V(1.02, -0.98, -1.5),
+		Turn = V(6, -2.5, -12),
+		-- The user's arms (2026-12-31); the right click is the same hand drawn in, rolled as it is.
+		FocusHand = V(0.9, -0.94, -1.5),
+		FocusTurn = V(5, -2.5, -12),
+		FistAt = V(0.014, -0.0113, -0.0784),
+		Elbow = V(1.1, -1.5, 8),
+		Fist = 0.3,
+		Arm = 0.95,
+		Stand = 0,
+		LeftRoll = 0,
+		RightRoll = 0.2094,
+	}),
+	Body = table.freeze({
+		-- As the user holds it in first person (seat.py): the fist this far along it and under it, gun and arm rolled as one, the arms straight ahead.
+		At = 1.11,
+		Off = V(-0.02, 0.115, 0),
+		-- The guns level on the end of lowered arms.
+		Turn = V(6, 0, -12),
+		ArmIn = 0,
+		ArmUp = -5,
+		ArmRoll = 12,
+		Tuck = 0.2,
+		Climb = 0.8,
+		Rise = 0.5,
+		Push = 1.6,
+		Chest = 1.2,
+		Lean = 3,
+		LeanBack = 0.5,
+		Lunge = -0.05,
+		Back = 0.015,
+		Drop = 0.28,
+		Stride = 0.34,
+	}),
+	AimRate = 13,
+	Feel = table.freeze({
+		Push = V(0.02, 0.016, 0.13),
+		Turn = V(3.4, 1.6, 3.4),
+		PushRate = 34,
+		PushDamping = 0.45,
+		TurnRate = 26,
+		TurnDamping = 0.42,
+		Other = V(0, 0, 0),
+		OtherTurn = 0,
+		Chest = V(1.6, 1.5, 0.8),
+		ChestRate = 12,
+		ChestDamping = 0.55,
+		StrainShot = 0.05,
+		Tremble = 1.3,
+		OpenSeconds = 0,
+		HomeSeconds = 0.02,
+		Knock = 0,
+		KnockTurn = 0,
+	}),
+	SpinSpeed = 27,
+	SpinUp = 9,
+	SpinDown = 1.9,
+	FeedStep = 45,
+	HeatShot = 0.03,
+	Cool = 0.75,
+	-- How wide the streams open and how fast they close is the weapon's own (its shots go there).
+	Sweep = table.freeze({ Wide = OWN.SweepDeg, Seconds = OWN.SweepSeconds, Rate = 10 }),
+	Raise = table.freeze({
+		Move = V(0.35, -1.25, 0.1),
+		Turn = V(-26, 14, 16),
+		Late = 0.1,
+		Rate = 12.5,
+		Damping = 0.66,
+	}),
+	FlourishSound = "Sag",
+	Flourish = "Sag",
+	FlourishAfter = 20,
+	Rest = table.freeze({
+		Move = V(0.04, -0.16, 0.05),
+		Turn = V(-9, 3, 5),
+		Seconds = 1.25,
+		Late = 0.09,
+		Rate = 7,
+	}),
+	Pieces = table.freeze({
+		Body = { Kind = "Still", Glow = Vector2.new(0.7, 3.2) },
+		Barrels = { Kind = "Spin" },
+		Core = { Kind = "Spin", Glow = Vector2.new(0.8, 5) },
+		Drum = { Kind = "Feed", Pivot = V(0, -0.42, -0.94) },
+	}),
+})

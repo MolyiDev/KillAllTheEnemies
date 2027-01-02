@@ -150,6 +150,7 @@ local Queue: any = {
 
 export type Server_Profile_Player_Type = Player
 export type Server_Lobby_PadMember = { UserId: number, Vote: number }
+export type Server_Lobby_PadBot = { Spot: number, UserId: number, Recruit: number, Name: string, Class: number }
 export type Server_Lobby_MissionRecord = { DifficultyBests: { number }, Shown: number, IsDone: boolean, IsBought: boolean, IsShown: boolean }
 export type Server_Lobby_LobbyRecords = { BossKills: { number }, Missions: { { DifficultyBests: { number }, Shown: number, IsDone: boolean, IsBought: boolean, IsShown: boolean } } }
 export type Server_Console_BenchOrder = { IsOn: boolean, Filter: string }
@@ -195,6 +196,11 @@ export type Server_Emotes_Player_Type = Player
 export type Server_Emotes_Vec_Type = Vector3
 export type Server_SpecialMelee_CharacterInstanceId_Type = number
 export type Server_SpecialMelee_Vec_Type = Vector3
+export type Server_Bots_Player_Type = Player
+export type Server_Bots_EnemyInstanceId_Type = number
+export type Server_Bots_DataId_Type = number
+export type Server_Bots_Vec_Type = Vector3
+export type Server_Bots_Bot = { UserId: number, Recruit: number, Name: string, Class: number, Gun: number, Pod: Vector3, Yaw: number }
 export type Client_Index_DataId_Type = number
 export type Client_Classes_DataId_Type = number
 export type Client_Mutation_DataId_Type = number
@@ -334,6 +340,16 @@ return {
 		},
 		SpecialMelee = {
 			CharacterInstanceId = {
+			},
+			Vec = {
+			},
+		},
+		Bots = {
+			Player = {
+			},
+			EnemyInstanceId = {
+			},
+			DataId = {
 			},
 			Vec = {
 			},

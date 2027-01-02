@@ -206,6 +206,13 @@ local function wave(
 	end
 end
 
+local function jolt(target: jecs.Entity<any>, away: Vector3, shove: number, hop: number)
+	if not EnemyWorld:contains(target) or (EnemyWorld:get(target, Components.CurrentHealth) or 0) <= 0 then return end
+	one[1] = target
+	EnemyMovementService.Push(one, if away.Magnitude > 0.1 then away else Vector3.xAxis, shove)
+	EnemyMovementService.Toss(one, hop / math.max(EnemyWorld:get(target, Components.Mass) or 1, 1))
+end
+
 -- What a Basic drops this wave, times `kills`, as the player's own kills would pay it.
 local function pay(player: Player, kills: number, at: Vector3)
 	local each = RoundCore.GetKillGold(DataCore.Enemies.ById[EEnemiesIds.Basic], RoundService.Round)
@@ -278,10 +285,15 @@ function tricksArena.Install()
 			passives.SetTrick(player, "FireRate", share)
 		end,
 		Wave = wave,
+		Jolt = jolt,
 	})
 
 	EnemiesService.OnEnemyDied:Connect(function(position: any, _, killer: Player?)
 		EquipmentTricksService.Killed(Vector3.new(position.x, position.y, position.z), killer)
+	end)
+
+	RoundService.OnKillPaid:Connect(function(player: Player, position: any, isJackpot: boolean)
+		EquipmentTricksService.Paid(player, Vector3.new(position.x, position.y, position.z), isJackpot)
 	end)
 
 	-- The enemy whose blow it is: where it stands, so a shield breaks on that side.

@@ -9,7 +9,7 @@ local Tune = require(script.Parent.Tune)
 
 local Heard = {}
 
-type TCue = { At: number, Name: string, Where: Vector3, Until: number?, Group: string? }
+type TCue = { At: number, Name: string, Where: Vector3, Until: number?, Group: string?, Volume: number? }
 
 local GROUP = "Deep"
 -- Seconds one plays before its beat, as baked: it ends on it.
@@ -35,6 +35,8 @@ local GAPS: { [string]: number } = {
 }
 -- Seconds one of the later ones plays before its beat.
 local LEANS, TOLD_BURST = 1.4, 1.3
+-- What the lava's going back is held to (Heard.Hush), from where, since when and over how long.
+local hush = { From = 1, To = 1, At = 0, Seconds = 0 }
 -- What falls lands this long into its sound.
 local LANDS = 1
 -- The platforms that come up are heard so many at a time, and those near the eye alone.
@@ -44,10 +46,14 @@ local PLATFORMS, PLATFORMS_NEAR = 4, 55
 local FLOOD_TOLD, FIRST_TOLD, POSTS_AFTER, POSTS_LEVEL, LAST_LEVEL = 6, 11, 1, 4, 6
 -- The loose bricks tremble from here in Told until the front has taken the floor round the pool.
 local BRICKS_FROM, BRICKS_AFTER, BRICKS_OUT = 0.5, 0.8, 0.3
+-- Started again by a scene, from here in it: at its full, with as much left as the lava needs to come.
+local BRICKS_AGAIN = 10.4
 -- The lava on the steps, one voice at the nearest flight it covers: in and out as it is covered and drains, and from one flight to another, which has to be
 -- so much nearer. Asked so often.
 local STEPS_IN, STEPS_OUT, STEPS_MOVES, STEPS_NEARER, STEPS_EVERY = 1, 1.5, 0.5, 10, 0.25
 local CORE, CRYSTAL = "Bosses.TheCore", "Bosses.CrystalGiant"
+-- The Core comes down on the floor as his tide begins: it is the wave after that blow, so much later and quieter.
+local AFTER_BLOW, UNDER_BLOW, THE_CORE = 0.25, 0.71, 5
 -- One this late is not played at all: somebody who comes in after it, or a long frame.
 local LATE = 0.3
 
@@ -166,6 +172,16 @@ local function letGo(name: string, seconds: number)
 	end
 end
 
+local function hushed(): number
+	local u = if hush.Seconds > 0 then math.min((os.clock() - hush.At) / hush.Seconds, 1) else 1
+	return hush.From + (hush.To - hush.From) * u
+end
+
+-- The lava's going back at `share` of itself from here on, there in `seconds`: under a scene that has more to say.
+function Heard.Hush(share: number, seconds: number)
+	hush.From, hush.To, hush.At, hush.Seconds = hushed(), share, os.clock(), seconds
+end
+
 local function stepVoices(clock: number)
 	local real = os.clock()
 	for index = #voices, 1, -1 do
@@ -179,8 +195,10 @@ local function stepVoices(clock: number)
 			continue
 		end
 		local come = if voice.In > 0 then math.min((real - voice.BornAt) / voice.In, 1) else 1
-		if not goesAt and voice.In == 0 then continue end
-		voice.Sound.Volume = voice.Volume * left * left * come
+		local isTide = voice.Name == "TideFalls"
+		if not goesAt and voice.In == 0 and not isTide then continue end
+		local volume = voice.Volume * left * left * come * (if isTide then hushed() else 1)
+		if math.abs(voice.Sound.Volume - volume) > 1e-4 then voice.Sound.Volume = volume end
 		if come == 1 and not goesAt then voice.In = 0 end
 	end
 end
@@ -220,14 +238,30 @@ function Heard.Tide(phase: number, seconds: number, boss: number)
 	if phase == EPhases.Rise then
 		at, name = times.RISES_AT[boss] or 0, "TideRises"
 		if seconds >= at + BRICKS_AFTER then letGo("LooseBricks", BRICKS_OUT) end
+		if boss == THE_CORE then
+			at += AFTER_BLOW
+		end
 	elseif phase == EPhases.Fall then
 		-- The Core's ending has its own (LavaEbbs).
-		if boss == 5 then return end
+		if boss == THE_CORE then return end
 		at, name = times.FALLS_AT[boss] or 0, "TideFalls"
 	elseif phase ~= EPhases.Told then
 		return
 	end
-	if was < at and seconds >= at and seconds < at + LATE then add(now, now, name, pool) end
+	if was >= at or seconds < at or seconds >= at + LATE then return end
+	add(now, now, name, pool)
+	if name == "TideRises" and boss == THE_CORE then cues[#cues].Volume = UNDER_BLOW end
+end
+
+-- A scene's: the bricks lie still, gone in `seconds`; or they tremble again, there in `seconds`, till the lava takes them.
+function Heard.Bricks(isOn: boolean, seconds: number)
+	letGo("LooseBricks", if isOn then BRICKS_OUT else seconds)
+	local EPhases = coreTide.EPhases
+	if not isOn or (tide.Phase ~= EPhases.Told and tide.Phase ~= EPhases.Rise) then return end
+	local _, sound = SoundsCore.PlayWorldNamed(GROUP, "LooseBricks", pool)
+	if not sound then return end
+	sound.TimePosition = BRICKS_AGAIN
+	keep(sound, "LooseBricks", nil, seconds)
 end
 
 -- None of it is left, at once.
@@ -308,8 +342,10 @@ function Heard.Step(clock: number)
 			if clock - (playedAt[cue.Name] or -math.huge) < gap then continue end
 			playedAt[cue.Name] = clock
 		end
-		local _, sound = SoundsCore.PlayWorldNamed(cue.Group or GROUP, cue.Name, cue.Where)
-		if sound and (cue.Until or cue.Name == "LavaClimbs") then keep(sound, cue.Name, cue.Until) end
+		local _, sound = SoundsCore.PlayWorldNamed(cue.Group or GROUP, cue.Name, cue.Where, cue.Volume)
+		if sound and (cue.Until or cue.Name == "LavaClimbs" or cue.Name == "TideFalls") then
+			keep(sound, cue.Name, cue.Until)
+		end
 	end
 	stepVoices(clock)
 end
@@ -322,6 +358,7 @@ function Heard.Clear()
 	table.clear(voices)
 	table.clear(playedAt)
 	table.clear(risen)
+	hush.From, hush.To = 1, 1
 	stepsAt = nil
 	risenCount, tide.Phase, tide.Seconds = 0, 0, 0
 end

@@ -788,6 +788,7 @@ function Stage.Build(state: Types.TEquipmentState, actions: Types.TEquipmentActi
 		},
 		HasFloorRing = isRings,
 		Hover = classAvatar.HoverOf,
+		View = classAvatar.ViewOf,
 		Accent = accent,
 		-- The aura the page's dress draws, in its paints.
 		Aura = function()

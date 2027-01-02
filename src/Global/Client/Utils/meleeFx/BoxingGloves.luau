@@ -1,7 +1,7 @@
--- The Boxing Gloves as they are seen: thin lines of white air behind the glove only while it flies (not in first person), the house's hit
--- (the rocket's layers of light, VFX.md 51, and studded voxels) on the ONE body it lands on, and on a kill a cannon's shot:
--- the blast after the body. A small knock of gold as the glove comes home on its cuff. Red is the glove's
--- alone: on a body and off it all is warm white, gold and orange-brown.
+-- The Boxing Gloves as they are seen: thin lines of white air behind the glove only while it flies (not in first
+-- person), the house's hit (the rocket's layers of light, VFX.md 51, and studded voxels) on the ONE body it lands on, and
+-- on a kill a cannon's shot: the blast after the body. A small knock of gold as the glove comes home on its cuff. Red is
+-- the glove's alone: on a body and off it all is warm white, gold and orange-brown.
 -- Templates: ReplicatedStorage.Effects.BoxingGlovesFx (make_kit.py); one the place lacks is skipped.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
@@ -283,7 +283,7 @@ function boxingGlovesFx.Step(self: TFx, frame: TFrame)
 	local world = frame.Held * (if isBehind then was.Plate :: CFrame else state.Right.Plate):Inverse()
 	self.RightHas = stepArm(self, state.Right, self.RightHas, world)
 	self.LeftHas = stepArm(self, state.Left, self.LeftHas, world)
-	layLines(self, state, world, isBehind)
+	if #self.Lines > 0 then layLines(self, state, world, isBehind) end
 	local arm = glovesMotion.Punching(state)
 	was.Plate, was.Glove, was.Coil, was.Grow = state.Right.Plate, arm.Glove, arm.Coil, arm.Grow
 	local met = self.Met

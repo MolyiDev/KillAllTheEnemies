@@ -12,6 +12,7 @@ local Lettered = require(script.Parent.Lettered)
 local Motion = require(script.Parent.Motion)
 local PriceStrike = require(script.Parent.PriceStrike)
 local ShardParts = require(script.Parent.ShardParts)
+local TextFit = require(script.Parent.TextFit)
 local Theme = require(script.Parent.Theme)
 local UiClock = require(script.Parent.UiClock)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
@@ -47,11 +48,12 @@ DetailParts.Look = table.freeze({
 	COST_CURRENCY_GAP = 6,
 	BALANCE = Vector2.new(96, 58),
 	BALANCE_TEXT = 20,
-	-- The same beside a price in shards (ShardParts), which takes the block's right half: the gem, the words' left and
-	-- the price's size. The picture says GEMS there.
-	SPLIT_GEM = 48,
-	SPLIT_GEM_X = 33,
-	SPLIT_X = 64,
+	-- The same beside a price in shards (ShardParts), whose plates take the block's right half: the gem, the words' left
+	-- and the room kept on their right, and the price's size. The picture says GEMS there.
+	SPLIT_GEM = 46,
+	SPLIT_GEM_X = 31,
+	SPLIT_X = 58,
+	SPLIT_PAD = 8,
 	SPLIT_VALUE_TEXT = 34,
 	-- How long the Gems take to make room for the shards.
 	SPLIT_PERIOD = 0.34,
@@ -270,7 +272,8 @@ end
 -- Gems buy: pink, the gift box for the gem, DAILY REWARD over those words. `refused` (0 to 1) washes it pink and
 -- flashes the price and the balance pink. `props` places it (by its top left).
 -- A screen whose last levels ask for shards too hands `Shards` (ShardParts): while the next level asks for some the
--- Gems make room and a cell for each type slides in on the right, and a refusal flashes what is short alone.
+-- Gems' plate draws back to the left half and a plate for each type opens beside it, and a refusal flashes what is
+-- short alone.
 -- `CrownedAt`: the moment the last level lands, on the screen's clock `Now`; the crown is struck then.
 function DetailParts.Cost(
 	spec: {
@@ -355,14 +358,28 @@ function DetailParts.Cost(
 		return if isMaxed() then Palette.Gold else Theme.Color.Gem
 	end)
 
-	return Components.DarkPlate({
+	local splitRoom = ShardParts.SideWidth(spec.Width) - Look.SPLIT_X - Look.SPLIT_PAD
+	-- What stands under the price. Beside the shards the Gems held are written short (48.2K) once whole they would leave
+	-- their plate.
+	local balance = derive(function(): string
+		if isGift() then return Translate.T(giftWords() or "") end
+		if isMaxed() then return Translate.T(spec.Maxed()) end
+		local gems = spec.Gems()
+		local whole = Translate.F("YOU HAVE {held}", { held = Components.Commas(gems) })
+		if not isSplit() or TextFit.Width(whole, TextFit.LEAST) <= splitRoom then return whole end
+		return Translate.F("YOU HAVE {held}", { held = ShardParts.Count(gems) })
+	end)
+
+	local gemsPlate = Components.DarkPlate({
 		Glow = accent,
 		GlowTransparency = function(): number
 			return if isLit() then Look.MAX_GLOW else 1
 		end,
 	}, {
-		Name = "Cost",
-		Size = UDim2.fromOffset(spec.Width, Look.COST_HEIGHT),
+		Name = "Gems",
+		Size = function()
+			return UDim2.fromOffset(ShardParts.GemsWidth(spec.Width, split()), Look.COST_HEIGHT)
+		end,
 		ZIndex = 4,
 		-- The floor's glow, strongest at the left where the gem stands.
 		create("Frame")({
@@ -439,16 +456,6 @@ function DetailParts.Cost(
 				)
 			)
 			else nil,
-		if shards
-			then ShardParts.Cells({
-				Width = spec.Width,
-				Types = shards.Types,
-				Costs = shards.Costs,
-				Held = shards.Held,
-				Shown = split,
-				Refused = flash,
-			})
-			else nil,
 		-- The price lettered, GEMS small after it; the row shrinks as the shards take the block's right half.
 		create("Frame")({
 			Name = "Price",
@@ -505,22 +512,37 @@ function DetailParts.Cost(
 			end,
 			Size = UDim2.fromOffset(spec.Width - Look.BALANCE.X - 12, Look.BALANCE_TEXT + 4),
 			FontFace = Font.DisplayBold,
-			TextSize = Look.BALANCE_TEXT,
+			TextSize = function()
+				if not isSplit() then return Look.BALANCE_TEXT end
+				local fit = Look.BALANCE_TEXT * splitRoom / TextFit.Width(balance(), Look.BALANCE_TEXT)
+				return math.clamp(math.floor(fit), TextFit.LEAST, Look.BALANCE_TEXT)
+			end,
 			TextYAlignment = Enum.TextYAlignment.Center,
 			AutoLocalize = false,
 			TextColor3 = function()
 				return Palette.Lavender:Lerp(Palette.Pink, refused())
 			end,
-			Text = function()
-				if isGift() then return Translate.T(giftWords() or "") end
-				if isMaxed() then return Translate.T(spec.Maxed()) end
-				local gems = spec.Gems()
-				-- Past six figures they would run under the shards.
-				local held = if isSplit() and gems >= 100000 then ShardParts.Count(gems) else Components.Commas(gems)
-				return Translate.F("YOU HAVE {held}", { held = held })
-			end,
+			Text = balance,
 			ZIndex = 5,
 		}),
+	})
+
+	return create("Frame")({
+		Name = "Cost",
+		Size = UDim2.fromOffset(spec.Width, Look.COST_HEIGHT),
+		BackgroundTransparency = 1,
+		ZIndex = 4,
+		gemsPlate,
+		if shards
+			then ShardParts.Cells({
+				Width = spec.Width,
+				Types = shards.Types,
+				Costs = shards.Costs,
+				Held = shards.Held,
+				Shown = split,
+				Refused = flash,
+			})
+			else nil,
 		props,
 	})
 end

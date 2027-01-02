@@ -72,10 +72,8 @@ local Timing = table.freeze({
 	-- The slab glides on a spring that carries a little past the tab (a movement, never an appearance).
 	PICK_PERIOD = 0.3,
 	PICK_DAMPING = 0.72,
-	-- The words coming wait INFO_GAP for the ones going to slide most of the way out, or the two lines cross in one
-	-- place.
+	-- The words going slide out over this, and the ones coming start once they are gone: both stand in one place.
 	INFO_OUT = 0.18,
-	INFO_GAP = 0.12,
 	SWEEP = 0.55,
 	GLINT = 0.5,
 	-- The picked tab's glyph: a hop, or one turn.
@@ -516,27 +514,47 @@ local function glider(spec: TSpec, metrics: TMetrics, scales: { () -> number }, 
 	})
 end
 
+-- The tab that was on show before the one picked now: nil until another is picked.
+local function leftTab(spec: TSpec): () -> number?
+	local shown: number? = nil
+	local left: number? = nil
+	return derive(function(): number?
+		local picked = spec.Picked()
+		if picked ~= shown then
+			left = shown
+			shown = picked
+		end
+
+		return left
+	end)
+end
+
 -- One tab's words at the header's right, the header's title. The ones coming slide in from the left as every title
--- does (ScreenMotion.Title) as the ones going slide on out to the right, both fading.
-local function words(spec: TSpec, index: number): Frame
-	local comingAt = function(): number
-		return math.max(spec.PickedAt() + Timing.INFO_GAP, spec.OpenedAt() + (spec.Delay or 0) + Shared.TITLE_DELAY)
-	end
-	local going = derive(function(): number?
-		if spec.Picked() == index then return nil end
-		if spec.PickedAt() < spec.OpenedAt() then return 1 end
+-- does (ScreenMotion.Title) once the ones going have slid on out to the right, both fading. Only the tab just left
+-- (`left`) goes out: the others are out already, and would come back over it at every pick.
+local function words(spec: TSpec, index: number, left: () -> number?): Frame
+	-- 0 to 1: how far out they are.
+	local gone = derive(function(): number
+		if spec.Picked() == index then return 0 end
+		if left() ~= index or spec.PickedAt() < spec.OpenedAt() then return 1 end
 		return Progress(spec.Now(), spec.PickedAt(), Timing.INFO_OUT)
 	end)
+	-- Seconds since they started coming in, held once they have landed, and where it was as they were left: words left
+	-- before they had arrived go from there, never from full.
+	local cameAt = 0
+	local since = derive(function(): number
+		if spec.Picked() ~= index then
+			return if gone() < 1 then math.min(spec.PickedAt() - cameAt, Shared.SETTLED) else 0
+		end
+		cameAt = math.max(spec.PickedAt() + Timing.INFO_OUT, spec.OpenedAt() + (spec.Delay or 0) + Shared.TITLE_DELAY)
+		-- As the screen shuts they leave with its panel.
+		return if spec.IsOpen() then math.min(spec.Now() - cameAt, Shared.SETTLED) else Shared.SETTLED
+	end)
 	local slide = derive(function(): number
-		local out = going()
-		if out then return Shared.TITLE_SLIDE * Motion.Accelerate(out) end
-		return ScreenMotion.Title(spec.IsOpen(), spec.Now() - comingAt(), 0)
+		return Motion.Lerp(ScreenMotion.Title(true, since(), 0), Shared.TITLE_SLIDE, Motion.Accelerate(gone()))
 	end)
 	local faded = derive(function(): number
-		local out = going()
-		if out then return out end
-		if not spec.IsOpen() then return 0 end
-		return 1 - ScreenMotion.Shown(true, spec.Now() - comingAt(), 0)
+		return 1 - ScreenMotion.Shown(true, since(), 0) * (1 - gone())
 	end)
 
 	-- Every screen's gold words, lettered as Heading.Info's are.
@@ -595,8 +613,9 @@ function TabBar.Build(spec: TSpec): { Instance }
 	table.insert(pieces, glider(spec, metrics, scales, shift))
 
 	if spec.Info then
+		local left = leftTab(spec)
 		for index in spec.Tabs do
-			table.insert(pieces, words(spec, index))
+			table.insert(pieces, words(spec, index, left))
 		end
 	end
 

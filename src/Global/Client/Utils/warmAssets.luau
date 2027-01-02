@@ -71,6 +71,19 @@ local FAMILIES = table.freeze({
 		Clips = GargoyleCore.CLIPS,
 		Sounds = { "Statue", "StoneWard", "Shatter", "Shard", "Awakening", "Plinth" },
 	},
+	Slime = { Effects = { "SlimeFx" }, Models = { "Slime" }, Sounds = { "SlimeBall", "BouncePad" } },
+	GiantSlime = { Effects = { "GiantSlimeFx" }, Models = { "Slime" }, Sounds = { "GiantSlime" } },
+	DragonFire = {
+		Effects = { "DragonFireFx" },
+		Models = {},
+		Sounds = { "FireBreath", "FireFloor", "FireTornado", "Wildfire" },
+	},
+	-- (its flame, its tornado and the floor's fires come with the class's own DragonFire)
+	DragonForm = {
+		Effects = { "DragonFormFx", "DragonFireFx" },
+		Models = { "Dragon" },
+		Sounds = { "DragonForm", "DragonFlame", "DragonBreath", "DragonLand", "DragonStep", "DragonWing" },
+	},
 	Bog = {
 		Effects = { "BogFx" },
 		Models = { "Bog" },
@@ -100,6 +113,13 @@ local KIND_FAMILIES = table.freeze({
 	Shatter = "Gargoyle",
 	Awakening = "Gargoyle",
 	StoneHeart = "Gargoyle",
+	SlimeBall = "Slime",
+	BouncePad = "Slime",
+	GiantSlime = "GiantSlime",
+	FireBreath = "DragonFire",
+	FireTornado = "DragonFire",
+	Wildfire = "DragonFire",
+	DragonForm = "DragonForm",
 	SpitterPod = "Bog",
 	BigBite = "Bog",
 	Overgrowth = "Bog",
@@ -123,15 +143,19 @@ local GUN_EXTRAS = table.freeze({
 	PoisonFlask = { Effects = { "FlaskFx" } },
 	SharkLauncher = { Models = { "SwimShark", "SwimSharkBlack" }, Effects = { "SharkFx" }, Sounds = { "Shark" } },
 	SkullStaff = { Models = { "FlamingSkull" }, Effects = { "SkullFx" } },
+	SlimeBlaster = { Models = { "SlimeBlobs" }, Effects = { "SlimeBlasterFx", "SlimeFx" } },
 	Spear = { Effects = { "SpearFx" } },
 	YoYo = { Effects = { "YoYoFx" } },
 	BoxingGloves = { Effects = { "BoxingGlovesFx" } },
 	FryingPan = { Effects = { "FryingPanFx" } },
+	DrumSticks = { Models = { "LitDrums" }, Effects = { "DrumFx" } },
 	Katana = { Effects = { "KatanaFx" } },
 	Vacuum = { Effects = { "VacuumFx" } },
 	LawnMower = { Effects = { "LawnMowerFx" } },
 	Jackhammer = { Effects = { "JackhammerFx" } },
 	Scythe = { Effects = { "ScytheFx" } },
+	DragonClaw = { Effects = { "DragonClawFx" } },
+	GiantHands = { Models = { "GiantHand", "GiantArm", "GiantArmClose" }, Effects = { "GiantHandsFx" } },
 } :: { [string]: TGunExtra })
 
 -- Sounds fetched ahead (hearOnce): this many asked for a frame (about 70 us each on a PC) and this many in flight,
@@ -199,6 +223,8 @@ local PLACES = table.freeze({
 			"UpgradeFx",
 			"LeaderboardFx",
 			"ToadRideFx",
+			-- (The Dragon's movements are any class's: their dust, embers and lick of fire.)
+			"DragonFireFx",
 		},
 		-- An event's own cues and models come with it (EVENTS). These come whatever event runs: the upgrade pod's, the
 		-- chests' (for sale and a boss's, which rise and sink as the hunt's chest does), a relic's reveal.
@@ -512,7 +538,7 @@ local PLACES = table.freeze({
 	-- The AFK world is the lobby's code.
 	Lobby = {
 		Sounds = { "Footsteps", "Equip", "Build", "Weapons", "Impacts", "Casings", "Debris" },
-		Effects = { "StepFx", "EnemyFx", "LeaderboardFx", "ToadRideFx" },
+		Effects = { "StepFx", "EnemyFx", "LeaderboardFx", "ToadRideFx", "DragonFireFx" },
 		-- The drop bays' pods (DropBayController): their doors, the launch's charge, hatch, fall and ride.
 		Picked = {
 			-- The blows, and the voices of the bodies the lobby has: the range's stand-ins (RangeCore) and the shows'
@@ -737,6 +763,7 @@ local TRICK_EXTRAS = table.freeze({
 	CrystalPull = { Sounds = "CrystalHeart", Effects = {}, Drawn = "HeartCrystals" },
 	Hatch = { Sounds = "EggSac", Effects = {}, Drawn = "Hatchling" },
 	WarCall = { Sounds = "WarHorn", Effects = { "WarHornFx" } },
+	Hoard = { Sounds = "DragonHoard", Effects = { "DragonFireFx" } },
 } :: { [string]: TTrickExtra })
 
 -- PreloadAsync alone does not ready a model: it skips SurfaceAppearance (every model of ours is textured by one), and
@@ -1431,11 +1458,13 @@ function warmAssets.Class(classId: number)
 		addFamily(FAMILIES[name], assets, drawn)
 	end
 
-	-- Its own parts and what its movement brings (the Stone Wings), which a cast lends to a body wearing none.
+	-- Its own parts, what they are heard with (the Slime Hat) and what its movement brings (the Stone Wings), which a cast
+	-- lends to a body wearing none.
 	for _, lookName in class.Looks or {} do
 		local look = EquipmentCore.LookByName[lookName]
 		if not look then continue end
 		addEquipment(look.ModelName, assets, drawn)
+		addOnce(folderAt({ "Sounds", "Cosmetics", look.ModelName }), assets)
 		local brings = if look.Cosmetic then look.Cosmetic.Brings else nil
 		local brought = if brings then EquipmentCore.LookByName[brings] else nil
 		if brought then addEquipment(brought.ModelName, assets, drawn) end
@@ -1467,8 +1496,9 @@ function warmAssets.Gun(gunId: number, look: number?)
 	end
 	local guns = folderAt({ "Models", "Guns", gun.Rarity })
 	if guns and extra and extra.Models then
+		local golds = if look and GunsCore.Look(gun, look).IsGold then folderAt({ "Models", "GoldGuns" }) else nil
 		for _, name in extra.Models do
-			addDrawn(guns:FindFirstChild(name), assets, drawn)
+			addDrawn((if golds then golds:FindFirstChild(name) else nil) or guns:FindFirstChild(name), assets, drawn)
 		end
 	end
 

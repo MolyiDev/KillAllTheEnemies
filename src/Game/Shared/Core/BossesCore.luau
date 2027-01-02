@@ -2,6 +2,7 @@
 -- intro's clock and camera, so the server times and the client draws the same things.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
+local giantScenes = require(ReplicatedStorage.Shared.Utils.giantScenes)
 local TData = require(ReplicatedStorage.Types.TData)
 
 local BossesCore = {}
@@ -1405,10 +1406,21 @@ function BossesCore.TurnShare(animationSet: string, angle: number, seconds: numb
 	return yaw[i + 1] + (yaw[i + 2] - yaw[i + 1]) * (at - i)
 end
 
+-- The scene a giant comes in, nil for an intro with shots of its own.
+function BossesCore.SceneOf(intro: TData.TEnemyBossIntro): giantScenes.TScene?
+	return if intro.Scene then giantScenes.Rise[intro.Scene] else nil
+end
+
 -- The intro's clock after `seconds` of real time: (the cutscene's clock, the clip's time, the clip's speed now). The
 -- clip runs at full speed, slows for a roar (TEnemyBossIntro.Roar) and ramps back, and stops at its end (speed 0, the
 -- cue to hand over to the idle) while the clock runs on to End.
 function BossesCore.IntroClock(intro: TData.TEnemyBossIntro, seconds: number): (number, number, number)
+	local scene = BossesCore.SceneOf(intro)
+	if scene then
+		local clock, pace = giantScenes.Clock(scene, seconds)
+		if clock <= intro.Length then return clock, clock, pace end
+		return clock, intro.Length, 0
+	end
 	-- Held on its first frame for Still: the clock runs up to 0 meanwhile.
 	local still = intro.Still or 0
 	if seconds < still then return seconds - still, 0, 0 end
@@ -1440,6 +1452,8 @@ end
 
 -- The intro's length in real seconds: until its clock reaches End.
 function BossesCore.IntroSeconds(intro: TData.TEnemyBossIntro): number
+	local scene = BossesCore.SceneOf(intro)
+	if scene then return giantScenes.RealAt(scene, scene.Seconds) end
 	local still = intro.Still or 0
 	if not intro.Roar then return intro.End + still end
 	local slow, ramp, speed = BossesCore.ROAR_SLOW, BossesCore.ROAR_RAMP, BossesCore.ROAR_SPEED

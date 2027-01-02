@@ -215,8 +215,9 @@ type TCycle = { Prev: () -> (), Next: () -> () }
 local cycleStack: { TCycle } = {}
 local buttonStacks: { [Enum.KeyCode]: { () -> () } } = {}
 local menuCount = 0
--- Bumped on every rumble, so the stop of an earlier, shorter one does not cut a newer one short.
-local rumbleToken = 0
+-- The buzz last asked for, and what the motor was last told: a word to it or about it goes through the phone's own system and
+-- costs milliseconds, so it is asked once whether it can (nil: not yet) and told once a frame, and only what is new.
+local buzz = { Amplitude = 0, Seconds = 0, Until = 0, IsNew = false, Told = 0, CanBuzz = nil :: boolean? }
 
 -- The key pictures worn on the screens that are up: each is put back on its button (rebuilt by a page or a tier) and
 -- shown or hidden with the pad by one poll, a few times a second, only while any is up.
@@ -282,18 +283,32 @@ function GamepadController.HeldDirection(): number
 	return 0
 end
 
--- A buzz on the pad (a phone's motor too), `amplitude` 0 to 1 for `seconds`. Feedback, not play: real time.
+-- A buzz on the pad (a phone's motor too), `amplitude` 0 to 1 for `seconds`. Feedback, not play: real time. The newest one
+-- asked for is the one felt.
 function GamepadController.Rumble(amplitude: number, seconds: number)
-	local input = Enum.UserInputType.Gamepad1
-	local motor = Enum.VibrationMotor.Small
-	if not HapticService:IsVibrationSupported(input) or not HapticService:IsMotorSupported(input, motor) then return end
-	HapticService:SetMotor(input, motor, math.clamp(amplitude, 0, 1))
-	rumbleToken += 1
-	local token = rumbleToken
-	task.delay(seconds, function()
-		if token ~= rumbleToken then return end
-		HapticService:SetMotor(input, motor, 0)
-	end)
+	buzz.Amplitude, buzz.Seconds, buzz.IsNew = math.clamp(amplitude, 0, 1), seconds, true
+end
+
+-- The motor told what it is to do as the frame ends.
+local function stepBuzz()
+	local now = os.clock()
+	if buzz.IsNew then
+		-- Counted from here: a tick shorter than a slow frame would be over before the motor heard of it.
+		buzz.IsNew = false
+		buzz.Until = now + buzz.Seconds
+	end
+	local wanted = if now < buzz.Until then buzz.Amplitude else 0
+	if wanted == buzz.Told then return end
+	local input, motor = Enum.UserInputType.Gamepad1, Enum.VibrationMotor.Small
+	if buzz.CanBuzz == nil then
+		buzz.CanBuzz = HapticService:IsVibrationSupported(input) and HapticService:IsMotorSupported(input, motor)
+	end
+	buzz.Told = wanted
+	if buzz.CanBuzz then HapticService:SetMotor(input, motor, wanted) end
+end
+
+local function forgetBuzz()
+	buzz.CanBuzz = nil
 end
 
 -- The engine only takes a selection that is drawn: in the player's gui, selectable, laid out, every GuiObject over it
@@ -1252,7 +1267,10 @@ GamepadController.OnStart = function()
 	-- Picking up the pad puts the selection back where it is wanted; putting it down takes it away.
 	padInUse.OnChanged:Connect(applyFocus)
 	padInUse.OnChanged:Connect(placeStickers)
+	UserInputService.GamepadConnected:Connect(forgetBuzz)
+	UserInputService.GamepadDisconnected:Connect(forgetBuzz)
 	RunService.Heartbeat:Connect(frameLabel("GamepadController1", function()
+		stepBuzz()
 		if #stickers == 0 then return end
 		local now = os.clock()
 		if now < stickerPollAt then return end

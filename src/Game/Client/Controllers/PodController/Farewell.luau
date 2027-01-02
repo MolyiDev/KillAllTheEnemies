@@ -2,6 +2,7 @@
 -- whoever goes while the others play on (SeeOff). Each is a stage of its own (bravoHome's Stage) stepped to the scene's
 -- clock, its pods and bodies made a few a frame before its first; the players in it are Riders' copies, acted. A plain
 -- module: PodController keeps the show, steps it, and lets it end.
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
@@ -11,7 +12,7 @@ local Home = require(script.Parent.Parent.Parent.Utils.bravoHome.Home)
 local Pods = require(script.Parent.Parent.Parent.Utils.bravoHome.Pods)
 local SeeOff = require(script.Parent.Parent.Parent.Utils.bravoHome.SeeOff)
 local Stage = require(script.Parent.Parent.Parent.Utils.bravoHome.Stage)
-local bravoFace = require(script.Parent.Parent.Parent.Utils.bravoFace)
+local bravoFace = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.bravoFace)
 local bravoSquad = require(script.Parent.Parent.Parent.Utils.bravoSquad)
 local dropPodShow = require(script.Parent.Parent.Parent.Utils.dropPodShow)
 local dropPodRig = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.dropPodRig)

@@ -44,11 +44,13 @@ local viewPunch = require(script.Parent.Parent.Utils.viewPunch)
 local wornEquipment = require(script.Parent.Parent.Utils.wornEquipment)
 local EnemyImpacts = require(script.Parent.Parent.Utils.enemyImpacts)
 local floorMap = require(script.Parent.Parent.Utils.floorMap)
+local DrumCore = require(ReplicatedStorage.GlobalShared.Core.DrumCore)
 local CharacterCore = require(ReplicatedStorage.GlobalShared.Core.CharacterCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local AreaAimCore = require(ReplicatedStorage.GlobalShared.Core.AreaAimCore)
 local BoulderCore = require(ReplicatedStorage.GlobalShared.Core.BoulderCore)
 local EyeBookCore = require(ReplicatedStorage.GlobalShared.Core.EyeBookCore)
+local GiantHandsCore = require(ReplicatedStorage.GlobalShared.Core.GiantHandsCore)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
@@ -243,6 +245,9 @@ local SHAKE_ROUGHNESS = 4 * Tune.SHAKE_SECONDS / Tune.SHAKE_SWINGS
 local STREAM_SHAKE_ROUGHNESS = 4 * Tune.STREAM_SHAKE_SECONDS / Tune.STREAM_SHAKE_SWINGS
 local BLAST_SHAKE_ROUGHNESS = 4 * Tune.BLAST_SHAKE_SECONDS / Tune.BLAST_SHAKE_SWINGS
 
+-- Who has the local body's own gun put by (SetMounted), by name.
+local mountedBy: { [string]: true } = {}
+
 type TPendingSound = { At: number, Node: string, Position: Vector3, IsOwn: boolean }
 
 local WeaponController = {}
@@ -275,7 +280,7 @@ WeaponController.Focus = 0
 
 -- The local body mans a mounted gun (the Crystal Siege's turrets, EventsController.Siege): its own gun neither fires
 -- nor turns the body, which its mount holds; the trigger is the mount's (IsTriggerHeld, or AutoTarget under the fire
--- lock).
+-- lock). Written by SetMounted alone.
 WeaponController.IsMounted = false
 
 -- The place's rules on the trigger, which only the match has (WeaponRunController sets them): whether a shot may be
@@ -291,6 +296,9 @@ WeaponController.OnFlash = function(_character: Model, _muzzle: Attachment) end
 -- What a shot stops on: nil for sightCast's default, Workspace.Arena. The lobby has no arena, so its range names its
 -- own hall (RangeController); the server casts against the same.
 WeaponController.SightParams = nil :: RaycastParams?
+-- How far this client's count of its shots runs ahead of the server's, for a spell whose shots differ by it
+-- (GiantHandsController: one the server refused was never counted there).
+WeaponController.SpellDrift = 0
 -- Each spell's shot, own or another's, by TGun.Spell: the gun, its holder, where it was aimed and its count since the
 -- gun was handed over (the server's, which picks EyeBookCore's hole and SpatulaCore's flip), and whether it was a timed
 -- press (the Boulder's, BoulderCore.Judge: this client's word for its own, the server's for another's).
@@ -314,12 +322,31 @@ WeaponController.OnPress = nil :: ((verdict: BoulderCore.TVerdict) -> ())?
 -- A spell whose next shot waits for its last one (the Harpoon Gun's, out until it is reeled home): whether the local
 -- player's may fire now. A spell with none fires on its gun's FireInterval alone.
 WeaponController.SpellReady = {} :: { [TData.TGunSpell]: (gun: TData.TGun) -> boolean }
+-- Where the local player's next shot of a spell that picks its own body goes (the Slime Blaster's: the one it is feeding),
+-- from the head at `head` with the crosshair at `aim`, on the body `aimed` (nil: none); nil for the aim itself.
+WeaponController.SpellAims = {} :: {
+	[TData.TGunSpell]: (gun: TData.TGun, head: Vector3, aim: Vector3, aimed: unknown) -> Vector3?,
+}
 -- Whether the local player's next shot of a special melee weapon asks for its big move (SpecialMeleeController: the blade is
 -- full of souls). Said with the shot; the server's rule grants it.
 WeaponController.SpecialAsks = nil :: ((gun: TData.TGun) -> boolean)?
 -- Each shot of a gun whose hold poses itself and fires (Hold "Staff": StaffController), own or another's: the gun,
 -- its holder and the shot's count, for its motion.
-WeaponController.ShotKicks = {} :: { [TData.TGunHold]: (gun: TData.TGun, shooter: Model, count: number) -> () }
+WeaponController.ShotKicks = {} :: {
+	[TData.TGunHold]: (gun: TData.TGun, shooter: Model, count: number, target: Vector3) -> (),
+}
+-- A weapon in each hand (Hold "Pair": PairController): the muzzle shot number `count` of `character`'s leaves, and where the local
+-- player's goes, aimed from `head` at `point`, with the body next nearest to the aim and whether a boss is under it.
+WeaponController.PairMuzzle = nil :: ((character: Model, count: number) -> Attachment?)?
+WeaponController.PairAim = nil :: ((
+	character: Model,
+	gun: TData.TGun,
+	count: number,
+	head: Vector3,
+	point: Vector3,
+	second: Vector3?,
+	isOnBoss: boolean
+) -> Vector3)?
 -- The aim magnets live now (TEnemy.IsAimMagnet) by enemy data id, each with what its shots are drawn round (whether a
 -- point is inside it): its event sets one while the server takes blows on it (EventsController.Crusher: its button
 -- while armed).
@@ -478,6 +505,13 @@ function WeaponController.IsTriggerHeld(): boolean
 	return (isTriggerDown or WeaponController.IsTouchTriggerDown) and not CameraController.IsPointing
 end
 
+-- `by` (a turret, a pod's seat, a dragon) puts the local body's own gun by, or is done with it: it is theirs again once
+-- nobody has it put by. One that ended under another's (a dragon taking its seat in a pod) gave back a live gun.
+function WeaponController.SetMounted(by: string, isMounted: boolean)
+	mountedBy[by] = if isMounted then true else nil
+	WeaponController.IsMounted = next(mountedBy) ~= nil
+end
+
 -- The ray through the crosshair (a free cursor's point, or the screen's centre): where it starts and its unit
 -- direction, from the view before shake and recoil (CameraController.AimCFrame), as the gun's own aim is.
 function WeaponController.PointerRay(): (Vector3, Vector3)
@@ -567,6 +601,26 @@ end
 local function isBossBody(body: number): boolean
 	local enemyData = EnemyWorld:get(bodyEntities[body] :: any, Components.Data)
 	return enemyData ~= nil and enemyData.Boss ~= nil
+end
+
+-- What the aim is on, for a giant's hand (GiantHandsCore.AimAt): nil with nothing under it. By its entity: the bodies are
+-- gathered anew for a shot that bursts (areaPoint), and aimBody is then another's place.
+local handsAimed: GiantHandsCore.TAimed = { IsKept = false, Mass = {}, Pool = nil }
+local function aimedForHands(): GiantHandsCore.TAimed?
+	local entity = heldEntity :: any
+	if entity == nil or not EnemyWorld:contains(entity) then return nil end
+	local enemyData = EnemyWorld:get(entity, Components.Data)
+	local boss = if enemyData then enemyData.Boss else nil
+	local isCrystal = WeaponController.IsOnEnemy and EnemyWorld:has(entity, Tags.Scenery)
+	local feet = if boss and enemyData.IsFixed then EnemyWorld:get(entity, Components.CFrame) else nil
+	handsAimed.IsKept = boss ~= nil or isCrystal
+	handsAimed.Pool = if feet then feet.Position else nil
+	local mass = handsAimed.Mass
+	table.clear(mass)
+	for index = 1, bodies.Count do
+		if bodyEntities[index] == entity then mass[#mass + 1] = index end
+	end
+	return handsAimed
 end
 
 -- Where a ray stops: in one of the gathered bodies (its index, 0 for none), on the arena (with what it hit), or at its
@@ -767,6 +821,18 @@ local function findSighted(origin: Vector3): (Vector3?, unknown)
 	end
 
 	return nil, nil
+end
+
+-- The chest of the assist's best body in sight of `origin` that is not the one aimed at: a pair's other hand's.
+local function findSecond(origin: Vector3): Vector3?
+	for index = 1, assistCount do
+		if assistEntities[index] == heldEntity then continue end
+		local point = assistPoints[index]
+		local offset = point - origin
+		local wall, distance = sightCast(origin, offset, WeaponController.SightParams)
+		if not wall or distance >= offset.Magnitude - Tune.ASSIST_SIGHT_SLACK then return point end
+	end
+	return nil
 end
 
 -- Whether the live aim magnet (gathered by addPieced) takes the aim: within `range` of `head`, and the crosshair at
@@ -985,6 +1051,13 @@ local function getMuzzle(tool: Tool): Attachment?
 	return if muzzle and muzzle:IsA("Attachment") then muzzle else nil
 end
 
+-- The bag shot number `count` of `gun` is heard from: a pair's guns have one each.
+local function shotSound(gun: TData.TGun, count: number): string?
+	local node = gun.Sound
+	if not node or gun.Hold ~= "Pair" then return node end
+	return `{node}{if count % 2 == 1 then "Right" else "Left"}`
+end
+
 local function playPooled(
 	cache: { [string]: { SoundsCore.TSoundPool } },
 	node: string?,
@@ -1070,9 +1143,9 @@ function WeaponController.ShowShot(
 )
 	local from = muzzle.WorldPosition
 	if isAlly then
-		playSound(gun.Sound, from, false)
+		playSound(shotSound(gun, 1), from, false)
 	else
-		playPooled(sceneSoundPools, gun.Sound, from)
+		playPooled(sceneSoundPools, shotSound(gun, 1), from)
 	end
 	muzzleFlash(gun, muzzle, false)
 	if freezeFx.IsFreeze(gun) and freezeFx.Shot(nil, muzzle, from, to, nil, nil, bossHit ~= nil, false) then return end
@@ -1165,7 +1238,7 @@ local function drawShot(
 )
 	local isOwn = shooter == selfCharacter
 	debug.profilebegin("Weapon.sound")
-	playSound(gun.Sound, from, isOwn)
+	playSound(shotSound(gun, seed), from, isOwn)
 	debug.profileend()
 	if gun.CycleSound then
 		pendingSounds[#pendingSounds + 1] = {
@@ -1363,6 +1436,12 @@ function WeaponController.PunchView(degrees: number)
 	punchView(degrees - Tune.SHOT_FOV_BASE, false, os.clock())
 end
 
+-- The muzzle of the hand shot number `count` of a pair leaves; nil for any other gun.
+local function pairMuzzle(gun: TData.TGun, character: Model, count: number): Attachment?
+	local find = WeaponController.PairMuzzle
+	return if find and gun.Hold == "Pair" then find(character, count) else nil
+end
+
 local function shoot(held: TData.TGun, character: Model, tool: Tool, head: Vector3, target: Vector3, isTimed: boolean)
 	-- As the server deals it: the record with this player's worn pieces laid on (PassivesCore.Shape).
 	local gun = wornEquipment.Shape(held, LocalPlayer)
@@ -1371,9 +1450,11 @@ local function shoot(held: TData.TGun, character: Model, tool: Tool, head: Vecto
 	-- A Boulder's flag is a timed press's word, the aim's focus meaning nothing to it.
 	local asks = WeaponController.SpecialAsks
 	if held.Spell == "Special" then isTimed = asks ~= nil and asks(gun) end
+	-- The Drum Sticks' says this is the skull: the server's count may be behind (DrumCore.Settle).
+	if held.Spell == "Drum" then isTimed = DrumCore.Waits(shotCount + 1, gun) > 1 end
 	ClientNetworkWeapons.Fire.Fire(
 		target,
-		if held.Spell == "Boulder" or held.Spell == "Special" then isTimed else isFocused
+		if held.Spell == "Boulder" or held.Spell == "Special" or held.Spell == "Drum" then isTimed else isFocused
 	)
 	shotCount = (shotCount + 1) % 65536
 	WeaponController.FiredAt = now
@@ -1405,7 +1486,7 @@ local function shoot(held: TData.TGun, character: Model, tool: Tool, head: Vecto
 			return
 		end
 	else
-		local muzzle = ViewmodelController.GetMuzzle() or getMuzzle(tool)
+		local muzzle = pairMuzzle(gun, character, shotCount) or ViewmodelController.GetMuzzle() or getMuzzle(tool)
 		local from = if muzzle then muzzle.WorldPosition else head
 		debug.profilebegin("Weapon.drawShot")
 		drawShot(gun, character, from, head, target, shotCount, isClose, isFocused, muzzle)
@@ -1439,7 +1520,7 @@ local function shoot(held: TData.TGun, character: Model, tool: Tool, head: Vecto
 	gunAction.Kick(tool)
 	gunSpin.Kick(tool)
 	local kick = WeaponController.ShotKicks[gun.Hold]
-	if kick then kick(gun, character, shotCount) end
+	if kick then kick(gun, character, shotCount, target) end
 end
 
 -- One lag a frame toward nothing, on its critically damped spring at `rate` (stepFocus's exact step).
@@ -1682,6 +1763,11 @@ local function stepFocus(isArmed: boolean, tool: Tool?, dt: number)
 	ViewmodelController.Focus = focus
 end
 
+-- A pair's wind up: when its trigger was last down with a shot to come, and when its first round may leave.
+local windFrom, windAt = -math.huge, 0
+-- Barrels let go of for less than this are still turning.
+local WIND_KEEP = 0.35
+
 local function step(dt: number)
 	local now = os.clock()
 	debug.profilebegin("Weapon.effects")
@@ -1774,6 +1860,14 @@ local function step(dt: number)
 	local charge = (gun :: TData.TGun).Charge
 	local mayFire = WeaponController.CanFire() and not WeaponController.IsMounted and not CameraController.IsPointing
 	local canShoot = isFiring and isReady and mayFire
+	-- Barrels that stood still are wound up before the first round (TGunPair.WindUp).
+	local pair = (gun :: TData.TGun).Pair
+	local windUp = if pair then pair.WindUp else nil
+	if windUp and canShoot then
+		if now - windFrom > WIND_KEEP and now - WeaponController.FiredAt > WIND_KEEP then windAt = now + windUp end
+		windFrom = now
+		canShoot = now >= windAt
+	end
 	if charge then
 		if not canShoot then
 			cancelCharge()
@@ -1803,6 +1897,9 @@ local function step(dt: number)
 		chargeStartedAt = nil
 		chargeOwner = nil
 		local interval = (gun :: TData.TGun).FireInterval / (1 + WeaponController.GetFireRateBonus())
+		if (gun :: TData.TGun).Spell == "Drum" then
+			interval *= DrumCore.Waits(shotCount + 1, wornEquipment.Shape(gun :: TData.TGun, LocalPlayer))
+		end
 		nextShotAt = now + interval
 		press.ShotAt, press.Interval, press.IsSpent, press.IsCracked, press.ThrowAt = now, interval, false, false, 0
 		-- A spell goes where it was aimed (or past a body already taken): no bullet to line up through the crowd.
@@ -1812,7 +1909,8 @@ local function step(dt: number)
 		-- passives grow it.
 		local shaped = wornEquipment.Shape(gun :: TData.TGun, LocalPlayer)
 		local splash = shaped.SplashRadius
-		local bursts = splash ~= nil and shaped.Spell ~= "Beat" and shaped.Spell ~= "Eye"
+		local ownAim = if shaped.Spell then WeaponController.SpellAims[shaped.Spell] else nil
+		local bursts = splash ~= nil and shaped.Spell ~= "Beat" and shaped.Spell ~= "Eye" and not ownAim
 		-- Into an aim magnet a shot goes whole: lined up or sent where its burst does most, it went into the crowd.
 		local isMagnet = magnet.IsAimed
 		debug.profilebegin("Weapon.pickPoint")
@@ -1822,10 +1920,16 @@ local function step(dt: number)
 				aimPoint,
 				splash :: number,
 				shaped.Range,
-				-- A shark comes up on its spot from under the floor, a toad comes down on it from above: nothing in
-				-- its way stops either.
-				shaped.Lob == nil and shaped.Spell ~= "Shark" and shaped.Spell ~= "Frog",
+				-- A shark and a giant's hand come up on their spot from under the floor, a toad comes down on it from
+				-- above: nothing in their way stops them.
+				shaped.Lob == nil and shaped.Spell ~= "Shark" and shaped.Spell ~= "Frog" and shaped.Spell ~= "Hands",
 				if shaped.Lob then shaped else nil
+			)
+			elseif ownAim and not isMagnet then ownAim(
+				shaped,
+				head,
+				WeaponController.AimOnBody or aimPoint,
+				if WeaponController.IsOnEnemy then heldEntity else nil
 			)
 			else nil
 		local shotPoint = if area
@@ -1836,6 +1940,23 @@ local function step(dt: number)
 			elseif (gun :: TData.TGun).Lob then swept
 			elseif isSweeping() then swept
 			else lineUp(gun :: TData.TGun, head, aimPoint)
+		-- A giant's hand is never sent where it would leave a body standing at its holder's feet before them.
+		if shaped.Spell == "Hands" and not isMagnet then
+			local count = shotCount + 1 - WeaponController.SpellDrift
+			shotPoint = GiantHandsCore.AimAt(shaped, count, head, aimPoint, shotPoint, bodies, aimedForHands())
+		end
+		local pairAim = WeaponController.PairAim
+		if pairAim and shaped.Pair and not isMagnet then
+			shotPoint = pairAim(
+				character :: Model,
+				shaped,
+				shotCount + 1,
+				head,
+				shotPoint,
+				if shaped.Pair.IsSplit then findSecond(head) else nil,
+				aimBody > 0 and isBossBody(aimBody)
+			)
+		end
 		debug.profileend()
 		debug.profilebegin("Weapon.shoot")
 		shoot(gun :: TData.TGun, character :: Model, tool :: Tool, head, shotPoint, isTimed)
@@ -1898,7 +2019,7 @@ ServerNetworkWeapons.Shot.On(function(characterId: number, target: Vector3, seed
 		end
 		return
 	end
-	local muzzle = if tool then getMuzzle(tool) else nil
+	local muzzle = if gun and model and tool then pairMuzzle(gun, model, seed) or getMuzzle(tool) else nil
 	local root = if entity then World:get(entity, Components.HumanoidRootPart) else nil
 	if not gun or not muzzle or not root or model == LocalPlayer.Character then return end
 
@@ -1910,7 +2031,7 @@ ServerNetworkWeapons.Shot.On(function(characterId: number, target: Vector3, seed
 	gunAction.Kick(tool :: Tool)
 	gunSpin.Kick(tool :: Tool)
 	local kick = WeaponController.ShotKicks[gun.Hold]
-	if kick then kick(gun, model :: Model, seed) end
+	if kick then kick(gun, model :: Model, seed, target) end
 end)
 
 -- A bolt's jumps: the body it stopped in, then each it jumps to (the server's order and beats). The arcs stop at the

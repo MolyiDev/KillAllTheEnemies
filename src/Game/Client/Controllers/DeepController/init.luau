@@ -19,7 +19,9 @@ local getPlayerFromCharacterEntity =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getPlayerFromCharacterEntity)
 local bodyFit = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.bodyFit)
 local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
+local creatureFx = require(script.Parent.Parent.Utils.creatureFx)
 local escapeWords = require(script.Parent.Parent.Utils.escapeWords)
+local giantEnding = require(script.Parent.Parent.Utils.giantEnding)
 local reviveFx = require(script.Parent.Parent.Utils.reviveFx)
 local Body = require(script.Body)
 local Show = require(script.Show)
@@ -200,7 +202,7 @@ local function stepBody(dt: number)
 	if not read then return end
 	local passed = TimeCore.GetDeltaTime(dt)
 	clock += passed
-	Tide.Step(dt)
+	Tide.Step(dt, giantEnding.IsPlaying())
 	if not body or body.Anchored or passed <= 0 then
 		if body and body.Anchored then thrown = nil end
 		return
@@ -285,7 +287,8 @@ DeepController.OnStart = function()
 		if next(piles) ~= nil then stepPiles() end
 		local phase, seconds, number = Tide.Phase()
 		if phase ~= coreTide.EPhases.Gone then Show.Tide(phase, seconds, number) end
-		Show.Step(TimeCore.GetDeltaTime(dt), TimeCore.TimeScale)
+		-- The scene of a giant's death holds the match, and his lava falls back in it.
+		Show.Step(if giantEnding.IsPlaying() then dt else TimeCore.GetDeltaTime(dt), creatureFx.Pace())
 	end))
 end
 

@@ -8,7 +8,7 @@ ARMS = os.environ.get("ARM_EDITOR_DATA") or f"{ROOT}/Assets/models/Guns/preview/
 GUNS = f"{ROOT}/Assets/models/Guns"
 WEAPONS = f"{ROOT}/src/Global/Data/Weapons"
 REMADE = ["Scar", "M16", "Ak47", "Ump45", "Spas12", "DoubleBarrel", "Dragunov", "Uzi", "Revolver",
-          "Glock19", "M249", "M107", "AutoShotgun", "GrenadeLauncher", "RocketLauncher", "StarterSmg", "FreezeRay", "HandCrossbow", "LaserCannon", "FrogLauncher", "SharkLauncher", "FlareGun", "HarpoonGun", "MultiPistol"]
+          "Glock19", "M249", "M107", "AutoShotgun", "GrenadeLauncher", "RocketLauncher", "StarterSmg", "FreezeRay", "HandCrossbow", "LaserCannon", "FrogLauncher", "SharkLauncher", "FlareGun", "HarpoonGun"]
 # A remade gun's folder is in the first of these that has its hold.py
 MADE_IN = ("GunRemakes", "GunSources")
 # The other guns' holds that wait for the game, and the models of those whose sights do
@@ -72,7 +72,8 @@ def weapons():
     made = {"__file__": WAITING}
     exec(open(WAITING).read(), made)
     for name, hold in made["HOLDS"].items():
-        if by_name[name]["remade"]: continue
+        # A weapon since taken out of the game (the Multi Pistol) keeps its hold in the file.
+        if name not in by_name or by_name[name]["remade"]: continue
         model, bake = made["MODELS"].get(name, (by_name[name]["model"], None))
         by_name[name]["remade"] = dict(folder=None, hold=hold, model=os.path.realpath(model), bake=bake, tried=None)
     return found

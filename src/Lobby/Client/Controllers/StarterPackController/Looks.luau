@@ -234,7 +234,7 @@ local Looks: { [string]: Types.TBadgeLook } = {
 		Twinkles = { Vector2.new(-0.39, -0.24), Vector2.new(0.17, 0.25), Vector2.new(-0.1, 0.32) },
 	},
 	SharkLauncher = {
-		Image = "rbxassetid://102124056810280",
+		Image = "rbxassetid://75334345887685",
 		Pieces = BundlePieces.SharkLauncher,
 		Title = "SHARK LAUNCHER",
 		Sounds = "UI.Bundles.Shark",
@@ -259,7 +259,7 @@ local Looks: { [string]: Types.TBadgeLook } = {
 		Twinkles = { Vector2.new(0.33, -0.17), Vector2.new(0, 0.24), Vector2.new(-0.42, 0.18) },
 	},
 	ArsenalBundle = {
-		Image = "rbxassetid://98356695497996",
+		Image = "rbxassetid://82623795432790",
 		Pieces = BundlePieces.ArsenalBundle,
 		Title = "ARSENAL BUNDLE",
 		Sounds = "UI.Bundles.Arsenal",

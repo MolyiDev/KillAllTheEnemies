@@ -4,6 +4,10 @@
 -- took him, so a console's giant, a skipped entrance and a run that stops under him all end where they should.
 --
 -- Everybody is on a platform by the time the match is let go. Nobody burns from his last hit on.
+--
+-- Where his death is a scene (StoryScenesCore.GiantFall) it falls back inside it, on real time as in his entrance, so that its front
+-- leaves the pool as he comes down; the platforms he comes down on go under with him, and whoever is left over the ground's own lava is stood on
+-- dry floor before anybody has their view again. His kill comes after it.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
@@ -15,11 +19,14 @@ local RoundService = require(script.Parent.Parent.RoundService)
 local ArenaCore = require(ReplicatedStorage.Shared.Core.ArenaCore)
 local DeepCore = require(ReplicatedStorage.Shared.Core.DeepCore)
 local RoundCore = require(ReplicatedStorage.Shared.Core.RoundCore)
+local StoryScenesCore = require(ReplicatedStorage.Shared.Core.StoryScenesCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
+local EnemyWorld = require(ReplicatedStorage.GlobalShared.ECS.Worlds.EnemyWorld)
 local coreTide = require(ReplicatedStorage.Shared.Utils.coreTide)
+local giantScenes = require(ReplicatedStorage.Shared.Utils.giantScenes)
 local getCharacterEntityFromPlayer =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterEntityFromPlayer)
 local getPlayerFromCharacterEntity =
@@ -68,6 +75,8 @@ local Tune = table.freeze({
 	-- Whoever is on a platform over lava that stays is sent off it this long before it goes, and their flight.
 	CLEARS = 1,
 	CLEAR_SECONDS = 0.9,
+	-- As a scene of his death ends, whoever is on one that goes within this is stood on dry floor under the black.
+	GOES_SOON = 2.5,
 	-- Feet this far under a platform's top are in it.
 	BURIED = 0.3,
 	-- What is set down keeps this far in from a platform's edge.
@@ -86,6 +95,10 @@ export type TLent = {
 	Stage: () -> number,
 	-- Those of `roots` over lava that stays are thrown to dry floor, down in `seconds`.
 	ThrowDry: (roots: { [BasePart]: Player }, seconds: number) -> (),
+	-- The same, stood there at once.
+	StandDry: (roots: { [BasePart]: Player }) -> (),
+	-- The Core's flood runs back.
+	EndFlood: () -> (),
 	-- The floor nearest `feet` that is dry with no tide on.
 	DryAt: (feet: Vector3) -> Vector3?,
 	-- The ground's great plates: let through with nil, up again as far as the front of the fall has run.
@@ -131,6 +144,10 @@ local stonesAt = math.huge
 -- What a level of The Core's flood took: it stays down as the flood runs back.
 local drowned: { [coreTide.TSlab]: true } = {}
 local lookLeft = 0
+-- His death plays as a scene now, the match held under it; it has, this time; and by their numbers the platforms he comes down on, with the
+-- second of the fall each goes under at.
+local isScene, hadScene = false, false
+local crushed: { [number]: number } = {}
 -- Every place to stand on the platforms of `course`, those well in on one first asked for.
 local places: { TPlace } = {}
 -- Where each downed player was last seen to have fallen and when (this tide's seconds are not kept by a phase: TimeCore's), and
@@ -164,7 +181,9 @@ end
 -- Seconds until platform `slab` is no floor any more: 0 for one that is under, math.huge for one that stays.
 local function leftOf(slab: coreTide.TSlab): number
 	local left = math.huge
-	if phase == EPhases.Fall then left = math.max(coreTide.GoesAt(slab, boss) - since, 0) end
+	if phase == EPhases.Fall then
+		left = math.max(math.min(coreTide.GoesAt(slab, boss), crushed[slab.Number] or math.huge) - since, 0)
+	end
 	local level = if slab.Level then lent.LevelAt(slab.Level) else nil
 	if level then left = math.min(left, math.max(level - lent.Clock(), 0)) end
 	if level and left <= 0 then drowned[slab] = true end
@@ -267,6 +286,7 @@ local function placeFor(at: Vector3, taken: { Vector3 }, isLasting: boolean?): V
 	for _, place in places do
 		local slab = place.Slab
 		if isLasting and (slab.Sinks or slab.Level) then continue end
+		if crushed[slab.Number] then continue end
 		if leftOf(slab) <= Shared.SINKS_UNDER then continue end
 		local far = (place.At - at).Magnitude
 		if far < fullFar then
@@ -714,6 +734,8 @@ local function ready(number: number): boolean
 	holdSinks = 0
 	table.clear(cleared)
 	table.clear(drowned)
+	table.clear(crushed)
+	isScene, hadScene = false, false
 	return true
 end
 
@@ -734,6 +756,7 @@ function Tide.Drop(isFallen: boolean?)
 	restand()
 	lent.MovePlates(math.huge)
 	settleDowned()
+	table.clear(crushed)
 	if isFallen and fallen ~= boss then
 		fallen = boss
 		Tide.StandStones()
@@ -746,6 +769,7 @@ end
 
 -- The ground goes: nothing of any tide on it is left.
 function Tide.Clear()
+	isScene, hadScene = false, false
 	Tide.Drop()
 	dropStones()
 	fallen = 0
@@ -785,6 +809,64 @@ local function fall(isKilled: boolean)
 	go(EPhases.Fall, if isKilled then 0 else Shared.FALLS_AT[boss] or 0)
 end
 
+-- His death plays as scene `sceneId` from now: it falls back in it. Before any client begins it, whoever stands where he comes down is
+-- stood elsewhere.
+local function beginScene(death: giantScenes.TScene)
+	local falls = Shared.FALLS_AT[boss] or 0
+	isScene, hadScene = true, true
+	stonesAt = coreTide.StonesAt(course, boss)
+	RoundService.CapPour(0)
+	for index, number in if death.Under then death.Under[RoundService.MapName] or {} else {} do
+		crushed[number] = falls + giantScenes.BREAKS[math.min(index, #giantScenes.BREAKS)]
+	end
+	-- Whoever is down lies on until his kill: off a platform that goes meanwhile.
+	for _, player in Players:GetPlayers() do
+		if CharacterService.FellAt(player) then moved[player] = true end
+	end
+	go(EPhases.Fall, falls - giantScenes.RealAt(death, death.Falls or 0))
+
+	local off: { BasePart } = {}
+	for _, root in CharactersQuery do
+		local slab = slabUnder(root.Position)
+		if slab and crushed[slab.Number] and not root.Anchored then table.insert(off, root) end
+	end
+	if #off == 0 then return end
+	local taken = takenNow()
+	for _, root in off do
+		local place = placeFor(root.Position, taken)
+		if not place then continue end
+		table.insert(taken, place)
+		standAt(root, place)
+	end
+end
+
+-- The second of the fall the match has it at once the scene is over: skipped before he came down, he is down.
+local function secondNow(): number
+	return if isScene then math.max(since, Shared.FALLS_AT[boss] or 0) else since
+end
+
+-- The scene is over, run out or skipped, and the match goes on: what is left of the fall runs in its time.
+local function endScene()
+	isScene = false
+	if phase == EPhases.Fall then
+		-- He never came down on them.
+		if since < (Shared.FALLS_AT[boss] or 0) then table.clear(crushed) end
+		since = math.max(since, Shared.FALLS_AT[boss] or 0)
+		restand()
+		-- Every client's own ran beside it: the same second for all, and for whoever came in under the scene.
+		tell(nil)
+	end
+	lent.EndFlood()
+	local left: { [BasePart]: Player } = {}
+	for entity, root in CharactersQuery do
+		local player = getPlayerFromCharacterEntity(entity)
+		local slab = if #standing > 0 then slabUnder(root.Position) else nil
+		local isOnStone = coreTide.SlabAt(stones, root.Position.X, root.Position.Z) ~= nil
+		if player and not isOnStone and not (slab and leftOf(slab) > Tune.GOES_SOON) then left[root] = player end
+	end
+	lent.StandDry(left)
+end
+
 -- The Core's flood runs back, and it with that.
 function Tide.Ebb()
 	local from = Shared.FALLS_AT[boss] or 0
@@ -796,8 +878,20 @@ BossIntroService.OnArriving:Connect(function(entity: any, enemyData: any)
 	if number and lent.Stage() > 0 then arrive(entity, number) end
 end)
 
+BossIntroService.OnScene:Connect(function(sceneId: number, instanceId: number)
+	local _, death = StoryScenesCore.GiantFall(sceneId)
+	local giant = body
+	if not death or phase == EPhases.Gone or giant == nil or not EnemyWorld:contains(giant) then return end
+	if EnemyWorld:get(giant, Components.InstanceId) == instanceId then beginScene(death) end
+end)
+
 EnemiesService.OnEnemyRemoving:Connect(function(entity: any, isKilled: boolean?)
 	if body == nil or entity ~= body then return end
+	-- It fell in his scene.
+	if hadScene then
+		body = nil
+		return
+	end
 	fall(isKilled == true and RoundService.State == RoundService.ERoundState.Fighting)
 end)
 
@@ -819,12 +913,14 @@ local function stepFall(dt: number)
 		fallen = boss
 		Tide.StandStones()
 	end
+	if isScene and since >= (Shared.FALLS_AT[boss] or 0) then lent.EndFlood() end
 	lookLeft -= dt
 	if lookLeft > 0 then return end
 	lookLeft = Tune.LOOK_SECONDS
 	local isDue = false
 	for _, slab in standing do
-		if cleared[slab] or since < coreTide.GoesAt(slab, boss) - Tune.CLEARS then continue end
+		-- Nobody moves under a scene: they are seen to as it ends.
+		if isScene or cleared[slab] or since < coreTide.GoesAt(slab, boss) - Tune.CLEARS then continue end
 		cleared[slab] = true
 		isDue = true
 	end
@@ -861,8 +957,28 @@ local function stepUp(dt: number)
 	stepSinks(dt, looked)
 end
 
--- Once a frame, `dt` of real time: his entrance holds the match's clocks and not this.
+-- His platforms wait for The Core's ending (GOES_FROM): with that skipped there is nothing to wait for once the floor is whole.
+local function skipWait()
+	local goes = Shared.GOES_FROM[boss]
+	if not hadScene or isScene or not goes then return end
+	local whole = math.max((Shared.FALLS_AT[boss] or 0) + Shared.FALLS, stonesAt)
+	if since >= whole and since < goes - Tune.CLEARS then go(EPhases.Fall, goes - Tune.CLEARS) end
+end
+
+-- Game seconds until it has run back, 0 with none on: as a giant's kill goes through, whichever of its listeners asks.
+function Tide.FallLeft(): number
+	if phase == EPhases.Gone then return 0 end
+	local at = if phase == EPhases.Fall then secondNow() else 0
+	local goes = Shared.GOES_FROM[boss]
+	local whole = math.max((Shared.FALLS_AT[boss] or 0) + Shared.FALLS, stonesAt)
+	-- What of the wait for a scene is left out (skipWait).
+	local skips = if hadScene and goes then math.max(goes - Tune.CLEARS - math.max(at, whole), 0) else 0
+	return math.max(coreTide.Length(EPhases.Fall, boss) - at - skips, 0)
+end
+
+-- Once a frame, `dt` of real time: his entrance and the scene of his death hold the match's clocks and not this.
 function Tide.Step(dt: number)
+	if isScene and not CutsceneService.IsPlaying() then endScene() end
 	if phase == EPhases.Gone then
 		if TimeCore.IsPaused or lent.Stage() == 0 then return end
 		if RoundService.State ~= RoundService.ERoundState.Fighting then return end
@@ -871,7 +987,7 @@ function Tide.Step(dt: number)
 		return
 	end
 	local isEntrance = phase == EPhases.Rise and CutsceneService.IsPlaying()
-	local passed = if isEntrance then dt elseif TimeCore.IsPaused then 0 else TimeCore.GetDeltaTime(dt)
+	local passed = if isEntrance or isScene then dt elseif TimeCore.IsPaused then 0 else TimeCore.GetDeltaTime(dt)
 	since += passed
 	-- He may be a moment late (a blast still rolling, no room for him): the word stands as it is.
 	if phase == EPhases.Told then since = math.min(since, Shared.TOLD) end
@@ -891,6 +1007,7 @@ function Tide.Step(dt: number)
 		stepTold()
 	elseif phase == EPhases.Fall then
 		stepFall(passed)
+		skipWait()
 	else
 		stepUp(passed)
 	end

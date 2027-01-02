@@ -2,6 +2,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local EShardsIds = require(ReplicatedStorage.Types.Enums.Data.EShardsIds)
+local EStoryScenes = require(ReplicatedStorage.Types.Enums.EStoryScenes)
 local TData = require(ReplicatedStorage.Types.TData)
 
 -- Wave 60's boss for a squad that stays (PlanDeep.md section 2): he throws prisms off his back, bends his Heart's light through
@@ -77,9 +78,19 @@ local data: TData.TEnemy = {
 		clip("HammerL", 3.6),
 		clip("HammerR", 3.6),
 		clip("OverloadIn", 1.4),
-		clip("Overload", 7),
+		clip("Overload", 7.5),
 		clip("Release", 2.8),
 		clip("Stagger", 5.6),
+		-- As he throws one or two.
+		clip("Prisms1", 3.4),
+		clip("Prisms2", 3.4),
+		-- Killed with it up, or down in the floor: Death from its second second on (GiantClips).
+		clip("DeathHigh", 16),
+		clip("DeathLow", 16),
+		-- Broken off as his light is out, or on its way: it goes off in his own chest (GiantMolten).
+		clip("Backfire", 5.6),
+		clip("BackfireL", 5.6),
+		clip("BackfireR", 5.6),
 	},
 	IntroRound = 60,
 	SpawnWeight = 0,
@@ -118,10 +129,11 @@ local data: TData.TEnemy = {
 		ChargeSpeed = 1,
 		WalkSteps = {},
 		ChargeSteps = {},
-		DeathDown = 5.417,
-		DeathLength = 12,
+		DeathDown = 5.92,
+		DeathLength = 16,
+		EndingScene = EStoryScenes.MoltenGiantFall,
 		-- His Rise: out of the pool he stands in.
-		Intro = { Length = 12.6, ShotsAhead = 0, IdleAt = 6, End = 12.6 },
+		Intro = { Length = 20.8, ShotsAhead = 0, IdleAt = 6, End = 20.8, Scene = "Molten" },
 	},
 }
 

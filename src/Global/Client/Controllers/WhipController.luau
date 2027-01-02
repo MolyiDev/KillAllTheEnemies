@@ -25,6 +25,7 @@ local whipFx = require(script.Parent.Parent.Utils.whipFx)
 local whipLash = require(script.Parent.Parent.Utils.whipLash)
 local whipMotion = require(script.Parent.Parent.Utils.whipMotion)
 local wholeTool = require(script.Parent.Parent.Utils.wholeTool)
+local worldParams = require(script.Parent.Parent.Utils.worldParams)
 local wornLooks = require(script.Parent.Parent.Utils.wornLooks)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
@@ -127,8 +128,6 @@ local helds: { [Model]: THeld } = {}
 -- The tool each character held when last looked at (a holder downed keeps it there, so it is not taken up again
 -- until its next crack, which cast takes up).
 local seenTools: { [Model]: Tool? } = {}
--- What the whip's casts look at in the lobby, which has no arena: its own world (made on first use).
-local lobbyParams: RaycastParams? = nil
 -- Scratch: each third-person holder's torso frame this frame, for the arm written after the Animator.
 local torsoFrames: { [Model]: CFrame } = {}
 -- Sound pools by bag; the holder's own cracks have pools of their own (SoundsCore merges a cue's repeats).
@@ -239,21 +238,8 @@ end
 
 -- ================================================================ Casts
 
--- The arena in a match (sightCast's own), the lobby's world in the lobby (its range's walls and floor).
-local function castParams(): RaycastParams?
-	if Workspace:FindFirstChild("Arena") then return nil end
-	if lobbyParams then return lobbyParams end
-	local lobby = Workspace:FindFirstChild("Lobby")
-	if not lobby then return nil end
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Include
-	params.FilterDescendantsInstances = { lobby }
-	lobbyParams = params
-	return params
-end
-
 local function worldCast(origin: Vector3, direction: Vector3): (RaycastResult?, number)
-	return sightCast(origin, direction, castParams())
+	return sightCast(origin, direction, worldParams())
 end
 
 -- ================================================================ The crack

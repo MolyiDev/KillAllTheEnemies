@@ -94,7 +94,6 @@ local AMOUNTS: { [string]: number } = table.freeze({ DiceCup = 0.8, Whip = 0.7, 
 local AMOUNTS_FIRST: { [string]: number } = table.freeze({
 	DoubleAxe = 1.6,
 	HandCrossbow = 0.75,
-	MultiPistol = 0.6,
 	Revolver = 0.75,
 	RocketLauncher = 0.85,
 	Scar = 0.8,

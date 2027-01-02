@@ -26,6 +26,7 @@ local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents
 local GraphicsQualityController =
 	require(script.Parent.Parent.Parent.GlobalClient.Controllers.GraphicsQualityController)
 local DamageNumbersController = require(script.Parent.Parent.Parent.GlobalClient.Controllers.DamageNumbersController)
+local burstHost = require(script.Parent.Parent.Parent.GlobalClient.Utils.burstHost)
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
 local nearView = require(script.Parent.Parent.Parent.GlobalClient.Utils.nearView)
 local scaledEmitters = require(script.Parent.Parent.Parent.GlobalClient.Utils.scaledEmitters)
@@ -307,9 +308,7 @@ local GEM_HALF_HEIGHT = bigGemTemplate.Size.Y / 2
 
 -- One world-space anchor for the kill bursts: moved to the spot, emitted, moved on. Emitted particles stay where
 -- they were born, so a frame can fire it at many places.
-local burstAnchor = Instance.new("Attachment")
-burstAnchor.Name = "CoinBursts"
-burstAnchor.Parent = Workspace.Terrain
+local burstAnchor = burstHost.New("CoinBursts")
 
 local streaks = lootPieces.NewEmitter(Sprites.STREAK)
 streaks.Orientation = Enum.ParticleOrientation.VelocityParallel
@@ -545,7 +544,7 @@ end
 local function scatterLanded(group: TScatterGroup, at: Vector3)
 	group.Left -= 1
 	if group.Left > 0 or group.Unborn > 0 then return end
-	burstAnchor.Position = at
+	burstHost.PlaceAt(burstAnchor, at)
 	fxBudget.Emit(gemSparkles, BossGems.FINISH_SPARKLES, at)
 	fxBudget.Emit(gemFlash, BossGems.FINISH_FLASHES, at)
 end
@@ -782,13 +781,13 @@ local function jackpotBurst(at: Vector3, look: TJackpotLook)
 			emitter.Parent = anchor
 			emitters[#emitters + 1] = emitter
 		end
-		anchor.Parent = Workspace.Terrain
+		burstHost.Adopt(anchor)
 		found = { Anchor = anchor, Emitters = emitters }
 		jackpotKits[look] = found
 	end
 
 	local kit = found :: TJackpotKit
-	kit.Anchor.WorldPosition = at
+	burstHost.PlaceAt(kit.Anchor, at)
 	for _, emitter in kit.Emitters do
 		fxBudget.Emit(emitter, math.round(Jackpot.LAYERS[emitter.Name] * look.Scale), at)
 	end
@@ -901,7 +900,7 @@ function CoinsController.Throw(
 	})
 	if isGem then return end
 	local at = position + Pop.LIFT
-	burstAnchor.Position = at
+	burstHost.PlaceAt(burstAnchor, at)
 	fxBudget.Emit(streaks, Effects.POP_STREAKS, at)
 	fxBudget.Emit(flash, Effects.POP_FLASHES, at)
 end
@@ -956,7 +955,7 @@ function CoinsController.Pour(mouth: Vector3, out: Vector3, amount: number, seco
 			Target = target,
 		})
 	end
-	burstAnchor.Position = mouth
+	burstHost.PlaceAt(burstAnchor, mouth)
 	fxBudget.Emit(streaks, Effects.POP_STREAKS, mouth)
 	fxBudget.Emit(flash, Effects.POP_FLASHES, mouth)
 end
@@ -998,7 +997,7 @@ local function scatterGems(chest: Vector3, amount: number)
 	end
 	scatterGroups[#scatterGroups + 1] = group
 
-	burstAnchor.Position = chest
+	burstHost.PlaceAt(burstAnchor, chest)
 	fxBudget.Emit(gemStreaks, BossGems.BURST_STREAKS, chest)
 	fxBudget.Emit(gemFlash, BossGems.BURST_FLASHES, chest)
 	jackpotBurst(chest, BOSS_GEMS_LOOK)
@@ -1008,7 +1007,7 @@ MatchController.OnCoins:Connect(function(position: Vector3, amount: number, isJa
 	if not rewardFlights.IsShown then return end
 	throwBurst(position, amount, if isJackpot then JACKPOT_BURST else KILL_BURST)
 	local at = position + Pop.LIFT
-	burstAnchor.Position = at
+	burstHost.PlaceAt(burstAnchor, at)
 	fxBudget.Emit(streaks, Effects.POP_STREAKS, at)
 	fxBudget.Emit(flash, Effects.POP_FLASHES, at)
 	if isJackpot then jackpotBurst(at, JACKPOT_LOOK) end

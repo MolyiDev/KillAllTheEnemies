@@ -162,6 +162,8 @@ local OFFERS: { any } = {
 	{ Label = "Gargoyle bundle", Offer = "GargoyleBundle", Giver = "", Refund = 0 },
 	{ Label = "Mandrake bundle", Offer = "BogMonsterBundle", Giver = "", Refund = 0 },
 	{ Label = "Witch bundle", Offer = "WitchBundle", Giver = "", Refund = 0 },
+	{ Label = "Slime bundle", Offer = "SlimeBundle", Giver = "", Refund = 0 },
+	{ Label = "Dragon bundle", Offer = "DragonBundle", Giver = "", Refund = 0 },
 	{ Label = "Shark Launcher", Offer = "SharkLauncher", Giver = "", Refund = 0 },
 	{ Label = "VIP", Offer = "Vip", Giver = "", Refund = 0 },
 	{ Label = "Double Gems, gift received", Offer = "DoubleGems", Giver = "Builderman", Refund = 0 },

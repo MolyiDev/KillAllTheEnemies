@@ -7,6 +7,7 @@ local Lighting = game:GetService("Lighting")
 local Workspace = game:GetService("Workspace")
 local breakerFrames = require(script.Parent.breakerFrames)
 local brokenFloor = require(script.Parent.Parent.Parent.GlobalClient.Utils.brokenFloor)
+local burstHost = require(script.Parent.Parent.Parent.GlobalClient.Utils.burstHost)
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
 local houseFire = require(script.Parent.Parent.Parent.GlobalClient.Utils.houseFire)
 local scaledEmitters = require(script.Parent.Parent.Parent.GlobalClient.Utils.scaledEmitters)
@@ -156,15 +157,8 @@ local function streak(emitter: ParticleEmitter, from: number, to: number)
 	emitter.Squash = numbers({ 0, from, 1, to })
 end
 
-local function newHost(name: string): Attachment
-	local host = Instance.new("Attachment")
-	host.Name = name
-	host.Parent = Workspace.Terrain
-	return host
-end
-
 local function buildKit(size: number): TKit
-	local host = newHost("BreakerBlast")
+	local host = burstHost.New("BreakerBlast")
 	local layers = {}
 	local function layer(name: string, texture: string): ParticleEmitter
 		local emitter = newEmitter(name, texture, host)
@@ -252,7 +246,7 @@ local function buildKit(size: number): TKit
 end
 
 local function buildBurn(): TKit
-	local host = newHost("BreakerBurn")
+	local host = burstHost.New("BreakerBurn")
 	local layers = {}
 	local function layer(name: string, texture: string): ParticleEmitter
 		local emitter = newEmitter(name, texture, host)
@@ -339,7 +333,7 @@ function breakerBlast.Throw(at: Vector3, way: Vector3, size: number, strength: n
 	turns[size] = turn
 	local kit = copies[turn] or buildKit(size)
 	copies[turn] = kit
-	kit.Host.WorldCFrame = facing(at, way)
+	burstHost.Place(kit.Host, facing(at, way))
 	for name, count in Tune.THROW do
 		fxBudget.Emit(kit.Layers[name], if count == 1 then 1 else math.round(count * strength), at)
 	end
@@ -350,7 +344,7 @@ function breakerBlast.Burn(at: Vector3, back: Vector3, strength: number)
 	if strength <= 0 and burnShown <= 0 then return end
 	local kit = burn or buildBurn()
 	burn = kit
-	if strength > 0 then kit.Host.WorldCFrame = facing(at, back + UP * 0.25) end
+	if strength > 0 then burstHost.Place(kit.Host, facing(at, back + UP * 0.25)) end
 	local step = math.ceil(math.clamp(strength, 0, 1) * Tune.BURN_STEPS) / Tune.BURN_STEPS
 	if step == burnShown then return end
 	burnShown = step
@@ -363,7 +357,7 @@ end
 -- ============================== What runs down it, and what the ball throws
 
 local function buildLine(): TKit
-	local host = newHost("BreakerLine")
+	local host = burstHost.New("BreakerLine")
 	local layers = {}
 	for name, texture in { Rings = breakerFrames.THIN, Seals = breakerFrames.FAT } do
 		local ring = newEmitter(name, texture, host)
@@ -396,7 +390,7 @@ function breakerBlast.Line(at: Vector3, way: Vector3, length: number, width: num
 		end
 	end
 	if not isOn then return end
-	kit.Host.WorldCFrame = facing(at, way)
+	burstHost.Place(kit.Host, facing(at, way))
 	local far = math.round(length)
 	if far ~= lineLength then
 		lineLength = far
@@ -415,7 +409,7 @@ function breakerBlast.Line(at: Vector3, way: Vector3, length: number, width: num
 end
 
 local function buildBall(size: number): TKit
-	local host = newHost("BreakerBall")
+	local host = burstHost.New("BreakerBall")
 	local layers = {}
 	local glow = newEmitter("Glow", SOFT, host)
 	glow.Lifetime = NumberRange.new(0.1, 0.14)
@@ -461,7 +455,7 @@ function breakerBlast.Ball(at: Vector3, share: number, level: number)
 	if step > 0 then
 		local kit = balls[level] or buildBall(Tune.BALL_SIZE[level])
 		balls[level] = kit
-		kit.Host.WorldCFrame = CFrame.new(at)
+		burstHost.Place(kit.Host, CFrame.new(at))
 	end
 	if key == ballShown then return end
 	ballShown = key

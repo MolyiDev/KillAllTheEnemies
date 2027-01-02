@@ -16,13 +16,18 @@ local coreLava = require(script.Parent.Parent.Parent.Utils.coreLava)
 local Sight = require(script.Parent.Parent.Parent.Utils.coreLava.Engine.Sight)
 local coreSafe = require(script.Parent.Parent.Parent.Utils.coreSafe)
 local creatureFx = require(script.Parent.Parent.Parent.Utils.creatureFx)
+local giantEnding = require(script.Parent.Parent.Parent.Utils.giantEnding)
+local giantLens = require(script.Parent.Parent.Parent.Utils.giantLens)
 local giantSounds = require(script.Parent.Parent.Parent.Utils.giantSounds)
+local lavaTouch = require(script.Parent.Parent.Parent.Utils.lavaTouch)
 local trexFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.trexFx)
 local DeepCore = require(ReplicatedStorage.Shared.Core.DeepCore)
 local GiantCore = require(ReplicatedStorage.Shared.Core.GiantCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
-local GiantBoxes = require(script.Parent.GiantBoxes)
+local giantScenes = require(ReplicatedStorage.Shared.Utils.giantScenes)
+local GiantClips = require(script.Parent.GiantClips)
 local GiantCrystal = require(script.Parent.GiantCrystal)
+local GiantHands = require(script.Parent.GiantHands)
 local GiantMolten = require(script.Parent.GiantMolten)
 local GiantShattered = require(script.Parent.GiantShattered)
 local GiantTypes = require(script.Parent.GiantTypes)
@@ -65,6 +70,9 @@ local Tune = table.freeze({
 	SHAKE_BARE = { 1.4, 0.3 },
 	SHAKE_KILLED = { 4, 0.6, 0.5 },
 	SHAKE_FALLS = { 4.6, 0.7, 0.6 },
+	-- Where his weight comes down in the scene of his death: so far ahead of him.
+	FALLS_AHEAD = 14,
+	CHEST = 20,
 })
 
 local giants: { [number]: TGiant } = {}
@@ -80,9 +88,6 @@ local looks: { [Model]: { [string]: boolean } } = setmetatable({}, { __mode = "k
 local spear: BasePart? = nil
 -- Names asked for that no bone of his has, told once each.
 local missing: { [string]: boolean } = {}
--- His arms and the rest of him, each seen through while it stands between the player's eye and their body (coreLava's Sight): alive, and as he lies.
-local limbs: { Sight.TLimb } = {}
-local limbsOf: any = nil
 
 function Giant.Is(boss: TBoss): boolean
 	return boss.Kit.Giant ~= nil
@@ -134,7 +139,6 @@ local function showCool(model: Model, shows: Instance?)
 	end
 end
 
-local ARMS = table.freeze({ "ArmL", "ArmR" })
 local PARTS = table.freeze({ "", "ArmL", "ArmR" })
 local function setLook(giant: TGiant, part: string, isLit: boolean)
 	local model = giant.Model
@@ -148,10 +152,13 @@ local function setLook(giant: TGiant, part: string, isLit: boolean)
 	if (look[part] ~= false) == isLit then return end
 	look[part] = isLit
 	if part == "Heart" then showCool(model) end
+	-- All of him: his arms with it.
+	if part == "Body" then look.Arms = isLit end
 	local meshes: { string } = giant.Kind.Looks[part] or {}
 	for _, name in meshes do
 		-- His arms are meshes of their own.
 		for _, of in PARTS do
+			if part == "Arms" and of == "" then continue end
 			local own = model:FindFirstChild(name .. of) :: BasePart?
 			local dark = model:FindFirstChild(`{if name == "Bone" then "Body" else name}{of}Dark`) :: BasePart?
 			if own then own.Transparency = if isLit then giant.Kind.Glass[name] or 0 else 1 end
@@ -179,41 +186,9 @@ local function hide(id: number, giant: TGiant, isHidden: boolean)
 	EnemiesController.SetBuried(id, isHidden)
 end
 
--- ============================== What stands before the player's eye ==============================
-
-local function unsee()
-	for _, limb in limbs do
-		Sight.Drop(limb)
-	end
-	table.clear(limbs)
-	limbsOf = nil
-end
-
-local function see(giant: TGiant, model: Model)
-	unsee()
-	limbsOf = model
-	local meshes: { [string]: { BasePart } } = { ArmL = {}, ArmR = {}, Trunk = {} }
-	for _, part in model:GetChildren() do
-		if not part:IsA("BasePart") then continue end
-		local of = "Trunk"
-		for _, arm in ARMS do
-			if string.find(part.Name, arm, 1, true) then of = arm end
-		end
-		table.insert(meshes[of], part)
-	end
-	for of, bones in GiantBoxes[giant.Kind.Name] do
-		-- A model from before his arms were apart: they go with him.
-		local parts = if #meshes[of] > 0 then meshes[of] else meshes.Trunk
-		if parts == meshes.Trunk and of ~= "Trunk" then continue end
-		local boxes: { Sight.TBox } = {}
-		for name, box in bones do
-			if boneOf(giant, name) then
-				table.insert(boxes, { Bone = giant.Bones[name], Middle = box[1], Half = box[2] })
-			end
-		end
-		table.insert(limbs, Sight.Limb(parts, boxes))
-	end
-end
+GiantClips.Bind(boneOf, groundOf, function(id: number): TGiant?
+	return giants[id]
+end)
 
 -- ============================== Who draws him ==============================
 
@@ -253,6 +228,21 @@ local function host(api: TApi, boss: TBoss, giant: TGiant)
 			return stone
 		end,
 	}, giant.Pool)
+	lavaTouch.SetHost(
+		giant.Kind.Name,
+		function(name: string): CFrame?
+			return if giant.IsHidden then nil else boneOf(giant, name)
+		end,
+		if giant.Kind.Name == "Shattered" or giant.Kind.Name == "Core" then GiantHands.Bone :: any else nil,
+		giant.Pool.At.Y,
+		{
+			Flash = coreGiantFx.Flash,
+			Sound = giantSounds.Lava,
+			Lens = function(): number?
+				return if giantLens.IsOn() then giantLens.Clear else nil
+			end,
+		}
+	)
 	giantSounds.Host(giant.Kind.Name, boss.InstanceId, function(name: string): Vector3?
 		if name == "Pool" then return giant.Root end
 		local where = giant.Kind.Where
@@ -274,7 +264,6 @@ local function find(api: TApi, boss: TBoss): TGiant?
 	local facing = here.ZVector
 	local old = shown
 	if old then
-		unsee()
 		old.Kind.Clear()
 		coreGiantPool.Free(old.Pool)
 	end
@@ -285,6 +274,7 @@ local function find(api: TApi, boss: TBoss): TGiant?
 		Bones = {},
 		Root = root,
 		Yaw = math.atan2(facing.X, facing.Z),
+		Driver = nil :: any,
 		Turn = nil,
 		Pool = newPool(root),
 		Order = {},
@@ -296,6 +286,9 @@ local function find(api: TApi, boss: TBoss): TGiant?
 		Lava = {},
 		DeadAt = nil,
 	}
+	giant.Driver = function(now: number): CFrame?
+		return CFrame.new(giant.Root) * CFrame.Angles(0, yawAt(giant, now), 0)
+	end
 	giants[boss.InstanceId] = giant
 	host(api, boss, giant)
 	return giant
@@ -334,20 +327,16 @@ local function onAttack(
 	local id = boss.InstanceId
 	giant.Turn = nil
 	giant.Yaw = yaw
-	stopLoop(id, giant)
-	local isUp = clip == "Up"
 	if giant.IsHidden then hide(id, giant, false) end
-	local isLooped = clip == giant.Kind.Loop
-	EnemiesController.PlayClip(
-		id,
-		clip,
-		{ Fade = if isUp then 0 else Tune.FADE, Speed = 1 / tempo, IsLooped = isLooped }
-	)
-	if isLooped then giant.Looped = clip end
+	-- (The loop his own lead-in went on into is on him already.)
+	if giant.Looped ~= clip then
+		stopLoop(id, giant)
+		GiantClips.Play(api, boss, giant, clip, tempo)
+	end
 
 	local order = {}
 	giant.Kind.Attack(api, boss, giant, clip, from, to, yaw, tempo, order)
-	if isUp then
+	if clip == "Up" then
 		boss.IsBuried = false
 		EnemiesController.SetBuried(id, false)
 	end
@@ -366,7 +355,8 @@ local function onTurn(boss: TBoss, giant: TGiant, value: number, tempo: number)
 	giant.Yaw = yawAt(giant, TimeCore.EnemyClock) + value
 	giant.Turn = { At = TimeCore.EnemyClock, By = value, Degrees = size, Tempo = tempo }
 	local clip = `Turn{if degrees > 0 then "L" else "R"}{size}`
-	EnemiesController.PlayClip(boss.InstanceId, clip, { Fade = Tune.FADE, Speed = 1 / tempo })
+	local id = boss.InstanceId
+	GiantClips.Begin(id, giant, clip, tempo)
 	giantSounds.Clip(clip, 1 / tempo)
 end
 
@@ -422,10 +412,9 @@ function Giant.OnMove(
 		onTurn(boss, giant, value, tempo)
 	elseif move == EBossMoves.BreakOff then
 		table.clear(boss.Timeline)
-		stopLoop(boss.InstanceId, giant)
 		giant.Turn = nil
 		giant.Yaw = value
-		EnemiesController.StopMoves(boss.InstanceId)
+		GiantClips.BreakOff(boss.InstanceId, giant, if giant.Kind.Struck then giant.Kind.Struck() else nil)
 		giant.Kind.Play("")
 		giantSounds.Cut()
 		giant.Kind.Move(api, boss, giant, move, index, from, to, value, tempo)
@@ -466,7 +455,6 @@ function Giant.Step(api: TApi, boss: TBoss, dt: number, isIntro: boolean)
 	if model ~= giant.Model then
 		giant.Model = model
 		table.clear(giant.Bones)
-		if model and model ~= limbsOf then see(giant, model) end
 	end
 	if isIntro then
 		-- Its own clip is on him by then (BossIntroController's begin).
@@ -474,6 +462,7 @@ function Giant.Step(api: TApi, boss: TBoss, dt: number, isIntro: boolean)
 		if not giant.RiseClock and track and track.IsPlaying then
 			giant.IsShown = true
 			giant.RiseClock = track.TimePosition
+			GiantClips.MeetIdle(id, track)
 			giant.Kind.Play("Rise")
 			giantSounds.Clip("Rise", 1)
 		elseif giant.RiseClock then
@@ -494,19 +483,19 @@ function Giant.Step(api: TApi, boss: TBoss, dt: number, isIntro: boolean)
 		stand(giant)
 	end
 	-- Every frame: the entrance takes its own driver off him as it ends.
-	EnemiesController.Drive(id, function(now: number): CFrame?
-		return CFrame.new(giant.Root) * CFrame.Angles(0, yawAt(giant, now), 0)
-	end)
+	EnemiesController.Drive(id, giant.Driver)
 	if giant.Kind.StepBody then giant.Kind.StepBody(api, boss, giant, dt) end
 end
 
 -- Once a frame, whoever stands: what is drawn of them, `dt` of the enemies' time, or real time through an entrance.
-function Giant.StepShared(dt: number, isIntro: boolean)
+function Giant.StepShared(dt: number, isIntro: boolean, pace: number?)
 	local giant = shown
+	creatureFx.SetEntrance(isIntro and giant ~= nil, pace)
 	if not giant then
 		local last = fading
 		if not last then return end
 		last.Kind.Step(dt)
+		lavaTouch.Step(dt)
 		Sight.Step(dt)
 		if os.clock() > last.Until then fading = nil end
 		return
@@ -514,10 +503,12 @@ function Giant.StepShared(dt: number, isIntro: boolean)
 	-- CreaturesController steps it on the enemies' clock, which an entrance holds.
 	if isIntro then creatureFx.Step(dt) end
 	giant.Kind.Step(dt)
+	lavaTouch.Step(dt)
 	giantSounds.Step(dt)
 	Sight.Step(dt)
 	local deadAt = giant.DeadAt
-	if deadAt and TimeCore.GameClock - deadAt > giant.Kind.Death then
+	-- A scene of his death goes slower than its clip: he is let go of once it is over.
+	if deadAt and TimeCore.GameClock - deadAt > giant.Kind.Death and not giantLens.IsOn() then
 		-- His rig is the next one's from here on.
 		giant.Model = nil
 		table.clear(giant.Bones)
@@ -543,6 +534,8 @@ function Giant.OnKilled(api: TApi, boss: TBoss, chest: Vector3)
 	if not giant or not giant.DeadAt then return end
 	coreGiantFx.Shatter(chest, UP, 1.6)
 	api.Shake(chest, Tune.SHAKE_KILLED)
+	-- (His fall was begun in this same frame, from whatever he was at.)
+	GiantClips.SoftenDeath(giant)
 	giant.Kind.Play("Death")
 	giantSounds.Clip("Death", 1)
 	api.Later(boss.Kit.DeathDown, function()
@@ -550,14 +543,60 @@ function Giant.OnKilled(api: TApi, boss: TBoss, chest: Vector3)
 	end)
 end
 
+-- His death as a scene (Utils/giantEnding), on his body where it stands, turned as `stage` is: from its first frame it is his Death to all
+-- that is drawn of him, the lens is the scene's, and the platforms under him go with him as he comes down. `onEnded` once it is over here,
+-- under its black. False, and nothing begun, where he has no body here.
+function Giant.End(boss: TBoss, name: string, stage: CFrame, onEnded: () -> ()): boolean
+	local id = boss.InstanceId
+	local giant = giants[id]
+	local scene = giantScenes.Fall[name]
+	if not giant or not scene or giantEnding.IsPlaying() or not EnemiesController.GetModel(id) then return false end
+	if giant.IsHidden then hide(id, giant, false) end
+	giant.Model = EnemiesController.GetModel(id)
+	-- His fight is over, and his kill, which comes after it, draws nothing (BossController lets go of him by this).
+	EnemiesController.TakeBody(id, true)
+	local under = if scene.Under then scene.Under[MatchController.MapName] else nil
+	giantEnding.Play(name, {
+		Frame = stage,
+		InstanceId = id,
+		Bone = function(bone: string): CFrame?
+			return boneOf(giant, bone)
+		end,
+		Bodies = BossIntroController.SquadOf(),
+		StartedAt = os.clock(),
+		OnFall = function()
+			for index, number in under or {} do
+				local late = giantScenes.BREAKS[math.min(index, #giantScenes.BREAKS)]
+				coreLava.Break(number, stage * Vector3.new(0, 0, Tune.FALLS_AHEAD), late)
+			end
+		end,
+		OnEnded = function()
+			-- (His kill may have taken it first.)
+			if EnemiesController.GetModel(id) then
+				EnemiesController.Hide(id, true)
+				EnemiesController.Drive(id, nil)
+			end
+			-- His rig is the next one's from here on, and his hands go with him.
+			giant.Model = nil
+			table.clear(giant.Bones)
+			if shown == giant and giant.Kind.Gone then giant.Kind.Gone() end
+			onEnded()
+		end,
+	})
+	coreGiantFx.Shatter(stage.Position + UP * Tune.CHEST, UP, 1.6)
+	giant.Kind.Play("Death")
+	giantSounds.Clip("Death", 1)
+	return true
+end
+
 local function clear()
 	local giant = shown
 	if not giant then return end
 	shown = nil
-	unsee()
 	giantSounds.Clear()
 	table.clear(cooling)
 	giant.Kind.Clear()
+	lavaTouch.Clear()
 	fading = { Kind = giant.Kind, Until = os.clock() + Tune.FADES }
 	coreGiantPool.Free(giant.Pool)
 	table.clear(giants)
@@ -567,7 +606,7 @@ end
 -- Built a little a frame while the run's way leads to him; true once all of it is.
 function Giant.Warm(data: TData.TEnemy): boolean
 	local kind = if data.Boss then KINDS[data.Boss.Giant or ""] else nil
-	return kind == nil or (trexFx.WarmFloor() and creatureFx.WarmFloor() and kind.Warm())
+	return kind == nil or (trexFx.WarmFloor() and creatureFx.WarmFloor() and lavaTouch.Warm() and kind.Warm())
 end
 
 -- ============================== Wiring ==============================

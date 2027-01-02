@@ -9,6 +9,7 @@ local jecs = require(ReplicatedStorage.Packages.jecs)
 local Network = require(ServerScriptService.GlobalServer.Network)
 local Empower = require(script.Parent.Parent.Empower)
 local Field = require(script.Parent.Parent.Field)
+local Swallowed = require(script.Parent.Parent.Swallowed)
 local BullRushCore = require(ReplicatedStorage.GlobalShared.Core.BullRushCore)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
@@ -180,7 +181,7 @@ local function catch(rush: TRush, speed: number, now: number): Types.TBody?
 			continue
 		end
 		if along < -RushTune.CATCH_BEHIND or along > ahead + aim.z then continue end
-		if table.find(heap, body) then continue end
+		if table.find(heap, body) or Swallowed.Is(body) then continue end
 		if #heap + #fresh >= RushTune.HEAP_MOST then continue end
 		fresh[#fresh + 1] = body
 	end

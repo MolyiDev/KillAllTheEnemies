@@ -15,37 +15,33 @@ local EquipmentWearController =
 local animalBox = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.animalBox)
 local rideFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.rideFx)
 local toadRide = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.toadRide)
-local wornLooks = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.wornLooks)
+local dragonFlight = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.dragonFlight)
+local dragonRide = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.dragonRide)
+local wornFolder = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.wornFolder)
 local avatarTurntable = require(script.Parent.avatarTurntable)
+local dressingRoom = require(script.Parent.dressingRoom)
 local TData = require(ReplicatedStorage.Types.TData)
+
+-- How the dressing room looks at a copy by how it moves (dressingRoom.TView). Only what an avatar's own framing hides or
+-- cuts has one; any other is seen as an avatar on foot is.
+local VIEWS: { [string]: dressingRoom.TView } = table.freeze({
+	-- Nine studs from its nose to its tail, its head higher than its rider's: head on, it was all that was seen. Turned the
+	-- other way its head goes behind EQUIPMENT's slots.
+	DragonRide = table.freeze({ Far = 1.45, Turn = 40, Aside = 1, Up = 40, Grab = Vector2.new(660, 580) }),
+	-- Its wings are wider than the room between CLASSES' panels, head on.
+	DragonFlight = table.freeze({ Far = 1.2, Turn = 25, Aside = -0.4, Up = 0, Grab = Vector2.new(480, 440) }),
+	-- Its head stands before its rider's chest, the cart's front before their legs.
+	GhostFox = table.freeze({ Far = 1.1, Turn = 35, Aside = 0.3, Up = 25, Grab = Vector2.new(440, 440) }),
+	MineCart = table.freeze({ Far = 1.15, Turn = 30, Aside = 0, Up = 25, Grab = Vector2.new(440, 440) }),
+})
+
+-- What each copy moves as (Move).
+local movements: { [Model]: TData.TMovement? } = setmetatable({}, { __mode = "k" }) :: any
 
 local classAvatar = {}
 
--- The folder `copy`'s worn pieces hang in: beside the copy, never in it, as a player's are (wornLooks, whose folder it
--- is, so whatever covers a body's worn looks covers it). Every part of a model holding a Humanoid is one FastCluster:
--- in the copy, the Phylactery's flame (a Size write a frame) rebuilt the whole dressed avatar every frame the stage
--- was up (2.2 ms each, LibMP, 2026-12-08; performance/17). It follows the copy's Parent and goes with it.
-function classAvatar.WornFolder(copy: Model): Folder
-	local found = wornLooks.Of(copy)
-	if found then return found end
-	local made = Instance.new("Folder")
-	made.Name = avatarTurntable.WORN_FOLDER
-	made.Parent = copy.Parent
-	wornLooks.Set(copy, made)
-
-	local isGone = false
-	local follow = copy:GetPropertyChangedSignal("Parent"):Connect(function()
-		if not isGone then made.Parent = copy.Parent end
-	end)
-	copy.Destroying:Once(function()
-		isGone = true
-		follow:Disconnect()
-		wornLooks.Set(copy, nil)
-		made:Destroy()
-	end)
-
-	return made
-end
+-- The folder `copy`'s worn pieces hang in, beside it.
+classAvatar.WornFolder = wornFolder
 
 -- `copy` (copyCharacter's of the body) bare for a stage: without the looks the body wears, which the stage puts on
 -- itself.
@@ -69,8 +65,9 @@ end
 
 -- Moves `copy` (a Dress) as `movement` does, as players' bodies do (BodyPoseController's glide, winged for Wing
 -- Flight; rideFx's broom), nil for the plain walk. Changed on the same copy, a glide eases in or out and a broom goes
--- in a puff; the Stampede and the Toad Ride run on the spot a moment as they are put on, then stand.
+-- in a puff; the Stampede, the Toad Ride and the Dragon's two run on the spot a moment as they are put on, then stand.
 function classAvatar.Move(copy: Model, movement: TData.TMovement?)
+	movements[copy] = movement
 	BodyPoseController.Glide(copy, movement == "Glide" or movement == "WingFlight", movement == "WingFlight")
 	BodyPoseController.Stampede(copy, movement == "Stampede")
 	if movement == "BroomRide" then
@@ -83,13 +80,29 @@ function classAvatar.Move(copy: Model, movement: TData.TMovement?)
 	else
 		toadRide.Unwear(copy)
 	end
+	if movement == "DragonRide" then
+		dragonRide.Stage(copy, classAvatar.WornFolder(copy))
+	else
+		dragonRide.Unwear(copy)
+	end
+	if movement == "DragonFlight" then
+		dragonFlight.Stage(copy)
+	else
+		dragonFlight.Unwear(copy)
+	end
 	animalBox.StageRide(copy, movement, classAvatar.WornFolder(copy), equipmentPieces.BodyScale(copy))
 end
 
 -- How high `copy`'s pose holds it over the floor at the lowest of its bob (studs: a glide, a broom), which every stage
 -- frames alike (avatarTurntable's Hover), so a tab change never moves it.
 function classAvatar.HoverOf(copy: Model): number
-	return BodyPoseController.HoverOf(copy) + rideFx.HoverOf(copy)
+	return BodyPoseController.HoverOf(copy) + rideFx.HoverOf(copy) + dragonFlight.HoverOf(copy)
+end
+
+-- How the dressing room looks at `copy` (avatarTurntable's View), nil for as at an avatar on foot.
+function classAvatar.ViewOf(copy: Model): dressingRoom.TView?
+	local movement = movements[copy]
+	return if movement then VIEWS[movement] else nil
 end
 
 -- Puts on `copy` (a Dress) everything `dress` draws, each look painted and moved as it says, the avatar's own

@@ -27,11 +27,9 @@ local Tune = table.freeze({
 })
 local FLAT = Vector3.new(1, 0, 1)
 
--- The humanoid carried, its walk as it was taken, and the way last written: another that writes Steer has the body.
-type TCarried = { Humanoid: Humanoid, Root: BasePart, Walk: number, Way: Vector3 }
+-- The humanoid carried and the way last written: another that writes Steer has the body.
+type TCarried = { Humanoid: Humanoid, Root: BasePart, Way: Vector3 }
 local carried: TCarried? = nil
--- Whether this put the gun by (WeaponController.IsMounted), so one put by for a turret is left so.
-local isQuiet = false
 
 local castParams = RaycastParams.new()
 castParams.FilterType = Enum.RaycastFilterType.Exclude
@@ -74,12 +72,9 @@ end
 function Own.Take(humanoid: Humanoid, root: BasePart): boolean
 	if carried then return true end
 	if Steer.Way or humanoid.WalkSpeed < 1 or humanoid.Health <= 0 or root.Anchored then return false end
-	carried = { Humanoid = humanoid, Root = root, Walk = humanoid.WalkSpeed, Way = Vector3.zero }
+	carried = { Humanoid = humanoid, Root = root, Way = Vector3.zero }
 	Steer.Way = Vector3.zero
-	if not WeaponController.IsMounted then
-		isQuiet = true
-		WeaponController.IsMounted = true
-	end
+	WeaponController.SetMounted("Emote", true)
 
 	return true
 end
@@ -100,16 +95,13 @@ function Own.Lead(at: Vector3, velocity: Vector3, face: Vector3)
 	-- Stood still by its way, never by a pace of 0: the lobby lays the pace on the walk it finds, and never got it back.
 	held.Way = if isStill then Vector3.zero else wanted.Unit
 	Steer.Way = held.Way
-	Steer.Pace = if isStill then 1 else speed / held.Walk
+	Steer.Pace = if isStill then 1 else Steer.PaceOf(speed)
 	Steer.Face = face
 end
 
 -- The keys have the body back, and the trigger the gun.
 function Own.Release()
-	if isQuiet then
-		isQuiet = false
-		WeaponController.IsMounted = false
-	end
+	WeaponController.SetMounted("Emote", false)
 	local held = carried
 	if not held then return end
 	carried = nil

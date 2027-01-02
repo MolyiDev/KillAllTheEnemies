@@ -1,5 +1,5 @@
 -- Data ids for guns. Never reused: a saved loadout names a gun by its Data Name, not this. 1 to 3 and 5 to 21 were
--- the old place's guns and the Heavy Minigun.
+-- the old place's guns and the Heavy Minigun; 35 the Multi Pistol.
 return table.freeze({
 	-- Named as the old place had it; the gun is the Minigun.
 	StarterSmg = 4,
@@ -16,7 +16,6 @@ return table.freeze({
 	M249 = 32,
 	M107 = 33,
 	EyeBook = 34,
-	MultiPistol = 35,
 	RocketLauncher = 36,
 	GrenadeLauncher = 37,
 	AutoShotgun = 38,
@@ -49,4 +48,11 @@ return table.freeze({
 	LawnMower = 65,
 	Jackhammer = 66,
 	Scythe = 67,
+	DragonClaw = 68,
+	SlimeBlaster = 69,
+	TwinPistols = 70,
+	TwinSmgs = 71,
+	TwinMiniguns = 72,
+	DrumSticks = 73,
+	GiantHands = 74,
 })

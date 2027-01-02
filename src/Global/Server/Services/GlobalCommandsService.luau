@@ -146,6 +146,12 @@ function GlobalCommandsService.HasAccess(player: Player): boolean
 	return ranks[player] ~= nil
 end
 
+-- Whether `player` is an admin or a developer (in Studio and the test game, anybody).
+function GlobalCommandsService.IsDeveloper(player: Player): boolean
+	local rank = ranks[player]
+	return rank ~= nil and rank >= MIN_DEVELOPER_RANK
+end
+
 -- Runs the command `name` for `player` as their console would: refused without its permission, and their run marked as
 -- a command typed marks it. `arguments` as conch hands them to the callback, already the types it takes.
 function GlobalCommandsService.Run(player: Player, name: string, arguments: { [any]: any }): commandContext.TReply
@@ -437,11 +443,11 @@ local function registerDonate()
 	})
 end
 
--- `trick <roar|shield|stomp|impale|jar|trophy|goober|crystals|hatch>` sets one of your worn pieces' tricks off now,
+-- `trick <roar|shield|stomp|impale|jar|trophy|goober|crystals|hatch|horn|hoard>` sets one of your worn pieces' tricks off now,
 -- ready or not (`shield` grows the plate, `impale` rears the Spider Legs unfed, `jar` opens the Phylactery unfilled,
 -- `trophy` hangs a skull on the Trophy Belt, `goober` has the Mini GOOBER throw what you need now, `crystals` stands
--- the Crystal Heart's round you and pulls them, `hatch` fills the Egg Sac): in a match, or in the lobby's shooting
--- range.
+-- the Crystal Heart's round you and pulls them, `hatch` fills the Egg Sac, `horn` the War Horn, `hoard` Dragon's Hoard):
+-- in a match, or in the lobby's shooting range.
 -- `emote give <emote|all>` gives emotes for good, `emote slot` opens the wheel's next slot, `emote luck <super|mega>` makes
 -- your next dap that one, `emote dap <super|mega|plain>` has a copy of you dap you now, blast and all, and `emote clear` takes
 -- back everything but what the rest of the save earns.
@@ -532,11 +538,11 @@ end
 local function registerTrick()
 	Conch.register("trick", {
 		permissions = { PERMISSION_DEV },
-		description = "Set off a worn piece's trick now: roar, shield (grows the plate), stomp, impale, jar, trophy, goober, crystals or hatch.",
+		description = "Set off a worn piece's trick now: roar, shield (grows the plate), stomp, impale, jar, trophy, goober, crystals, hatch, horn or hoard.",
 		arguments = function()
 			return CommandTypes.trickName(
 				"trick",
-				"roar, shield, stomp, impale, jar, trophy, goober, crystals, hatch or horn."
+				"roar, shield, stomp, impale, jar, trophy, goober, crystals, hatch, horn or hoard."
 			)
 		end,
 		callback = function(name: string)
@@ -554,11 +560,12 @@ local function registerTrick()
 				elseif wanted == "crystals" then "CrystalPull"
 				elseif wanted == "hatch" then "Hatch"
 				elseif wanted == "horn" then "WarCall"
+				elseif wanted == "hoard" then "Hoard"
 				else nil
 			if not trick then
 				commandContext.Log(
 					"error",
-					"roar, shield, stomp, impale, jar, trophy, goober, crystals, hatch or horn."
+					"roar, shield, stomp, impale, jar, trophy, goober, crystals, hatch, horn or hoard."
 				)
 				return
 			end

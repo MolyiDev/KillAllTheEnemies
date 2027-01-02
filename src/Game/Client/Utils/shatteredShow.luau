@@ -5,9 +5,11 @@
 -- steps those while he is up. coreGiantFx, coreGiantLayers, coreGiantCrack, coreGiantPool and coreLava are stepped by their own owner, as with the first.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local coreBlocks = require(script.Parent.coreBlocks)
+local coreGather = require(script.Parent.coreGather)
 local coreGiantFx = require(script.Parent.coreGiantFx)
 local coreGiantGround = require(script.Parent.coreGiantGround)
 local coreGiantPool = require(script.Parent.coreGiantPool)
+local coreGiantShow = require(script.Parent.coreGiantShow)
 local coreLava = require(script.Parent.coreLava)
 local coreSafe = require(script.Parent.coreSafe)
 local creatureFx = require(script.Parent.creatureFx)
@@ -21,10 +23,12 @@ local shatteredClap = require(script.Parent.shatteredClap)
 local shatteredCollapse = require(script.Parent.shatteredCollapse)
 local shatteredCore = require(script.Parent.shatteredCore)
 local shatteredEnd = require(script.Parent.shatteredEnd)
+local shatteredEye = require(script.Parent.shatteredEye)
 local shatteredFloor = require(script.Parent.shatteredFloor)
 local shatteredHands = require(script.Parent.shatteredHands)
 local shatteredLinks = require(script.Parent.shatteredLinks)
 local shatteredRay = require(script.Parent.shatteredRay)
+local shatteredSlits = require(script.Parent.shatteredSlits)
 local shatteredTorn = require(script.Parent.shatteredTorn)
 local shatteredWake = require(script.Parent.shatteredWake)
 
@@ -37,6 +41,8 @@ local UP = Vector3.yAxis
 -- The server's numbers (FIGHT.md).
 local SHATTERED = GiantCore.Shattered
 local Tune = table.freeze({
+	-- When the pieces are shut on the core, as he locks from lying bare.
+	LOCK_SHUT = 1.05,
 	-- Beams his pool's burst takes: the light that holds him goes without its haze meanwhile.
 	GOUTS = 36,
 	RING = SHATTERED.Collapse.Radius,
@@ -48,7 +54,6 @@ local Tune = table.freeze({
 	CLAP_LONG = SHATTERED.Clap.Long,
 	CLAP_WIDE = SHATTERED.Clap.Wide,
 	CAGE = SHATTERED.Cage.Radius,
-	CAGE_GAP = 110,
 	-- Its gap's way in the left hand's own frame (between the thumb and the little finger), mirrored for the right.
 	CAGE_WAY = SHATTERED.Cage.Open,
 	RIP_LONG = 24,
@@ -62,6 +67,9 @@ local Tune = table.freeze({
 	LAST_BEAT = 2.5,
 	-- A piece is out of the lava, or into it, past this height over it.
 	PASSES = 1.5,
+	-- The Core over the last of the floor.
+	FLOOD_ROARS = 2.7,
+	FLOOD_ROLLS = table.freeze({ 27, 40, 54 }),
 })
 -- His fourteen pieces but the core, in the order they come out of the lava.
 local PIECES = table.freeze({
@@ -84,6 +92,8 @@ export type THost = {
 	-- A bone's frame in the world as he is drawn now, his body's and his hands' ("L", "R"); nil while it is not.
 	Bone: (name: string) -> CFrame?,
 	Hand: (side: string, name: string) -> CFrame?,
+	-- Where this client's own player stands, nil with none or down.
+	Player: () -> Vector3?,
 	-- His Root's place: the floor's height in the middle of his pool, looking the way he looks.
 	Ground: () -> CFrame,
 	-- His parts lit or dark: "Eyes", "Crystal", and for the end "Body" (the fire in his seams) and "Heart" (the core).
@@ -105,7 +115,7 @@ local host: THost? = nil
 local pool: coreGiantPool.TPool? = nil
 local isCore = false
 local clock = 0
-local owed: { [string]: fxLater.TCalls } = { Body = {}, L = {}, R = {} }
+local owed: { [string]: fxLater.TCalls } = { Body = {}, L = {}, R = {}, Deep = {} }
 -- Pieces still to pass the lava's top: true coming up out of it, false going down.
 local passing: { [string]: boolean } = {}
 local strainFrom, strainTo, strainsAt = 0, 0, 0
@@ -134,12 +144,12 @@ local function wave(strength: number)
 end
 
 -- What his jaw lets out, and the way he looks.
-local function roar(seconds: number)
+local function roar(seconds: number, isOverLava: boolean?)
 	wave(1.4)
 	coreGiantFx.Roar(function()
 		local jaw = if host then host.Bone("Jaw") else nil
 		return if jaw then jaw.Position else nil, if jaw then jaw:VectorToWorldSpace(Vector3.zAxis) else nil
-	end, groundOf().Position, seconds)
+	end, groundOf().Position, seconds, isOverLava)
 end
 
 -- A hand on the floor, with all its weight.
@@ -242,7 +252,6 @@ function MOVES.Rise(marks, at)
 	end)
 end
 
--- Both hands shut round his core: they are what is shot. Unless they are broken off it, the ring goes out to all but two gaps.
 -- All of it pulled into him until he slams, `seconds` from now, the ring out to `reach`.
 local function pullIn(seconds: number, reach: number, strength: number)
 	shatteredCollapse.Begin(
@@ -258,7 +267,8 @@ local function pullIn(seconds: number, reach: number, strength: number)
 			shatteredBinds.Strain("Body", 0)
 			shatteredCore.Heat(if isCore then 1.15 else 1)
 			wave(strength)
-		end
+		end,
+		reach == Tune.RING_LOCK
 	)
 end
 
@@ -273,7 +283,18 @@ function MOVES.Collapse(marks, at)
 	end)
 end
 
+-- Both hands shut round his core: they are what is shot. Unless they are broken off it, the ring goes out to all but two gaps.
 function MOVES.Lock(marks, at)
+	-- Told while he lies in pieces: they come up and shut on it first (GiantClips' LockUp), and it has them again.
+	if shatteredCore.IsBare() then
+		at(Tune.LOCK_SHUT, function()
+			shatteredCore.Shut()
+			if host then host.OnLook("Eyes", true) end
+		end)
+	else
+		-- Whatever strand was let go of just before this holds again.
+		shatteredBinds.Join("Body", nil, 0.3)
+	end
 	at(marks.Grip, function()
 		local heart = boneAt("Heart")
 		if heart then
@@ -288,6 +309,9 @@ function MOVES.Lock(marks, at)
 		shatteredBinds.Strain("Body", 0.8)
 		shatteredCore.Heat(1.5)
 		pullIn(marks.Slam - marks.Grip, Tune.RING_LOCK, 1.8)
+		shatteredSlits.Begin(function()
+			return boneAt("Heart")
+		end, handAt, groundOf(), marks.Slam - marks.Grip)
 	end)
 end
 
@@ -339,14 +363,33 @@ function MOVES.Bare(marks, at)
 	shatteredBinds.Strain("Body", 0)
 	at(marks.Break, shatteredCore.Break)
 	at(marks.Down, function()
-		shatteredCore.Lie()
-		wave(1.6)
+		shatteredCore.Lie(function()
+			wave(1.6)
+		end)
 	end)
 	at(marks.Try, shatteredCore.Try)
-	at(marks.Shut, shatteredCore.Shut)
+	at(marks.Shut, shatteredCore.Mend)
 	at(marks.Up, function()
 		wave(0.8)
 	end)
+	-- The core's light fails as a lamp's does, never quite out: gold for a moment, and back, three times, each longer (0: lit).
+	for index, look in { { 0.02, 1 }, { 0.08, 0 }, { 0.26, 1 }, { 0.33, 0 }, { 0.42, 1 }, { 0.5, 0 } } do
+		at(marks.Break + look[1], function()
+			local cool = if host then host.Cool else nil
+			if look[2] > 0 then
+				if cool then cool(look[2]) end
+			elseif host then
+				host.OnLook("Heart", true)
+			end
+		end, index == 6)
+	end
+	-- His eyes go out as the light lets go of his head, and light as he is whole.
+	at(marks.Break + 0.36, function()
+		if host then host.OnLook("Eyes", false) end
+	end, true)
+	at(marks.Up + 0.1, function()
+		if host then host.OnLook("Eyes", true) end
+	end, true)
 end
 
 function MOVES.Death(marks, at)
@@ -386,7 +429,8 @@ function MOVES.Death(marks, at)
 				coreGiantFx.Flash(heart, 0.35 + index * 0.1, 60, 0.4, true)
 			end
 			creatureFx.Shake(groundOf().Position, 1 + index * 0.5, 130)
-			if host and index == 3 then host.OnLook("Eyes", false) end
+			-- In his death's scene an eye goes out later, under a lid of the scene's own (Dead).
+			if host and index == 3 and not marks.Dead then host.OnLook("Eyes", false) end
 		end)
 	end
 	at(marks.Fall, function()
@@ -441,34 +485,31 @@ function MOVES.CoreRise(marks, at)
 	shatteredCore.Heat(0)
 	at(marks.Dark, function()
 		coreGiantFx.PoolLight(0)
-		coreGiantPool.Settle(lying, 0)
-		coreGiantFx.Quench(lying.At, lying.Radius)
-	end)
-	-- All of it is drawn down where he is, the floor's loose bricks with it, and comes up as one.
-	at(marks.Pull, function()
-		local middle = lying.At
-		shatteredCollapse.Begin(
-			function()
-				return middle + UP * 3
-			end,
-			groundOf().Position,
-			marks.Burst - marks.Pull,
-			44,
-			Tune.RING_SPEED,
-			nil,
-			function()
-				coreGiantPool.Break(lying, lying.At, lying.Radius, 1)
-				coreGiantPool.Let(lying)
-				coreGiantFx.Break(lying.At, lying.Radius)
-				shatteredBinds.Spare(Tune.GOUTS, 1.6)
-				coreGiantFx.PoolLight(1)
-				coreGiantFx.Churn(2.4, 21)
-				shatteredCore.Heat(1.4)
-				for _, name in PIECES do
-					passing[name] = true
-				end
+		-- Its crust is lifted from here on, over what is gathered (`rise`: coreGather, and the scene's own Chunks).
+		coreGather.Swell(lying, { From = marks.Dark, Burst = marks.Burst }, function(held, knock)
+			if knock then
+				coreGiantPool.Knock(lying, knock, held)
+			else
+				coreGiantPool.Settle(lying, held)
 			end
-		)
+		end)
+	end)
+	-- What goes round it is the scene's (coreGather); the floor's wave as he comes out is this one's.
+	at(marks.Pull, function()
+		shatteredCollapse.Wave(groundOf().Position, marks.Burst - marks.Pull, 44, Tune.RING_SPEED)
+	end)
+	at(marks.Burst, function()
+		coreGiantPool.Break(lying, lying.At, lying.Radius, 1)
+		coreGiantPool.Let(lying)
+		coreGiantFx.Break(lying.At, lying.Radius)
+		shatteredCollapse.Blast(lying.At + UP * 3, groundOf().Position)
+		shatteredBinds.Spare(Tune.GOUTS, 1.6)
+		coreGiantFx.PoolLight(1)
+		coreGiantFx.Churn(2.4, 21)
+		shatteredCore.Heat(1.4)
+		for _, name in PIECES do
+			passing[name] = true
+		end
 	end)
 	for index, side in { "L", "R" } do
 		at(marks.Hands + (index - 1) * 0.12, function()
@@ -513,6 +554,14 @@ local COOLS = table.freeze({
 	table.freeze({ 1.12, 4 }),
 })
 
+type TFail = { Before: number, Cool: number, Heat: number, Body: boolean? }
+local FAILS: { TFail } = {
+	{ Before = 0.42, Body = false, Cool = 2, Heat = 0.2 },
+	{ Before = 0.36, Body = true, Cool = 1, Heat = 0.7 },
+	{ Before = 0.32, Body = false, Cool = 2, Heat = 0.2 },
+	{ Before = 0.17, Cool = 1, Heat = 0.45 },
+	{ Before = 0.1, Cool = 3, Heat = 0.12 },
+}
 function MOVES.End(marks, at)
 	table.clear(passing)
 	shatteredRay.Clear()
@@ -521,11 +570,11 @@ function MOVES.End(marks, at)
 	if owner then shatteredEnd.SetMap(owner.Bone, groundOf().Position, owner.Roof) end
 	at(marks.Stop, shatteredEnd.Stop)
 	at(marks.LetGo, function()
-		-- And out of his own crystals: his hands are stone.
-		if host then host.OnLook("Crystal", false) end
 		shatteredEnd.LetGo()
 	end)
 	at(marks.HandsDown, function()
+		-- The light in their claws goes out as they strike: they are stone.
+		if host then host.OnLook("Crystal", false) end
 		local spots = {}
 		for _, side in { "L", "R" } do
 			local palm = handAt(side, "Palm")
@@ -551,13 +600,28 @@ function MOVES.End(marks, at)
 		shatteredEnd.Burst()
 		wave(1.7)
 	end)
+	-- All of it is in the air: each is told as it comes down, and by the last of them it is stone.
 	at(marks.Falls, function()
-		-- Stone, all of it.
-		if host then host.OnLook("Body", false) end
 		shatteredEnd.Falls(PIECES)
 	end)
+	-- The last light gives out, his stones' and his core's as one: both gone, both back for a blink, and theirs for good; twice more in the core alone, each weaker.
+	for _, beat in FAILS do
+		at(marks.Slip - beat.Before, function()
+			local owned = host
+			if not owned then return end
+			if beat.Body ~= nil then owned.OnLook("Body", beat.Body) end
+			if beat.Cool == 0 then
+				owned.OnLook("Heart", true)
+			elseif owned.Cool then
+				owned.Cool(beat.Cool)
+			end
+			shatteredCore.Heat(beat.Heat)
+		end)
+	end
+	at(marks.Slip, shatteredEnd.Slip)
 	at(marks.Alone, function()
-		shatteredEnd.Flick(0.5)
+		if host then host.OnLook("Heart", true) end
+		shatteredEnd.Catch()
 	end)
 	at(marks.Flick1, function()
 		shatteredEnd.Flick(0.8)
@@ -592,6 +656,29 @@ end
 
 -- ============================== His hands ==============================
 
+-- Who is on the way up through the floor, by side: `Run` is called as `Read` is out of it, having been under. Where it comes up is a hand's own way
+-- (GiantHands), so no mark of its clip tells when.
+type TRising = { Read: () -> Vector3?, Run: () -> (), WasUnder: boolean, Until: number }
+local rising: { [string]: TRising } = {}
+local function whenOut(side: string, read: () -> Vector3?, run: () -> ())
+	rising[side] = { Read = read, Run = run, WasUnder = false, Until = clock + 1.6 }
+end
+
+local function stepRising()
+	local top = groundOf().Y
+	for side, one in rising do
+		local at = one.Read()
+		if clock > one.Until then
+			rising[side] = nil
+		elseif at and at.Y < top - 1 then
+			one.WasUnder = true
+		elseif at and one.WasUnder then
+			rising[side] = nil
+			one.Run()
+		end
+	end
+end
+
 local HAND: { [string]: (side: string, marks: TMarks, at: TAt, order: TOrder, since: number) -> () } = {}
 -- When the hands meet the second time.
 local clapsAt = 0
@@ -614,8 +701,15 @@ function HAND.HuntFist(side, marks, at, order, since)
 	-- Told again further on (the islands' shorter one): the fist is out long since.
 	if mark and since < marks.Fist then
 		shatteredWake.Stop(side, mark.Position, order.Radius or Tune.FIST, marks.Fist - since)
+		-- It comes up beside whoever stepped out of its circle.
+		at(marks.Fist, function()
+			shatteredEye.Keep(`Fist{side}`, function()
+				return handAt(side, "Palm"), nil
+			end, mark.Position.Y)
+		end)
 	end
 	at(marks.Gone - 0.2, function()
+		shatteredEye.LetGo(`Fist{side}`)
 		local palm = handAt(side, "Palm")
 		if palm then shatteredFloor.Through(palm, 0.8, false) end
 	end)
@@ -634,15 +728,24 @@ local function palms(): (CFrame?, CFrame?)
 	return host.Hand("L", "Palm"), host.Hand("R", "Palm")
 end
 
+-- The middle of his pool.
+local function poolAt(): Vector3?
+	return if pool then pool.At else nil
+end
+
 function HAND.Clap(side, marks, at, order, since)
 	local mark = order.Mark
 	if side ~= "L" or not mark then return end
 	clapsAt = clock + marks.Meet2 - since
 	if since < marks.Meet1 then
-		shatteredClap.Mark("Clap", mark, Tune.CLAP_LONG, Tune.CLAP_WIDE, marks.Meet1 - since, palms)
+		shatteredClap.Mark("Clap", mark, Tune.CLAP_LONG, Tune.CLAP_WIDE, marks.Meet1 - since, palms, poolAt())
 	end
-	at(marks.Out - 0.09, function()
-		shatteredClap.Out("Clap")
+	at(0.1, function()
+		whenOut("L", function()
+			return handAt("L", "TipB")
+		end, function()
+			shatteredClap.Out("Clap")
+		end)
 	end)
 	at(marks.Meet1, function()
 		shatteredClap.Meet("Clap")
@@ -658,13 +761,13 @@ function HAND.Clap(side, marks, at, order, since)
 	end)
 end
 
-function HAND.Cage(side, marks, at, order)
+function HAND.Cage(side, marks, at, order, since)
 	local mark = order.Mark
 	if not mark then return end
 	local id = `Cage{side}`
 	local facing = math.atan2(mark.ZVector.X, mark.ZVector.Z)
 	local gap = facing + math.rad(if side == "L" then Tune.CAGE_WAY else -Tune.CAGE_WAY)
-	shatteredCage.Mark(id, mark, Tune.CAGE, gap, Tune.CAGE_GAP, marks.Narrow, function(name)
+	shatteredCage.Mark(id, mark, Tune.CAGE, gap, marks.Shut - since, function(name)
 		return if host then host.Hand(side, name) else nil
 	end)
 	at(marks.Through - 0.05, function()
@@ -719,16 +822,35 @@ function HAND.RipHold(_, marks, _, order)
 	end
 end
 
-function HAND.RayHold(side, marks, at)
-	at(marks.Draw, function()
-		-- Up out of the lava with it.
-		shatteredRay.Hold(true)
-		local palm = handAt(side, "Palm")
-		if not palm then return end
-		coreGiantFx.Splash(palm, 5, 9, 38)
-		shatteredBurst.Throw(palm, UP, { { "VioletCore", 1 }, { "Violet", 12 }, { "Splash", 6 }, { "Glints", 8 } })
-		creatureFx.Shake(palm, 1.8, 110)
-	end, true)
+-- Where the crystal's point breaks out, of the place the hand holds it at (the clip's own), and how long the hand is under on its way there.
+local RISES_AT = Vector3.new(6.2, 0, -12.7)
+local GOES_UNDER = 0.3
+
+function HAND.RayHold(side, marks, at, order, since)
+	-- It goes under for it: never seen in the hand before that. (Told late, it stands there with it.)
+	if since > marks.Stand - 0.2 then
+		shatteredRay.Hold(true, side)
+	else
+		local mark = order.Mark
+		local isGoing = false
+		whenOut(side, function()
+			local tip = shatteredRay.Along(6.5)
+			if tip then return tip end
+			local palm = handAt(side, "Palm")
+			-- Seen on its way there by what it pushes up.
+			if palm and mark and not isGoing and palm.Y < groundOf().Y then
+				isGoing = true
+				shatteredWake.Run(side, palm, mark * RISES_AT, GOES_UNDER)
+			end
+			if palm and palm.Y < groundOf().Y - 9 then shatteredRay.Hold(true, side) end
+			return palm
+		end, shatteredRay.Out)
+		-- However it went, it has it by now.
+		at(marks.Stand - 0.15, function()
+			shatteredRay.Hold(true, side)
+		end)
+	end
+	at(marks.Stand, shatteredRay.Plant)
 	at(marks.Length - 0.1, function()
 		shatteredRay.Hold(false)
 	end)
@@ -736,6 +858,7 @@ end
 
 function HAND.HandBreak(side, marks, at)
 	at(marks.Break, function()
+		shatteredSlits.Open(side)
 		shatteredHands.Break(side)
 	end)
 end
@@ -758,9 +881,10 @@ function shatteredShow.SetHost(owner: THost, at: coreGiantPool.TPool, isTheCore:
 	shatteredBinds.Set("Body", owner.Bone, shatteredLinks)
 	shatteredCore.SetHost(owner.Bone, at.At.Y)
 	shatteredTorn.SetHost(owner.Bone, owner.Ground)
-	shatteredRay.SetHost(owner.Bone, function()
-		return owner.Hand("L", "Palm")
-	end, owner.Ground().Y)
+	shatteredRay.SetHost(owner.Bone, function(side)
+		return owner.Hand(side, "Palm")
+	end, at.At)
+	shatteredCage.SetHost(owner.Player)
 	for _, side in { "L", "R" } do
 		shatteredHands.Set(side, function(name)
 			return owner.Hand(side, name)
@@ -798,19 +922,27 @@ local played: { [string]: string } = {}
 local function letGo(side: string, move: string)
 	local last = played[side]
 	played[side] = move
+	rising[side] = nil
 	local keeps = if last then KEEPS[last] else nil
 	if not keeps or keeps[move] then return end
 	if last == "HuntIn" or last == "Wake" or last == "HuntFist" then
 		shatteredWake.LetGo(side)
+		shatteredEye.LetGo(`Fist{side}`)
 	elseif last == "Cage" then
 		shatteredCage.LetGo(`Cage{side}`)
 	elseif last == "Clap" then
 		shatteredClap.LetGo("Clap")
 	elseif last == "RayHold" then
+		shatteredWake.LetGo(side)
 		shatteredRay.LetGo()
 	else
 		shatteredTorn.LetGo(true)
 	end
+end
+
+-- How the fight itself tells `move` (a name as shatteredBeats has it) of his body: for a scene that tells it by marks of its own and adds to it.
+function shatteredShow.Own(move: string): ((marks: TMarks, at: TAt, order: TOrder) -> ())?
+	return MOVES[move]
 end
 
 -- `who` ("Body", "L", "R") begins `move`, a clip's name without its side: `tempo` times as fast (1), `since` seconds into it already (0).
@@ -820,7 +952,12 @@ function shatteredShow.Play(who: string, move: string, order: TOrder?, tempo: nu
 	table.clear(list)
 	if who ~= "Body" then letGo(who, move) end
 	local plain = if MOVES[move] or HAND[move] then move else (string.gsub(move, "^Core", ""))
-	local marks = (shatteredBeats :: { [string]: TMarks })[plain]
+	-- His Rise and his Death are scenes, told by their own module.
+	local scene, sceneMarks = nil, nil
+	if who == "Body" then
+		scene, sceneMarks = coreGiantShow.SceneMove(if isCore then "Core" else "Shattered", plain)
+	end
+	local marks = sceneMarks or (shatteredBeats :: { [string]: TMarks })[plain]
 	if not marks then return end
 	local gone, pace = since or 0, tempo or 1
 	local function at(seconds: number, run: () -> (), isLasting: boolean?)
@@ -830,7 +967,7 @@ function shatteredShow.Play(who: string, move: string, order: TOrder?, tempo: nu
 	if who == "Body" then
 		table.clear(passing)
 		strainTo = 0
-		local begin = MOVES[plain]
+		local begin = scene or MOVES[plain]
 		if begin then begin(marks, at, order or {}) end
 	else
 		local begin = HAND[plain]
@@ -838,14 +975,83 @@ function shatteredShow.Play(who: string, move: string, order: TOrder?, tempo: nu
 	end
 end
 
+-- The Core calls the lava up: the pool heaves higher and higher under him and goes off as the platforms sink, `lands` seconds into it.
+function shatteredShow.Flood(isLast: boolean, lands: number, since: number)
+	local lying = pool
+	if not lying or shatteredCore.IsBare() then return end
+	local list = owed.Deep
+	table.clear(list)
+	local function at(seconds: number, run: () -> ())
+		if seconds >= since - 0.05 then fxLater.Add(list, clock + seconds - since, run) end
+	end
+	local big = if isLast then 1.6 else 1
+	-- Three pulls, each harder: his light swells and the lava climbs to him with it.
+	for index = 1, 3 do
+		at(lands * (index - 0.6) / 3, function()
+			shatteredCore.Heat(1.15 + 0.2 * index * big)
+			coreGiantPool.Knock(lying, 0.35 * index, 0.12)
+			coreGiantFx.Under(lying.At, 0.4 * index, 5 + 2 * index)
+			coreGiantFx.Churn(1 + 0.4 * index * big, 21)
+			wave(0.5 + 0.3 * index)
+			local heart = boneAt("Heart")
+			if heart then coreGiantFx.Flash(heart, 0.2 * index, 30 + 8 * index, 0.45, true) end
+			creatureFx.Shake(lying.At, 0.5 * index * big, 150)
+		end)
+	end
+	at(lands, function()
+		wave(1.8 * big)
+		coreGiantPool.Break(lying, lying.At, lying.Radius, if isLast then 1 else 0.7)
+		coreGiantPool.Let(lying)
+		coreGiantFx.Splash(lying.At, lying.Radius, if isLast then 14 else 9, if isLast then 58 else 42)
+		coreGiantFx.Gouts(lying.At, if isLast then 8 else 5, lying.Radius, if isLast then 44 else 32, 12)
+		coreGiantFx.Wall(lying.At, if isLast then 13 else 9, if isLast then 1.1 else 0.7)
+		local heart = boneAt("Heart")
+		if heart then
+			coreGiantFx.Flash(heart, 0.8, 80, 0.6, true)
+			shatteredBurst.Throw(
+				heart,
+				UP,
+				{ { "VioletCore", 1 }, { "VioletBars", if isLast then 16 else 9 }, { "Embers", 12 } }
+			)
+		end
+		creatureFx.Shake(lying.At, if isLast then 4 else 2.6, 170)
+	end)
+	-- The last of it rolls out from him over the whole map, crown after crown, and takes what stood as it passes.
+	for index, reach in if isLast then Tune.FLOOD_ROLLS else {} do
+		at(lands + 0.13 * index, function()
+			coreGiantFx.Splash(lying.At, reach, 7, 40 - 5 * index)
+			creatureFx.Shake(lying.At, 2.4 - 0.4 * index, 170)
+		end)
+	end
+	at(lands + (if isLast then 0.76 else 0.9), function()
+		if not isLast then
+			shatteredCore.Heat(1.15)
+			coreGiantFx.Churn(1, 21)
+			return
+		end
+		shatteredCore.Lightning(2)
+		roar(Tune.FLOOD_ROARS, true)
+	end)
+	if not isLast then return end
+	at(lands + 0.76 + Tune.FLOOD_ROARS, function()
+		shatteredCore.Lightning(1)
+		shatteredCore.Heat(1.15)
+		coreGiantFx.Churn(1.6, 21)
+	end)
+end
+
 -- He breaks off what his body does: the pull is let go of, the light goes out.
 function shatteredShow.BreakOff()
 	table.clear(owed.Body)
+	table.clear(owed.Deep)
 	strainTo = 0
 	shatteredCollapse.LetGo()
+	shatteredSlits.LetGo()
 	shatteredRay.Stop()
 	shatteredBinds.Strain("Body", 0)
+	shatteredCore.LetGo()
 	shatteredCore.Heat(if isCore then 1.15 else 1)
+	if host and shatteredCore.IsBare() then host.OnLook("Eyes", true) end
 end
 
 -- The Lock's two gaps, one along `yaw` (the world's) and one opposite, are told; he slams `seconds` from now.
@@ -876,7 +1082,7 @@ end
 -- Hand `side` goes on with its Clap at `to` (as TOrder.Mark): told while they are still pressed.
 function shatteredShow.HandCarry(side: string, to: CFrame)
 	if side ~= "L" or clapsAt <= clock then return end
-	shatteredClap.Mark("Clap", to, Tune.CLAP_LONG, Tune.CLAP_WIDE, clapsAt - clock, palms)
+	shatteredClap.Mark("Clap", to, Tune.CLAP_LONG, Tune.CLAP_WIDE, clapsAt - clock, palms, poolAt())
 end
 
 -- Hand `side` is worn: 0 whole, 1 cracked, 2 about to break.
@@ -915,16 +1121,19 @@ function shatteredShow.Clear()
 		table.clear(list)
 	end
 	table.clear(passing)
+	table.clear(rising)
 	table.clear(played)
 	strainTo = 0
 	host, pool = nil, nil
 	shatteredWake.Clear()
 	shatteredCollapse.Clear()
 	shatteredClap.Clear()
+	shatteredEye.Clear()
 	shatteredCage.Clear()
 	shatteredTorn.Clear()
 	shatteredHands.Clear()
 	shatteredRay.Clear()
+	shatteredSlits.Clear()
 	shatteredCore.Clear()
 	shatteredEnd.Clear()
 	shatteredBinds.Clear()
@@ -948,15 +1157,9 @@ local function stepPassing()
 			coreGiantFx.Palm(floor or at, color, 0.7)
 			return
 		end
-		local spot = Vector3.new(at.X, lavaTop(), at.Z)
-		coreGiantFx.Splash(spot, 6, if isUp then 6 else 5, if isUp then 44 else 34)
-		coreGiantFx.Gouts(spot, 5, 9, 26, 9)
+		-- (What the lava does about it is lavaTouch's.)
 		wave(0.7)
-		if isUp then
-			shatteredBurst.Throw(spot + UP * 2, UP, { { "FireStreaks", 9 }, { "Lava", 7 }, { "Embers", 6 } })
-			shatteredBinds.Join("Body", name, 0.35)
-		end
-		creatureFx.Shake(spot, 0.9, 110)
+		if isUp then shatteredBinds.Join("Body", name, 0.35) end
 		return
 	end
 end
@@ -979,7 +1182,12 @@ end
 
 -- What it needs is built ahead of the fight, before he has a host, a few pieces a call: true once all of it is.
 function shatteredShow.Warm(isTheCore: boolean?): boolean
-	return shatteredWake.Warm() and shatteredCollapse.Warm() and (not isTheCore or shatteredEnd.Warm())
+	return shatteredWake.Warm()
+		and shatteredBurst.Warm()
+		and shatteredCore.Warm()
+		and shatteredClap.Warm()
+		and shatteredCollapse.Warm()
+		and (not isTheCore or (shatteredRay.Warm() and shatteredEnd.Warm()))
 end
 
 -- Once a frame after his bones are posed, `dt` of the enemies' time at `scale` of real time: all of his effects.
@@ -997,10 +1205,12 @@ function shatteredShow.Step(dt: number, scale: number)
 		for _, list in owed do
 			fxLater.Step(list, clock)
 		end
+		if next(rising) then stepRising() end
 		if next(passing) then stepPassing() end
 		if strainTo > clock then stepStrain() end
 	end
 	shatteredRay.Step(dt)
+	shatteredSlits.Step(dt)
 	deepPrism.Step(dt)
 	shatteredBinds.Step(dt)
 	shatteredFloor.Step(dt)

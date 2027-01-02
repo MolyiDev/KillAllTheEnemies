@@ -9,16 +9,23 @@
 -- has it; this way both views have it on the right.
 --
 -- The body's keys are written in the world (feet at the origin, -Z ahead) and turned into the torso's space here, so a
--- stab stays on its line while the body turns under it. First person's are written by where the point is on the screen: it
--- stays on the crosshair, and what is seen moving is the two ARMS, back beside the eye and then 2.2 studs out into the
--- picture, both forearms after them (round 1's fists were never in the view: a stick that slid by itself).
+-- stab stays on its line while the body turns under it. First person's are written by where the point is on the screen, and
+-- show the same two stabs: carried on the right with the blade up beside the crosshair, then up into the middle from the hip,
+-- then level into it from over the shoulder. What is seen moving is the two ARMS, 3 studs out into the picture.
 local motion = require(script.Parent.Parent.meleeMotion)
 local V, at = Vector3.new, motion.At
 local Ease = motion.Ease
 
 -- Studs from the grip's middle: the point, the two fists' rest distance, and how far behind the grip the right fist is.
 local TIP, HANDS, REAR = 5.4, 1.62, 0.2
-local STAB_SECONDS = 0.2
+
+-- Seconds after the press. The draw is back by DRAWN, and the arms go; the point lands at HIT. The way home is one road to the
+-- carry (`Home` below: springs, the hands first and the point after them): each track heads for its HOME key, then the rest at
+-- its STILL, arrives at neither, and a held trigger's next draw takes it up on the way. Move one and look again at
+-- "THE WAY HOME FLOWS" (Assets/effects/melee/Spear/variants/check.sh Game).
+local DRAWN, HIT = 0.095, 0.2
+local BODY_HOME, BODY_STILL = 0.56, 0.88
+local VIEW_HOME, VIEW_STILL = 0.58, 0.89
 
 type TBody = {
 	-- The right fist over the feet before the lunge and the drop carry it; the shaft's pitch and yaw (degrees, + up, + left);
@@ -68,70 +75,6 @@ local function body(when: number, pose: TBody): any
 	)
 end
 
--- First person: the two arms push it, the fists low on the shaft and a fixed distance apart, so the bare shaft and the whole
--- blade are ahead of them. `palm` the right (rear) fist in view space; each forearm lies its own way from its fist; `push` how far the eye itself has gone ahead (studs).
-local UP = math.tan(math.rad(35))
--- How far behind the grip the rear fist holds it there, and how far ahead of the rear one the front fist is.
-local CHOKE, GAP = 0.5, 1.1
-
--- ViewmodelController's THoldShape: the shoulders beside and behind the eye, where the user put the Spatula's right and the
--- Rocket Launcher's left; the size and the arms the rifles'.
-local HOLD = table.freeze({
-	Scale = 0.42,
-	Grip = V(0.11, -0.68, -0.95),
-	Right = V(0.75, -1.5, 0.5),
-	Left = V(-0.42, -1.7, 0.1),
-	LeftRoll = 0,
-	Fist = 0.3,
-	Arm = 0.92,
-	Stand = 0,
-})
--- By where the shaft points: degrees, + left and + up.
-local function hold(
-	when: number,
-	palm: Vector3,
-	yaw: number,
-	pitch: number,
-	roll: number,
-	push: number,
-	ease: (number) -> number
-): any
-	return motion.View(when, palm, yaw, pitch, 90 + roll, ease, {
-		Choke = CHOKE,
-		Left = -HANDS * HOLD.Scale - GAP,
-		Push = push,
-	})
-end
--- By where its point is on the screen: shares of half the view, 0, 0 the crosshair (`wag` degrees off that).
-local function aimed(
-	when: number,
-	palm: Vector3,
-	x: number,
-	y: number,
-	roll: number,
-	push: number,
-	ease: (number) -> number,
-	wag: Vector2?
-): any
-	local way = V(x * UP * 16 / 9, y * UP, -1)
-	local near, far = 0.5, 30
-	for _ = 1, 40 do
-		local middle = (near + far) / 2
-		if
-			(way * middle - palm).Magnitude < TIP * HOLD.Scale + CHOKE
-			and way.Unit:Dot(way * middle - palm) < TIP * HOLD.Scale + CHOKE
-		then
-			near = middle
-		else
-			far = middle
-		end
-	end
-	local look = (way * near - palm).Unit
-	local yaw, pitch = math.deg(math.atan2(-look.X, -look.Z)), math.deg(math.asin(look.Y))
-	return hold(when, palm, yaw + (if wag then wag.X else 0), pitch + (if wag then wag.Y else 0), roll, push, ease)
-end
-
-local VIEW_REST = aimed(0, HOLD.Grip, 0, -0.13, 0, 0, Ease.Thrown)
 local function with(pose: TBody, change: { [string]: any }): TBody
 	local copy = table.clone(pose) :: any
 	for name, value in change do
@@ -140,29 +83,11 @@ local function with(pose: TBody, change: { [string]: any }): TBody
 	return copy
 end
 
--- Speeding up all the way to the blow. The point runs away from the eye, so a square on the screen is a steady speed.
-local function thrust(u: number): number
-	return u ^ 1.9
-end
-
-local READY: TBody = { Rear = V(1.0, 2.34, -0.2), Pitch = 40, Yaw = 3, Apart = 1.25, Roll = 25, Twist = -0.85 }
-local REST = body(0, READY)
 -- Carried ready: the point up over the bodies and a little across, both fists low on the right.
-
+local REST = body(0, { Rear = V(1.0, 2.34, -0.2), Pitch = 40, Yaw = 3, Apart = 1.25, Roll = 25, Twist = -0.85 })
 local BACK = { Lunge = -0.22, Drop = 0.12 }
 local OUT = { Lunge = 0.95 }
-local HIT = STAB_SECONDS
--- The draw is back by here, and the arms go.
-local DRAWN = 0.095
--- The way home is one road to the carry (`Home` below: springs, the hands first and the point after them); a held trigger's
--- next draw takes it up on the way.
-local STILL = 0.89
-local BODY_HOME, BODY_STILL = 0.56, 0.88
-
--- Where the hands and the point head on that road: up over the bodies as it comes out, then in and across. Neither is arrived
--- at (the springs cut the corner), and both keep it moving into the next draw: found by a search, move one and look again
--- at check.sh's "THE WAY HOME FLOWS".
--- After the blow: a shiver that dies (degrees, across and up) while the arms still lean on it, a hair further (studs).
+-- After the blow: a shiver that dies (seconds, degrees across and up) while the arms still lean on it, a hair further (studs).
 local SHIVER =
 	{ { 0.022, 0.6, 1.5, 0.07 }, { 0.05, -0.45, -1.15, 0.12 }, { 0.078, 0.25, 0.6, 0.15 }, { 0.12, 0, -0.2, 0.16 } }
 
@@ -202,40 +127,88 @@ local function bodyStab(via: { any }, drawn: TBody, out: TBody, bow: Vector3, ho
 	return keys
 end
 
-type TOut = { Palm: Vector3, X: number, Y: number, Roll: number }
--- How far the eye goes ahead with the arms (studs).
-local PUSH = 0.65
--- Levelled at the crosshair and drawn back, both arms shot out, held run through while it shivers, then home.
-local function viewStab(drawn: any, out: TOut, back: any): { any }
-	local keys = { drawn, aimed(HIT, out.Palm, out.X, out.Y, out.Roll, PUSH, thrust) }
+-- First person: the two arms push it, the bare shaft and the whole blade ahead of them. Where the two forearms come from (view
+-- space): carried and drawn back at the hip; at the hip's full stretch, the right one falling away under the shaft (in line
+-- with it, the shaft's butt came out through the arm); over the shoulder; and on the way up there.
+type TArms = { Right: Vector3, Left: Vector3 }
+local HIP: TArms = { Right = V(0.95, -1.5, 0.3), Left = V(-0.3, -1.7, 0) }
+local HIP_OUT: TArms = { Right = V(1.15, -2.3, -0.4), Left = HIP.Left }
+local SHOULDER: TArms = { Right = V(1.5, -0.55, 0.3), Left = V(0.5, -1.5, -0.1) }
+local LIFTING: TArms = { Right = V(1.25, -1, 0.3), Left = V(0.1, -1.6, -0.05) }
+
+-- A pose by where its point is on the screen (X and Y shares of half the view, 0, 0 the crosshair): `Palm` the right (rear)
+-- fist in view space, `Gap` how far ahead of it the front one is (studs), `Roll` the blade's off flat (degrees).
+type TAim = { Palm: Vector3, X: number, Y: number, Roll: number, Gap: number, Arms: TArms }
+local CARRIED: TAim = { Palm = V(0.68, -0.86, -0.85), X = 0.32, Y = 0.16, Roll = 20, Gap = 0.95, Arms = HIP }
+
+-- ViewmodelController's THoldShape: the size and the arms the rifles'.
+local HOLD = table.freeze({
+	Scale = 0.42,
+	Grip = CARRIED.Palm,
+	Right = HIP.Right,
+	Left = HIP.Left,
+	LeftRoll = 0,
+	Fist = 0.3,
+	Arm = 0.92,
+	Stand = 0,
+})
+-- How far behind the grip the rear fist holds it, how far the point is from that fist, and how far the eye goes ahead with a
+-- stab (studs); half the view's height a stud off.
+local CHOKE, PUSH = 0.4, 0.65
+local REACH = TIP * HOLD.Scale + CHOKE
+local HALF_VIEW = math.tan(math.rad(35))
+
+-- `push` how far the eye has gone ahead (studs), `wag` degrees off the aim.
+local function aimed(when: number, aim: TAim, push: number, ease: (number) -> number, wag: Vector2?): any
+	local palm = aim.Palm
+	-- The point is where the line of sight through its place on the screen is REACH from the fist.
+	local sight = V(aim.X * HALF_VIEW * 16 / 9, aim.Y * HALF_VIEW, -1).Unit
+	local beside = sight:Dot(palm)
+	local look = (sight * (beside + math.sqrt(beside * beside - palm:Dot(palm) + REACH * REACH)) - palm).Unit
+	local off = wag or Vector2.zero
+	return motion.View(
+		when,
+		palm,
+		math.deg(math.atan2(-look.X, -look.Z)) + off.X,
+		math.deg(math.asin(look.Y)) + off.Y,
+		90 + aim.Roll,
+		ease,
+		{
+			Choke = CHOKE,
+			Left = -HANDS * HOLD.Scale - aim.Gap,
+			Push = push,
+			Elbow = aim.Arms.Right,
+			ElbowLeft = aim.Arms.Left,
+		}
+	)
+end
+local VIEW_REST = aimed(0, CARRIED, 0, Ease.Smooth)
+
+-- Speeding up all the way to the blow. The point runs away from the eye, so a square on the screen is a steady speed.
+local function thrust(u: number): number
+	return u ^ 1.9
+end
+
+-- Drawn back, both arms shot out, held run through while it shivers, then home by `back`.
+local function viewStab(drawn: TAim, out: TAim, back: TAim): { any }
+	local keys = { aimed(DRAWN, drawn, 0, Ease.Smooth), aimed(HIT, out, PUSH, thrust) }
 	for index = 1, #SHIVER - 1 do
 		local step = SHIVER[index]
-		keys[#keys + 1] = aimed(
-			HIT + step[1],
-			out.Palm + V(0, 0, -step[4]),
-			out.X,
-			out.Y,
-			out.Roll,
-			PUSH,
-			Ease.Smooth,
-			Vector2.new(step[2], step[3])
-		)
+		local further = table.clone(out)
+		further.Palm += V(0, 0, -step[4])
+		keys[#keys + 1] = aimed(HIT + step[1], further, PUSH, Ease.Smooth, Vector2.new(step[2], step[3]))
 	end
-	-- Held out there a moment, still sinking, before the arms take it back.
-	keys[#keys + 1] =
-		aimed(HIT + 0.2, out.Palm + V(0, -0.03, 0.12), out.X, out.Y - 0.02, out.Roll, PUSH * 0.8, Ease.Smooth)
-	keys[#keys + 1] = back
-	keys[#keys + 1] = at(VIEW_REST, STILL, Ease.Smooth)
+	keys[#keys + 1] = aimed(VIEW_HOME, back, 0, Ease.Smooth)
+	keys[#keys + 1] = at(VIEW_REST, VIEW_STILL)
 	return keys
 end
 
 local LOW_OUT = with({ Rear = V(1.36, 2.8, -1.35), Pitch = 5, Yaw = 6, Apart = 1, Twist = -0.9, Chest = -0.2 }, OUT)
 local HIGH_OUT = with({ Rear = V(1.5, 3.65, -1.2), Pitch = -4, Yaw = 6, Apart = 1, Twist = -0.9, Chest = -0.2 }, OUT)
-local COILED = { Twist = -1.15, Drop = 0.06 }
 
 return table.freeze({
 	Hands = 2,
-	Beside = { Right = V(0.2, -0.06, 0), Left = V(-0.08, -0.18, 0) },
+	Beside = { Right = V(0.16, -0.17, 0), Left = V(-0.06, -0.19, 0) },
 	Seconds = 0.6,
 	Breath = 0.045,
 	BreathRate = 0.45,
@@ -253,7 +226,7 @@ return table.freeze({
 		Low = {
 			Hit = HIT,
 			Cut = Vector2.new(DRAWN + 0.02, HIT + 0.01),
-			Kick = V(1.5, 0.7, -0.6),
+			Kick = V(1.8, 0.5, -0.5),
 			Keys = bodyStab(
 				{},
 				with({
@@ -267,20 +240,19 @@ return table.freeze({
 				}, BACK),
 				LOW_OUT,
 				V(0.16, -0.24, 0),
-				with({ Rear = V(1.15, 2.3, 0.9), Pitch = 13, Yaw = 4, Apart = 1.8, Roll = 0 }, COILED)
+				{ Rear = V(1.15, 2.3, 0.9), Pitch = 13, Yaw = 4, Apart = 1.8, Twist = -1.15, Drop = 0.06 }
 			),
-			-- From the right: drawn back beside the hip, the shaft leaning in from there, and out along the crosshair.
-			View = viewStab(aimed(DRAWN, V(0.44, -0.66, -0.26), 0.06, -0.22, 15, 0, Ease.Smooth), {
-				Palm = V(0.36, -0.86, -2.1),
-				X = 0,
-				Y = -0.02,
-				Roll = 6,
-			}, aimed(0.6, V(-0.1, -0.63, -0.68), -0.03, -0.17, -5, 0, Ease.Smooth)),
+			-- Drawn back out of the corner at the hip, up into the crosshair, and home by way of the shoulder's side.
+			View = viewStab(
+				{ Palm = V(0.95, -1, 0.1), X = 0.22, Y = -0.3, Roll = 30, Gap = 1.1, Arms = HIP },
+				{ Palm = V(0.6, -0.8, -2.35), X = 0, Y = 0, Roll = 10, Gap = 0.95, Arms = HIP_OUT },
+				{ Palm = V(0.8, -0.3, -0.95), X = 0.32, Y = 0.22, Roll = -10, Gap = 1.05, Arms = LIFTING }
+			),
 		},
 		High = {
 			Hit = HIT,
 			Cut = Vector2.new(DRAWN + 0.02, HIT + 0.01),
-			Kick = V(-1.5, 0.7, 0.6),
+			Kick = V(-1.8, 0.5, 0.5),
 			Keys = bodyStab(
 				{
 					body(
@@ -302,15 +274,14 @@ return table.freeze({
 				}, BACK),
 				HIGH_OUT,
 				V(0.34, -0.05, 0),
-				with({ Rear = V(1.3, 2, 0.8), Pitch = 14, Yaw = 4, Apart = 1.8, Roll = 20 }, COILED)
+				{ Rear = V(1.3, 2, 0.8), Pitch = 14, Yaw = 4, Apart = 1.8, Roll = 20, Twist = -1.15, Drop = 0.06 }
 			),
-			-- From the left: across the body, the right forearm over the middle.
-			View = viewStab(aimed(DRAWN, V(-0.32, -0.66, -0.26), -0.06, -0.22, -15, 0, Ease.Smooth), {
-				Palm = V(-0.26, -0.86, -2.1),
-				X = 0,
-				Y = -0.02,
-				Roll = -8,
-			}, aimed(0.6, V(0.26, -0.63, -0.68), 0.03, -0.17, 5, 0, Ease.Smooth)),
+			-- Up beside the head, level into the crosshair from the right edge, and home down by the hip.
+			View = viewStab(
+				{ Palm = V(1.05, 0.16, -0.1), X = 0.2, Y = 0.3, Roll = -45, Gap = 1.1, Arms = SHOULDER },
+				{ Palm = V(0.66, 0.04, -2.35), X = 0, Y = 0, Roll = -30, Gap = 0.95, Arms = SHOULDER },
+				{ Palm = V(0.72, -0.88, -0.75), X = 0.34, Y = 0.1, Roll = 25, Gap = 0.95, Arms = HIP }
+			),
 		},
 	},
 	Feel = { Stop = 0.045, StopPace = 0.12, Shake = 0.55, Zoom = 3 },

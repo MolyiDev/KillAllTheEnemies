@@ -3,9 +3,10 @@
 -- (PASS). The level never ends, so the rewards are a rule of the level rather than a list: Gems on most levels, with a
 -- daily spin on top every 5th (and on a few early ones) and a BOX SNACK every 15th, a Mutation Lab brew with a few
 -- shards every 10th, a pile of Gems every 25th (some with a slot on top, Tune.ON_TOP), and a few levels' own
--- (Tune.SPECIAL). A level that takes more XP pays as much more (PrizesCore.XpOf). Rewards are claimed in order, so the
+-- (Tune.SPECIAL: a class at the end of the road, TClass.LevelPrize). A level that takes more XP pays as much more (PrizesCore.XpOf). Rewards are claimed in order, so the
 -- profile keeps only the last level claimed on each row (TProfile.LevelRewards). PlanLevels.md has the design.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local AbilitiesCore = require(ReplicatedStorage.GlobalShared.Core.AbilitiesCore)
 local BoxesCore = require(ReplicatedStorage.GlobalShared.Core.BoxesCore)
 local EmotesCore = require(ReplicatedStorage.GlobalShared.Core.EmotesCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
@@ -32,6 +33,9 @@ LevelRewardsCore.ROWS = table.freeze({ "Free", "Premium" } :: { TRow })
 local specials: { [number]: PrizesCore.TPrize } = { [100] = PrizesCore.Gems(10000) }
 for _, reward in EquipmentCore.REWARD_OUTFITS do
 	specials[reward.Level] = PrizesCore.OutfitSlots(1, true)
+end
+for level, class in AbilitiesCore.PrizeAtLevel do
+	specials[level] = PrizesCore.Class(class.Id)
 end
 local slotsOnTop: { [number]: PrizesCore.TPrize } = { [PotionsCore.SLOT_LEVEL] = PrizesCore.PotionSlot(25000) }
 for _, reward in EmotesCore.REWARD_SLOTS do
@@ -153,8 +157,8 @@ function LevelRewardsCore.ClaimedOf(profile: TProfile.TProfile): (number, number
 	return math.max(claimed.Free, none), math.max(claimed.Premium, none)
 end
 
--- Gives a profile the slots of the levels it claimed before their rewards gave them (2026-12-29), which can never be
--- claimed again, in place. False with nothing to put right.
+-- Gives a profile the slots (2026-12-29) and the class (2026-12-31) of the levels it claimed before their rewards gave
+-- them, which can never be claimed again, in place. False with nothing to put right.
 function LevelRewardsCore.Settle(profile: TProfile.TProfile): boolean
 	local claimed = LevelRewardsCore.ClaimedOf(profile)
 	local outfits = 0
@@ -176,6 +180,10 @@ function LevelRewardsCore.Settle(profile: TProfile.TProfile): boolean
 		mutation.HasGemSlot = true
 		profile.Mutation = mutation
 		hasChanged = true
+	end
+
+	for level, class in AbilitiesCore.PrizeAtLevel do
+		if level <= claimed and AbilitiesCore.GiveClass(profile, class) then hasChanged = true end
 	end
 
 	return hasChanged

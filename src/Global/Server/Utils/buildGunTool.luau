@@ -132,6 +132,8 @@ return function(gun: TData.TGun): Tool?
 			or gun.Hold == "Skull"
 			or gun.Hold == "Swing"
 			or gun.Hold == "Special"
+			or gun.Hold == "Pair"
+			or gun.Hold == "Puppet"
 		then "Tip"
 		else "Muzzle"
 	muzzle.Parent = handle

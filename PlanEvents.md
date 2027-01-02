@@ -153,7 +153,7 @@ One every 2 or 3 waves, never the same twice in a row, each with a banner, a mar
      (`HasRoom`); landing spots on floor monsters reach, clear of players (the hunt's spot picker); its whole pay about a
      Gold Zombie's jackpot (Balance.md section 9); crystals drawn from loose MeshParts (Models.md 78), their glow through their appearances, the
      Highlight only the hit flash.
-   - **As built** (the numbers, Architecture.md "The meteor shower"): 9 meteors and 3 a player, 2 crystals and 1 a
+   - **As built** (the numbers, Architecture.md "The meteor shower"): 6 meteors and 3 a player, 2 crystals and 1 a
      player; a 13 s fuse and a 15-stud burst, mined from within it; five steps, 60% of a crystal's Gold over its steps
      to the miner, the rest its bonus split by damage. Its sounds shipped 2026-12-10 (fourteen cues, Sounds.md "The
      meteor shower"). Its models are in the game (2026-12-10): the crystal (`Assets/models/Events/MeteorCrystal`,
@@ -171,7 +171,7 @@ One every 2 or 3 waves, never the same twice in a row, each with a banner, a mar
    crater and then it spawns enemies that are stronger, those enemies should not give gold nor any reward"): warned on
    the floor, it falls near the party into a crater and stands 18 studs tall in a crimson magic circle, then raises a
    few of the wave's monsters round it every 4.5 s, stronger than the wave's, until it is broken (its monsters crumble
-   with it), or 60 s pass (it sinks; a boss due waits for it). Nothing it brings pays anything (`Tags.Cursed`), but **breaking it
+   with it), or 45 s pass (it sinks; a boss due waits for it). Nothing it brings pays anything (`Tags.Cursed`), but **breaking it
    pays a prize** (the user's, 2026-12-10: "break the totem to receive a chest ... we will add the chests later"): the
    Gold Zombie's jackpot, split by damage, with the seconds before it sinks and YOUR LOOT on its bar as the treasure
    bodies have. **When chests come (section 12), its prize becomes a chest** (an Epic, the treasure bodies' row). It
@@ -184,7 +184,7 @@ One every 2 or 3 waves, never the same twice in a row, each with a banner, a mar
    dirt pile makes its health go down and make it tinier until its cleared and reveals the chest ... the chest is
    underground and comes up and up each time the dirt pile is damaged to a certain point, when the chest comes up
    completely it opens right away and gives the player gems and coins ... if he is not close the damage numbers get
-   replaced with 'too far!' ... Don't spawn everything at the same time"): stud dirt mounds (3 and 3 a player) rise one
+   replaced with 'too far!' ... Don't spawn everything at the same time"): stud dirt mounds (2 and 3 a player) rise one
    by one scattered over the whole map (round 2, the same day: they were round the party, "I don't need to find
    anything"), a Wooden Chest under one a player, its own panel with the piles left and the time in place of a bar;
    dug only from within 24 studs, a step a quarter, the chest coming up through the dirt and opening with the Gold
@@ -194,7 +194,7 @@ One every 2 or 3 waves, never the same twice in a row, each with a banner, a mar
 18. **Gem Drill** (built 2026-12-11, picked by the user from the new events: "I Like the gem drill, build it with
    prototype models, I will make them later. Make sure its the most satisfying and juicier it can be"): the one event
    that asks the party to **defend a thing**. A drill dropped from orbit anywhere on the map (the pod's fall) braces and
-   digs 42 s, striking four veins on the way down, each paying every player Gold and Gems at once, the last its
+   digs 30 s (42 until 2027-01-01), striking four veins on the way down, each paying every player Gold and Gems at once, the last its
    jackpot (40% of its pay; all told the Gold Zombie's jackpot and 60% of a Gem Zombie's). Its noise draws the crowd:
    it is a ward monsters bite (`DefenseService.SetPull`), jammed and slowed while bitten, and broken it pays nothing
    more. Built on the wards the abilities stand, so it takes no slot of the cap. Its own panel (depth with its veins,
@@ -243,7 +243,7 @@ boss's wave, with the pod out or due, or right after another of the four.
    it. Make sure its the most satisfying and juicier it can be"; Architecture.md, VFX.md 92; the Stampede's place; the
    user's: "the player needs to always drift and escape the boulder that
    has a somewhat sentient boulder movement but it also helps the player kill enemies"): a boulder hunts one player at
-   a time for about 30 s, along that player's flowfield (`NavService`), so it goes round walls, never through.
+   a time for about 24 s, along that player's flowfield (`NavService`), so it goes round walls, never through.
    - **Slower than a player at first, it builds speed on a straight until it outruns one, and every turn costs it speed
      by the angle turned** (the user's; replaced 2026-12-12 by round 2 below: turns are free, walls stop it).
      Steered with momentum, never turned standing.
@@ -254,7 +254,7 @@ boss's wave, with the pod out or due, or right after another of the four.
      (the Hot Potato's is chosen).
    - At the end it cracks and bursts into Gold and Gems, more the bigger it grew.
    - **As built** (Architecture.md "The Boulder Run" has the numbers): it heaves up out of the floor 34 to 70 studs'
-     walk from a random player, rolls 30 s and bursts; 13 to 44 studs a second (36 before round 3; a player walks 22), each rad turned
+     walk from a random player, rolls 24 s and bursts; 13 to 44 studs a second (36 before round 3; a player walks 22), each rad turned
      past 0.4 rad a second keeping exp(-0.5) of its speed; in `tools/lune/boulder.luau` a player running straight or
      weaving lazily is caught in about 5 s and one zigzagging 45 degrees or circling never is. Played once in Studio
      (2026-12-11, wave 6): it rose, hunted, flattened 132, cracked and burst for 220 Gold and 9 Gems, but crowd
@@ -361,7 +361,7 @@ boss's wave, with the pod out or due, or right after another of the four.
      studs out), each body taking 2 to 3 shots.
    - **Solo**: one turret with the whole circle, **standing on the crystal**. The turret is two pieces, gun and base;
      alone, its base is the crystal (one more piece, not another model). The rush is smaller, nobody covering its back.
-   - **The siege**, about 30 s (45 until 2026-12-17): after the shockwave, extra monsters rise round it without end, faster and stronger the
+   - **The siege**, about 24 s (45 until 2026-12-17, 30 until 2027-01-01): after the shockwave, extra monsters rise round it without end, faster and stronger the
      longer it goes. **They are not the wave's** (the user's): no Gold, no ultimate meter, not on the wave's or the
      boss strip's bar (`Tags.Cursed`), each from a slot `RoundService.MakeRoom` frees. **The players' own guns barely
      scratch them** (a share of the damage, set by play): the turrets kill them. Every turret kill sends a soul flying

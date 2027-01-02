@@ -6161,7 +6161,7 @@ throws them (a kit a loan, handed back), `loanerColors` has each weapon's four m
   the bodies. It records twice: a recording keeps no Attachment moved under a welded part, so the second run lays the fire where the first said it is. `"Fire":"House"` films the other colour,
   `"Quiet":true` only holds it, `"Front":true` is the camera of the Guitar's blaze films, `"Gun":"Electric Guitar","Holds":[7,3]` films the real Guitar at full charge.
 
-## 144. Kill All The Monsters: the giants of the pool, brought back to the game's own look (2026-12-29, 32 films in five rounds, all "GOOD"; filmed in ror through the real client code, not in `src`, not seen in Studio)
+## 144. Kill All The Monsters: the giants of the pool, brought back to the game's own look (2026-12-29, 32 films in five rounds, all "GOOD"; in the game since 2026-12-31)
 
 The user, after 18 of the giants' 42 first films: "the more I see, the more I know some things are not in the new art direction that we are aiming for and we have in the game right now". Each kit had been drawn with shapes of its own.
 **So: name the shipped effect a new one is copied from, and film the two side by side, before anybody else sees it.** The code waits in `~/Documents/Headless/overlay_style`; the motion is Animations.md 88, the words are in `Assets/effects/core/style/BRIEF.md`.
@@ -6194,6 +6194,15 @@ Not checked: a phone, the cost of a frame, Low, two players, a skip half way.
 - **Near the lens a sheet is a flat orange flag**: over 0.87% of the picture it is split into 3 to 5 tongues (`SHEET_SEEN`).
 - The old splashes ran only in the entrances and deaths; an effect wired by hand to a clip is missing in every clip nobody wired.
 
+**Lava that leaves the lava is cubes (2027-01-01, in `src`; the user passed the four films).** "Most of the lava going out animations should be changed, like what we did to the vfx of the new dragon class": the painted sheets, ribbons and drawn drops above are gone, as the Dragon's fire went (149). Films, NOW beside NEW: `Assets/effects/core/style/r6/cubes/films`.
+
+- The crown is a wall of studded cubes in three layers, big and slow at the foot, small and fast at the tips, with a dark skin and a soft glow behind (`lavaTouch`); what runs off him oozes down his own runs and pours off his edges (`coreGiantLava`); gouts and tongues are bursts (`coreGiantFx`); the eruption and the bursts of the floor are one pumping fountain (`coreLava/Engine/Air`'s `NewFountain` and `Pump`).
+- **A mass of it starts past white** (`THROWN`): all white hot is one pale ball.
+- **`fxBudget.Emit` never thins a burst of one or two**: an effect made of many small bursts thins itself below High (every second way, one beat, cubes 1.35 times bigger).
+- Crowns near The Core stay low: what is to be shot is never hidden.
+- Kept on purpose: lava that lies on the ground, the falls on the walls, the rays, the warnings.
+- The dive's splash, most particles at once: 598 -> 1,235 on High, 206 -> 288 on Low; The Core falling apart 1,281 -> 1,174; the eruption 1,022 -> 1,284, on Low 354 -> 406 (pumped half as often there). Played in headless Studio on a copy of the dig (2027-01-01, High, alone): all four giants' entrances, two to four moves each and deaths, no errors. Not checked: a phone, two players, the Spider Cave and lower graphics in Studio.
+
 ## 145. Kill All The Monsters: the War Horn's front, the horn's own mouth in studs (built 2026-12-30; filmed in ree / ror, played on the Lobby's range by probe, its look not seen in Studio)
 
 `Client/Utils/warHornFx` (kit `Effects.WarHornFx`, `Assets/effects/warhorn`): the eight-sided bell leaves the horn, lies down round the wearer and runs out to its reach, 32 Beams on one part, kept and used again.
@@ -6214,7 +6223,7 @@ Not checked: a phone, the cost of a frame, Low, two players, a skip half way.
   eye looks down along them, and even thin ones are chips beside the glove. What stretches (the coil) tells the speed there. Before and now: `Assets/effects/melee/specials/BoxingGloves/preview/lines_before_now_2026-12-31.jpg`.
 - **A Beam that fades at both ends needs `Segments`** (10): on one segment only its two ends are read, both clear, and nothing is drawn, with no error.
 - **The lobby has no `Workspace.Arena`: an effect that looks for its floor is told the lobby's** (`FloorParams`, what a weapon's effects are made with: `SpecialMeleeController`, `MeleeController`). Without it `brokenPatch` and `brokenFloor`
-  found no floor and drew nothing, with no error (the Jackhammer on the range), and thrown bricks fell through it. A new kit with a pool of slabs or bricks sets `Params` / `FloorParams` in its `New`, and is tried on the range too.
+  found no floor and drew nothing, with no error (the Jackhammer on the range), and thrown bricks fell through it. A new kit with a pool of slabs or bricks sets `Params` / `FloorParams` in its `New`, and is tried on the range too. What the floor is comes from `GlobalClient/Utils/worldParams`: never a copy of it.
 - **A blade's stroke is ONE Beam a layer, as a ray is (131, round 4; 133)**: "I can see the sword trails connections, we've fixed this on the lasers vfx". The Katana's slash was 8 Beams end to end and 8 of light, the Knight Sword's stroke and the
   Frying Pan's 11, the Spear's lance 2. A Beam that turns to the camera turns by itself, so at a joint two edges do not meet: a line of what is behind shows through, from some places and not from others. Now `GlobalClient/Utils/meleeStroke`:
   - The outline (thin tail, thickest a little behind the front, a point) is painted in the picture (`Assets/effects/melee/strokes/make_sprites.py`, `images.json`); both ends of a picture are empty rows, for it wraps. The code dresses the kit's own Beam with it, so no template changes.
@@ -6223,3 +6232,194 @@ Not checked: a phone, the cost of a frame, Low, two players, a skip half way.
   - It cools along itself: a ColorSequence from the ages of its tail, middle and front (`Cooling`), each made once. As its tail goes out the strip begins where a place is just gone, never a place at a time. While it is being laid the whole picture is on the part there is.
   - **Beams that do not turn to the camera may stand end to end** (`FaceCamera` off: the Scythe's crescent, the Mace's smear, the YoYo's strokes, the Double Axe's slash): they share the frame at each joint, so their edges are the same edge. Left as they are; seen whole in ror, not yet looked at in Studio.
   - ror shows the joint only as a hair, on a dark colour over a glow. `strokes/studio_probe.luau` stands old and new together in Edit mode; `strokes/pair.sh` films both by the real code (`BEFORE=1`: `before/`). Pictures: `strokes/preview/`.
+
+## 147. Kill All The Monsters: the Giant Slime, a see-through body with a crowd in it (built 2026-12-31; filmed in ree / ror through the real server and client kinds on the real dig; not seen in Studio, not played)
+
+The Slime class's ultimate: `AbilityController/Kinds/GiantSlime` runs the body and the view, `GlobalClient/Utils/giantSlimeFx` (kit `Effects.GiantSlimeFx`, `Assets/effects/giantslime`) draws it, `giantSlimeMotion` moves its 30 bones on springs (no
+clip), `slimelings` are what hops out of it. Films: `film.sh` (`DIG=1` the real map, `BEFORE=1` its first showing), `preview/player_before_and_now.mp4`.
+
+- **What it draws**: it falls face first on its caster (a crown of jelly, the floor broken), goes by hops that each leave a wet print, swallows by the mouth or through the skin (four float in it, the rest are gone once in), turns to whoever watches,
+  throbs, trembles and bursts from all over its skin (`Shell`, 16 spots), the player out of the top. No square wave: on the floor it lay like two roads.
+- **A thing that grows must grow in the picture.** The lens backed off as fast as it grew: its reach over the lens's distance went 0.34 -> 0.32 through the ride. The lens was one cause, the curve the other: the landing alone swallows 20 and spent the
+  growth in the first second. Now 0.33 -> 0.45 (1.37 times): reach 9 x (1 + 1.6 x (1 - 0.5 ^ (swallowed / 50))), 1.9 times at the most. **Measure the share of the picture, not the size.**
+- **The view's numbers** (`CameraController.Seat`, the player's own yaw and pitch): distance 15 + 1.75 x its first reach + 0.3 a stud grown (+5 as it swells), its point 0.86 of its reach over the floor and 0.6 to the right, on critically damped springs
+  (3.2 to 3.6 a second; the floor's height 5, so its hops are not the lens's). Under a roof the point is at most half way up: looking down from behind needs the rest. In the ride no frame changes its speed by 3 studs a second.
+- **A gulp is seen to go up it**: a bulge from hem to tip in 0.55 s, and what it grew by waits for that gulp, then kicks its size past and back. Each size told by the server at once was growth nobody saw a cause for.
+- **It looks back**: three times in the filmed ride (a stop, a turn of 48 degrees, a clump of 4, or the next gulp after a while) its face comes round to 58 degrees off the lens for 0.95 s, over the nearer shoulder. A round body can turn whole: where it goes and
+  what floats in it keep a way of their own (`Keel`). A Slime Ball thrown ends the look.
+- **Seen through blue, a warm body is grey** (0.38 of the skin over it). Each one inside wears its own `TEnemy.Pieces.Hero`, full bright, at 0.5 on the Highlight it already has (`Bodies.SetTint`, `HueOf`): no new Highlight, nothing written on a mesh. Its
+  rider has a soft light behind (one Beam) and a near white lamp: a warm lamp turned the mint crown green.
+- **Under a roof** the tip ducks by what its own bone measures (9.8 at the most under 10 studs).
+- **Its face is laid last, on the skin the other bones made** (`giantSlimeFace`, called at the end of `giantSlimeMotion.Step`): a new move of the body needs nothing for the eyes. A new bone the skin hangs on is in `slimePoses.Skin` by itself (Models.md 147).
+- **A Decal's `Color3` is a `Color3` of floats in an rbxmx.** A `Color3uint8` loads in lune and ror, and `rojo build` refuses the whole place. `check_served.sh` builds all three after every change of the kit.
+- **Unseen in Studio**: whether a Highlight's fill is drawn over a see-through skin as ror draws it (else they are grey again), the order of the two skins, `ScaleTo` on the skinned body at each gulp, the root held up by its own speed, a phone.
+  Below High a body far from the camera wears no Highlight, so no tint. The range's dummies take none.
+
+## 148. Kill All The Monsters: Dragon Form, one leap from player to dragon (built 2026-12-31 from the film the user passed, `transform/preview/final4.mp4`; the real kinds of both sides filmed in ree / ror beside it, played by probe in the range and in a match)
+
+`Client/Utils/dragonFormShow` (the picture of one), `dragonFormFx` (what it throws, kit `Effects.DragonFormFx`), `dragonFormClip` (the film's poses, packed), `bodyView` (the lens), `dragonBody` (the dragon). `Assets/effects/dragonform/film.sh` films it on the dig; `replay.py` films what another player's client sees of the same run.
+
+- **The film's own numbers went in, not a description of it**: the player's limbs and the worn pieces' growth are the film's frames written out (`game_clip.py`), the flight is the dragon's live one with the change laid over it. Lens and dragon came out where the film has them on the first run.
+- **A new body comes out of the old one's fire**: each piece arrives glowing in its own painting carried onto orange, gold and white (`make_hot.py`) and cools in a third of a second. The scales' own picture as the glow stayed red: the glow is the painting times the tint, so a red one never turns orange.
+- **A strip that strikes throws to the side, not ahead**: pushed on along the way, the struck stood in front of the lens as a wall. Off to their own side at 2.2 to 1, and the dead by a blast under the dragon as it goes (`blasts`).
+- **Its fire is the Dragon's, the house fire** (149): `dragonFireFx.Cubes` and the bigger `dragonFireFx.Flame` dress a host's emitters. Its lights go down over half a second when it is freed (`dragonFireFx.Dim`), and the pass's front burns down where it last stood.
+- **A road of fire is a front, a carpet and what is left**: the front that stands up where the flame lands, lengths of road alight for 2.7 s, each few of them thrown from a place that stands still (149), and the server's burning floors under them. The floors alone read as a few sparks beside the film.
+- What the fire leaves on the floor cools through brown. The kits' own scorch passes a dark red on its way: written over in the kit.
+- A body that walks for 14 seconds lifts two or three small puffs a step. A blow's ring at each step was a cloud that never left.
+- **A shake's direction is by chance, and a film shows one throw of it**: the flame's 3.8 went sideways in the film and four studs up in play. Every shake here stays under a stud; the weight of the flame and of the landing is one push on the view's recoil spring.
+- **What the engine adds to a body cannot be seen offline**: the Jumping state's own push threw the root up, dropped it and started the leap again. A flight tells the Humanoid it falls and owns the root's speed from the first frame; in the air the dragon is drawn on its path, not on the root.
+- A blow does not throw a dragon (`Steer.IsUnmoved`, asked by the one place that lays a knock on the player's body).
+- A hidden body still throws its shadow: `CastShadow` goes off with it.
+- **A wall is found by what coming down costs, not by a fixed reach** (2027-01-01; the user: "you need to make sure the player will impact to a wall before so you can end it smoothly"): its fire dies for 1 s, it waits up to 1.07 s for a beat and slides 32 studs on, so up to 130
+  studs went by while it looked 65 ahead, braked in half a second and hung in the air. `dragonFormShow.ComesDown` says seconds and studs; the kind looks that far along the curve it is turning on (`openAhead`), lets go at the last beat that fits, and with less room than that flies
+  slower the whole way (`easeOf`), never at the wall. The curve is looked along in short legs, two rays each, only until it has turned to its way (`STRAIGHT`): the rest is one leg (22 rays a look at most -> 8, 12 in a hard turn). Its body is told its pace in the air (`bodyInput.Pace`): read back off the slowed root, each frame slowed it again. Films and cases: `film.sh` with `"Walls":[[ahead, aside, wide, high, turned]]`, `preview/wall/`.
+- **The way back** (`dragonFormBack`, its curves; `dragonBackFx`, its fire; Animations.md 90, "A body that goes back into a smaller one"; `Assets/models/Abilities/Dragon/transform/back/film.sh` films it): two pieces that change places do it at one heat. The big wings are gold by then,
+  so the worn ones start gold too (`HotDragonWings`, `HotDragonTail`: their own painting as fire) and cool on the player. Neon copies laid over them were flat yellow over dark sails.
+- **A lens on its way into a head wants no flame before it**: one big cube is a whole orange screen. In first person the way back throws cubes alone, and the body fades from 9.5 studs to 3.6.
+
+## 149. Kill All The Monsters: the Dragon's fire, a jet from the mouth, a tornado of light and a fire that leaps (built 2026-12-31, its fire the house's since the third round the same day; filmed in ree / ror through the real server and client kinds; not seen in Studio, not played)
+
+Fire Breath, Fire Tornado and Wildfire: the server's `AbilityService/Fires` (what burns, dealt in batches), the client's `GlobalClient/Utils/dragonFireFx` and `fireTornadoFx` (kit `Effects.DragonFireFx`, `Assets/effects/dragonfire`), the numbers both
+sides read in `DragonFireCore`. Films: `film.sh` (`SRC`, `KIT`: another tree, another kit), several at once `try.sh`; `preview/round3`; the pixel round and the painted one whole in `versions/`.
+
+- **Any fire is the house fire** (the user, on the pixel flame: "too much pixel art"; on the painted one: "wouldn't it be better do the fire like the fire debuff and the fire of the electric guitar"): the Guitar's `Blaze` and the burn's cubes at a dragon's size (`dragonFireFx.Look`): studded cubes no two alike, their
+  burnt twin, points of light, a soft glow behind. No flame is drawn. What gives it mass is a few big cubes and wide edgeless glows, not more cubes.
+- **A glow over the bright sky keeps `LightEmission` at 0.1 to 0.3**: added to the sky, orange is white.
+- **A breath leaves the mouth and goes straight** (the user: "too much of an arc", "doesn't really comes out of the player head mouth"): from the drawn Head's lower half to a point 5.3 over the floor at its reach, level, sagging 0.4; first person: 1 stud under the eye, thin until it is well away. An arc of 8 studs
+  had been there to show it over the front row from behind. What does it now: it starts as a tight jet and **grows along its way** (0.2 of its size at the mouth, 1.4 at three quarters), stays gold and orange through its far half (that half is what is seen from behind), throws big cubes up off the bodies it hits, and
+  stands up as a wall where it lands. The strip on the floor (`Road`) is as wide as the blow. **Film a thing from its owner's camera, in a packed crowd, before any other.**
+- **A fire ends as a fire ends** (the user: "the particles disappear almost in a snap"): cut off, the mouth thins over 0.26 s, what flies still lands, the wall burns down over 0.5 s after it, the light over 0.55 s, embers and a little smoke hang along the way, one last cough. Nothing is cleared, switched off or
+  destroyed while it is seen (`stepEnding`; the tornado's `stepGoing`: its light opens and thins, its cubes fly out their time; a floor put out dies down from as strong as it burned; `dragonFireFx.Dim` for a light left behind). A mouth goes on being told where it is while it dies (`BreathEnd(key, true)`), or goes on as it last went.
+- **The tornado's body is light: Beams that face the eye, each round the half of the funnel the eye sees** (`Wind`, `drawBands`), climbing and running the way it turns, gold at the foot, deep red at a lip that stands still. Fixed ribbons seen end-on were torn cloth. **A band ends `SHORT` (13 degrees) of the outline
+  as seen from where the eye is**: right on it, it is end-on and splinters. The cubes ride outside it on a part that turns (`LockedToPart`), bigger toward the lip.
+- **A Highlight is drawn over every particle and Beam**: what the tornado lifts and kills wears none, or a crowd of them is a brown wall before the fire. The lifted are drawn at half the orbit the server has them on (`INSIDE`), so they are seen through the light; one within 14 studs of the lens is held under the floor.
+- **A Beam's picture runs from Attachment0 to Attachment1 with a positive `TextureSpeed`.**
+- **A fast stream is thrown nearly pixel by pixel** (`HOSE_GATHER`), its three lanes out of step: in bursts of three at 90 studs a second it was a string of balls.
+- `voxels.Paint` picks its sheet by an emitter's LightEmission, then writes its own LightEmission and Brightness: what is set before it is lost, what is set after it stays.
+- **Beats**: the chest fills for 0.1 s (a light, motes drawn in, the worn chest's `dragonWorn.Glow`), it breaks out with the kick, its way follows the sweep on a spring, its head rolls on over the floor (two wheels of fire going out), it splashes up off bodies and walls, and it coughs once 0.36 s after it is cut.
+- **A crowd dies down the line, not in one frame**: each blow is dealt in six bands over 0.17 s, 1.25 times as hard at the mouth and 0.8 at its end, and the near ones are shoved back.
+- **A burning body wears one flame**: an emitter stays with one body while it burns (2, 3 or 4 of them by tier), one more goes round the rest. The same cubes spread over everybody were loose squares.
+- **Bodies it throws are turned off the way to the caster and the view.**
+- **Fire leaping from body to body goes just over the heads** (1.5 studs and 0.3 of the way): at chest height the crowd hides it, and at nearly twice that many leaps are a second cloud in the sky.
+- **A host stands still until the last it threw is dead** (`dragonFireFx.Rested`, 2026-12-31; the user: "the particles coming out of the fire of the ground flicker too much"): the engine draws a whole emitter by where its part stands now (6), so hosts that went round all the fires in turns
+  took the cubes over the last one with them. Ten fires before a camera at rest changed order 1,978 times a second, a Dragon Form's road 16,800; now 0 and 32. Fires past the first six share a bed, a box over those side by side; a burst's copies are kept apart (`kitLayers.KeepApart`); a wandering stream saves up a
+  handful and throws it from a host at rest. No two emitters of one place share a ZOffset (`setApart`). `Assets/effects/dragonfire/flicker/lab.sh <scene>` counts the changes, `counts.sh` for every scene and tier; ror sorts as the engine does (its docs/particles.md), so a film shows it.
+- **A cube is born small and opens over its first frames**: born at half its size and at its brightest, each was a flash.
+- **Dust is Bull Rush's, whole** (`MinotaurFx.Plough`; the user, of the Dragon Form's: "not on the style of all the other smoke of the game"): one pale tone (196, 186, 170) that no light touches, clumps of three or more overlapping puffs, near solid as they open, twice as wide by a third of their life, turning,
+  gone thin in 0.45 to 0.75 s. Two tones of the floor, one puff a place, all the same size and as far apart, were a ring of brown balls with a yellow edge.
+- **Count a kit's own particles by their real lives**, not by `fxBudget.Alive`, which holds the guns and the deaths too. In a crowd of 90, the most at once (the Dragon's own, and the screen's estimate): High 569 and 791 for a breath, 533 and 599 for the tornado; Low 128 and 185, 141 and 149.
+- In ror an emitter that leaves the view keeps its last particles hanging in the air for good.
+- **Unseen in Studio**: the worn chest's light and the wings' beats at the right moment (ror records no EmissiveStrength), the bands' order, the range, what the tornado's 11 Beams (7 on Low) cost a phone.
+
+## 150. Kill All The Monsters: the Slime Blaster, blobs that swell on a body and pop down a crowd (built 2026-12-31; filmed in ree / ror through the real controller, viewmodel, body pose and rule; not seen in Studio, not played)
+
+`TGun.Spell` "Blob". One rule, `SlimeBlasterCore`, dealt by the match (`WeaponService/Spells/Blob`), the range (`rangeBlaster`) and the balance tools (`crowd.luau`); told over `NetworkClasses.SlimeBlaster` (`Spat`, `Stuck`, `Popped`, `Dried`);
+drawn by `SlimeBlasterController` over `slimeBlasterFx` (blobs and pops), `slimeBlasterAction` (the slime in the gun) and `slimeBlasterSounds` (silent until its takes are made). Films and how to make them: `Assets/effects/slimeblaster/README.md`; the server's half is
+checked by `lune run tools/lune/slimeblaster.luau "$PWD"`.
+
+- **The swelling is three models riding the body**, one size a blob, each coming in small on a spring that goes over, and never a write to the monster (no Size, no Highlight). 14, 26 or 44 bodies wear them by tier; the least fed gives its place up.
+- Its puddle, its fat drops and the splat of each pop are the class's smooth ones since the same day (152, rounds 2 and 3).
+- **A blob goes over the crowd onto the body it is for**, so the one in the middle can be fed; only a wall stops it. The aim is on the body being fed and goes on from a full one (`WeaponController.SpellAims`, `SlimeBlasterCore.Pick`): with no such rule a hold on the trigger put one blob on each body that
+  walked across the crosshair, and nothing popped.
+- **The shooter's own blob leaves on the press** and takes the server's word as it comes; it adds its load as it lands, and a body no word ever comes for lets go of it by itself.
+- **A chain is heard and seen pop by pop, so only its first is whole**: crown, fat drops, glow and light are one in 0.55 s at the most; the rest are a burst and their puddle. All of them whole were one white cloud with no pop in it. The full ones waiting their turn (0.09 s apart) are half the fun: screwed-up faces all over the crowd.
+- **No square and no ring of its own** (sent back 2026-12-31: its reach lay on the floor as a white outline): what lands is wet drops and one soft glint in the jelly's blue, and the floor's mark is the puddle, its ragged points out as far as it hurts, jelly running out low onto it. The white squares left on
+  the bodies are the game's own hit (`EnemyFx.Hit`'s `Core`, thrown by `enemyImpacts` for every weapon's hit, its picture loaded: painted magenta in a film, they came out magenta); a pop that reaches six throws six at once.
+- **The pale jelly came out white in the game's own sun**: its maps are tinted a little deeper (`TINT`).
+- **First person**: within 13 studs a pop has no glint, no glow, no crown and a third of its drops; a stuck blob within 11 is drawn down to 0.55 of its size. No ring at the mouth there: it stood on the crosshair.
+- **The slime in the gun turns round to look at its holder** 3.5 s after the last shot: in first person its face, which looks away all fight, fills the hand. A chain of four or more has it hopping with its eyes shut.
+- **A part that is resized about a pivot is placed again with every Size it takes**, even on a body that stands still: the blobs on a boss sank as they grew.
+- Particles alive at the most, 60 monsters and a chain of 30 pops: 550 in all on High, 186 on Low, the deaths' bricks counted in.
+- **Not there yet**: its sounds (`Assets/sounds/Abilities/SlimeDragon/cues_slimeblaster.md`), gold and paint.
+
+## 151. Kill All The Monsters: the Dragon Claws, a swing that flies on by itself and a hand ten times the size (2026-12-31, four rounds; the flying claw, the stance and the giant's way out the user's yes on their films; not seen in Studio, not played)
+
+`MeleeRules/DragonClaw` (who is hit), `clawMotion` over `meleeMotion` (the body, the arm, twelve joints of the hand), `meleeKinds/DragonClaw` (keys and sounds), `meleeFx/DragonClaw` on `Effects.DragonClawFx` (`Assets/effects/dragonclaw`). The cuts are the Knight
+Sword's strokes (`meleeStroke`, one Beam an edge) that fly on as the Scythe's crescent does, the giant's slabs and bricks the Lawn Mower's. `film.sh <name> <seconds> '<context>'` films it with 80 bodies, a boss, on Low, walking or from above with the dealt hits drawn on; `live.py` counts its particles.
+
+- **The swing itself flies, and nothing marks the floor** (round 3). The talons go round their holder's chest on one arc (4.6 studs in third person, 3.1 in first, about 150 degrees), so three edges are drawn behind three of them along that real way (`trace`, `meleeStroke.Follow`); as the
+  blow lands the same claw leaves the hand and flies on bent as it was, 100 studs a second, a little wider, and crumbles into cubes at its reach. Two looks before it were sent back: three flat crescents standing apart in three lanes ("It doesn't look good if you see the claws vfx sideways":
+  loose blades no hand had made), then gouges in the floor under the new cuts ("the marks go straight but the marks go in a swing motion horizontally").
+- **What is drawn is what is dealt, from one place**: `Rule.ArcAt` says where the claw is, the server cuts by it and the effects lay their Beams on it. Every body once, the middle of the bow first; a boss by the three edges, one after another. The X is two of them and cuts too.
+- **An edge is right from every side when it is a thin line bent in the air** that turns to the eye (`Scratch`: white heart, gold, amber rim, flat tones), three of them a stud or two apart. A picture of a whole claw on one sheet is right from the front alone. **Filmed from beside first.**
+- **The three fly as one, by the middle one's way**: each by its own they drew apart and crossed, seen from beside.
+- **The order never leaves the hand on the wrong side**: left, right, down, right, left, giant. Each rake begins where the last one ended.
+- **The weapon is its own giant**: the held model's meshes copied once, 10.4 times the size, posed by the same joints. No second model, no second paint. Its points are what stands where the rule says: `clawMotion.TalonAt` takes the point's true place on the mesh
+  (the bottom of its far end). Guessed at a third of its height it hung 5 studs over the floor it was to dig in.
+- **It comes down wrist over talons** (84 degrees, leaning to 38 as it digs in). Tipped the other way up, its cut wrist came down first and stood in the player's face.
+- **Something big that crosses in front of everybody is not drawn for a camera inside it** (`LENS`): a teammate stood in its way had a screen of dark red for a fifth of a second.
+- **First person's claw is laid nearer the eye and as much smaller** (half its way as it leaves the hand, 0.62 within 14 studs: `CLOSE_FROM`, `CLOSE_FAR`): the same picture, in front of the bodies that stand between. A Beam's `ZOffset` is no way to it: it moves a mark outward on the screen, off its own glow.
+- **The palm turns up in first person** as it blazes (the forearm rolled 108 degrees): the back of a hand hides its own fire. Its burst is few there (`PALM_CLOSE`): twelve embers by the eye hung for 0.3 s exactly where the giant lands.
+- **The fire climbs in two ways**: the `Fire` part's glow (0.5 to 2.1, beating at five; ror draws none of it) and flames out of the same part, 9 a second for each rake held. From the palm's middle they were all inside the hand: a flame on a thick thing comes from
+  its surface, and is drawn a little toward the camera (`ZOffset`).
+- **A talon's trail lives 0.065 s.** The hand goes 40 degrees in a frame and the talons hook as it goes: at 0.11 s the trail showed every corner of that.
+- **On Low** a crowd's bites are thinned by the tier twice over (each burst, and how many bodies get one). By their real lives, through 80 bodies: 293 of its own from bursts at the most on High, 146 on Low.
+- With the hand hidden (the Dragon Form, a scene) the flames go out: an emitter on a part nobody sees still burns.
+- A lamp's colour is a `Color3` of floats too (147), or `rojo build` refuses the place.
+
+**Round 2, a claw on each hand** (2026-12-31, the user: the marks were "too much pixel art"; films only, not seen in Studio): `make_pictures.py`, before and now in `Assets/effects/dragonclaw/preview/round2/before_now.mp4`. Its marks and the X were drawn again in round 3 (above); what holds of it:
+
+- **A gouge (the giant's furrows, the only ones left) is a picture a whole cut, stretched, never a strip repeated**: two of them by turns (`GougeHot1/2` over `GougeChar1/2`), dark torn lips with the hot line inside. It cools through 14 kept colours: six were seen as steps.
+- **A stroke half laid is thin too** (its width follows how much of it there is), or the first frame of it is a slab.
+- **First person lays the tear at 0.44 of its way and as much smaller**, and the giant with it until it is clear of it, or it comes out of a place behind it. The tear stays where the X was cut while the X flies on, and it is small (7.5): at 11 it hid the X.
+- **Few cubes on the one big shape**: the burst that was right for a blow hid the X for a quarter of a second.
+
+**Round 4, the giant hauls itself out** (2026-12-31; the motion of it: Animations.md 89, "A hold that is alive"): out of the tear at 0.225 s, down at 0.76, across by 1.06, burnt by about 1.5 (`Rule.Tune.GIANT`; `EXPOSED`, `SIZES`, `TURNS`, `LEANS` in `meleeFx/DragonClaw`).
+
+- **It comes down where the X was cut**, wherever its holder has gone since: rule and picture take the X's place and way. Following them for half a second, a turn of the view swung a hand of 30 studs about the sky.
+- **The tear answers it**: dragged wider while the fingers hold its rim, shut once the cuff is through.
+- **By the eye no flames until it hangs, and it is smaller in the tear** (`CLOSE_SIZE`): first person had only cubes to show for it.
+- **The two sounds were not cut again**: GiantFall is loud from 0.1 to 0.5 s, which is the haul and the fall. The talon's scrape is silent, decided.
+- Its own burst particles at the most 258 on High and 109 on Low (306 and 152 before).
+
+## 152. Kill All The Monsters: the Slime Ball and the Bounce Pad, jelly seen over a crowd (built 2026-12-31; filmed in ree / ror through the real server and client kinds)
+
+The Slime class's two abilities: `AbilityController/Kinds/SlimeBall` and `BouncePad` over `GlobalClient/Utils/slimeFx` (kit `Effects.SlimeFx`), `slimeBallFx`, `bouncePadFx` and `flungBodies`. Sources, films,
+the particles counted on High and Low: `Assets/effects/slime/README.md`. Checked by `lune run tools/lune/slime.luau "$PWD"` and `fling.luau "$PWD"`.
+
+- **A move in a crowd is judged from its player's camera, and told over the heads.** The first round was right from the side and a blue dot from behind the player. So a ball is drawn 5, 3.65, 2.65 and 1.75 studs
+  tall, and splits at a top 8 studs up: slapped on a head, thrown up as one, drawn out and pinched, the two hanging face to face, then down onto their own (`SlimeBallCore`'s RISES, PARTS, LEAVES).
+- **A payoff of eight is a chain, not a puff**: the server gives each of the last ones a turn of its own, 0.05 s apart, all within 0.35 s (`CHAIN`), however far apart their parents landed.
+- **A splash is few big painted shapes, not more particles**: a crown of blunt tongues round the pad, a small one under a body come down, a cap of jelly on a hit head that slides off (`slimeFx.Crown`, `Cap`;
+  meshes from `make_slime_shapes.py`, grown by their SpecialMesh's Scale). A tongue with a round drop at its tip, one pointed, or one stretched thin all read as something else (thin and tall with a cut head: ice crystals).
+- **The bodies carry the blow** (`flungBodies.Nudge`): pressed into the floor and back under a ball, hopping as the pad's ring passes, bowled over by one that lands on them. By how they are placed alone:
+  an enemy mesh's Size is never written.
+- **A floor of marks is four puddles, no two alike, merged and capped** (`slimeFx.Puddle`): never the same one twice running, none beside a fresh one, 30 at once on High, 10 on Low.
+- **A particle is drawn twice its Size across**: the first wet print lay twice as wide as its pad. The kit's makers take the width wanted; a film from straight above with the dealt reach drawn on shows it.
+- **Round the eye itself a burst is thinned to a tenth** (`slimeFx`'s EYE): a pad at one's own feet in first person was a white screen.
+
+### Rounds 2 and 3: smooth and flat (the user, 2026-12-31: "too much pixel art ... the marks on the floor of the slime"; then of the glossy ones: "the slime decal looks strange honestly, not fitting the game")
+
+For all four: Slime Ball, Bounce Pad, Giant Slime, Slime Blaster. Round 2's gloss, bevel, dark edge and long thin fingers were an illustration lying on toys; of round 3's three flat puddles the user picked A, in the game since. `Assets/effects/slime/preview/round3/puddles.mp4` (the three),
+`tint.jpg` (A's blue before and after); filmed in ree / ror, not seen in Studio. The slimes and the flying cubes are as they were.
+
+- **Wet things are flat** (`flat.py`): a field filled in two close tones of one blue, a lighter middle inside a deeper rim, each a clean smooth shape, the floor's studs seen through; broad short lobes and a drop or two thrown clear. No light, glint, bevel or outline drawn.
+  The shape is a distance field (`jelly.py`): round things run together, so an edge is a curve and a neck a liquid's.
+- **A puddle's whole life is in its flipbook** (4 x 4, `FlipbookMode` OneShot, frames blended): it lands, runs out past its size, draws back, heaves, dries inward to beads. The emitter only grows it for its first tenth and fades nothing.
+  The field is blurred as it is eaten, or a drying puddle has corners.
+- **It takes the place's light (`LightInfluence` 1), and its tones are chosen on two floors**: unlit it was a lamp in the Lobby's grey; lit, with the slimes' own sky blue, the arenas' sun and grade lifted it to pale cyan on the dig's sand.
+  The cure was the hue, not less light: green and red taken out of the tones (`#2270df` rim, `#2f84ea` middle). Brightness is no lever here: it scales only what is unlit (0.7 and 0.88 were the same picture, pixel for pixel, on both floors).
+- **No square on anything wet**: the white panes were the square ring, the square print and its frame, more than the splat itself. A wave of jelly (`lip`) runs out in their place, a blow's heart is a soft glow, a ball that bursts in the air is a splat looking at the eye (`Splat`).
+  A ring with beads on it, looking at the eye, was a cog, and so was a splat with a hole in it.
+- The stud bricks that slapped flat were cyan tiles: they are round drops now (`Drop`), drawn out along their fall.
+
+## 153. Kill All The Monsters: Dragon's Hoard, a flying chest that rains its own coins (built 2026-12-31 from the film the user passed, `Assets/effects/dragonhoard/preview/dragonhoard_2.mp4`; filmed in ree / ror, not seen in Studio, not played)
+
+The Dragon bundle's accessory: `EquipmentWearController/DragonHoard` (how it flies), `EquipmentTricksController/Tricks/Hoard` (when) and `Client/Utils/dragonHoardFx` (coins and fire; its kit is made in code, in the house fire of 149; the
+coins are `Models.Coin`). Sources and films: `Assets/effects/dragonhoard` (its README).
+
+- **The wings carry it**: all its lift is in the downstroke and it sinks between two, so it is never on a line; behind its wearer it beats quicker, at their run it beats twice and dives with its wings folded.
+- **How full it is is the piece itself**: three heaps, the lid lying on them, gold to orange to white-hot, and past half the lid rattles. Out of play it is full, still and no hotter than gold: a tell never runs in the lobby.
+- **A coin is seen, its flame is not a comet**: the trail is under half the coin's width and a tenth of a second long. Round 1's were longer than the coins and read as fireballs.
+- **The burst is a spout**: small gold coins thrown wide on every side with the first, the white-hot ones that count each on an arc of its own out of its way. One column hid what came down.
+- **It lands on the heads**: over a packed crowd what hits a chest or the floor is not seen. Then one bounce off, and it lies and cools. The dead near it are thrown burning (`blasts.Add`).
+- **The chest keeps over the heads round it** (`HeadsNear`, looked at eight times a second, at most 3 studs up): among 80 bodies it was lost behind them.
+- **In first person the chest is out of the view**, so one coin in three is aimed by the server where its wearer looks, off the middle: seen, never in the sights nor the face.
+- Its coins, its streams and its clock stop with the match (`heldFx`).
+
+## 154. Kill All The Monsters: the Giant Hands, a giant's hand out of the floor (2027-01-01, in the game)
+
+`Assets/effects/gianthands/NOTES.md` has what was sent back and why. The rules that carry over:
+- **Each beat has a shape of its own** (up and narrow, wide and low, out between the fingers, a wall along the seam): two alike read as one.
+- **Nothing runs over the floor from the holder to the hand** (the user, 2027-01-01: "remove the trail of debris going from the player towards where the hand goes out"; drawn branches, then floor blocks heaved up along the way, both went): the arm's move says whose hand it is. Round the hole: blocks that fall outward from the hand, and the Double Axe's unforked cracks.
+- All that flies is thrown away from the holder, or it reaches the lens; a crown of slabs never stands higher than the hand in it.

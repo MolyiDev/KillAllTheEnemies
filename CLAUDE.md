@@ -88,7 +88,7 @@ what every session needs comes here. This file stays under 40,000 characters.
   nil`, a `local x = t.F; if not x then x = ... end` read as maybe-nil. **It catches what Selene cannot**: a `Tune.X`
   read with no `X` in `Tune` (a rewrite dropped `STREAK_LIFE` and trails got nil); a loop over a `Tune` table needs its
   type cast (`:: { [string]: number }`).
-- **Network:** `blink/generate.sh` regenerates both networks into `src/Global/{Client,Server}/Network.luau`,
+- **Network:** `blink/generate.sh` regenerates the three networks (`Network`, `NetworkMeta`, `NetworkClasses`) into `src/Global/{Client,Server}/Network.luau`,
   `NetworkMeta.luau` and `src/Global/Types/NetworkTypes.luau` / `NetworkMetaTypes.luau`, strips `--!native` from the
   server files (it blows the native code budget) and prints each network's highest reliable event index.
 - **Packages:** `wally install` (into `Packages/`, gitignored). **Build:** `rojo build game.project.json -o game.rbxl`
@@ -188,8 +188,9 @@ Animator and the Head, and stores the first three on the entity (`Components.Hum
 Lobby pad -> token in MemoryStore -> TeleportToPrivateServer (Game place)
   -> MatchService: read token, place its map (arenaMap), wait for the party / profile / characters / ArenaCore.Bake,
      BeginRun kits
-  -> RoundService: Preparing (countdown, no votes) -> Fighting (metered spawns; the boss as its way fills, from kills
-     and time, in whatever wave is on; SKIP WAVE vote or auto-skip -> the next countdown, the skipped wave still open)
+  -> RoundService: Preparing (countdown, no votes) -> Fighting (metered spawns; the boss on every 20th wave and no
+     other, WayCore keeping the way there short; to wave 20 a wave's last quarter, and SKIP WAVE's vote or auto-skip, start the next
+     countdown with the wave still open)
      -> each wave pays once, when it and every wave before it are cleared
   -> EnemyMovementService (10 Hz) -> enemiesUpdate (targets by NavService path cost) -> EnemyPacker -> AOI-culled stream
   -> EnemyAttacksService: telegraphs + resolution of Explode / Slam / Shockwave

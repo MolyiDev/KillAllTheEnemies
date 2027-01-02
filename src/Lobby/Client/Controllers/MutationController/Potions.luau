@@ -927,6 +927,8 @@ local function grid(state: Types.TLabState, actions: Types.TLabActions, shown: (
 		return list
 	end)
 	local rect = Layout.WINDOW
+	-- The first card's way in, for the bar: back from BREW the panel never fades, only the page in it.
+	local firstDealt = Parts.Dealt(state, 2, ScreenMotion.Deal(0, 3, 1))
 	-- The cards read it for where they stand; it is made with them.
 	local window: ScrollingFrame
 	local isSeen = Scrollbar.Seen(function()
@@ -981,7 +983,9 @@ local function grid(state: Types.TLabState, actions: Types.TLabActions, shown: (
 			Length = function(): number
 				return rect.Height + Parts.Lift() - 2 * Layout.WINDOW_PAD
 			end,
-			Shown = shown,
+			Shown = function(): number
+				return shown() * firstDealt()
+			end,
 		}, {
 			AnchorPoint = Vector2.new(0.5, 0),
 			Position = UDim2.fromOffset(Layout.SCROLLBAR_X - rect.Min.X, Layout.WINDOW_PAD),

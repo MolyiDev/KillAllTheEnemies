@@ -5,7 +5,8 @@
 --     --controls '{"Moment": "Head"}' --dir <out>
 -- Moment: Head (HEAD, the Witch Hat and the horns worn, ITEMS, the horns NEW, an emote and an aura not seen: "!" on the rail), Wear (the Lich Crown put on the third head slot 0.2 s
 -- in: it falls into its slot and its card rings), Extras (EXTRAS, the Bull Tail worn), Body, Aura (the Lich Aura
--- worn), Movement (MOVEMENT on Glide, Broom Ride picked and locked: the Witch is not owned), Colors (the Witch Hat's
+-- worn), Movement (MOVEMENT on Glide, Broom Ride picked and locked: the Witch is not owned), Walk (MOVEMENT on WALK), WalkOn
+-- (Glide taken off 0.2 s in: it is flicked up and WALK's mark falls in), Colors (the Witch Hat's
 -- COLORS, its HAT slot a gradient Violet to Pink, BOTTOM picked, four colours in RECENT), Tryon (the same without the COLORS pass: the foot
 -- sells it), Adjust (the horns' ADJUST, moved up and forward), AdjustTryon (the same without the STYLE pass: the foot
 -- sells it), Outfits (three slots open and saved, the second picked,
@@ -278,6 +279,8 @@ return {
 			"Body",
 			"Aura",
 			"Movement",
+			"Walk",
+			"WalkOn",
 			"Colors",
 			"Tryon",
 			"Adjust",
@@ -343,11 +346,12 @@ return {
 			Paints = paints,
 			Adjusts = adjusts,
 		}
+		if moment == "Walk" then dress.Slots.Movement = nil end
 		local section = if moment == "Extras"
 			then "Extras"
 			elseif moment == "Body" then "Body"
 			elseif moment == "Aura" then "Aura"
-			elseif moment == "Movement" then "Movement"
+			elseif moment == "Movement" or moment == "Walk" or moment == "WalkOn" then "Movement"
 			elseif moment == "Outfits" or moment == "Unlock" or moment == "Arm" or moment == "Delete" then "Outfits"
 			elseif moment == "Titles" or moment == "TitleWear" then "Titles"
 			elseif string.sub(moment, 1, 5) == "Emote" then "Emotes"
@@ -557,6 +561,14 @@ return {
 					state.Dress(worn)
 					state.Picked(crown)
 					state.Changed({ Kind = "On", Slot = "Head3", Look = crown, At = now, IsDone = true })
+				end)
+			elseif moment == "WalkOn" then
+				vide.batch(function()
+					local worn = EquipmentCore.CloneDress(dress)
+					worn.Slots.Movement = nil
+					state.Dress(worn)
+					state.Picked(0)
+					state.Changed({ Kind = "Off", Slot = "Movement", Look = glide, At = now, IsDone = true })
 				end)
 			elseif moment == "Random" then
 				state.RollUntil(now + 0.55)

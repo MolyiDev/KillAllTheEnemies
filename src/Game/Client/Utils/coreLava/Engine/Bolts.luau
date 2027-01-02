@@ -26,6 +26,11 @@ local BLINK = 0.16
 local HIGH, WIDE = 95, 0.16
 local WHITE, LILAC = Color3.fromRGB(255, 250, 255), Color3.fromRGB(190, 120, 255)
 
+-- No bolt passes this near the player's eye (studs, over its own half width): one that did was a white sheet over the whole view, and hid the fight.
+local CLEAR = 60
+-- So many places are tried for one that keeps off it; with none only the light of it is seen.
+local TRIES = 6
+
 type TBolt = { Beam: Beam, From: Attachment, To: Attachment, At: number, Step: number }
 
 local bolts: { TBolt } = {}
@@ -62,15 +67,27 @@ function Bolts.Start(field: coreField.TField, clock: number)
 	nextAt = clock + 3
 end
 
+local function isClear(from: Vector3, to: Vector3): boolean
+	local camera = Workspace.CurrentCamera
+	if not camera then return true end
+	local eye, way = camera.CFrame.Position, to - from
+	local along = math.clamp((eye - from):Dot(way) / math.max(way:Dot(way), 1), 0, 1)
+	return (from + way * along - eye).Magnitude > CLEAR + way.Magnitude * WIDE / 2
+end
+
 local function strike(clock: number)
 	local to = ends[random:NextInteger(1, #ends)]
+	for _ = 1, TRIES do
+		if isClear(to + Vector3.yAxis * HIGH, to) then break end
+		to = ends[random:NextInteger(1, #ends)]
+	end
 	Heard.Bolt(to)
 	local other = ends[random:NextInteger(1, #ends)]
 	for index, bolt in bolts do
 		local from = if index == 2 and other ~= to
 			then other
 			else to + Vector3.new(random:NextNumber(-30, 30), HIGH, random:NextNumber(-30, 30))
-		if index == 2 and random:NextNumber() < 0.4 then continue end
+		if index == 2 and random:NextNumber() < 0.4 or not isClear(from, to) then continue end
 		bolt.From.WorldPosition, bolt.To.WorldPosition = from, to
 		local wide = (from - to).Magnitude * WIDE
 		bolt.Beam.Width0, bolt.Beam.Width1 = wide, wide

@@ -22,6 +22,7 @@ type TFeel = (at: Vector3, shake: number, seconds: number, punch: number?) -> ()
 type TEngine = { Module: ModuleScript, Made: any, Stage: number, Map: string }
 
 local standing: TEngine? = nil
+local isInScene = false
 -- The one being built behind it.
 local coming: TEngine? = nil
 local feel: TFeel = function() end
@@ -167,6 +168,7 @@ function coreLava.Start(mapName: string, raw: { [string]: any }, since: number, 
 	engine.Made.Build(mapName, raw, since, of, nil, isSoon)
 	drop(last)
 	standing = engine
+	engine.Made.InScene(isInScene)
 	if not isSoon then engine.Made.Show() end
 	Light.Start(mapName, engine.Made.Clock(), of, engine.Made.Tune)
 end
@@ -184,6 +186,7 @@ function coreLava.Step(dt: number, scale: number)
 		-- It is whole: it takes the last one's place, in this frame.
 		local last = standing
 		coming, standing = nil, next
+		next.Made.InScene(isInScene)
 		next.Made.Show()
 		if last then next.Made.TakeStones(last.Made.LeaveStones()) end
 		drop(last, true)
@@ -198,6 +201,17 @@ function coreLava.Step(dt: number, scale: number)
 		engine.Step(dt, scale)
 	end
 	Light.Step(engine.Clock())
+end
+
+-- The platform stood on at (x, z), nil where there is none.
+function coreLava.PlatformAt(x: number, z: number): BasePart?
+	return if standing then standing.Made.PlatformAt(x, z) else nil
+end
+
+-- How high what a body comes down on stands at (x, z), and whether that is the lava itself; nil with nothing laid there.
+function coreLava.Under(x: number, z: number): (number?, boolean)
+	if not standing then return nil, false end
+	return standing.Made.Under(x, z)
 end
 
 -- How high the lava, its crust or its broken steps stand at (x, z) now, nil where there is none.
@@ -236,15 +250,26 @@ function coreLava.Flood(level: number, seconds: number)
 	if standing then standing.Made.Flood(level, seconds) end
 end
 
+-- The level told of now and in how many seconds it goes under: nil while none is.
+function coreLava.Flooding(): (number?, number)
+	if not standing then return nil, 0 end
+	return standing.Made.Flooding()
+end
+
 -- The living crystal as it stands: the middle of each, and what puts that one out to grey stone at once, with the light it threw (the Core's end, before Die).
 function coreLava.Living(): { { At: Vector3, Dark: () -> () } }
 	return if standing then standing.Made.Living() else {}
 end
 
--- All the light of the lava and of the map to `share` of its own in `seconds`, 1 to put it back as it was: the black before a burst. Till it is back nothing of the
--- stage moves, so it is for a moment only.
-function coreLava.Dim(share: number, seconds: number)
-	if standing then standing.Made.Dim(share, seconds) end
+-- All the light of the lava and of the map to `share` of its own in `seconds`, what is nearest `place` first, 1 to put it
+-- back as it was: the black before a burst. Till it is back nothing of the stage moves, so it is for a moment only.
+function coreLava.Dim(share: number, seconds: number, place: Vector3?)
+	if standing then standing.Made.Dim(share, seconds, place) end
+end
+
+-- The light of the lava run in to `at`: whole within `reach` studs of it, `least` of itself past them. A scene's, told each frame; Dim(1, 0) puts it back.
+function coreLava.Drain(at: Vector3, reach: number, least: number)
+	if standing then standing.Made.Drain(at, reach, least) end
 end
 
 -- The Core's end: the map's lava and living crystal go out from `at` outward, dark in `seconds` (no glow, lamp, ember or bubble after), and with them what they
@@ -282,6 +307,38 @@ function coreLava.Tide(phase: number, seconds: number, boss: number)
 	if standing then standing.Made.Tide(phase, seconds, boss) end
 end
 
+-- The platforms that stay as his tide comes, those that touch as one ({ Slabs, At, Reach }), and in how long it is here: nil while none has to be told.
+function coreLava.Staying(): ({ any }?, number)
+	if not standing then return nil, 0 end
+	return standing.Made.Staying()
+end
+
+-- A scene is up, or over: while it is, no platform shows that it is safe to stand on.
+function coreLava.InScene(isOn: boolean)
+	isInScene = isOn
+	if standing then standing.Made.InScene(isOn) end
+end
+
+-- Something heavy came down near the platforms, `size` 1 a whole blow: they rock.
+function coreLava.Rattle(size: number)
+	if standing then standing.Made.Rattle(size) end
+end
+
+-- A giant falls on platform `number`, his weight at `at`: it gives `late` seconds from now.
+function coreLava.Break(number: number, at: Vector3, late: number)
+	if standing then standing.Made.Break(number, at, late) end
+end
+
+-- The sound of the lava going back at `share` of itself, there in `seconds` (a scene's).
+function coreLava.Hush(share: number, seconds: number)
+	if standing then standing.Made.Hush(share, seconds) end
+end
+
+-- The loose bricks' own sound stops, or starts again, over `seconds` (a scene's).
+function coreLava.Bricks(isOn: boolean, seconds: number)
+	if standing then standing.Made.Bricks(isOn, seconds) end
+end
+
 function coreLava.Sink(number: number, since: number?)
 	if standing then standing.Made.Sink(number, since or 0) end
 end
@@ -299,6 +356,11 @@ end
 -- to dead crust). What is up there goes at once, the lamp fades. Till the map is cleared; the same circle takes it off.
 function coreLava.Quiet(x: number, z: number, radius: number, isOn: boolean)
 	if standing then standing.Made.Quiet(x, z, radius, isOn) end
+end
+
+-- While `isOn` a scene has the place's light, and the map's stage leaves it alone.
+function coreLava.HoldLight(isOn: boolean)
+	Light.Hold(isOn)
 end
 
 -- The map as it was.

@@ -3,7 +3,7 @@
 -- ledge floated down) and is thrown by a hop and a landing; it tilts about its chest into its push, its drift and its
 -- turns; its legs (and, holding nothing, its arms) hang from it as pendulums that trail its way and swing on past a
 -- stop. Read off the root's motion alone, which every client has for every body; Motion.Pose and init write the joints
--- from what it leaves. A winged glide (Wing Flight) flies on its wings' beat instead of the slow bob (Wingbeat): each
+-- from what it leaves. A winged glide (Gargoyle Flight) flies on its wings' beat instead of the slow bob (Wingbeat): each
 -- downstroke hauls it up and swings its legs. Requires only Wingbeat, so a film can run it on a stand-in.
 local Wingbeat = require(script.Parent.Wingbeat)
 

@@ -40,6 +40,14 @@ local VIEWS = table.freeze({
 	SpitterPod = { Yaw = 24, Pitch = 10, Lean = -30, Zoom = 0.95 },
 	BigBite = { Yaw = 16, Pitch = 6, Lean = 0, Zoom = 0.89 },
 	Overgrowth = { Yaw = 30, Pitch = 6, Lean = 0, Zoom = 0.89 },
+	-- The Slime's: the ball at us, the pad from over its face, the giant from its front.
+	SlimeBall = { Yaw = 18, Pitch = 8, Lean = -8, Zoom = 1 },
+	BouncePad = { Yaw = 0, Pitch = 26, Lean = 0, Zoom = 0.89 },
+	GiantSlime = { Yaw = -12, Pitch = 10, Lean = 0, Zoom = 1.02 },
+	-- The Dragon's, itself in all three.
+	FireBreath = { Yaw = -52, Pitch = 6, Lean = 0, Zoom = 0.89 },
+	FireTornado = { Yaw = 24, Pitch = 10, Lean = 0, Zoom = 0.89 },
+	DragonForm = { Yaw = 34, Pitch = 2, Lean = 0, Zoom = 0.96 },
 })
 
 -- A kind whose card is a class's own model (ReplicatedStorage.Models.<folder>.<name>) rather than one of the
@@ -54,6 +62,12 @@ local CLASS_MODELS = table.freeze({
 	SpitterPod = { "Bog", "Seed" },
 	BigBite = { "Bog", "BiteHead" },
 	Overgrowth = { "Bog", "Giant" },
+	SlimeBall = { "Slime", "SlimeBall" },
+	BouncePad = { "Slime", "BouncePad" },
+	GiantSlime = { "Slime", "GiantSlime" },
+	FireBreath = { "Dragon", "DragonBody" },
+	FireTornado = { "Dragon", "DragonBody" },
+	DragonForm = { "Dragon", "DragonBody" },
 })
 
 -- Stone shards flung out of the statue's chest on Shatter's card: where each sits in the statue's space, its size and

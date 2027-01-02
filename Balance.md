@@ -35,10 +35,10 @@ weapons (PlanWeapons.md). **Every class bundle's weapon is its tier's Mythic** (
 
 | Tier | Starter (free) | Paid guns (Uncommon) and specials | Gems band |
 | --- | --- | --- | --- |
-| 1 | Pistol | UZI, Knight Sword, Revolver; Rare Multi Pistol, Epic Fireball, Legendary Hand Crossbow, Mythic Spatula, Mythic Potion Flask (the Witch Bundle's) | 700-900, specials 1,200-2,100 |
-| 2 | Double Barrel | SMG, Mace, Pump Shotgun (the daily rewards' day 2); Rare Auto Shotgun, Epic Whip, Legendary Boombox, Mythic Dice Cup, Mythic Frog Launcher (the Mandrake's) | 1,800-2,600, specials 3,400-5,000 |
-| 3 | Assault Rifle | AK-47, Spear, Sniper; Rare SCAR (the free rewards' prize, section 14), Rare Grenade Launcher, and the specials of section 3's table | 4,000-4,700, specials 5,000-9,700 (a third less since 2026-12-25) |
-| 4 | Starter Minigun | Heavy Sniper, Machine Gun, and the specials of section 3's table | 12,000-13,000, specials 25,000-28,000 |
+| 1 | Pistol | UZI, Knight Sword (won, section 17), Revolver; Rare Twin Pistols, Rare Yo-Yo (won), Epic Fireball, Legendary Hand Crossbow, Mythic Spatula, Mythic Potion Flask (the Witch Bundle's), Mythic Slime Blaster (the Slime bundle's) | 700-900, specials 1,200-2,100 |
+| 2 | Double Barrel | SMG, Mace (won), Pump Shotgun (the daily rewards' day 2); Rare Auto Shotgun, Rare Frying Pan (won), Epic Twin SMGs (off until played), Epic Whip, Legendary Boombox, Mythic Dice Cup, Mythic Frog Launcher (the Mandrake's) | 1,800-2,600, specials 3,400-5,000 |
+| 3 | Assault Rifle | AK-47, Spear (won), Sniper; Rare SCAR (the free rewards' prize, section 14), Rare Grenade Launcher, and the specials of section 3's table | 4,000-5,200, specials 5,000-9,700 (a third less since 2026-12-25) |
+| 4 | Starter Minigun | Heavy Sniper, Machine Gun, Rare Lawn Mower (won), and the specials of section 3's table | 12,000-13,000, specials 25,000-28,000 |
 
 Each gun's price and rarity are in its data file.
 
@@ -48,6 +48,8 @@ Each gun's price and rarity are in its data file.
 - **A gun only the daily rewards give** (`TGun.IsDailyPrize`: week 1's Pump Shotgun on day 2 and Rocket Launcher on day 7) and **one only a
   bundle gives** (`Bundle`) keep a price as their worth (their place in the tier, their upgrades' cost), but no Gems
   buy them and no shop features them (section 10).
+- **Guns are bought, melee weapons are won** (the user's, 2027-01-01): the Knight Sword, Yo-Yo, Mace, Frying Pan, Spear and Lawn Mower come from
+  an achievement alone (`TGun.Achievement`; section 17, "The weapons achievements give"), their price kept as their worth.
 - **Gems buy Uncommon and Rare weapons only** (the user's, 2026-12-15): every Epic, Legendary and Mythic they bought is
   the black market's (`TGun.IsBlackMarket`, section 16), its price kept as its worth in shards and its levels' cost.
 - **A bundle weapon's Gems twin is plainer**, never better than the paid one (the Fireball under the flask).
@@ -82,14 +84,31 @@ to the burst, so it cleared wave 3 in 5.2 s where the free Assault Rifle took 3.
 burst 0.16 s later and leave every 0.2 s: 2.3 s. The score counts on a crowd hid it: **a spell's wait shows only where
 bodies are few**.
 
+**Since 2027-01-01 waves 4 to 20 have 30% less health (section 9), and fifteen weapons were raised for it** (the user: "Raise any weapon that needs a raise"). On softer waves a bullet fewer
+kills a body, so the fast guns jumped (the SMG 2.60 -> 3.97) and the slow ones and the melees did not: dearer weapons stood under cheaper ones. Each was raised until it does not, none was lowered; the table
+under this is from before. As they are (`TIER=1 lune run tools/lune/guns.luau "$PWD"`, a tier at a time, prints them):
+
+| Tier | Free | By price, a boss's damage in brackets (raised: before -> after) |
+| --- | --- | --- |
+| 1 | Pistol 0.81 (33) | UZI 1.46 (53), Revolver 1.63 (80), **Knight Sword 1.64** (48), **Twin Pistols 1.56 -> 1.66** (78: a shot every 0.24 -> 0.225 s), **Fireball 1.61 -> 1.68** (50: burst 6 -> 6.25 studs), Yo-Yo 1.65 (95), Flare Gun 1.70 (69), **Hand Crossbow 1.57 -> 1.70** (81: bolt 16 -> 17, blow 4.5 -> 5 studs), Spatula 1.72 (56), Slime Blaster 1.69 (75), Potion Flask 1.70 (75), Boxing Gloves 1.79 (172) |
+| 2 | Double Barrel 2.84 (150) | SMG 3.97 (154), **Mace 3.02 -> 3.35** (185: 152 -> 160, circle 4.5 -> 5.8 studs), **Frying Pan 3.36 -> 3.40** (172: 98 -> 102), Pump Shotgun 3.29 (159), **Auto Shotgun 3.79 -> 3.99** (167: 42 -> 46), Twin SMGs 3.93 (264), **Whip 3.43 -> 3.86** (304: a crack every 0.45 -> 0.42 s, its tip 4 -> 6 studs wide), **Boombox 3.47 -> 3.98** (292: 22 -> 28, ring 11 -> 13 studs), **Dice Cup 3.33 -> 3.78** (264: 53 -> 60, every face's blow 1.5 studs wider), **Frog Launcher 3.85 -> 4.09** (253: 26 -> 28, splash 5 -> 5.5) |
+| 3 | Assault Rifle 3.34 (315) | AK-47 3.82 (371), Sniper 3.87 (370), SCAR 4.51 (440), **Spear 4.54** (550), Grenade Launcher 4.59 (322), Katana 4.72 (378), **Freeze Ray 4.59 -> 4.81** (352: 300 -> 320), Lightning Staff 5.22 (573), **Vacuum 4.97 -> 5.20** (688: 58 -> 70 a tick), Electric Guitar 5.53 (438), **Boulder 5.12 -> 5.55** (322: burst 14 -> 15.5 studs) |
+| 4 | Minigun 4.52 (968) | none needed it: its waves were not eased |
+
+- **The SMG tops most of its tier on the score and is meant to be read with its crowds**: 6.12 kills a second on wave 4 and 2.92 on wave 9's 38, the fewest of any paid gun but the Twin SMGs'. What its
+  tier's dearer ones give is the thick crowd (4.4 to 6.4 there). The guns Gems sell now rise with their price (SMG, Auto Shotgun); what a gift or an achievement gives may stand under it.
+- **Tier 2 was not raised further because of the next step**: on wave 10 its best (the Dice Cup, 5.77) has to be clearly under the free Assault Rifle (6.78: x1.17, x1.4 before). That is the thinnest step of the ladder now.
+- A difference under about 3% is the tool's own noise: the Yo-Yo, Slime Blaster and Potion Flask were left alone.
+- The loans were measured again for all of them (`LoanerCore.ROWS`).
+
 The scores (2026-12-16), with each gun's damage a second into a boss in brackets:
 
 | Tier | Starter | Paid guns, by price |
 | --- | --- | --- |
-| 1 | Pistol 0.73 (33) | UZI 1.30 (53), Knight Sword 1.42 (37), Revolver 1.45 (80), Multi Pistol 1.56 (55), Fireball 1.60 (50), Flare Gun 1.63 (69, Plus members' own), Hand Crossbow 1.65 (79), Spatula 1.70 (56), Potion Flask 1.75 (88, the Witch's) |
-| 2 | Double Barrel 2.34 (150) | SMG 2.60 (154), Mace 2.97 (176; the SMG 2.95 the same day, 2026-12-30), Pump Shotgun 2.87 (159), Auto Shotgun 2.99 (152), Whip 3.07 (284), Boombox 3.06 (230), Dice Cup 3.12 (233), Frog Launcher 3.17 (235, the Mandrake's) |
+| 1 | Pistol 0.73 (33) | UZI 1.30 (53), Knight Sword 1.42 (37), Revolver 1.45 (80), Twin Pistols 1.56 (73; in the Multi Pistol's place since 2027-01-01, which was 1.50 and 55), Fireball 1.60 (50), Flare Gun 1.63 (69, Plus members' own), Hand Crossbow 1.65 (79), Spatula 1.70 (56), Potion Flask 1.75 (88, the Witch's) |
+| 2 | Double Barrel 2.34 (150) | SMG 2.60 (154), Mace 2.97 (176; the SMG 2.95 the same day, 2026-12-30), Pump Shotgun 2.87 (159), Auto Shotgun 2.99 (152), Twin SMGs 3.14 (264; the Auto Shotgun 3.10 and the Whip 3.11 the same day, 2026-12-31), Whip 3.07 (284), Boombox 3.06 (230), Dice Cup 3.12 (233), Frog Launcher 3.17 (235, the Mandrake's) |
 | 3 | Assault Rifle 2.75 (315) | AK-47 3.17 (371), Spear 3.37 (385), Sniper 3.49 (370), SCAR 3.71 (440), Grenade Launcher 4.16 (322), Freeze Ray 4.32 (330), Lightning Staff 4.50 (573), Electric Guitar 4.65 (438), Boulder 4.80 (322, every press timed, the Gargoyle bundle's) |
-| 4 (2026-12-28) | Minigun 4.52 (968) | Heavy Sniper 5.36 (1,137), Machine Gun 5.67 (1,496), Rocket Launcher 7.00 (1,100), Harpoon Gun 7.42 (1,647), Laser Cannon 7.68 (1,870), Eye Book 8.42 (2,092), Double Axe 9.66 (970, the Minotaur bundle's), Skull Staff 9.55 (2,017, the Lich bundle's), Shark Launcher 10.74 (1,796, its own bundle's) |
+| 4 (2026-12-28) | Minigun 4.52 (968) | Heavy Sniper 5.36 (1,137), Machine Gun 5.67 (1,496), Rocket Launcher 7.00 (1,100), Harpoon Gun 7.42 (1,647), Twin Miniguns 7.51 (1,980), Laser Cannon 7.68 (1,870), Drum Sticks 8.07 (1,858), Eye Book 8.42 (2,092), Double Axe 9.66 (970, the Minotaur bundle's), Skull Staff 9.55 (2,017, the Lich bundle's), Dragon Claw 9.83 (1,663, the Dragon bundle's, 2026-12-31: its giant down at 0.76 s instead of 0.415, 9.73 before; one flying arc that cuts a body once, damage 390 -> 420, a boss's share of an edge 0.62 -> 0.505 as the X cuts too; three lanes before it: 9.64), Shark Launcher 10.74 (1,796, its own bundle's), Giant Hands 10.47 (2,066, FINAL BOSS's alone: 1,100 a hit every 0.85 s, 2027-01-01) |
 
 **A score is compared inside its tier only**: each tier's crowds are its own waves. Between tiers read the step. On the
 wave it is bought even the tier's best paid gun gains from the next tier's **free** gun (tier 1's by 1.45 times, tier 2's
@@ -220,6 +239,20 @@ What it taught:
 - Alone, each potion scores about 1.2 to 1.3; the bag with the big one 1.44, level with the Spatula (a bundle's Mythic
   sits on its tier's Gems Mythic), most of its boss column the poison's stacks.
 - A piece favouring a damage kind boosts a fifth of the throws (the Queen's Fangs' Poison, the Phylactery's Arcane).
+
+**The Slime Blaster (2026-12-31, Mythic, the Slime bundle's).** Placed level with the Potion Flask, measured the same day by the same tool: 1.65 to its 1.65, 75 into a boss to its 75. A blob is 13 as it lands and the pop is where the rest is
+(`SlimeBlasterCore`: 2.6 times that to the body, 0.6 of it to everybody within 5.2, 0.72 of the pop before for each one down the chain). What it taught:
+
+- **The chain is held in by its decay (0.72 a link), its depth (5) and its count (22)**; the 0.09 s between two pops is for the eye, and scored the same as 0.07.
+- It is a little behind the Flask on a few bodies (1.40 to 1.45 on wave 2) and ahead on wave 4 (2.49 to 2.41): three blobs into one is slow, and a chain needs neighbours.
+- A boss's eight are worth half a pop each: at a whole one each it would be about 117 a second, over everything else in the tier but the Boxing Gloves.
+
+**A weapon in each hand (the pairs, 2026-12-31; all four on since 2027-01-01).** Each was first tried on a plain gun's numbers, and that was wrong for three of the four: the way of its own has to be in the tool (`crowd.luau`) before a number is believed.
+
+- **Twin Pistols** (1,200 Gems): a plain shot by turns, 16 each, 1.56.
+- **Twin SMGs** (3,600): the left hand's shots at the second nearest body (`Crowd.PairAim`) changed the score by nothing (3.13 -> 3.14): what it gives is a boss's 264, as both hands are on one body there. It falls off in a crowd (1.79 on 38), as the SMG does.
+- **Twin Miniguns** (20,000): the sweep off the aim (15 degrees either way, closing every 1.5 s) cost a fifth: 80 damage and pierce 4 went from 7.51 to 6.12. Damage alone does not buy it back (110: 7.55, and 2,420 into a boss, over everything in the tier), as a boss has both streams; pierce does: 90 and pierce 8, 7.51 and 1,980.
+- **Drum Sticks** (23,000): a whole arc hit by each of seven beats is far more than a strum every other beat: 185 damage scored 9.8. At 115 it is 8.07, and `DrumCore.BOSS_SCALE` went 2.8 -> 4.7 to keep the boss (1,858). The beat of rest after the skull is counted.
 
 **A bolt that jumps (the Lightning Staff, 2026-12-02)**: a plain shot, and from the body it stops in the bodies
 `GunsCore.ChainOrder` picks as it is fired, each struck shortly after the one before for its share; every 6th shot a
@@ -646,7 +679,31 @@ estimate.
 - **Floors.** A warning stops at walls and ledges in the game (`TelegraphCore`); the tool's ground is open and flat.
 - **One move after another.** Each move is measured on its own, from a standing start.
 
-### The great pool's giants (2026-12-28, UNTESTED: a tool's players, nobody has met one)
+### The great pool's giants (2026-12-28; the user has played all four, 2027-01-01)
+
+**They do not stop** (the user's, 2027-01-01, after playing them: "really easy", "most of the time they are still", "they should not really stop"; the Molten Giant was the
+most fun). It was never the damage: whoever broke their health fast met break, drink, break, drink. Easy means too little to dodge, and nobody is to fall to one blow: **small mistakes add up**.
+
+- **A move count between two stops**, so no gun skips the fight: `TKind.Between` moves between one health line's answer and the next (Crystal 3, Molten 2, Shattered and The Core 4), and
+  `MOVES` (5) between two falls of the last two. Until then a hand holds at 30% of its health (`HELD_SHARE`, drawn about to break) and **what hits it still counts on him**.
+- **Something to get out of in every stop.** `Geysers.Through` (his turns, his Dive, the Drink, the Stagger) and the last two's `boil` (nothing of his on the floor for 1 s): his lava comes up
+  at them, told 1.5 s ahead, for a quarter of a blow (`Geysers.LESS`). Every one is laid only where everybody has a way out, a few studs aside on a small platform (`Geysers.Places`).
+- **The Drink gives him something**: 0.8% of his health back a second, which nobody shoots off him while he drinks, and the last hand holds 4.5 s at least. A Lock holds until its ring is told.
+- **His core bare, the first hand is back after 1.35 s and strikes while it is.** The Core answers each quarter of his health with a Collapse. The Crystal Giant rests 1.2 s alone, not 3.
+- **No Collapse as a flood is about to be told**: the floor they ran to was what it took (in the game before this too, 1 in some 500).
+
+What `giant.luau` now prints, **nothing to dodge** (the share of the fight with no mark and no pull, and the longest such stretch), alone, by how many times the median's damage, 12 fights a cell:
+
+| | x1 before | x1 now | x3 before | x3 now | x6 before | x6 now |
+| --- | --- | --- | --- | --- | --- | --- |
+| Crystal | 69%, 23 s | 38%, 5 s | 79%, 19 s | 37%, 5 s | 91%, 38 s | 37%, 5 s |
+| Molten | 43%, 13 s | 34%, 8 s | 46%, 14 s | 32%, 8 s | 44%, 7 s | 34%, 7 s |
+| Shattered | 55%, 17 s | 35%, 9 s | 51%, 13 s | 34%, 10 s | 97%, 27 s | 32%, 9 s |
+| The Core | 54%, 15 s | 30%, 13 s | 77%, 31 s | 34%, 8 s | 79%, 22 s | 34%, 8 s |
+
+Fights at x6 last 1:03 to 1:40 (0:23 to 1:10 before), at x1 within half a minute of what they did (the Shattered Giant 45 s longer). Alone on the cave's platforms, fights won of 24, before and now:
+noob 10 and 12, 17 and 19, 5 and 5, 3 and 1; pro 24, 24, 24 and 23 both times. **The tables below are from before this.** They are without `RoundCore.GetBlowShare`, which halves the Crystal Giant's blows on Normal.
+
 
 The bosses of waves 40, 60, 80 and 100 for a squad that stays (`TEnemyBoss.Giant`). `tools/lune/giant.luau` plays each one's real server code
 against made-up players on a flat floor or on the platforms; WAVE's health scale is `RoundCore.GetBossHealthScale`'s as for any boss.
@@ -676,38 +733,44 @@ Every row before that evening was made with players who never erred, and is too 
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Crystal Giant (40) | 10,300 | 3:30 | 47, 165 in 3:28, 22 | 45, 175 in 3:51, 24 | 42, 162 in 3:51, 24 | 42, 164 in 3:55, 24 | 133, 568 in 4:15, 6 | 16, 50 in 3:09, 24 |
 | Molten Giant (60) | 7,000 | 4:15 | 38, 188 in 4:54, 22.5 | 36, 191 in 5:15, 24 | 34, 181 in 5:15, 24 | 32, 168 in 5:16, 24 | 94, 560 in 5:56, 10.5 | 17, 72 in 4:15, 24 |
-| Shattered Giant (80) | 5,700 | 5:00 | 56, 262 in 4:39, 19 | 48, 258 in 5:19, 24 | 51, 278 in 5:24, 24 | 40, 205 in 5:04, 24 | 125, 704 in 5:38, 5.5 | 17, 71 in 4:06, 24 |
-| The Core (100) | 4,700 | 4:30, then no floor | 76, 336 in 4:24, 9.5 | 59, 260 in 4:25, 10.5 | 55, 246 in 4:27, 10 | 53, 234 in 4:25, 10.5 | 160, 718 in 4:28, 0.5 | 30, 124 in 4:05, 23 |
+| Shattered Giant (80) | 5,700 | 5:00 | 49, 226 in 4:37, 20 | 48, 251 in 5:14, 24 | 46, 248 in 5:24, 24 | 41, 213 in 5:08, 24 | 128, 729 in 5:42, 5 | 18, 74 in 4:08, 24 |
+| The Core (100) | 4,700 | 4:30, then no floor | 56, 249 in 4:24, 10.5 | 52, 228 in 4:21, 12 | 48, 214 in 4:25, 10.5 | 48, 212 in 4:25, 11.5 | 138, 621 in 4:30, 1 | 23, 95 in 4:08, 23 |
 
 The last two, every squad:
 
 | | Alone | 2 | 3 | 4 |
 | --- | --- | --- | --- | --- |
-| Shattered Giant, noob | 125, 704 in 5:38, 5.5 | 120, 719 in 5:58, 18.5 | 115, 684 in 5:57, 23 | 101, 597 in 5:53, 24 |
-| normal | 56, 262 in 4:39, 19 | 48, 258 in 5:19, 24 | 51, 278 in 5:24, 24 | 40, 205 in 5:04, 24 |
-| pro | 17, 71 in 4:06, 24 | 17, 80 in 4:43, 24 | 15, 72 in 4:50, 24 | 13, 62 in 4:48, 24 |
-| The Core, noob | 160, 718 in 4:28, 0.5 | 151, 682 in 4:31, 0 | 146, 659 in 4:31, 0 | 130, 585 in 4:30, 2 |
-| normal | 76, 336 in 4:24, 9.5 | 59, 260 in 4:25, 10.5 | 55, 246 in 4:27, 10 | 53, 234 in 4:25, 10.5 |
-| pro | 30, 124 in 4:05, 23 | 21, 89 in 4:17, 19 | 18, 78 in 4:13, 19.5 | 16, 70 in 4:16, 15 |
+| Shattered Giant, noob | 128, 729 in 5:42, 5 | 120, 719 in 5:59, 20 | 113, 683 in 6:01, 23 | 99, 587 in 5:54, 24 |
+| normal | 49, 226 in 4:37, 20 | 48, 251 in 5:14, 24 | 46, 248 in 5:24, 24 | 41, 213 in 5:08, 24 |
+| pro | 18, 74 in 4:08, 24 | 17, 80 in 4:43, 24 | 14, 69 in 4:49, 24 | 12, 59 in 4:47, 24 |
+| The Core, noob | 138, 621 in 4:30, 1 | 118, 531 in 4:30, 2 | 117, 528 in 4:30, 1 | 110, 495 in 4:30, 1.5 |
+| normal | 56, 249 in 4:24, 10.5 | 52, 228 in 4:21, 12 | 48, 214 in 4:25, 10.5 | 48, 212 in 4:25, 11.5 |
+| pro | 23, 95 in 4:08, 23 | 18, 75 in 4:11, 20 | 17, 73 in 4:18, 15.5 | 16, 71 in 4:19, 14.5 |
+
+(The last two measured again the same night, once The Core did his light and the islands' posts stood in the tool. Before that he never did it on platforms, and was measured
+without it.)
 
 **The Core is a damage race**: his fights end within seconds of his floor's end at 4:30, so what wins is fire, more than dodging. Wins in 24, average players:
 
 | | Alone | 2 | 3 | 4 |
 | --- | --- | --- | --- | --- |
-| As above | 9.5 | 10.5 | 10 | 10.5 |
-| 10% less damage | 3 | 1 | 3.5 | 5 |
-| 10% more | 18.5 | 18 | 21 | 16.5 |
-| Half the jumps missed | 10.5 | | | 14.5 |
-| Twice the jumps missed | 8 | | | 7.5 |
-| A pro's fire, dodging as before (`FIRE=pro`) | 20 | | | 17.5 |
-| A pro dodging with an average one's fire (`FIRE=normal`) | 15.5 | | | 9.5 |
+| As above | 10.5 | 12 | 10.5 | 11.5 |
+| 10% less damage | 0 | 3 | 1 | 2 |
+| 10% more | 20 | 22 | 20.5 | 19 |
+| Half the jumps missed | 9.5 | | | 12.5 |
+| Twice the jumps missed | 9 | | | 10.5 |
+| A pro's fire, dodging as before (`FIRE=pro`) | 19.5 | | | 15 |
+| A pro dodging with an average one's fire (`FIRE=normal`) | 11.5 | | | 13.5 |
 
-- **A pro alone wins 23, and most of that is fire**: with an average player's fire 15.5, and in a squad of four dodging alone wins nothing (9.5 against 10.5).
-  A tenth more or less damage moves him by 6 to 11 wins in 24, so whoever comes with a better gun or more relics than the median beats him nearly always and
-  whoever comes with less nearly never. The missed jumps move him by 1 to 4. **Only a real playtest settles his number**; the lever is `Shattered.Core.Heads`.
+- **A pro alone wins 23, and most of that is fire**: with an average player's fire 11.5, and in a squad of four dodging alone wins little (13.5 against 11.5).
+  A tenth more or less damage moves him by 8 to 11 wins in 24, so whoever comes with a better gun or more relics than the median beats him nearly always and
+  whoever comes with less nearly never. The missed jumps move him by about 1. **Only a real playtest settles his number**; the lever is `Shattered.Core.Heads`.
 - **Every squad beats the Shattered Giant**: he has no clock, and a squad loses only with all of it down at once. He is hard by what he costs. Decided so, not
   overlooked: 20 in 24 would need a clock or blows with no way out.
 - **A new player alone loses to the Crystal Giant three times in four.** (Who never erred beat him always.)
+- **The Crystal Giant's Drinks, by what a gun hits of him** (24 fights a cell, the tool's shots at his hands cast past his body; until 2026-12-28 every one counted).
+  Broken off, average players, alone / 2 / 3 / 4: 93, 68, 72, 78% with his standing cylinders, 97, 93, 97, 97% with the low ones (`Drink.Pieces`). His fights last 3:29, 3:58,
+  3:53, 3:59, and nobody's wins move past what one set of fights does from the next: his health stays.
 - **How far to trust it**: a cell moves by about a fifth from one set of fights to the next, and by 2 or 3 wins in 24.
 - **Against the bosses of wave 20 only a minute's cost is fair to compare.** `bossfight.luau`, average player alone, wave 20, 438 a second (wave 17's hand, so
   its whole fights run too long): Broken T-Rex 102% of a bar a minute, Crystal T-Rex 91, Spider Queen 72, Red Queen 55; the Crystal Giant 47. And the two tools'
@@ -726,7 +789,7 @@ The last two, every squad:
   | Crystal | 1 | 1.15 | 1.2 | 1.25 |
   | Molten | 1 | 1.15 | 1.2 | 1.25 |
   | Shattered | 0.94 | 1.35 | 1.6 | 2.35 |
-  | The Core | 0.9 | 1.42 | 1.55 | 2 |
+  | The Core | 0.85 | 1.17 | 1.33 | 1.54 |
 
   `run.luau` and `deep.luau` do not know `Heads`: a squad's giants last longer than they say.
 - **The crowd there** is `DeepCore`'s `TIDE_ALIVE` (12 alone to 30 for four at 40, 6 to 15 at 100) with one more every 2 s (over the players
@@ -1044,15 +1107,15 @@ buyer's for every row, whatever the squad or the skill: read them against each o
 
 | | Going home before him | | Alone | 2 | 3 | 4 |
 | --- | --- | --- | --- | --- | --- | --- |
-| Shattered Giant | 3,895, 9,738 an hour | new | 5.5 wins: 4,418, 6,603 an hour | 18.5 wins: 6,791, 9,508 an hour | 23 wins: 7,612, 10,430 an hour | 24 wins: 7,795, 10,630 an hour |
-|  |  | average | 19 wins: 6,882, 9,613 an hour | 24 wins: 7,795, 10,630 an hour | 24 wins: 7,795, 10,630 an hour | 24 wins: 7,795, 10,630 an hour |
+| Shattered Giant | 3,895, 9,738 an hour | new | 5 wins: 4,327, 6,483 an hour | 20 wins: 7,065, 9,820 an hour | 23 wins: 7,612, 10,430 an hour | 24 wins: 7,795, 10,630 an hour |
+|  |  | average | 20 wins: 7,065, 9,820 an hour | 24 wins: 7,795, 10,630 an hour | 24 wins: 7,795, 10,630 an hour | 24 wins: 7,795, 10,630 an hour |
 |  |  | good | 24 wins: 7,795, 10,630 an hour | 24 wins: 7,795, 10,630 an hour | 24 wins: 7,795, 10,630 an hour | 24 wins: 7,795, 10,630 an hour |
-| The Core | 7,795, 10,630 an hour | new | 0.5 wins: 5,888, 5,977 an hour | 0 wins: 5,719, 5,816 an hour | 0 wins: 5,719, 5,816 an hour | 2 wins: 6,394, 6,457 an hour |
-|  |  | average | 9.5 wins: 8,927, 8,784 an hour | 10.5 wins: 9,265, 9,085 an hour | 10 wins: 9,096, 8,935 an hour | 10.5 wins: 9,265, 9,085 an hour |
-|  |  | good | 23 wins: 13,486, 12,685 an hour | 19 wins: 12,135, 11,565 an hour | 19.5 wins: 12,304, 11,707 an hour | 15 wins: 10,785, 10,416 an hour |
+| The Core | 7,795, 10,630 an hour | new | 1 win: 6,057, 6,138 an hour | 2 wins: 6,394, 6,457 an hour | 1 win: 6,057, 6,138 an hour | 1.5 wins: 6,226, 6,298 an hour |
+|  |  | average | 10.5 wins: 9,265, 9,085 an hour | 12 wins: 9,771, 9,533 an hour | 10.5 wins: 9,265, 9,085 an hour | 11.5 wins: 9,603, 9,385 an hour |
+|  |  | good | 23 wins: 13,486, 12,685 an hour | 20 wins: 12,473, 11,848 an hour | 15.5 wins: 10,953, 10,561 an hour | 14.5 wins: 10,616, 10,270 an hour |
 
-Trying beats going home from about 20 wins in 24 against the Shattered Giant and 16 against The Core: average players lose by trying The Core, good ones gain, but for a good squad of
-four, about level. An average player alone is just short of level against the Shattered Giant, average and good squads gain.
+Trying beats going home from about 20 wins in 24 against the Shattered Giant and 16 against The Core: average players lose by trying The Core, good ones gain alone and by two; a good
+squad of three or four is about level. An average player alone is about level against the Shattered Giant, average and good squads gain.
 
 - **The risk is real**: losing to the Shattered Giant or The Core leaves less than going home before him.
 - **To watch**: whoever beats all five and goes home makes 13,824 in about an hour (11,840 before), since the pods' bonus is 100% by then: far over "double". The median player beats The
@@ -1096,6 +1159,14 @@ four draws of the run's luck (`PLAY_SEED` 1, 2, 3, 7: which relics and cards tur
   redeals and the dice. A boss's harder moves than its BaseDamage are left out of the blows.
 - **The Brood set cannot be had today**: the Spider Queen is a boss only on Baseplate, and the lobby sends nobody
   there (`MapsCore`).
+
+### What a party's bots are worth (2026-12-31)
+
+Each bot's share is 0.15 of its player's fire (`BotsService`'s `SHARE`, the user's; 0.1 before, and for each of Bravo's four). Measured with
+`tools/lune/bots.luau`: **three together deal 26 to 28% of what their player does** (19 to 21% at 0.1), with Bravo's four too 47 to 49%. Their player's
+Damage card and equipment are in that share already and are not laid on it again (`TGunner.IsPlain`): before, +100% made each bot worth twice as much. A real friend as good as the player deals 100%, but brings
+a wave of their own; bots bring none, so three of them are a run about a quarter easier than alone, and pay nothing more. Three cast 9 to 12 abilities in 80 s
+between them, at 0.4 of the damage and 0.6 of the healing. Not measured: how many waves further a solo player gets with them.
 
 ### How a squad shares a run (2026-12-22)
 
@@ -1325,6 +1396,11 @@ maps keep one calendar, so that neither is easier. **It is not behind the giants
   55, Tick 88, Worm 113, Eye 147, Walker 294; Cat 8, Croc 35, Statue 59, Guard 60, Priest 88, Pterodactyl 91. Out of it on purpose: the Tick and
   the Statue early, since whoever looks loses nothing to them; the Croc after the Guard and the Priest, to keep the dig's waves 7 to 13 as tough to shoot through as they were (below); the Web Spinner and the Embalmer late, since
   they do nothing alone and need a big, tough crowd to matter; and the Bent Miner (6) at 21, whose drag needs one too.
+- **The Rock Worm made again (2026-12-31: two hunt at a time, the rest throw rocks; up to 6 alive, was 4) costs what it did**: 109 (+- 6) health a minute a body
+  against 107 (+- 4) before, 0 to who looks in both (`runner.luau`, `ONLY`, wave 20, 4 bodies, `KILLS=0 BURST=0`, 12 crowds; the Tick 88 and the Eye 131 beside
+  it). Kept, and its place on wave 10. `KILLS=0` and no more bodies than the type's `MostAlive`: with kills they die before they act, with more the tool never ends.
+- **The crowd walks, falls and winds up at 0.91 of what its data says** (`TimeCore.CROWD_DT`, 2026-12-31): the live server always did (its step ran 9.1 times a second, not 10), and every number was tuned as that played; now the step is a true ten and the pace is
+  written down. A headless tool that goes through `EnemyMovementService` has it; one with a tick of its own (`swarm`, `passby`, `warnings`, `sim`, `bossfight`, `stairs`) walks the crowd at 1.0, a tenth harder than the game.
 - **The first wave of a type always has one**, first out of the floor (`RoundService`'s `oweVisits`): on the draw alone a Nest Walker's first wave had none
   half the time. `deepwaves.luau` checks it on both maps, with the gate off and on.
 - **Weights** (`SpawnWeight`) up for what fills waves 5 to 20: Tick and Statue 2 -> 2.6, Crab 1.8 -> 2.2, Worm 0.7 -> 1.2, Eye 1.2 -> 1.4, Croc 2 -> 2.2, Priest 1.5 -> 1.8,
@@ -1506,7 +1582,47 @@ who looks is hit by none of the first three, and 0.2% of the Guard's.
 
 8 fights each (the last column 3, but 8 for the Red Queen). This table is after her moves were raised (section 8).
 
-### The boss at any wave (2026-12-17)
+### Shorter waves (2027-01-01, UNTESTED: a tool's numbers, not played)
+
+**The user's**: one boss every 20 waves and on no other wave, wave 20 sooner, the events a little shorter with the same prizes. It replaces
+"The boss at any wave", below: time brought a new player's first boss at 7:30 on waves 10 to 13, and at their pace wave 20 was 17 minutes away.
+
+Why: first runs of new players in the Run funnel (28 December, 303 of them; 29 December, 157, after GOOBER's loans and the softer first
+waves): cleared wave 3 78 and 89%, wave 5 62 and 80%, **wave 10 30 and 56%**, met the first boss 28 and 47%. In the visits of 30 December (47
+players) 12 of 17 first runs were left standing, half of them by 3:30, and wave 10 was cleared at 6:35 (the median of 7): 50 s a wave from 6 to 10.
+
+- **The boss comes as waves 20, 40, 60... open**, at any pace, skipping or not. First built in the middle of the wave, on half its kills: the user skipped
+  wave 20 and met him on 22. His wave brings half its bodies, each worth twice.
+- **Blows take 0.3 of what they did to wave 20 and 0.5 from 21 to 40, on Normal alone** (`RoundCore`'s `EASED`; the user, after playing it: "1-20 is still too
+  difficult, it should be easier for noob players, really easy", 20 to 40 "a little too"). A boss's too. The pacing director still reads the whole blow.
+  A weak player (`runner.luau`, 30 round them, walking at 16, 2 kills a second, never healed, no mercy from the director) goes down 0.5 -> 0 times a minute at wave 12 and
+  4.0 -> 1.0 at 19; at 0.6 of a blow 3.5 -> 3.0 at wave 30.
+- **Never by cutting the bodies' health further**: at 0.5 to wave 20 and 0.8 to 40 the dear guns stopped beating the cheap ones (`guns.luau`: the SMG over nearly all of its tier; the Jackhammer under the Rocket Launcher) and 188 of the loaners' numbers were off.
+- **The ordinary bodies of waves 4 to 20 have 0.7 of their health** (`RoundCore`'s `EASED`). Not a boss, his summons, a treasure
+  body, a totem, a mound nor a crystal. Wave 21 is the whole again, so it is a step up (1.4 times) on top of what it was.
+- **To wave 20 the next countdown starts with a quarter of the newest wave left** (`WayCore.EARLY_SHARE`), all of it poured in.
+- **A player behind the pace has smaller waves for the same Gold** (`WayCore.WaveShare`, the deep waves' rule until then): 0.3 of the wave at
+  least, and never under 10 bodies, so that the first boss is within about 6 minutes of waves at the model's sizes (`WAY_SECONDS`, 360; 700, 900 and 1,000 for the next, and none past the last giant: those waves are meant to end the run). On the real
+  RoundService (`deepwaves.luau`) the slow player's stages pay 0.99 to 1.00 of a quick one's Gold.
+
+Solo, the average hand, no relics, no events in it (`MAP=SpiderCave SEEDS=1 run.luau 1 41 none`): when each boss comes, from the run's start and from the last one's fall.
+
+| Pace | 1st boss before | now | Kills to it | 2nd boss now, from the first's fall |
+| --- | --- | --- | --- | --- |
+| 0.5, skipping | wave 20 | wave 20, 2:53 | 721 | wave 40, 4:16 |
+| 1 | wave 18, 5:55 | wave 20, 4:34 | 721 | wave 40, 9:48 |
+| 2 | wave 14, 6:42 | wave 20, 5:49 | 274 | wave 40, 11:06 |
+| 3.5 (a new player's) | wave 10, 7:06 | wave 20, 8:38 | 255 | wave 40, 14:22 |
+
+- **A new player meets the boss about 1:30 later than before**, twenty waves in and with the Minigun. Cutting their waves to 0.2 took only 2 minutes off and left
+  waves of 3 to 8 bodies. To look at once live: wave 10 and `BossArrived` in the Run funnel's `First`. If fewer get to him, lower `EASED`'s blows first, then the waves' size (`WAY_SECONDS`).
+- **The gun steps keep their waves** (the second after 3, the Rifle after 10, the Minigun after 16): a wave's Gold is what it was.
+- **Gems an hour of runs** (`economy.luau`): new 1,184 -> 1,181, regular 2,208 -> 2,324, good 2,891 -> 2,975.
+- **The events**: the Gem Drill digs 30 s (42), the hunt lasts 45 s (60) with a mound fewer, the totem stands 45 s (60) with 506 health (675), the
+  boulder rolls 24 s (30), the siege runs 24 s (30), the shower has 3 meteors fewer. The Gold Zombie keeps its 22 s: new players caught 6 of 20. The siege's
+  souls came to 0.8 of what they were (`siege.luau`: 66, 72 and 79 for a normal gunner at waves 6, 12 and 20; 84, 90 and 97 in 30 s), so its prize steps did too: 10, 22, 40 and 64.
+
+### The boss at any wave (2026-12-17; replaced 2027-01-01 by "Shorter waves", above)
 
 **The user's rule, after Survive a Million Monkeys**: a player who goes slow must not wait for ever for the boss. In it, the
 user met the first boss at wave 22 after 700 kills, skipping every wave (3:20 to it, the kill at about 5:00), and at wave
@@ -1730,7 +1846,7 @@ come every 0.9 s down to 0.35 s (1.4 to 0.5), each bite lands 20% (16%) and the 
 | 20 | broken at 10 s | 5% (27%), 89, 76 | 44%, 69, 98 | 72%, 57, 112 |
 | 30 | broken at 10 s | broken, 55, 51 | 6% (27%), 69, 104 | 66%, 56, 123 |
 
-The souls are the gunner's own kills in the model, crowd and rush. The prize steps (`SiegeCore.STEPS`, 12 / 28 / 50 /
+The souls are the gunner's own kills in the model, crowd and rush. The prize steps (`SiegeCore.STEPS`, then 12 / 28 / 50 /
 80, set before any count) are still passed by every gunner who holds it: a fair one reaches the Legendary chest at
 every wave. Not yet changed: they are what a siege pays.
 
@@ -1774,7 +1890,7 @@ a boss's way. Breaking it pays the Gold Zombie's jackpot for the same wave and p
 Gold solo at wave 1), split by damage, once, so an event pays the same whichever kind comes and the tables above stand
 (events alternate between the two; a Gem Zombie's turn pays Gems instead). Sunk, it pays nothing. To be swapped for a
 chest (PlanEvents.md section 12). What it costs is time and health: about 10 s of the gun held at its wave to
-break (900 health on a boss summon's scale: 2,115 at wave 10 solo against the Rifle's ~236 a second on a boss with the
+break (900 health on a boss summon's scale then, 506 since 2027-01-01: 2,115 at wave 10 solo against the Rifle's ~236 a second on a boss with the
 average hand, 4,700 at wave 29 against the Minigun's ~530), while its monsters (1.6 times the wave's health, 1.4 its
 damage, 1.15 its speed) press in two a raise. Its landing hurts 24 times the wave's damage scale (about a Heavy's fist)
 inside its warning. Not in `run.luau`: it is a fight, not a payout. Numbers in `EventsService/Kinds/Totem`'s `Tune`.
@@ -1787,7 +1903,7 @@ an even part of each vein (the shower and the hunt pay whoever mined or dug: a d
 recalled, what it paid is kept and the rest is lost. What it costs is the fight round it: its noise draws the crowd
 (pull 0.45: a monster up to about twice as far from it as from a player goes for it), and its health is 800 times the
 wave's damage scale, half again a player past the first (about a hundred bites of a Basic; a crowd of ten on it breaks
-it in about ten seconds). Unbitten it digs 42 s; bitten it digs at 40%. Not playtested: the pull and the health are the
+it in about ten seconds). Unbitten it digs 30 s (42 until 2027-01-01); bitten it digs at 40%. Not playtested: the pull and the health are the
 numbers to tune first. Numbers in `EventsService/Kinds/Drill`'s `Tune`.
 
 ### What the tool does not show
@@ -2015,7 +2131,7 @@ prize. A player who already owned the SCAR gets the Gems alone.
 
 ## 15. The classes
 
-How the six classes are balanced against each other (since 2026-12-07) with `tools/lune/classes.luau`: each class's two
+How the classes (six until 2026-12-31, eight since: "The Slime and the Dragon" below) are balanced against each other (since 2026-12-07) with `tools/lune/classes.luau`: each class's two
 abilities, ultimate and passive are played in `run.luau`'s waves beside the starter guns (crowd.luau calls its hooks, as
 it calls a worn set's), on each kind's server numbers. Run it as
 `TIME=0 lune run tools/lune/run.luau "$PWD" 1 45 none <Class> <level> <pro|normal|noob>`; about 15 s a run. `TUNE` tries numbers without editing data
@@ -2304,6 +2420,65 @@ it was, and close to flat over the run:
 (`run.luau` prints it as `RAWCHARGE wave seconds ability-kills other-kills`: the seconds the meter was filling and the kills
 that filled it.)
 
+### The Slime and the Dragon (2026-12-31)
+
+**The targets** (the user's, PlanAbilities.md): the Slime (Common, 1,500 Gems) about 20 s ahead of the Human and never ahead of the Witch; the Dragon
+(level 250 or its bundle) about 20 s ahead of the Lich, no more: play gives the same class Robux does. Dealt in `tools/lune/slimedragon.luau` on their
+server kinds' numbers, and held against the makers' own headless checks on the same crowds: Slime Ball 8.9 times its damage (8.9), the pad 78 times over 49 bodies
+(75), a breath 10,738 (10,608), a tornado 23,262 (27,360: the model's is 15% low). The other classes were measured again beside them, as `tools/lune/classgrid.py` does it
+(the eight blocks of four seeds, a cell a place in the PC's queue). Normal player, time to wave 45 and downs (before in brackets):
+
+| Class | Level 1 | Level 4 | Level 6 |
+| --- | --- | --- | --- |
+| Human | 25:14, 29 | 23:41, 22 | 23:12, 18 |
+| **Slime** | **24:51, 28** (22:23, 11) | **23:30, 21** (21:20, 8) | **22:46, 19** (20:47, 7) |
+| Witch | 24:22, 31 | 22:11, 13 | 21:24, 12 |
+| Mandrake | 24:10, 21 | 22:30, 12 | 21:28, 8 |
+| Gargoyle | 23:57, 12 | 21:35, 2 | 20:01, 0 |
+| Minotaur | 22:02, 14 | 20:36, 9 | 19:55, 6 |
+| Lich | 22:16, 14 | 20:25, 8 | 19:19, 4 |
+| **Dragon** | **21:55, 9** (21:34, 9) | **20:01, 2** (20:07, 4) | **19:05, 1** (19:22, 1) |
+
+The Slime is 22, 12 and 26 s ahead of the Human, the Dragon 21, 24 and 14 s ahead of the Lich (its tornado hunting as below; 28, 29 and 13 with the one it was made with). **As it was made the Slime tied the Lich**, for 1,500 Gems.
+
+| Player | Level | Human | Slime | Witch | Minotaur | Lich | Dragon |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Pro | 1 | 24:59 | 24:24 | 23:28 | 21:10 | 21:59 | 21:31 |
+| Pro | 4 | 23:14 | 22:45 | 20:57 | 19:58 | 20:06 | 19:39 |
+| Pro | 6 | 22:56 | 22:18 | 20:34 | 19:14 | 19:04 | 18:39 |
+| Noob | 1 | 25:04 | 24:43 | 24:20 | 22:24 | 23:03 | 21:47 |
+| Noob | 4 | 23:15 | 24:07 | 22:40 | 20:52 | 21:36 | 19:39 |
+| Noob | 6 | 23:07 | 23:28 | 21:27 | 20:08 | 20:15 | 18:36 |
+
+**The Fire Tornado hunts as the Orbital Cannon's beam** (the user's, 2026-12-31: "it should move mostly like the orbital cannon"): straight at the thickest crowd in reach at 22 studs a second, a boss counting for 12, no turning circle, no slowing in a crowd, over walls. At its old blows that put
+the Dragon 61, 49 and 27 s ahead of the Lich (levels 1, 4, 6), so a blow is 18 / 24 / 31 / 46 (26 / 33 / 40 / 52): 21, 24 and 14 for a normal player, 28, 27 and 25 for a pro (60 at level 1 before), 76, 117 and 99 for a noob. Damage alone, level 1: 18 leads by 21, 21 by 36, 26 by 61.
+
+**Open: the target does not hold for a noob** (measured with the first tornado). Their Dragon is 89 to 121 s ahead of their Lich (50 to 90 ahead of their Minotaur, the noob's best until now) and a pro's 60 at level 1: a tornado hunts
+by itself, a breath is held and swept, and a dragon has health and a shield to stand in. **It is the Fire Tornado**: it deals a noob as
+much as a normal player on fewer casts (2.05 million beside 1.81 at level 1), where every other ability of the three loses a fifth to a third in weak hands. One number at a time, the Dragon's lead over the Lich at
+levels 1, 4 and 6 (normal, then noob; 28 / 28 / 13 and 89 / 121 / 98 as it is): its damage down 15% 13 / 12 / -2 and 66 / 102 / 83; its life down a quarter 2 / 3 / -12 and 53 / 101 / 90; its cooldown up a quarter 23 / 19 / 5 and
+82 / 117 / 97; twice the blows taken in the form 28 / 28 / 13 and 89 / 121 / 98. So none brings a noob under 60 and leaves the normal player's 20: left as it is. What would is a tornado that goes where it is aimed; the user chose the hunting one. Their Slime
+falls 51 and 21 s behind their Human at levels 4 and 6, as the Witch's did: what the Human has aims itself.
+
+**What moved** (level 1 / the levels that set it; before in brackets), data alone, never a time, a speed, a size or a count:
+
+- **Slime Ball**: 36 / 43 / 50 / 54 / 58 (60 / 75 / 90 / 90 / 110), 6 Gold more a cast (5). Level 5 adds damage to its wider splat.
+- **Bounce Pad**: 70 / 84 / 94 a splat (110 / 140 / 170), 10 more a cast (7).
+- **Giant Slime**: 60 / 52 / 50 kills to fill (44 / 38 / 36); its burst as it was.
+- **Fire Breath**: 24 / 31 / 44 a blow (24 / 30 / 38), 9 more a cast (7). **Fire Tornado**: 18 / 24 / 31 / 46 since it hunts as the beam (26 / 33 / 40 / 52 before that, 26 / 33 / 33 / 41 as made), 12 more a cast (9).
+- **Dragon Form**: 360 / 460 / 600 / 860 (420 / 560 / 560 / 760).
+
+**What each lever did** (level 1, alone): the ball's damage or the pad's down a third 24 to 30 s, a steeper price 17 to 24, the giant's charge 44 to 80 60 s. **The Dragon hardly answers to its charge** (48 to 66 kills: 1 s): it is
+out so long that the meter fills behind it, and most tornadoes are the free ones of the form. Its form's damage and the tornado's are its levers.
+
+**Each level bought** (seconds of a normal run): Slime 24, 12, 46, 14, 30; Dragon 33, 46, 33, 33, 17. The Dragon's level 4 bought 2 (its charge and the tornado's size alone), for 3,225 Gems: it adds damage now. The Slime's
+3rd and 5th are inside the noise. **Just bought at level 4** against the one under it at level 6: the Slime 18 s behind the Human, the Dragon 37 behind the Lich, as the others are.
+
+**The start** (level 1, twelve seeds): to wave 10 leaning on the abilities (`SHARE=0.6`) the Slime 2:28 with 0.8 downs beside the Human's 2:39 and 0; to wave 20 8:16 and 5.8 beside 8:32 and 4.7 (Witch 8:04, 4.1; Lich 7:44, 2.7; Dragon 7:23, 1.7).
+
+**Bosses**, by hand as below (wave 20, a boss with nobody round it, levels 1 and 6): Slime 150 and 358 a second beside the Witch's 201 and 356; Dragon about 270 and 750 beside the Lich's 254 and 875. With twenty monsters round
+the boss the pad's fall on it too, about 230 more at level 6. No boss number was needed.
+
 ### What the tool does not show
 
 - **A noob Mandrake plants few pods**: the bot waits its 2.5 s on an ability with a 1 s cooldown, so it plants about
@@ -2318,6 +2493,8 @@ that filled it.)
   are the model's, not the game's.
 - **Solo**: a heal on a teammate counts for nothing, so the Witch's Cauldron ring, her potions on others and Midnight
   Ride's sparks are worth more in a party than here.
+- **The Slime and the Dragon travel** (`slimedragon.luau`): the player stays at the origin and the field goes past them, so a flight leaves the crowd to walk after it, on an open floor. On a map its walls end a pass early and
+  a player leads the crowd into one: the Dragon is worth more there, and the giant less in a corridor (it squeezes). Nobody bounces off the pad to get away, bursts the slime early, or stops breathing to run.
 - **Bosses**: an ability on a boss is not counted (run.luau's boss fights are the gun's). By hand, every blow of the two
   abilities landing at each cooldown on a boss at wave 20, the most they can do at level 6 went, on 2026-12-22, from 647 to 734 a
   second for the Gargoyle (all eight statues in reach of him), 341 to 413 for the Minotaur, 254 to 296 for the Witch, 94 to
@@ -2438,28 +2615,31 @@ two of any tier.
   many weapons it has (four Epics against three Rares: the two rarities are 14% each). Tier 4 has no Rare for Gems
   (the Rocket Launcher is the daily prize), so its weapons show up 10-15% more than the other tiers' of the same
   rarity.
+- **Since 2027-01-01 the six melee weapons Gems sold are not in it** (section 17, "The weapons achievements give"): 29 weapons. A cocoon is now 44.3% Uncommon,
+  12.9% Rare, 25.0% Epic, 13.4% Legendary and 4.3% Mythic, and a stock holds a Mythic 26.9% of the time with the guarantees.
 - A restock skips what its buyer owns; its odds are worked out for their pool (`Odds(owned)`, about 5 ms under lune:
   once as the screen opens, never a frame).
 
 ## 17. The achievements
 
-`AchievementsCore.LIST`, set on 2026-12-16. Fifty-one since 2026-12-24, each paid once: **341,050 Gems and 11,485 XP in all** (the Decoy's 67, Gangnam Style and Dab, Common, 100 each, and RESCUE BRAVO, Rare, 500; each also gives its emote). The T-Rex has two since then: BONE TO PICK (the Broken one, Rare, 400) and
+`AchievementsCore.LIST`, set on 2026-12-16. Sixty-one since 2027-01-01 (nine of them give a weapon, below), and ten more the same day (below): sixty-six in the live game, **369,900 Gems**, and seventy-one where the waves past 20 are on, **416,900**, each paid once (the Decoy's 67, Gangnam Style and Dab, Common, 100 each, and RESCUE BRAVO, Rare, 500; each also gives its emote). The T-Rex has two since then: BONE TO PICK (the Broken one, Rare, 400) and
 EXTINCT (the Crystal one, Uncommon 200 -> Epic 1,000).
 
 | Rarity | How many | Gems each | Gems in all | XP each |
 | --- | --- | --- | --- | --- |
-| Common | 9 | 50-100 | 800 | 10 |
-| Uncommon | 9 | 100-300 | 1,950 | 20 |
-| Rare | 11 | 300-3,000 | 6,800 | 40 |
-| Epic | 9 | 1,000-5,000 | 16,500 | 75 |
-| Legendary | 5 | 5,000-10,000 | 40,000 | 300-500 |
-| Mythic | 2 | 15,000 and 50,000 | 65,000 | 800 and 1,500 |
-| The six hardest | 6 | 5,000-100,000 | 210,000 | 300-2,000 |
+| Common | 10 | 50-150 | 950 | 10 |
+| Uncommon | 11 | 100-300 | 2,450 | 20 |
+| Rare | 13 | 300-3,000 | 8,200 | 40 |
+| Epic | 13 | 1,000-5,000 | 23,000 | 75 |
+| Legendary | 8 | 2,500-19,000 | 66,500 | 300-500 |
+| Mythic | 6 (7 with FINAL BOSS) | 15,000-100,000 | 260,000 (290,000) | 800-2,000 |
+
+(The six hardest are counted in their rarities: 210,000 of it.)
 
 - **The seven added the same day** (the user's yes to the list): MISSION ACCOMPLISHED (a mission done, 100), HOME SAFE (a pod
   ridden home, 200), MAD SCIENTIST (25 brews, 300), NOT ONE BOLT LOST (Guard the Drill and it never breaks down, 400), OLD SCHOOL
-  (wave 10 alone on the Pistol, 1,500), WEB COLLECTOR (the eleven weapons only the Queen sells, 100,550 Gems' worth, pays a
-  tenth as every class does: 10,000) and IN A HURRY (the first boss in 6:00 on Hard or harder, 5,000). **Two numbers to
+  (wave 10 alone on the Pistol, 1,500), WEB COLLECTOR (the weapons only the Queen sells pay a
+  tenth as every class does: 19,000 since 2027-01-01 for nineteen worth 188,650; 10,000 before, for eleven worth 100,550: **set it again when she gets more**) and IN A HURRY (the first boss in 6:00 on Hard or harder, 5,000). **Two numbers to
   play**: OLD SCHOOL (the model's standing player takes 157 s for wave 8 alone on a level 1 Pistol) and the 6:00 (wave 20
   cannot open before 2:45, the user's pace gets there at about 3:45, a T-Rex lasts 2 to 3 minutes).
 - OLD SCHOOL and IN A HURRY count only in a run nothing was bought for with Robux: a NUKE ends either.
@@ -2467,7 +2647,7 @@ EXTINCT (the Crystal one, Uncommon 200 -> Epic 1,000).
   days of the daily rewards 3,400. A first week's achievements (Common and most Uncommon) come to about 1,500: a tier 1
   weapon and a half. Nothing a first month brings was changed.
 - **The far ones are sized to the hours they ask** (2026-12-16), an hour of play paying about 2,500 Gems in all (waves,
-  level rewards, missions). Wave 100 is about three hours solo in one run on the free guns (`run.luau`, after the waves of 2026-12-16): UNBREAKABLE
+  level rewards, missions). Wave 100 was then about three hours solo in one run on the free guns (`run.luau`; about an hour to an hour and a half since 2026-12-27): UNBREAKABLE
   2,000 -> 10,000. NIGHT TERROR and HELL AND BACK opened behind wave 50 on two and three difficulties (one boss on
   Normal and two on each after it since, so about a third less play: the prizes were left): 2,000 -> 7,500 and
   5,000 -> 15,000, TOUGH COOKIE 750 -> 1,500. A million kills is some hundred and seventy hours: 10,000 -> 50,000, as much as
@@ -2483,6 +2663,61 @@ EXTINCT (the Crystal one, Uncommon 200 -> Epic 1,000).
   a row and a boss; Hell opens with the second boss on Nightmare. Their waves are estimates: nobody has played them, so see that a
   good player can reach them before their badges are made.
 - A prize is Gems and XP alone: no spins or brews, so `PolicyService` never changes one.
+
+### The weapons achievements give (2027-01-01, hours from a tool, not played)
+
+Nobody had a reason to buy a tier's lesser weapons: a player saves for a good one. So the six melee weapons Gems sold are won instead, and three that only
+the market sells can be won too (they stay on sale there). `TGun.Achievement` names the achievement; `AchievementsCore` adds the weapon to its prizes.
+
+| Tier | Weapon | Achievement | A regular's time | The same in shards |
+| --- | --- | --- | --- | --- |
+| 1 | Knight Sword | EXTERMINATOR: 1,000 kills | 8 min (a new player 23) | |
+| 1 | Yo-Yo | CROWD CONTROL: 5,000 kills | 0.7 h | |
+| 1 | Boxing Gloves (market) | HORDE BREAKER: 10,000 kills | 1.3 h | 1.1 h |
+| 2 | Mace | HEAVY HITTER: any boss | the first boss | |
+| 2 | Frying Pan | CHECKMATE: the Red Queen | mission 2 | |
+| 3 | Spear | BONE TO PICK: the Broken T-Rex | mission 3 | |
+| 4 | Lawn Mower | MOWED DOWN: 25,000 kills | 3.3 h | |
+| 4 | Jackhammer (market) | DEMOLITION CREW: 60,000 kills | 8.0 h | 7.9 h |
+| 4 | Twin Miniguns (market) | ARMED TO THE TEETH: every weapon Gems buy or another achievement gives (18) | about 8 h | 8.9 h |
+
+- **A better one never comes before a worse one of its tier** (the user's: the Yo-Yo, from a pod's ride home, could come before the sword). Each goal holds the goal
+  of the one before it, so no way of playing turns them round: more kills, or a boss that is a boss. `achievements.luau` fails on one that does not.
+- **A weapon won is no worse than the one a gift has put in its tier already**: the sword stands over the tutorial's Revolver, the Spear over the free rewards' SCAR.
+  By `one_gun.luau` on the eased waves (section 9): Revolver 1.63, **Knight Sword 1.64** (damage 20 -> 26, reach 7 -> 7.5; 1.59 at 22), Yo-Yo 1.65, Boxing Gloves 1.79;
+  SCAR 4.51, **Spear 4.54** (damage 210 -> 300, half width 2 -> 2.75; 550 into a boss), Grenade Launcher 4.59. Their worth went 800 -> 1,000 and 4,300 -> 5,200.
+  The Mace (3.02 -> 3.35) and the Frying Pan (3.36 -> 3.40) the same day, over the daily rewards' Pump Shotgun (day 2, 3.29).
+- **One the market sells takes as long to win as its shards do** (the user's rule). None that a pack or a bundle holds (the Harpoon Gun was refused: the Arsenal Bundle's).
+- **ARMED TO THE TEETH is what makes a lesser gun worth buying**: each is a step to a Legendary. `KeptBy` keeps it for whoever has it when a gun is added.
+- Whoever has the weapon already is paid its price in Gems. The price is its worth and its levels' cost, as a prize's always is.
+- **What it takes out of what Gems buy**: 26,800 Gems of weapons, so everything Gems buy goes 344,500 -> 319,400. The seven new ones pay 6,550 Gems and leave 61 in all at 352,100 (361,100 with WEB COLLECTOR set again the same day).
+
+### The nine for what was new (2027-01-01, the user's "Yes, add them"; not played)
+
+| Achievement | Rarity | For | Prize | Counted by |
+| --- | --- | --- | --- | --- |
+| JUST BORROWING IT | Uncommon | 100 kills with one of GOOBER's loans in hand | 300 | the `LoanKills` feat (a kill of an ability meanwhile counts too) |
+| CASE CLOSED | Epic | every mission finished, goal and boss | 2,000 | goal `Story` (`MissionsCore.FinishedCount`), kept for whoever has it when a mission is added |
+| NO GUNS ALLOWED | Epic | wave 20 cleared with melee weapons alone since the run began | 1,500, BERSERKER | the `WaveMelee` feat: one kill or one cleared wave with a gun of their own ends it; a loan is forgiven, as nobody asks for it |
+| PERFECT ATTENDANCE | Epic | day 28 of the daily rewards claimed | the title (and 75 XP) | goal `Daily`; a streak that slips a week costs that week |
+| GLASS JAW, COOL DOWN, PICK UP THE PIECES | Epic | the Crystal, Molten and Shattered Giant | 1,000, 2,000, 4,000 | `BossFights` |
+| HARDCORE | Mythic | The Core, once | 10,000, HARDCORE | the same |
+| DAPPED INTO ORBIT (secret) | Legendary | a mega dap in a match, one in 1,000 (`EmotesCore.MEGA_ODDS`), once a wave a pair | 5,000, DAP GOD | the `MegaDaps` feat, both of the pair |
+
+- **The four of the giants and FINAL BOSS are in no list until the waves past 20 are live** (`TitlesCore.DEEP_ONLY`), and 100% does not ask for them before that.
+- A fight with a boss that drops nothing was never counted (`EquipmentDropsService`): none of the giants was in `BossFights`. It is now, so they also count as bosses for BIG GAME HUNTER and HEAVY HITTER.
+
+### FINAL BOSS (2027-01-01; its card seen in Studio, no win played)
+
+The user's own: wave 100's boss on every mission and every difficulty, "it should also include future missions". Mythic, 30,000 Gems, 1,500 XP and a title; its Mythic weapon is the **Giant Hands** (`TGun.Achievement = "FinalBoss"`
+gives it, left out of ARMED TO THE TEETH's count by `TitlesCore.FINAL`, never on a weapon pad, and held back wherever weapons are shown until the waves past 20 are on: `ShopCore.IsGunHeldBack`).
+
+- **What it asks**: `MissionsCore.FINALS` (every mission in the game whose map has him, `MapsCore.DEEP.Maps`) times the difficulties: 16 today. A mission added later is a row more by itself once its map has the
+  giants, for whoever has not finished it (`KeptBy`); `achievements.luau` tells of one whose map has none.
+- **How long**: about 64 minutes a win for a quick buyer alone (section 9, "What a giant pays"), so 17 hours with no loss, and about 37 for an average player alone, who beats him 10 times in 24. Normal's numbers: the harder ones were not measured.
+- **Its own count**: a feat a mission and difficulty (`MissionsCore.FinalFeat`), written as The Core falls for everybody there from the first waves, standing or down. `DifficultyBest` could not say it: it writes 100 for any run's fifth boss, a command's run too.
+- **A run something was bought for with Robux does not count**, as for the other hardest: an hour lost to a friend's nuke. The first thing to change if players are angry.
+- Not in the live game until `MapsCore.DEEP.IsLive`: neither it nor its title is listed, and 100% does not ask for it.
 
 ### The index's prizes (2026-12-22)
 
@@ -2530,6 +2765,10 @@ saves. Its guesses are the tables at its top (how deep a new, a regular and a go
 model's seconds they take, which also sets when their bosses come: it runs `run.luau` at each one's `PACE`). Run it after
 changing anything that pays or costs Gems. On 2026-12-17 (the boss at any wave, section 9), solo, Normal, an hour a day,
 after the first month (the runs again on 2026-12-19, with the growing wave Gems of section 9):
+
+**Shorter waves (2027-01-01, section 9)** put an hour of runs at 1,181 / 2,324 / 2,975 Gems (1,184 / 2,208 / 2,891 before). No price was moved.
+With six weapons now won and not sold (section 17), every weapon and level Gems sell is 186,100 Gems (36 / 28 / 27 h), and with the classes 319,400
+(58 / 47 / 42 h; 344,500 before).
 
 **The snacks' Gems (2026-12-29, sections 10 and 12)**: 143 a day from day 5 and 81 to 94 from the levels, so 5,062 / 6,450 / 7,260 Gems a day
 after the first month are 5,285 / 6,687 / 7,497 (+3 to 4%), and everything Gems sell takes 53 / 42 / 37 hours (55 / 43 / 38). No price was moved. Day 7's
@@ -2607,6 +2846,10 @@ top of their Gems** at 4,472 / 5,756 / 6,593 and 5,388 / 6,797 / 7,607 (+2.5% an
   rate that part is worth 321 and 594 Robux in these two (Gargoyle 1,208, Minotaur 1,940, Lich 2,218), so their rides were
   paid 378 and 155 where the others' come on top of a saving. The Gargoyle's is 799. A card's WORTH line
   still leaves the rides out.
+- **The Slime's bundle is 199 and the Dragon's 999** (2026-12-31, checked against the others): worth 222 and 2,732 Robux by the same count (Witch 321, Mandrake 594, Gargoyle 1,018, Minotaur 1,940, Lich 2,218), so they ask 90% and 37% of it. The Slime was 249, 112%: the Witch (124%) and the
+  Mandrake (109%) ask more than their worth too, but a ride is in those.
+- **Dragon's Hoard**, the Dragon bundle's accessory (2026-12-31): +10% fire damage as the Phylactery's arcane, and a trick worth the same a kill. 25 coins (one a kill that pays, 6 a jackpot) throw 24 of 0.055 s
+  of the held gun each, with a burn of a quarter of that a second for 2 s: 0.079 a kill on paper (the Phylactery 0.080), 0.055 on a boss alone, where the burn never adds up. `tools/lune/hoard.luau` holds it under 0.085.
 
 ### The products bought in a match (measured 2026-12-16)
 

@@ -27,6 +27,7 @@ local ProfileController = require(Players.LocalPlayer.PlayerScripts.GlobalClient
 local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
+local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local LevelRewardsCore = require(ReplicatedStorage.Shared.Core.LevelRewardsCore)
 local Card = require(script.Card)
 local Parts = require(script.Parts)
@@ -34,8 +35,13 @@ local Screen = require(script.Screen)
 local Types = require(script.Types)
 local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
+local warmAssets = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.warmAssets)
+local lobbyGuide = require(script.Parent.Parent.Utils.lobbyGuide)
+local weaponReveal = require(StarterPlayer.StarterPlayerScripts.Client.Utils.weaponReveal)
+local TData = require(ReplicatedStorage.Types.TData)
 
 local ServerNetworkLevelRewards = NetworkMeta.Server.LevelRewards
+local ClientNetworkClasses = NetworkMeta.Client.Classes
 local ClientNetworkLevelRewards = NetworkMeta.Client.LevelRewards
 local LocalPlayer = Players.LocalPlayer
 local source = vide.source
@@ -72,6 +78,8 @@ local Tune = table.freeze({
 	LAND_ROWS = 1,
 	-- The open's scroll is written again for this many frames, until the engine has the canvas laid out to take it.
 	LAND_FRAMES = 3,
+	-- A class claimed is revealed this long after the last card has struck: its own strike is seen first.
+	REVEAL_AFTER = 0.45,
 })
 
 local LevelRewardsController = {}
@@ -93,6 +101,8 @@ local state: Types.TLevelsState = {
 	Premium = source(LevelRewardsCore.FIRST_LEVEL - 1),
 	HasPremium = source(false),
 	IsRestricted = source(true),
+	OwnedClasses = source({} :: { [number]: boolean }),
+	RevealedLevel = source(0),
 	ShownFrom = source(LevelRewardsCore.FIRST_LEVEL),
 	ShownTo = source(LevelRewardsCore.FIRST_LEVEL + 6),
 	PendingRow = source(-1),
@@ -130,6 +140,13 @@ local window: ScrollingFrame? = nil
 -- The claim under way: when its first card strikes, the levels its cards strike on in order (one CASCADE apart), and
 -- when the scroll stops following it.
 local cascade: { From: number, Levels: { number }, Until: number }? = nil
+-- A class claimed, to be revealed once its claim's cards have struck; what sends the one being shown back to its card;
+-- and whether its buttons wait for a press.
+local reveal: { At: number, Level: number, Class: TData.TClass }? = nil
+local sendHome: (() -> ())? = nil
+local isAsking = source(false)
+-- The classes owned as last told, on the screen once no claim is under way (Parts.RewardOf reads what a claim is worth).
+local ownedClasses: { [number]: boolean } = {}
 -- The open's scroll in design px, written until the engine keeps it, and how many frames are left to try.
 local landScroll = 0
 local landFrames = 0
@@ -150,6 +167,12 @@ end
 -- The XP that waits in ORDERS: the screen says where it is, as neither the level nor its rewards have it.
 function LevelRewardsController.SetWaitingXp(xp: number)
 	state.WaitingXp(xp)
+end
+
+-- The classes owned, by Id (Classes.Sync).
+function LevelRewardsController.SetOwnedClasses(owned: { [number]: boolean })
+	ownedClasses = owned
+	if state.PendingRow() < 0 then state.OwnedClasses(owned) end
 end
 
 -- The Gems a claim paid that are still flying to the HUD's pill: the pill shows that many fewer. Reads a vide source.
@@ -173,9 +196,11 @@ local function stamp(at: Types.Source<number>, moment: number)
 	stir(moment + Tune.MOTION_SECONDS)
 end
 
--- The window's height in design px (it grows with the panel's lift).
+-- The road's window's height in design px.
 local function windowHeight(): number
-	return Layout.WINDOW_BOTTOM - Layout.WINDOW_TOP + Parts.Lift()
+	return vide.untrack(function(): number
+		return Parts.WindowHeight(state)
+	end)
 end
 
 -- The rows built for a scroll whose top is `top` design px into the canvas: the ones in view and one either side.
@@ -204,8 +229,15 @@ local function scrollTo(top: number)
 	frame.CanvasPosition = Vector2.new(0, top * state.Scale())
 end
 
+local function wonOf(class: TData.TClass): weaponReveal.TWon
+	return { Name = class.Name, Rarity = class.Rarity, Icon = class.Icon, Kind = "Class" }
+end
+
 function LevelRewardsController.Open()
 	if state.IsOpen() then return end
+	-- Waiting to be claimed, its reveal is fetched ahead: the white twin is drawn nowhere else.
+	local goal = Parts.Goal
+	if goal and goal.Level > state.Free() and goal.Level <= state.Level() then weaponReveal.Warm(wonOf(goal.Class)) end
 	local now = UiClock.Now()
 	-- The road starts a few rows over what waits, and stays put while the screen is up (a claim moves no row).
 	state.RoadFrom(Parts.RoadStart(state.Level(), state.Free(), state.Premium(), state.HasPremium()))
@@ -235,6 +267,9 @@ end
 
 function LevelRewardsController.Close()
 	if not state.IsOpen() then return end
+	-- A class still to be shown is theirs all the same.
+	reveal = nil
+	if sendHome then sendHome() end
 	state.IsOpen(false)
 	stamp(state.ToggledAt, UiClock.Now())
 	SoundsCore.SetMuffled("LevelRewards", false)
@@ -324,6 +359,7 @@ local function apply()
 	state.Premium(current.Premium)
 	state.IsRestricted(current.IsRestricted)
 	state.HasPremium(current.HasPremium)
+	state.OwnedClasses(ownedClasses)
 	if isOpening and state.IsOpen() then
 		local now = UiClock.Now()
 		stamp(state.UnlockedAt, now)
@@ -377,6 +413,32 @@ local function strike(job: TBurst, now: number)
 	end)
 	owed[slot] = job.Gems
 	hold(isLanding())
+end
+
+-- Shows the class of `level`'s card just claimed (weaponReveal), out of its picture and back to it, over EQUIP or
+-- AWESOME!.
+local function show(level: number, class: TData.TClass)
+	local glyph = glyphs.Free[level]
+	-- GOOBER's lesson takes every press but the one it asks for, and a class switched off live is refused: no buttons
+	-- then, and it goes back by itself.
+	local canAsk = not vide.untrack(lobbyGuide.IsHeld) and SwitchesCore.IsOn("Classes", class.Name)
+	state.RevealedLevel(level)
+	sendHome = weaponReveal.Play(wonOf(class), glyph, function()
+		sendHome = nil
+		isAsking(false)
+		state.RevealedLevel(0)
+	end, {
+		Choice = if canAsk
+			then {
+				Equip = function()
+					ClientNetworkClasses.Equip.Fire(class.Id)
+					-- Fetched while the answer travels, so its first cast is drawn whole.
+					warmAssets.Class(class.Id)
+				end,
+				OnAsking = isAsking,
+			}
+			else nil,
+	})
 end
 
 -- The scroll riding a claim's strikes: the card striking FOLLOW_AT down the window, the scroll easing after it as the
@@ -454,12 +516,24 @@ local function schedule(cards: { TClaimedCard }, gems: number, now: number): num
 	local lastGems: TBurst? = nil
 	local followed = table.create(shown)
 
+	-- What the server paid past the cards' own Gems is a class's worth, held already: its card throws it.
+	local spare = gems
+	for _, card in cards do
+		spare -= PrizesCore.AmountOf(LevelRewardsCore.RewardAt(card.Level, card.Row, isRestricted), "Gems")
+	end
+
 	for order, card in cards do
 		local at = if order <= shown then release + Tune.CASCADE * (order - 1) else lastAt
 		strikes[card.Row][card.Level] = at
-		if order > shown then continue end
 		local reward = LevelRewardsCore.RewardAt(card.Level, card.Row, isRestricted)
-		local amount = math.min(PrizesCore.AmountOf(reward, "Gems"), left)
+		local class = Parts.ClassOf(reward)
+		local isPaidInGems = class ~= nil and spare >= (class.Price or 0)
+		if class and not isPaidInGems then
+			reveal = { At = lastAt + Tune.REVEAL_AFTER, Level = card.Level, Class = class }
+		end
+		if order > shown then continue end
+		local own = if isPaidInGems then spare else PrizesCore.AmountOf(reward, "Gems")
+		local amount = math.min(own, left)
 		left -= amount
 		followed[order] = card.Level
 		local job: TBurst = {
@@ -513,6 +587,22 @@ LevelRewardsController.OnStart = function()
 			{ Key = Enum.KeyCode.ButtonX, Button = { "ClaimAll" }, Press = actions.ClaimAll },
 		},
 	})
+	-- Over it, a class waiting for its answer: A on AWESOME!, EQUIP on its left, B as AWESOME!.
+	local function stay() end
+	GamepadController.Screen({
+		Name = "LevelPrize",
+		IsOpen = function(): boolean
+			return isAsking()
+		end,
+		Close = function()
+			if sendHome then sendHome() end
+		end,
+		First = GamepadController.FirstIn("Reveal", { "Continue" }),
+		-- LB / RB turn nothing here: left to the screen under it, they took the selection back to its cards.
+		Prev = stay,
+		Next = stay,
+		Root = GamepadController.RootOf("Reveal"),
+	})
 	Kept.Mount(function()
 		-- Drawn only while it is up, still leaving, or its Gems are still in the air: shut, it costs nothing.
 		local isDrawn = vide.derive(function(): boolean
@@ -556,6 +646,11 @@ LevelRewardsController.OnStart = function()
 		follow(now, dt)
 		while bursts[1] and now >= bursts[1].At do
 			strike(table.remove(bursts, 1) :: TBurst, now)
+		end
+		local won = reveal
+		if won and now >= won.At then
+			reveal = nil
+			show(won.Level, won.Class)
 		end
 
 		-- The engine clamps a scroll written before the canvas is laid out: the open's is written again until it keeps.

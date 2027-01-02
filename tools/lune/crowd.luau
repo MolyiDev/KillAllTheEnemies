@@ -33,6 +33,9 @@
 -- beats once a body is in the ring's reach, the ring runs out from the player's feet, each body its front reaches takes
 -- the beat's blow and walks slowed for a moment; every DROP_EVERY-th beat is the drop, wider and harder, shoving the
 -- survivors out of it.
+-- The Drum Sticks (TGun.Spell "Drum") are dealt as WeaponService/Spells/Drum deals them on DrumCore's numbers, struck once a body is in
+-- the widest wave's reach, the beat of rest after the skull kept. A pair that splits its aim (TGunPair.IsSplit) sends every second shot
+-- at the second nearest body within SPLIT_REACH; one whose streams sweep (SweepDeg) turns each shot off the aim as the client does.
 -- The Electric Guitar (TGun.Spell "Strum") is dealt as WeaponService/Spells/Strum deals it on GuitarCore's numbers:
 -- the player strums at the nearest body once one is in the cone's reach, the wave runs out from the player's feet in a
 -- cone down the aim, each body its front reaches takes the strum and is shoved back; every PYRO_EVERY-th strum also
@@ -56,6 +59,11 @@
 -- body on its line takes Damage as the tip reaches it, the first Most that live ride the shaft (carried, walking no
 -- more), and where it stops (the floor, or its Range) the slam lands on everything round it, harder and wider for each
 -- body carried, the survivors shoved out of it.
+-- The Slime Blaster (TGun.Spell "Blob") is SlimeBlasterCore's own rule run on the crowd: a blob a shot onto the body its aim
+-- picks (one fed already first), a body full of them popping onto those round it, who pop in turn.
+-- The Giant Hands (TGun.Spell "Hands") are dealt as WeaponService/Spells/Hands deals them on GiantHandsCore's plan, out of a
+-- flat floor at the feet of the body the smart aim picked: each blow on its second on everything in it, the Clap's sweep in
+-- and its ring. HANDS_ONLY=Slam, Grab or Clap makes every shot that one (what each kind is worth alone).
 -- The Skull Staff (TGun.Spell "Skulls") is dealt as WeaponService/Spells/Skulls deals it on SkullStaffCore's numbers:
 -- cast at the nearest body, its skulls' hunt is planned from the bodies where they stand (SkullStaffCore.Plan) and each
 -- bite lands on its beat if its body still stands (a boss BOSS_SCALE of it); every HEAD_EVERY-th cast is the Death's
@@ -73,6 +81,7 @@
 -- A worn set (worn.luau) plays in a wave through its hooks: a step a frame, each gun hit (its marks), each kill and
 -- each blow that lands on the player.
 --   local Crowd = require("./crowd")(H)
+local process = require("@lune/process")
 local roblox = require("@lune/roblox")
 
 local Vector3 = roblox.Vector3
@@ -87,6 +96,8 @@ local FLASK_SEED = 1000
 local HURT_WINDOW = 0.35
 -- The Harpoon Gun is aimed this far past the body nearest: the crosshair on a body meets the floor behind it.
 local AIM_PAST = 4
+-- How far off a pair's left hand finds a body of its own (the aim assist's, on a crowd ahead).
+local SPLIT_REACH = 45
 -- An R6 body's root over its feet: the shot leaves EYE_HEIGHT above it.
 local ROOT_HEIGHT = 3
 -- RoundService's spawn ring.
@@ -119,6 +130,7 @@ return function(H)
 	local Dice = DiceCore.Tune
 	local BoomboxCore = H.require("ReplicatedStorage/GlobalShared/Core/BoomboxCore")
 	local Beat = BoomboxCore.Tune
+	local DrumCore = H.require("ReplicatedStorage/GlobalShared/Core/DrumCore")
 	local GuitarCore = H.require("ReplicatedStorage/GlobalShared/Core/GuitarCore")
 	local Guitar = GuitarCore.Tune
 	local WhipCore = H.require("ReplicatedStorage/GlobalShared/Core/WhipCore")
@@ -132,6 +144,9 @@ return function(H)
 	local SharkTune = SharkCore.Tune
 	local FrogCore = H.require("ReplicatedStorage/GlobalShared/Core/FrogCore")
 	local FrogTune = FrogCore.Tune
+	local BlasterCore = H.require("ReplicatedStorage/GlobalShared/Core/SlimeBlasterCore")
+	local HandsCore = H.require("ReplicatedStorage/GlobalShared/Core/GiantHandsCore")
+	local HandsTune = HandsCore.Tune
 	local SkullStaffCore = H.require("ReplicatedStorage/GlobalShared/Core/SkullStaffCore")
 	local Skull = SkullStaffCore.Tune
 	local BoulderCore = H.require("ReplicatedStorage/GlobalShared/Core/BoulderCore")
@@ -274,9 +289,20 @@ return function(H)
 		return nil, nil, 0
 	end
 
+	-- The count shot number `shots` of the Giant Hands plays: its own, or one of the only kind asked for (HANDS_ONLY).
+	Crowd.HandsOnly = process.env.HANDS_ONLY
+	function Crowd.HandsCount(gun, shots)
+		local only = Crowd.HandsOnly
+		if not only then return shots end
+		local every = HandsCore.ClapEvery(gun)
+		-- By turns one side and the other.
+		local cycle = every * (shots % 2)
+		return cycle + (if only == "Clap" then every elseif only == "Slam" then 1 else 2)
+	end
+
 	-- Whether a shot of `gun` goes where its burst does most (WeaponController's `bursts`).
 	function Crowd.Bursts(gun)
-		return gun.SplashRadius ~= nil and gun.Spell ~= "Beat" and gun.Spell ~= "Eye"
+		return gun.SplashRadius ~= nil and gun.Spell ~= "Beat" and gun.Spell ~= "Eye" and gun.Spell ~= "Blob"
 	end
 
 	local area = {
@@ -303,7 +329,7 @@ return function(H)
 		area.Range = gun.Range
 		area.Aim = Crowd.ChestOf(target)
 		area.Radius = gun.SplashRadius
-		area.IsStraight = gun.Lob == nil and gun.Spell ~= "Shark" and gun.Spell ~= "Frog"
+		area.IsStraight = gun.Lob == nil and gun.Spell ~= "Shark" and gun.Spell ~= "Frog" and gun.Spell ~= "Hands"
 		area.Lob = if gun.Lob then gun else nil
 		local index = AreaAimCore.Best(area)
 		if index == 0 then return target, Crowd.ChestOf(target) end
@@ -345,7 +371,7 @@ return function(H)
 	-- as it dies. Returns kills a second, overkills a second, the seconds it ran, the share of the bodies killed that
 	-- got to the player first, and the health their blows would take from a player who never steps away (every body
 	-- in reach striking as often as its attack allows, the hardest blow of each hurt window).
-	local function fight(gun, round, seed, alive, count, worn)
+	local function fight(gun, round, seed, alive, count, worn, started)
 		-- The spells' own reaches as this gun has them (TGun.AreaScale, PassivesCore.Area), as WeaponService deals them.
 		local gatherRadius, eyeBurst = EyeBookCore.EyeRadii(gun)
 		local pullRadius, holeBurst = EyeBookCore.HoleRadii(gun)
@@ -371,7 +397,7 @@ return function(H)
 			)
 		end
 
-		local crowd = {}
+		local crowd = if started then started.Bodies else {}
 		local toSpawn, spawnBank = 0, 0
 		if count then
 			toSpawn = count
@@ -597,6 +623,34 @@ return function(H)
 				local push = studs(distance) / body.mass
 				body.x += dx / distance * push
 				body.z += dz / distance * push
+			end
+		end
+
+		-- The Drum Sticks' waves out: { Beat, At, Way, Damage, Struck }.
+		local drums = {}
+
+		local function stepDrums(now)
+			for index = #drums, 1, -1 do
+				local wave = drums[index]
+				local age = now - wave.At
+				local front = DrumCore.HitFront(wave.Beat, age, gun)
+				if front <= 0 then continue end
+				local damage = {}
+				for _, body in crowd do
+					if wave.Struck[body] then continue end
+					if not DrumCore.InWave(wave.Beat, body.x, body.z, body.aim.z, wave.Way.X, wave.Way.Z, front) then
+						continue
+					end
+					wave.Struck[body] = true
+					damage[body] = wave.Damage * (if body.data.IsBoss then DrumCore.Tune.BOSS_SCALE else 1)
+				end
+				if next(damage) then
+					land(damage, nil)
+					shoveOff(damage, 0, 0, function(distance)
+						return DrumCore.Shove(wave.Beat, distance, gun)
+					end)
+				end
+				if DrumCore.IsOut(wave.Beat, age) then table.remove(drums, index) end
 			end
 		end
 
@@ -880,6 +934,148 @@ return function(H)
 					end
 				end
 				if frog.Next > #frog.Landings then table.remove(frogs, index) end
+			end
+		end
+
+		-- The Slime Blaster's blobs: the rule's own (SlimeBlasterCore), dealt on this crowd.
+		local blaster = if gun.Spell == "Blob"
+			then BlasterCore.New({
+				Feet = function(body)
+					return if body.hp > 0 then Vector3.new(body.x, 0, body.z) else nil
+				end,
+				Radius = function(body)
+					return body.aim.z
+				end,
+				IsBoss = function(body)
+					return body.data.IsBoss == true
+				end,
+				Near = function(at, radius, into)
+					table.clear(into)
+					for _, body in crowd do
+						local dx, dz = body.x - at.X, body.z - at.Z
+						local far = radius + body.aim.z
+						if body.hp > 0 and dx * dx + dz * dz <= far * far then table.insert(into, body) end
+					end
+				end,
+				Deal = function(_, list, amount, link)
+					local damage = {}
+					for _, body in list do
+						damage[body] = amount
+					end
+					land(damage, nil, link > 0)
+				end,
+				Shove = function(body, away, studs)
+					if body.data.IsBoss then return end
+					body.x += away.X * studs / body.mass
+					body.z += away.Z * studs / body.mass
+				end,
+				OnFed = function() end,
+				OnPopped = function() end,
+				OnDried = function() end,
+			})
+			else nil
+		-- A blob spat at `target`, or at the one its aim would rather feed.
+		local function blobShot(target, now, isCrit)
+			local coming = {}
+			for _, blob in blaster.Blobs do
+				if blob.Body then coming[blob.Body] = (coming[blob.Body] or 0) + 1 end
+			end
+			local targets = {}
+			for index, body in crowd do
+				targets[index] = {
+					At = Vector3.new(body.x, 0, body.z),
+					Radius = body.aim.z,
+					IsBoss = body.data.IsBoss == true,
+					Load = BlasterCore.LoadOf(blaster, body) + (coming[body] or 0),
+				}
+			end
+			local picked = crowd[BlasterCore.Pick(targets, Vector3.new(target.x, 0, target.z)) or 0] or target
+			local at = Vector3.new(picked.x, 0, picked.z)
+			local crit = if isCrit then GunsCore.Tune.CRIT_MULTIPLIER else 1
+			local shot = { Caster = "Player", Gun = gun, IsCrit = isCrit, CritScale = crit }
+			BlasterCore.Shoot(blaster, shot, picked, at, now + BlasterCore.LandsIn(gun, at.Magnitude))
+		end
+
+		-- The Giant Hands' plans out: { Plan, CastAt, Next, Crit, HasSwept, Met }.
+		local giantHands = {}
+
+		-- Each hand's blows that are due (those of one second are one: a body in two takes one), what they leave standing
+		-- shoved, the Clap's sweep before its two meet and its ring after.
+		local function stepGiantHands(now)
+			for index = #giantHands, 1, -1 do
+				local hand = giantHands[index]
+				local plan = hand.Plan
+				local age = now - hand.CastAt
+				while hand.Next <= #plan.Blows do
+					if plan.Kind == "Clap" and not hand.HasSwept and hand.Next > 2 and age >= HandsTune.SWEEP then
+						hand.HasSwept = true
+						for _, body in crowd do
+							if body.hp <= 0 or body.data.IsBoss then continue end
+							local way, studs = HandsCore.Swept(plan, body.x, 0, body.z, 0)
+							if not way then continue end
+							body.x += way.X * studs / body.mass
+							body.z += way.Z * studs / body.mass
+						end
+					end
+					local first = plan.Blows[hand.Next]
+					if age < first.At - 1e-6 then break end
+					local damage = {}
+					while hand.Next <= #plan.Blows and plan.Blows[hand.Next].At == first.At do
+						local blow = plan.Blows[hand.Next]
+						hand.Next += 1
+						for _, body in crowd do
+							if
+								body.hp <= 0 or not HandsCore.InBlow(blow, body.x, 0, body.z, body.aim.z, body.aim.y)
+							then
+								continue
+							end
+							if first.Beat == "Meet" then hand.Met[body] = true end
+							damage[body] = gun.Damage
+								* first.Share
+								* hand.Crit
+								* (if body.data.IsBoss then HandsTune.BOSS_SCALE else 1)
+						end
+					end
+					if not next(damage) then continue end
+					land(damage, nil)
+					local knockback = (gun.Knockback or 0) * first.Shove
+					local center = first.Center
+					for body in damage do
+						if body.hp <= 0 or body.data.IsBoss or knockback == 0 then continue end
+						local dx, dz = body.x - center.X, body.z - center.Z
+						local distance = math.sqrt(dx * dx + dz * dz)
+						if distance <= 0.3 then continue end
+						local studs = (if knockback < 0 then -math.min(-knockback, distance) else knockback) / body.mass
+						body.x += dx / distance * studs
+						body.z += dz / distance * studs
+					end
+				end
+				if hand.Next <= #plan.Blows then continue end
+				local ring = plan.Ring
+				if not ring then
+					table.remove(giantHands, index)
+					continue
+				end
+				local front = HandsCore.RingFront(ring, age)
+				local damage = {}
+				for _, body in crowd do
+					if hand.Met[body] or body.hp <= 0 then continue end
+					if not HandsCore.InRing(ring, math.max(front, 0), body.x, 0, body.z, body.aim.z, body.aim.y) then
+						continue
+					end
+					hand.Met[body] = true
+					damage[body] = gun.Damage
+						* ring.Share
+						* hand.Crit
+						* (if body.data.IsBoss then HandsTune.BOSS_SCALE else 1)
+				end
+				if next(damage) then
+					land(damage, nil)
+					shoveOff(damage, ring.Center.X, ring.Center.Z, function(distance)
+						return HandsCore.RingShove(ring, gun, distance)
+					end)
+				end
+				if front >= ring.Radius then table.remove(giantHands, index) end
 			end
 		end
 
@@ -1656,6 +1852,7 @@ return function(H)
 			if #rings > 0 then stepRings(now) end
 			if #throws > 0 then stepThrows(now) end
 			if #waves > 0 then stepWaves(now) end
+			if #drums > 0 then stepDrums(now) end
 			if #cracks > 0 then stepCracks(now) end
 			if #chops > 0 then stepChops(now) end
 			if #swings > 0 then stepSwings(now) end
@@ -1664,7 +1861,13 @@ return function(H)
 			if #skullBites > 0 or #skullHeads > 0 then stepSkulls(now) end
 			if #sharks > 0 then stepSharks(now) end
 			if #frogs > 0 then stepFrogs(now) end
+			if #giantHands > 0 then stepGiantHands(now) end
+			if blaster then BlasterCore.Step(blaster, now) end
 
+			if started and started.Watch and started.Watch(crowd, now) then
+				ran = now
+				break
+			end
 			-- A wave is over with its last body, whatever is still in the air.
 			if #crowd == 0 then
 				if toSpawn == 0 then
@@ -1694,6 +1897,20 @@ return function(H)
 				-- A beat waits for a body in its ring's reach, as a swing does.
 				if gun.Spell == "Beat" then
 					local reach = BoomboxCore.Ring(shots + 1, gun.SplashRadius, gun.Damage) + Beat.GRACE
+					local isNear = false
+					for _, body in crowd do
+						local far = reach + body.aim.z
+						if body.x * body.x + body.z * body.z <= far * far then
+							isNear = true
+							break
+						end
+					end
+					if not isNear then break end
+				end
+				-- A stroke waits for a body a wave of its beat would reach.
+				if gun.Spell == "Drum" then
+					local beat = DrumCore.BeatOf(shots + 1, gun)
+					local reach = DrumCore.HitFront(beat, 9, gun)
 					local isNear = false
 					for _, body in crowd do
 						local far = reach + body.aim.z
@@ -1767,7 +1984,7 @@ return function(H)
 				end
 				-- Kept on the gun's own rhythm, not re-armed from this step: the game checks every frame, and re-arming at
 				-- this 20 Hz step would round a 0.1 s gun down to one shot every 0.15 s.
-				local interval = gun.FireInterval
+				local interval = gun.FireInterval * DrumCore.Waits(shots + 1, gun)
 				if gun.Spell == "Boulder" and Crowd.BoulderTimed then
 					interval = interval * (BoulderCore.Tune.WINDOW_OPEN + BoulderCore.Tune.WINDOW_CLOSE) / 2
 						+ BoulderCore.Tune.SNAP_SECONDS
@@ -1804,6 +2021,8 @@ return function(H)
 					end
 				end
 				target = target or fallback
+				-- The body under the crosshair, wherever the smart aim then sends the shot.
+				local aimed = target
 				-- A shot that bursts goes where its burst does most (WeaponController), not at the nearest body lined up.
 				local burstAt = nil
 				if Crowd.Bursts(gun) then
@@ -1822,6 +2041,20 @@ return function(H)
 						Radius = radius,
 						Damage = damage * (if isCrit then GunsCore.Tune.CRIT_MULTIPLIER else 1),
 						IsDrop = BoomboxCore.IsDrop(shots),
+						Struck = {},
+					}
+					continue
+				end
+
+				if gun.Spell == "Drum" then
+					local beat = DrumCore.BeatOf(shots, gun)
+					drums[#drums + 1] = {
+						Beat = beat,
+						At = now,
+						Way = DrumCore.Way(EYE, Vector3.new(target.x, 0, target.z), Vector3.new(0, 0, -1)),
+						Damage = gun.Damage * DrumCore.Share(beat) * (if isCrit
+							then GunsCore.Tune.CRIT_MULTIPLIER
+							else 1),
 						Struck = {},
 					}
 					continue
@@ -1903,6 +2136,28 @@ return function(H)
 
 				if gun.Spell == "Frog" then
 					frogShot(target, shots, now, isCrit)
+					continue
+				end
+
+				if gun.Spell == "Hands" then
+					-- Out of the floor under the body the smart aim picked.
+					local played = Crowd.HandsCount(gun, shots)
+					local at =
+						HandsCore.AimAt(gun, played, EYE, Crowd.ChestOf(aimed), burstAt, bodies, aimed.data.IsBoss)
+					local floor = Vector3.new(at.X, 0, at.Z)
+					giantHands[#giantHands + 1] = {
+						Plan = HandsCore.Plan(gun, played, floor, floor.Unit),
+						CastAt = now,
+						Next = 1,
+						Crit = if isCrit then GunsCore.Tune.CRIT_MULTIPLIER else 1,
+						HasSwept = false,
+						Met = {},
+					}
+					continue
+				end
+
+				if gun.Spell == "Blob" then
+					blobShot(target, now, isCrit)
 					continue
 				end
 
@@ -2134,8 +2389,12 @@ return function(H)
 					continue
 				end
 
-				local damage, direction, stoppedIn =
-					Crowd.Resolve(gun, crowd, Crowd.LineUp(gun, crowd, target), seed * 7919 + shots, isCrit)
+				local aimAt = Crowd.LineUp(gun, crowd, target)
+				local pair = gun.Pair
+				if pair and not target.data.IsBoss then
+					aimAt = Crowd.PairAim(pair, crowd, target, aimAt, shots, gun.FireInterval)
+				end
+				local damage, direction, stoppedIn = Crowd.Resolve(gun, crowd, aimAt, seed * 7919 + shots, isCrit)
 				-- Picked before the bolt's own damage, as WeaponService picks it, from where the body it stopped in stands.
 				local chain = gun.Chain
 				if chain and stoppedIn then
@@ -2184,6 +2443,29 @@ return function(H)
 		return kills / ran, overkills / ran, ran, reached / math.max(kills, 1), hurt
 	end
 
+	-- Where shot number `shot` of a pair goes (PairController.Aim): a second body of its own for the left hand, or off the aim by how far
+	-- the streams are open.
+	function Crowd.PairAim(pair, crowd, target, aimAt: Vector3, shot: number, interval: number): Vector3
+		local isLeft = shot % 2 == 0
+		if pair.IsSplit then
+			if not isLeft then return aimAt end
+			local second, best = nil, SPLIT_REACH * SPLIT_REACH
+			for _, body in crowd do
+				local distanceSq = body.x * body.x + body.z * body.z
+				if body ~= target and distanceSq < best then
+					second, best = body, distanceSq
+				end
+			end
+			return if second then Vector3.new(second.x, second.aim.x, second.z) else aimAt
+		end
+		if not pair.SweepDeg then return aimAt end
+		local open = pair.SweepDeg * (0.5 + 0.5 * math.cos(shot * interval * 2 * math.pi / pair.SweepSeconds))
+		local turn = math.rad(open) * (if isLeft then 1 else -1)
+		local way = aimAt - EYE
+		local cos, sin = math.cos(turn), math.sin(turn)
+		return EYE + Vector3.new(way.X * cos + way.Z * sin, way.Y, way.Z * cos - way.X * sin)
+	end
+
 	-- A crowd kept at `alive` bodies for a minute: (kills a second, overkills a second).
 	function Crowd.Hold(gun, round, alive, seed)
 		local kills, overkills = fight(gun, round, seed, alive, nil)
@@ -2196,6 +2478,13 @@ return function(H)
 	function Crowd.Wave(gun, round, count, seed, worn)
 		local _, _, ran, reached, hurt = fight(gun, round, seed, 0, count, worn)
 		return ran, reached, hurt
+	end
+
+	-- `bodies` (Crowd.NewBody's, where they stand) fought to the last: the seconds it took, and the health their blows took.
+	-- `watch` is told of them each step, and ends it with true.
+	function Crowd.Stand(gun, round, bodies, seed, watch)
+		local _, _, ran, _, hurt = fight(gun, round, seed, 0, 0, nil, { Bodies = bodies, Watch = watch })
+		return ran, hurt
 	end
 
 	return Crowd

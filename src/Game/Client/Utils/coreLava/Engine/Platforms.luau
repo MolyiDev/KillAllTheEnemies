@@ -9,6 +9,8 @@ local Air = require(script.Parent.Air)
 local Heard = require(script.Parent.Heard)
 local Pour = require(script.Parent.Pour)
 local Tune = require(script.Parent.Tune)
+local floorRims = require(script.Parent.Parent.Parent.floorRims)
+local floorSign = require(script.Parent.Parent.Parent.floorSign)
 local fxBudget = require(script.Parent.Parent.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
 
 local Platforms = {}
@@ -29,13 +31,23 @@ local BRICK_EVERY, STONE_BRICKS = 4, 3
 local BRICK_LOW = NumberRange.new(0.12, 0.55)
 -- And a chip of its own top every so many, that breaks the line of its edge: level with it to a hair, no further out than a foot is held.
 local CHIP_EVERY, CHIP_OUT, CHIP_LOW = 6.5, 0.38, 0.03
--- The light that stands over each while it is told of, so it is seen from the far end of the map.
-local SHAFT_TALL, SHAFT_CLEAR, SHAFT_NEAR = 15, 0.55, 30
-local SAFE = Color3.fromRGB(255, 232, 190)
+-- One that stays says so by its line alone, in the safe ground's yellow green (the nearest few wear more: tideSafe). One that goes under wears a giant's
+-- warning, in their violet: its rim, its fill (so see-through, in so many steps, so far over the top).
+local SAFE = floorSign.SAFE
+local LEAVE, LEAVE_RIM = Color3.fromRGB(150, 30, 255), Color3.fromRGB(214, 120, 255)
+local LEAVE_CLEAR, SWEEPS, LEAVE_LIFT = 0.2, 40, 0.07
+-- It leans so far as it goes, and rocks so much over that (radians); a bit of it falls off this often.
+local LEANS, ROCKS_OVER, CRUMB_EVERY = math.rad(4), math.rad(1.1), 0.06
+-- A blow near them (Rattle): how far each is thrown about and leans by a whole one, and how fast that dies away.
+local RATTLES, ROCKS, RATTLE_GOES = 0.2, 0.05, 0.3
 -- How far it shakes before it goes under, and how it glows then.
 local SHAKES, BLINKS = 0.1, 3.4
 
 type TPiece = { Part: BasePart, Off: CFrame }
+-- One a giant falls on: leaning this far (radians) in so many seconds, held so a moment, then rolling on and going under, faster and faster.
+local BREAK_LEAN, BREAK_TIPS, BREAK_HANGS = 0.5, 0.22, 0.45
+local BREAK_ROLLS, BREAK_FALLS = 0.55, 3.2
+
 type TPlatform = {
 	Slab: any,
 	Pieces: { TPiece },
@@ -49,9 +61,11 @@ type TPlatform = {
 	-- How far under its rest it is, and how it is lit, as last written.
 	Down: number,
 	Glow: number,
-	Beam: Beam?,
-	Ends: { Attachment },
+	-- Shaken and leaning as last written: once more straight after.
+	IsTipped: boolean,
 	Sinking: number?,
+	-- A giant fell on it: from when, and the axis it tips over (its far side up, the one under him down).
+	Broken: { From: number, Axis: Vector3, Late: number }?,
 	-- Under for good (a level of the Core's flood): from when, over how long it was told. IsAll: only the last of it, all the map's, took this one.
 	Gone: { From: number, Seconds: number, IsAll: boolean }?,
 	-- Up again since, as that ran back.
@@ -60,6 +74,31 @@ type TPlatform = {
 	HasRisen: boolean,
 	IsShown: boolean,
 }
+
+type TLeave = {
+	Host: BasePart,
+	Rims: { floorSign.TStrip },
+	Fills: {
+		{
+			Strip: floorSign.TStrip,
+			Low: Vector3,
+			Way: Vector3,
+			Up: Vector3,
+			Long: number,
+			Wide: number,
+			From: number,
+		}
+	},
+	Edges: { { A: Vector3, B: Vector3, Top: number } },
+	Middle: Vector3,
+	Axis: Vector3,
+	-- Where along it its fill begins and ends.
+	From: number,
+	To: number,
+	Share: number,
+	CrumbAt: number,
+}
+type TGroup = { Slabs: { any }, At: Vector3, Reach: number }
 
 local folder: Instance? = nil
 local platforms: { TPlatform } = {}
@@ -74,6 +113,21 @@ local NONE: { TPlatform } = {}
 -- One comes up or goes under in so long.
 local STONE_MOVES = 0.9
 local clock = 0
+local rattled, rattledAt = 0, 0
+-- One more write once it is over: they lie as they lay.
+local isRattled = false
+-- A scene is up (InScene): nobody can go anywhere, so no platform says that it is safe.
+local isInScene = false
+-- A platform that goes under this near a scene's lens (studs) smokes less: its dust hung over the whole picture.
+local LENS_CLEAR = 16
+-- In how long the lava is by the first of those that tell that they stay: math.huge where none does.
+local stays = math.huge
+-- The warnings on those that go under, by their numbers, and what this frame made of each: how they stand.
+local leaves: { [number]: TLeave } = {}
+local tips: { [number]: CFrame } = {}
+local reusableStrips: { floorSign.TStrip } = {}
+-- The blocks of one platform (one Number) as one.
+local groups: { TGroup }? = nil
 local reusableParts: { BasePart } = {}
 local reusableFrames: { CFrame } = {}
 local shake = Random.new()
@@ -201,8 +255,7 @@ local function newPlatform(slab: any, row: any, lava: number, isStone: boolean?)
 		Lava = lava,
 		Down = -1,
 		Glow = -1,
-		Beam = nil,
-		Ends = {},
+		IsTipped = false,
 		Sinking = nil,
 		Gone = nil,
 		Back = nil,
@@ -265,7 +318,7 @@ function Platforms.Start(
 	ownAt: (x: number, z: number) -> number?,
 	rest: () -> ()
 )
-	folder = home
+	folder, groups = home, nil
 	for index, slab in course do
 		if slab.IsWaves then continue end
 		local at = slab.Frame.Position
@@ -276,8 +329,8 @@ function Platforms.Start(
 	end
 end
 
--- isGoing: it goes under, and its top reddens with it; whole ground never does. isDry: no lava round it yet, and its line is the light of what is safe, not of what burns.
-local function light(platform: TPlatform, glow: number, isGoing: boolean, isDry: boolean)
+-- isDry: no lava round it yet, and its line is the light of what is safe, not of what burns.
+local function light(platform: TPlatform, glow: number, isDry: boolean)
 	-- 0 dark, 1 the lava's own, 2 white-hot, on tenths.
 	local step = math.round(glow * 10)
 	local kind = if isDry then -step - 1 else step
@@ -288,64 +341,146 @@ local function light(platform: TPlatform, glow: number, isGoing: boolean, isDry:
 		then Tune.SHUT:Lerp(SAFE, math.min(share, 1))
 		elseif share <= 1 then Tune.SHUT:Lerp(Tune.HOT, share)
 		else Tune.HOT:Lerp(Color3.fromRGB(255, 236, 190), share - 1)
-	platform.Top.Color = platform.Color:Lerp(Tune.EMBER, if isGoing then math.max(share - 1, 0) * 0.6 else 0)
-	Pour.Writes += 2
+	Pour.Writes += 1
 end
 
-local function shaft(platform: TPlatform, seen: number)
-	local beam = platform.Beam
-	if seen <= 0 then
-		if not beam then return end
-		platform.Beam = nil
-		beam:Destroy()
-		for _, attachment in platform.Ends do
-			attachment:Destroy()
-		end
-		table.clear(platform.Ends)
-		return
+-- The warning on one that goes under: a giant's own (its rim round all its blocks, a fill that runs out over it and is full as it goes), on a part of its own
+-- that is moved as the platform is, so it shakes and leans with it.
+local function newLeave(number: number): TLeave
+	local host = Pour.NewPart("PlatformLeave", Vector3.one * 0.2)
+	host.Transparency = 1
+	host.CFrame = CFrame.identity
+	local slabs = {}
+	for _, platform in platforms do
+		if platform.Slab.Number == number and not platform.Slab.IsAfter then table.insert(slabs, platform.Slab) end
 	end
-	if not beam then
-		local made = Instance.new("Beam")
-		made.Name = "PlatformShaft"
-		made.FaceCamera, made.Segments = true, 8
-		made.Texture, made.TextureMode, made.TextureSpeed = Tune.IMAGES.Veil, Enum.TextureMode.Stretch, 0
-		made.LightEmission, made.LightInfluence = 0.7, 0
-		made.Color = ColorSequence.new(SAFE)
-		local slab = platform.Slab
-		local wide = math.min(slab.Size.X, slab.Size.Z)
-		made.Width0, made.Width1 = wide * 0.75, wide
-		local top = slab.Frame.Position + UP * slab.Size.Y / 2
-		for index, at in { top, top + UP * SHAFT_TALL } do
-			local attachment = Instance.new("Attachment")
-			attachment.Name = "PlatformShaft"
-			attachment.Parent = Workspace.Terrain
-			attachment.WorldPosition = at
-			platform.Ends[index] = attachment
+	-- Along its greatest block, the way it is longer; it leans over that way too, which end is its own.
+	local main = slabs[1]
+	local along = if main.HalfZ >= main.HalfX then main.Frame.ZVector else main.Frame.XVector
+	if number % 2 == 0 then along = -along end
+	local leave: TLeave = {
+		Host = host,
+		Rims = {},
+		Fills = {},
+		Edges = {},
+		Middle = main.Frame.Position,
+		Axis = UP:Cross(along).Unit,
+		From = math.huge,
+		To = -math.huge,
+		Share = -1,
+		CrumbAt = 0,
+	}
+	floorRims.Around(slabs, floorRims.ALL, function(a, b, inner, top)
+		table.insert(leave.Edges, { A = a, B = b, Top = top })
+		table.insert(
+			leave.Rims,
+			floorRims.Strip(host, "PlatformLeave", a, b, inner, top, LEAVE_LIFT + 0.04 + #leave.Rims % 3 * 0.012)
+		)
+	end)
+	for index, slab in slabs do
+		local frame = slab.Frame :: CFrame
+		local best, half, wide = frame.ZVector, slab.HalfZ, slab.HalfX * 2
+		if math.abs(frame.XVector:Dot(along)) > math.abs(best:Dot(along)) then
+			best, half, wide = frame.XVector, slab.HalfX, slab.HalfZ * 2
 		end
-		made.Attachment0, made.Attachment1 = platform.Ends[1], platform.Ends[2]
-		made.Parent = folder
-		platform.Beam, beam = made, made
+		if best:Dot(along) < 0 then best = -best end
+		local low = frame.Position + frame.YVector * (slab.HalfY + LEAVE_LIFT + index * 0.008) - best * half
+		local from = low:Dot(along)
+		leave.From, leave.To = math.min(leave.From, from), math.max(leave.To, from + half * 2)
+		table.insert(leave.Fills, {
+			Strip = floorSign.New(host, false, "PlatformLeave", true),
+			Low = low,
+			Way = best,
+			Up = frame.YVector,
+			Long = half * 2,
+			Wide = wide,
+			From = from,
+		})
 	end
-	local clear = 1 - (1 - SHAFT_CLEAR) * seen
-	local laid = beam :: Beam
-	laid.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 1),
-		NumberSequenceKeypoint.new(0.13, clear),
-		NumberSequenceKeypoint.new(0.5, 1 - (1 - clear) * 0.4),
-		NumberSequenceKeypoint.new(1, 1),
-	})
+	host.Parent = folder
+	return leave
 end
 
-local function move(platform: TPlatform, down: number, jitter: number)
-	if down == platform.Down and jitter == 0 then return end
+local function dropLeave(number: number)
+	local leave = leaves[number]
+	if not leave then return end
+	leaves[number] = nil
+	-- Its strips are its own.
+	leave.Host:Destroy()
+end
+
+-- `share` of the way to its going, `glow` its rim's beat.
+local function paintLeave(leave: TLeave, share: number, glow: number)
+	if share ~= leave.Share then
+		leave.Share = share
+		local front = leave.From + (leave.To - leave.From) * share
+		for _, fill in leave.Fills do
+			local far = math.clamp(front - fill.From, 0, fill.Long)
+			floorSign.Show(fill.Strip, far > 0.05)
+			if far > 0.05 then floorSign.Lay(fill.Strip, fill.Low, fill.Low + fill.Way * far, fill.Up, fill.Wide) end
+		end
+		Pour.Writes += #leave.Fills * 2
+	end
+	for index, fill in leave.Fills do
+		reusableStrips[index] = fill.Strip
+	end
+	floorSign.Paint(reusableStrips, LEAVE, LEAVE_CLEAR, 1.15, 0)
+	table.clear(reusableStrips)
+	for _, rim in leave.Rims do
+		floorSign.Show(rim, true)
+	end
+	floorSign.Paint(leave.Rims, LEAVE_RIM, 0, glow, 0)
+end
+
+-- How it stands `u` of the way to its going: shaken and leaning, all its blocks as one.
+local function tipOf(leave: TLeave, number: number, u: number): CFrame
+	local own = number * 2.4
+	local shaken = SHAKES * (0.5 + 0.5 * u)
+	local off = Vector3.new(
+		math.sin(clock * 47 + own),
+		math.sin(clock * 39 + own * 2) * 0.5,
+		math.sin(clock * 53 + own * 3)
+	) * shaken
+	local lean = LEANS * u * u + ROCKS_OVER * u * math.sin(clock * 21 + own)
+	local middle = CFrame.new(leave.Middle)
+	return CFrame.new(off) * middle * CFrame.fromAxisAngle(leave.Axis, lean) * middle:Inverse()
+end
+
+-- Bits of it fall off its edge into the lava.
+local function crumble(leave: TLeave, platform: TPlatform, tip: CFrame, u: number)
+	if clock < leave.CrumbAt or #leave.Edges == 0 then return end
+	leave.CrumbAt = clock + CRUMB_EVERY * (1.4 - u) / math.max(fxBudget.Share(), 0.3)
+	local edge = leave.Edges[shake:NextInteger(1, #leave.Edges)]
+	local at = edge.A:Lerp(edge.B, shake:NextNumber())
+	local from = tip * Vector3.new(at.X, edge.Top - 0.3, at.Z)
+	local color = platform.Color:Lerp(BURNT, shake:NextNumber(0, 0.3))
+	Air.Chip(color, from, platform.Lava)
+end
+
+local function move(platform: TPlatform, down: number, jitter: number, rock: number, tip: CFrame?)
+	if down == platform.Down and jitter == 0 and not tip and not platform.IsTipped and not isRattled then return end
+	platform.IsTipped = tip ~= nil
 	platform.Down = down
 	local frame = platform.Slab.Frame - UP * down
+	if tip then frame = tip * platform.Slab.Frame - UP * down end
+	local broken = platform.Broken
+	if broken then
+		local since = math.max(clock - broken.From - broken.Late, 0)
+		local u = math.min(since / BREAK_TIPS, 1)
+		-- Struck: over at once, a little back, and on over as it goes under.
+		local turn = BREAK_LEAN * (1 - (1 - u) ^ 3) + BREAK_ROLLS * math.max(since - BREAK_HANGS, 0) ^ 2
+		frame = CFrame.new(frame.Position) * CFrame.fromAxisAngle(broken.Axis, math.min(turn, 1.35)) * frame.Rotation
+	end
 	if jitter > 0 then
 		frame = CFrame.new(
 			shake:NextNumber(-jitter, jitter),
 			shake:NextNumber(-jitter, 0),
 			shake:NextNumber(-jitter, jitter)
 		) * frame
+	end
+	if rock > 0 then
+		local own = platform.Slab.Number * 2.4
+		frame *= CFrame.Angles(math.sin(clock * 19 + own) * rock, 0, math.sin(clock * 23 + own * 1.7) * rock)
 	end
 	for _, piece in platform.Pieces do
 		table.insert(reusableParts, piece.Part)
@@ -394,6 +529,11 @@ function Platforms.Step(phase: number, seconds: number, boss: number, now: numbe
 	local EPhases = coreTide.EPhases
 	local camera = Workspace.CurrentCamera
 	local eye = if camera then camera.CFrame.Position else Vector3.zero
+	stays = math.huge
+	local left = rattled * math.exp((rattledAt - os.clock()) / RATTLE_GOES)
+	if left < 0.03 then left = 0 end
+	isRattled = rattled > 0
+	if left == 0 then rattled = 0 end
 	for _, platform in platforms do
 		local slab = platform.Slab
 		local isLast = slab.IsAfter
@@ -401,7 +541,9 @@ function Platforms.Step(phase: number, seconds: number, boss: number, now: numbe
 			show(platform, false)
 			continue
 		end
-		local down, glow, jitter, seen = 0, 1, 0, 0
+		local down, glow, jitter = 0, 1, 0
+		-- In how long the lava is by, of one that tells that it stays; and how far one that goes under is on its way there.
+		local lands: number?, leaving: number? = nil, nil
 		if isLast then
 			-- It comes up as the front goes by.
 			local since = seconds - arrives(slab.Frame.Position) + 0.35
@@ -424,13 +566,13 @@ function Platforms.Step(phase: number, seconds: number, boss: number, now: numbe
 			local u = math.clamp((seconds - 0.6) / 1.6, 0, 1)
 			-- It breathes brighter and brighter till the lava comes.
 			glow = u * (0.7 + 0.42 * (0.5 - 0.5 * math.cos(seconds * 4.2)))
-			seen = math.round(u * 6) / 6
+			if u > 0 then lands = math.max(coreTide.Tune.TOLD - seconds, 0.01) end
 			jitter = if down > 0 and down < coreTide.Tune.DEPTH then 0.04 else 0
 		elseif phase == EPhases.Rise then
 			local since = seconds - arrives(slab.Frame.Position)
 			-- The front goes by: white-hot at its foot, and slowly the lava's own.
 			glow = if since < 0 then 0.95 + 0.2 * math.cos(seconds * 4.2) else 1 + math.clamp(1 - since / 1.6, 0, 1)
-			seen = math.round(math.clamp(1 - (since + 0.4) / 1.2, 0, 1) * 6) / 6
+			if since < 0 then lands = -since end
 		elseif phase == EPhases.Fall then
 			local since = seconds - arrives(slab.Frame.Position)
 			glow = 1 - math.clamp(since / 2.5, 0, 1) * 0.8
@@ -439,7 +581,10 @@ function Platforms.Step(phase: number, seconds: number, boss: number, now: numbe
 			jitter = if isGoing then 0.04 else 0
 			if isGoing and not platform.HasSplashed then
 				platform.HasSplashed = true
-				Air.Dust(slab.Frame.Position, 12)
+				Air.Dust(
+					slab.Frame.Position,
+					if isInScene and (slab.Frame.Position - eye).Magnitude < LENS_CLEAR then 3 else 12
+				)
 			end
 		end
 		local sinking = platform.Sinking
@@ -448,8 +593,9 @@ function Platforms.Step(phase: number, seconds: number, boss: number, now: numbe
 			local warns = coreTide.Tune.SINKS_WARNS
 			down = math.max(down, coreTide.SinkUnder(since))
 			if since < warns then
-				jitter = SHAKES * math.min(since / 0.4, 1) * (0.6 + 0.6 * since / warns)
-				glow = 1.35 + 0.55 * math.cos(since * since * BLINKS + since * 6)
+				-- Hot, dark, hot, faster and faster: never pale, that is what stays.
+				glow = 0.5 + 0.5 * math.cos(since * since * BLINKS + since * 6)
+				leaving = since / warns
 			elseif not platform.HasSplashed then
 				platform.HasSplashed = true
 				splash(platform, 9)
@@ -461,13 +607,31 @@ function Platforms.Step(phase: number, seconds: number, boss: number, now: numbe
 				splash(platform, 6)
 			end
 		end
+		local broken = platform.Broken
+		if broken then
+			local since = clock - broken.From - broken.Late
+			glow = 1.2
+			if since > 0 then
+				if not platform.HasSplashed then
+					platform.HasSplashed = true
+					-- Dust alone: fire off its corners would stand before who fell on it.
+					Air.Dust(slab.Frame.Position + UP * slab.Size.Y / 2, 5)
+				end
+				down = 0.7 * math.min(since / 0.12, 1) + BREAK_FALLS * math.max(since - BREAK_HANGS, 0) ^ 2
+				jitter = if since < BREAK_HANGS then 0.05 else 0.02
+				if down > coreTide.Tune.DEPTH + 3 then
+					show(platform, false)
+					continue
+				end
+			end
+		end
 		local gone = platform.Gone
 		if gone then
 			local since = clock - gone.From
 			if since < gone.Seconds then
 				local u = since / math.max(gone.Seconds, 0.01)
-				jitter = SHAKES * u
-				glow = 1 + u * (0.6 + 0.4 * math.cos(since * 9))
+				glow = 0.5 + 0.5 * math.cos(since * (5 + 5 * u))
+				leaving = u
 			else
 				local u = math.min((since - gone.Seconds) / 1.1, 1)
 				down = coreTide.Tune.DEPTH * u * u
@@ -483,21 +647,39 @@ function Platforms.Step(phase: number, seconds: number, boss: number, now: numbe
 			down = math.max(down, coreTide.Tune.DEPTH * (1 - u) ^ 2)
 			if u >= 1 then platform.Back = nil end
 		end
-		if seen > 0 then
-			-- Not in the face of who stands by it.
-			local far = (slab.Frame.Position - eye).Magnitude
-			seen = math.round(seen * math.clamp((far - SHAFT_NEAR) / 20, 0, 1) * 6) / 6
+		-- Hot rock under a lens close by: darker than the lava round it, or its edge is the brightest thing in the picture.
+		if isInScene then
+			glow, lands = math.min(glow, 0.7), nil
 		end
-		show(platform, down < coreTide.Tune.DEPTH - 0.01)
+		show(platform, broken ~= nil or down < coreTide.Tune.DEPTH - 0.01)
 		light(
 			platform,
 			glow,
-			sinking ~= nil or gone ~= nil,
-			phase == EPhases.Told or (phase == EPhases.Rise and seconds < arrives(slab.Frame.Position))
+			not isInScene
+				and (phase == EPhases.Told or (phase == EPhases.Rise and seconds < arrives(slab.Frame.Position)))
 		)
-		if seen ~= (platform :: any).Seen then
-			(platform :: any).Seen = seen
-			shaft(platform, seen)
+		if lands then stays = math.min(stays, lands) end
+		local number, tip = slab.Number, nil
+		-- Its warning goes under with it.
+		if leaves[number] and (sinking or gone) and down > 0 and down < coreTide.Tune.DEPTH - 0.01 then leaving = 1 end
+		if leaving and not isInScene then
+			local leave = leaves[number]
+			if not leave then
+				leave = newLeave(number)
+				leaves[number] = leave
+			end
+			tip = tips[number]
+			if not tip then
+				-- The first of its blocks: the rest go as it does.
+				local made = tipOf(leave :: TLeave, number, leaving)
+				tips[number], tip = made, made
+				paintLeave(leave :: TLeave, math.round(leaving * SWEEPS) / SWEEPS, if glow > 0.5 then 1.7 else 1.15)
+				if down == 0 then crumble(leave :: TLeave, platform, made, leaving) end
+				table.insert(reusableParts, (leave :: TLeave).Host)
+				table.insert(reusableFrames, made - UP * down)
+			end
+		elseif leaves[number] then
+			dropLeave(number)
 		end
 		-- The lava is there as the front has gone by, and not as it goes back; what comes with the fall stands in lava that stays.
 		local passed = seconds - arrives(slab.Frame.Position)
@@ -508,9 +690,61 @@ function Platforms.Step(phase: number, seconds: number, boss: number, now: numbe
 				or (phase == EPhases.Rise and passed > 0.2)
 				or (phase == EPhases.Fall and passed < 0)
 		)
-		if platform.IsShown then move(platform, down, jitter) end
+		if not platform.IsShown then continue end
+		move(platform, down, math.max(jitter, RATTLES * left), ROCKS * left, tip)
 	end
+	table.clear(tips)
+	isRattled = false
 	flush()
+end
+
+function Platforms.InScene(isOn: boolean)
+	isInScene = isOn
+end
+
+local function readGroups(): { TGroup }
+	local list: { TGroup } = {}
+	local byNumber: { [number]: TGroup } = {}
+	for _, platform in platforms do
+		local slab = platform.Slab
+		if slab.IsAfter then continue end
+		local group = byNumber[slab.Number]
+		if not group then
+			-- The first is its greatest block.
+			group = { Slabs = {}, At = slab.Frame.Position, Reach = slab.Reach }
+			byNumber[slab.Number] = group
+			table.insert(list, group)
+		end
+		table.insert(group.Slabs, slab)
+	end
+	return list
+end
+
+-- Those that tell that they stay, and in how long the lava is by the first: nil where none has to.
+function Platforms.Staying(): ({ any }?, number)
+	if stays == math.huge then return nil, 0 end
+	local known = groups or readGroups()
+	groups = known
+	return known, stays
+end
+
+-- Something heavy came down near them, `size` 1 a whole blow: all of them rock in the lava, and lie still again.
+function Platforms.Rattle(size: number)
+	local now = os.clock()
+	rattled = math.max(rattled * math.exp((rattledAt - now) / RATTLE_GOES), size)
+	rattledAt = now
+end
+
+-- A giant falls on platform `number`, his weight at `at`: it gives `late` seconds from now.
+function Platforms.Break(number: number, at: Vector3, late: number)
+	for _, platform in platforms do
+		if platform.Slab.Number ~= number or platform.Broken then continue end
+		local out = (platform.Slab.Frame.Position - at) * Vector3.new(1, 0, 1)
+		local way = if out.Magnitude > 0.1 then out.Unit else Vector3.xAxis
+		-- The side by him goes down, the far one up.
+		platform.Broken = { From = clock, Axis = Vector3.new(-way.Z, 0, way.X).Unit, Late = late }
+		platform.HasSplashed = false
+	end
 end
 
 -- Platform `number` is told to go under, `since` seconds ago.
@@ -564,9 +798,9 @@ function Platforms.StepStones(phase: number, seconds: number, arrives: (at: Vect
 		end
 		if share < 1 then isMoving = true end
 		show(stone, share > 0)
-		light(stone, if share < 1 then 1.6 else 1, false, false)
+		light(stone, if share < 1 and not isInScene then 1.6 else 1, false)
 		setShore(stone, true)
-		if stone.IsShown then move(stone, coreTide.Tune.DEPTH * (1 - share) ^ 2, 0) end
+		if stone.IsShown then move(stone, coreTide.Tune.DEPTH * (1 - share) ^ 2, 0, 0) end
 	end
 	flush()
 	return isMoving
@@ -590,6 +824,14 @@ local function readNearby(): { [number]: { TPlatform } }
 	return map
 end
 
+-- The part whose top is stood on there, nil off them all.
+function Platforms.PartAt(x: number, z: number): BasePart?
+	for _, platform in (nearby or readNearby())[x // NEAR * ROW + z // NEAR] or NONE do
+		if platform.IsShown and platform.Down <= 0 and coreTide.TopAt(platform.Slab, x, z) then return platform.Top end
+	end
+	return nil
+end
+
 -- How high one stands at (x, z) now, nil where there is none or it is under.
 function Platforms.TopAt(x: number, z: number): number?
 	local best: number? = nil
@@ -604,7 +846,6 @@ function Platforms.TopAt(x: number, z: number): number?
 end
 
 local function drop(platform: TPlatform)
-	shaft(platform, 0)
 	for _, piece in platform.Pieces do
 		piece.Part:Destroy()
 	end
@@ -649,7 +890,7 @@ function Platforms.StepLeaving(now: number)
 			drop(platform)
 			table.remove(leaving, index)
 		elseif u > 0 then
-			move(platform, coreTide.Tune.DEPTH * u * u, 0.03)
+			move(platform, coreTide.Tune.DEPTH * u * u, 0.03, 0)
 		end
 	end
 	flush()
@@ -688,13 +929,17 @@ function Platforms.Clear(isFallen: boolean?, trash: { Instance })
 			table.insert(kept, platform)
 			continue
 		end
-		shaft(platform, 0)
 		for _, piece in platform.Pieces do
 			if piece.Part.Parent then piece.Part.Parent = nil end
 			table.insert(trash, piece.Part)
 		end
 	end
+	flush()
 	table.clear(platforms)
+	for number in leaves do
+		dropLeave(number)
+	end
+	groups, stays = nil, math.huge
 end
 
 return Platforms

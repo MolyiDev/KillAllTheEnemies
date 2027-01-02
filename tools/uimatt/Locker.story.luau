@@ -404,7 +404,7 @@ local ITEMS = {
 	},
 	Walk = { Name = "Walk", Rarity = "Common", Glyph = EIcons.Player },
 	Glide = { Name = "Glide", Rarity = "Mythic", Glyph = EIcons.ClassLich, From = "Lich", Worn = true },
-	WingFlight = { Name = "Wing Flight", Rarity = "Epic", Model = "GargoyleWings", Yaw = 20, From = "Gargoyle" },
+	WingFlight = { Name = "Gargoyle Flight", Rarity = "Epic", Model = "GargoyleWings", Yaw = 20, From = "Gargoyle" },
 	BroomRide = { Name = "Broom Ride", Rarity = "Uncommon", Model = "Broom", Yaw = 200, Locked = true, From = "Witch" },
 } :: { [string]: TItem }
 

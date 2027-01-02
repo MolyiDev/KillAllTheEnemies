@@ -14,6 +14,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 -- Through PlayerScripts, the copy that runs: fxBudget requires a controller.
+local floorMap = require(script.Parent.Parent.Parent.GlobalClient.Utils.floorMap)
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
 local frameLabel = require(script.Parent.Parent.Parent.GlobalClient.Utils.frameLabel)
 local voxels = require(script.Parent.Parent.Parent.GlobalClient.Utils.voxels)
@@ -490,8 +491,9 @@ local function floorUnder(guide: TGuide, at: Vector3): (Vector3, Vector3)
 	local known = if floorAt then floorAt(at) else nil
 	if known then
 		local over = Vector3.new(at.X, known + Tune.FLOOR_NEAR, at.Z)
-		local near = sightCast(over, Vector3.new(0, -Tune.FLOOR_NEAR * 2, 0), guide.Floor)
-		if near and near.Normal.Y > 0.3 then return near.Position, near.Normal end
+		-- Read off the grid where it is level (a ray each, of every arrow of every trail, was 9 to 13 ms of a phone's).
+		local near, normal = floorMap.Under(over, Tune.FLOOR_NEAR * 2, guide.Floor)
+		if near and normal.Y > 0.3 then return near, normal end
 		return Vector3.new(at.X, known, at.Z), UP
 	end
 	local top = math.max(guide.Path.Middle.Y, guide.Path.From.Y) + Tune.FLOOR_FROM

@@ -27,6 +27,7 @@ local meleeMotion = require(Utils.meleeMotion)
 local targetHits = require(Utils.targetHits)
 local viewPunch = require(Utils.viewPunch)
 local wholeTool = require(Utils.wholeTool)
+local worldParams = require(Utils.worldParams)
 local wornEquipment = require(Utils.wornEquipment)
 local swordFx = require(Utils.meleeFx.KnightSword)
 local maceFx = require(Utils.meleeFx.Mace)
@@ -246,23 +247,9 @@ local function hasBodyInReach(gun: TData.TGun, kind: MeleeCore.TKind, feet: Vect
 	return false
 end
 
--- The arena in a match (sightCast's own), the lobby's world in the lobby (its range's floor and walls).
-local lobbyParams: RaycastParams? = nil
-local function castParams(): RaycastParams?
-	if Workspace:FindFirstChild("Arena") then return nil end
-	if lobbyParams then return lobbyParams end
-	local lobby = Workspace:FindFirstChild("Lobby")
-	if not lobby then return nil end
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Include
-	params.FilterDescendantsInstances = { lobby }
-	lobbyParams = params
-	return params
-end
-
 -- The floor under `at` and its colour, or `at` itself and a stone grey when there is none in reach.
 local function floorUnder(at: Vector3): (Vector3, Color3)
-	local floor, _, part = floorMap.Under(at + Vector3.yAxis * Tune.FLOOR_PROBE, Tune.FLOOR_DROP, castParams())
+	local floor, _, part = floorMap.Under(at + Vector3.yAxis * Tune.FLOOR_PROBE, Tune.FLOOR_DROP, worldParams())
 	return floor or at, if part and not part:IsA("Terrain") then part.Color else Tune.FLOOR_COLOR
 end
 
@@ -342,7 +329,7 @@ local function stepHeld(held: THeld, frameDt: number)
 				Palm = held.Palm * scale,
 				Tip = held.Tip * scale,
 				IsClose = isClose,
-				FloorParams = castParams(),
+				FloorParams = worldParams(),
 			}), host
 	end
 	local palmFrame = handle * CFrame.new(held.Palm * scale)

@@ -18,6 +18,8 @@ export type TEmpower = {
 	-- What it adds to their passives meanwhile, by name. Every client is told what shapes a weapon (the Area): what
 	-- is drawn is what is dealt.
 	Passives: { [TData.TPassive]: number }?,
+	-- How far the body they ride reaches from its middle now, for what is thrown out of it (a Giant Slime's mouth).
+	Reach: number?,
 	-- The kinds of ability it makes free and quick: nil for every one (a Doomsday's Corpse Lance alone).
 	Kinds: { [TData.TAbilityKind]: true }?,
 }
@@ -27,6 +29,12 @@ local states: { [Player]: TEmpower } = {}
 -- Empowers `player` as `state` says, or with nil ends it.
 function Empower.Set(player: Player, state: TEmpower?)
 	states[player] = state
+end
+
+-- The body `player` rides reaches `reach` studs now.
+function Empower.SetReach(player: Player, reach: number)
+	local state = states[player]
+	if state then state.Reach = reach end
 end
 
 -- What empowers `player` at `now`, or nil.

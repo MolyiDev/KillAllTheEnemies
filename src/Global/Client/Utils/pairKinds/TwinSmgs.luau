@@ -1,0 +1,92 @@
+-- The Twin SMGs: a spray from each hand, each at its own monster. Small quick kicks that pile up into a climb and a tremble, brass
+-- out of both sides; racked as they come up, and tipped up to smoke after a long burst.
+local pairMotion = require(script.Parent.Parent.pairMotion)
+local V = Vector3.new
+
+return table.freeze({
+	Motion = pairMotion,
+	Grip = V(0.94, -0.24, 0),
+	Finger = V(0, 0.2, -0.5),
+	Hold = table.freeze({
+		Scale = 0.6,
+		Grip = V(0, -0.74, -1.65),
+		Hand = V(1.0008, -0.8199, -1.6403),
+		Turn = V(3.4, -3, -12),
+		-- The user's arms (2026-12-31); the right click is the same hand drawn in, rolled as it is.
+		FocusHand = V(0.741, -0.72, -1.6),
+		FocusTurn = V(2.6, -2.4, -12),
+		FistAt = V(0.0048, -0.0647, -0.056),
+		Elbow = V(0.85, -1.3, 8),
+		Fist = 0.3,
+		Arm = 0.76,
+		Stand = 0,
+		LeftRoll = 0,
+		RightRoll = 0.2094,
+	}),
+	Body = table.freeze({
+		-- As the user holds it in first person (seat.py): the fist this far along it and under it, gun and arm rolled as one, the arms straight ahead.
+		At = 1.21,
+		Off = V(-0.06, 0.28, 0),
+		Turn = V(2, 0, -12),
+		ArmIn = 0,
+		ArmUp = -2,
+		ArmRoll = 12,
+		Tuck = 0.1,
+		Climb = 0.7,
+		Rise = 0.5,
+		Push = 1.5,
+		Chest = 1,
+		Lean = -7,
+		LeanBack = 0.4,
+		Lunge = 0.2,
+		Back = 0.01,
+		Drop = 0.2,
+		Stride = 0.3,
+	}),
+	-- Each hand is on a monster of its own (TGunPair.IsSplit), this far off straight ahead at most (degrees).
+	AimMost = 14,
+	AimRate = 20,
+	Feel = table.freeze({
+		Push = V(0.02, 0.022, 0.135),
+		Turn = V(6.5, 2.4, 9),
+		PushRate = 40,
+		PushDamping = 0.5,
+		TurnRate = 32,
+		TurnDamping = 0.42,
+		Other = V(0, 0, -0.008),
+		OtherTurn = -0.3,
+		Chest = V(2.4, 1.4, 0.6),
+		ChestRate = 17,
+		ChestDamping = 0.6,
+		StrainShot = 0.045,
+		Tremble = 0.8,
+		OpenSeconds = 0.012,
+		HomeSeconds = 0.04,
+		Knock = 0.3,
+		KnockTurn = 12,
+	}),
+	Raise = table.freeze({
+		Move = V(0.3, -1.8, 0.2),
+		Turn = V(34, 12, 34),
+		Late = 0.07,
+		Rate = 17,
+		Damping = 0.7,
+		-- The bolts are slammed home as they get there.
+		Rack = 0.27,
+	}),
+	FlourishSound = "Smoke",
+	Flourish = "Smoke",
+	FlourishAfter = 24,
+	Rest = table.freeze({
+		Move = V(0.05, 0.07, 0.12),
+		Turn = V(30, 4, 14),
+		Seconds = 0.95,
+		Late = 0.06,
+		Rate = 13,
+	}),
+	Pieces = table.freeze({
+		Body = { Kind = "Still" },
+		Magazine = { Kind = "Still" },
+		Bolt = { Kind = "Slide", Way = V(0.35, 0, 0) },
+	}),
+})

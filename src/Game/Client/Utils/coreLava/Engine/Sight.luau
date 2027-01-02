@@ -30,24 +30,7 @@ type TItem = {
 	Faded: number,
 }
 export type TGroup = { Items: { TItem }, Middle: Vector3, Radius: number, Most: number, IsFaded: boolean }
--- A box on a bone, in the bone's own frame; and what of one body is skinned to such bones: all of it seen through or none.
-export type TBox = { Bone: Bone, Middle: Vector3, Half: Vector3 }
--- `Most`: how clear, its owner's to change; `Shown`: as it is drawn now.
-export type TLimb = {
-	Parts: { BasePart },
-	Boxes: { TBox },
-	IsThin: boolean,
-	ThinAt: number,
-	Most: number,
-	Shown: number,
-}
-
--- A limb, as clear as the crystals: how far from its boxes it still is in the way of the line from the eye to the body, and by how much more until it is out of it. The point
--- before the eye may be this near one. A skinned mesh is rebuilt whole by each write (performance/17), so it is one step, and stays at least so long.
-local LIMB_ROUND, LIMB_CLEAR, LIMB_BESIDE, LIMB_STAYS = 1.5, 1.5, 3, 0.3
-
 local groups: { TGroup } = {}
-local limbs: { TLimb } = {}
 
 local function groupOf(items: { TItem }, most: number): TGroup
 	local middle, radius = Vector3.zero, 0
@@ -144,71 +127,9 @@ local function fills(item: TItem, ahead: Vector3): boolean
 	return off.Magnitude < item.Near * if item.IsHeld then SLACK else 1
 end
 
--- What of a body hangs on `boxes`' bones, its meshes `parts` (all its looks: the hidden ones too), until Drop.
-function Sight.Limb(parts: { BasePart }, boxes: { TBox }): TLimb
-	local limb = { Parts = parts, Boxes = boxes, IsThin = false, ThinAt = -math.huge, Most = Sight.CLEAR, Shown = 0 }
-	table.insert(limbs, limb)
-	return limb
-end
-
-local function thin(limb: TLimb, isThin: boolean)
-	limb.IsThin, limb.ThinAt = isThin, os.clock()
-	limb.Shown = if isThin then limb.Most else 0
-	for _, part in limb.Parts do
-		nearView.Write(part, limb.Shown)
-	end
-end
-
-function Sight.Drop(limb: TLimb)
-	local index = table.find(limbs, limb)
-	if index then table.remove(limbs, index) end
-	if limb.IsThin then thin(limb, false) end
-end
-
--- Whether any of it stands between the eye and the body, or right before the eye. In first person only what the eye is in does.
-local function isInWay(limb: TLimb, eye: Vector3, body: Vector3?, ahead: Vector3): boolean
-	local more = if limb.IsThin then LIMB_CLEAR else 0
-	local round = Vector3.one * ((if body then LIMB_ROUND else 0) + more)
-	local beside = Vector3.one * (LIMB_BESIDE + more)
-	local to = body or eye
-	local way = to - eye
-	local along = math.max(way:Dot(way), 1e-3)
-	for _, box in limb.Boxes do
-		local frame, half = box.Bone.TransformedWorldCFrame, box.Half
-		local off = frame * box.Middle - eye
-		-- Most are nowhere near the line.
-		local share = math.clamp(off:Dot(way) / along, 0, 1)
-		if (off - way * share).Magnitude > half.Magnitude + 6 then continue end
-		local from = frame:PointToObjectSpace(eye) - box.Middle
-		if passes(from, frame:PointToObjectSpace(to) - box.Middle, half + round) then return true end
-		if not body then continue end
-		local near = frame:PointToObjectSpace(ahead) - box.Middle
-		if passes(near, near, half + beside) then return true end
-	end
-	return false
-end
-
-local function stepLimbs()
-	local eye = nearView.Eye()
-	local isScene = eye == nearView.NOWHERE
-	local away = nearView.BodyAway()
-	local camera = Workspace.CurrentCamera
-	local body = if away then camera.Focus.Position else nil
-	local ahead = eye + camera.CFrame.LookVector * math.min(AHEAD, (away or 0) / 2)
-	local now = os.clock()
-	for _, limb in limbs do
-		local isThin = not isScene and isInWay(limb, eye, body, ahead)
-		if isThin == limb.IsThin and (not isThin or limb.Shown == limb.Most) then continue end
-		-- Back to solid not at once, but in a scene.
-		if not isThin and not isScene and now - limb.ThinAt < LIMB_STAYS then continue end
-		thin(limb, isThin)
-	end
-end
-
 function Sight.Step(dt: number)
 	local camera = Workspace.CurrentCamera
 	if not camera then return end
-	if #limbs > 0 then stepLimbs() end
 	if #groups == 0 then return end
 	local away = nearView.BodyAway()
 	local view = camera.CFrame

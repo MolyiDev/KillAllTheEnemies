@@ -23,6 +23,11 @@ switches the place's Lighting (Medium: SunRays, DepthOfField off; Low: Bloom, sh
 - **Every loose pixel is a studded voxel** (VFX.md 105): an emitter built in code with the `block` sprite calls
   `voxels.Dress(emitter)` (`GlobalClient/Utils/voxels`) beside its Texture, and a kit's generator does it through
   `pistol/voxel.py`, the same rule (change both). What lies on the floor, a streak and a flash's heart stay flat.
+- **A drawn shape of an effect is smooth, never pixel art** (the user, 2026-12-31, on the Dragon Claw's marks and the slime's splats: "too much pixel art ... see our style of other weapons, the sword how its smooth"): a slash, flame, splat, puddle, scorch or
+  floor gouge has clean curved antialiased edges, flowing tones and a soft glow, as the Knight Sword, Double Axe and Scythe; `ResampleMode` Default. Pixel paint is for models; squares are for the flying voxels alone.
+  **Smooth is not illustrated** (the user, the same day, on what that brought: "the slime decal looks strange honestly, not fitting the game"; of the painted flames: "wouldn't it be better do the fire like the fire debuff and the fire of the electric guitar"): two or three FLAT close tones
+  in a clean simple shape, soft edgeless glows and the studded cubes; no painted flame tongues, no bevel, gloss or glint on a liquid, no dark outline, no comic lines. **Any fire is the house fire** (VFX.md 59, 75, 101, 143: cubes and glow). **A slash is right from beside too**: cuts on a strip bent round
+  the swing, never a flat crescent (`SLIME_DRAGON_ROUND3.md`).
 - **Solid pieces an effect stands are thinned by hand**: `fxBudget.Share()` of them below High, and one distance check before
   the floor is looked for under each (`minotaurFx.IsNear`, `SpikeShare`): `fxBudget.Emit` covers particles alone.
 - **An effect that follows a held tool rides its Handle** (`Client/Utils/heldRide`: a part on a Weld, attachments on a
@@ -50,6 +55,9 @@ switches the place's Lighting (Medium: SunRays, DepthOfField off; Low: Bloom, sh
 - **What a scene or a boss needs is built before it, and goes after it, a few pieces a frame** (performance/bench, the T-Rex's scenes): pools by
   `motorParts.Warm` / `brokenFloor.Warm` / a kit's `WarmFloor` while `nextBoss` leads to him, a scene's parts parked at its end and destroyed a dozen a frame,
   the next scene's fetch 1.5 s later. A scene that begins on a cut takes the HUD out with `UiFade.Cut`, never the fade (its groups are a long frame each way).
+- **Lettering in the world that the camera moves about goes on `GlobalClient/Utils/facingPanel`, not a BillboardGui**: a billboard's
+  every letter is fitted and drawn anew in each frame its size on the screen changes (four signs: 11 of a phone's 48 ms). Thin
+  bright edges lose a hairline far off on it: compare pictures first.
 - **Every client per-frame hook carries its own MicroProfiler label**: `RunService.X:Connect(frameLabel("Name", fn))`
   (`GlobalClient/Utils/frameLabel`), or a phone's dump shows all our code as one `Script_Client`.
 - **UI gestures step at `UiClock`'s rate** (`SetRate`, set by tier: 24 a second below High, slower with a low frame
@@ -77,6 +85,9 @@ switches the place's Lighting (Medium: SunRays, DepthOfField off; Low: Bloom, sh
 - **A body is never shown in the frame its clip starts in**: the Animator runs after that frame is drawn, so it stands in its rest pose for it (the red
   Queen on the floor, then up on her thread). Start the clip ahead with the body unseen, or hold it under the floor until `GlobalClient/Utils/isPosed`
   says the clip is on it. `EnemiesController` places after the Animator (PreSimulation), so a clip played there from an event or PreRender is on in time.
+- **Emitters loose in the world hang on `GlobalClient/Utils/burstHost`** (`New`, `Adopt`, then `Place` / `PlaceAt`), never on an Attachment under
+  `Terrain` that is moved itself: each write to an Attachment's own CFrame builds every emitter on it again, off ones too, about 0.1 ms each on a phone,
+  and the whole frame waits (2.0 ms a frame in a crowd, +- 0.9; performance/bench/LOOP.md, 2026-12-31). Beams, Trails and lights do not mind. What is given to `Place` was made by `New` or `Adopt`: any other fails.
 - **An emitter moved and fired twice in one frame draws only one of the bursts**, and ror and ree draw both: a boss kit
   throws through `Client/Utils/kitLayers` (`Place`), anything else takes its copies in turn.
 - **A joint that moves every frame is moved by a Motor6D's `Transform`, never its `C0` or `C1`**: a `C0`/`C1` write
@@ -109,7 +120,7 @@ switches the place's Lighting (Medium: SunRays, DepthOfField off; Low: Bloom, sh
   `delay=` in the template or `Client/Utils/fxLater`, never `task.delay`; **a streak flies thick and glowing and is gone
   before it settles or points down** (69); a new boss's kit follows section 44 (no Neon lines on the floor) and 144 (his shines are the house's, safe ground is the yellow green telegraph with the pads' arrow), an
   explosion the shared glow layers (51). **Fire is the house fire** (`GlobalClient/Utils/houseFire`: square pixels
-  cooling while solid, an unlit twin, soot), never a coloured puff or soft glow, and every emitter of the `puff` sprite
+  cooling while solid, an unlit twin, soot), never a coloured puff or soft glow (the Dragon's too, at a dragon's size: studded cubes over soft edgeless glow, never a painted tongue of flame, which was sent back: VFX.md 149; and a fire that stops burns out, nothing cleared while it is seen), and every emitter of the `puff` sprite
   takes its 2x2 sheet (`houseFire.Sheet`; VFX.md 101). **A light is a soft glow, never a full disc** (86): a PointLight that stays
   peaks at 0.35 with every pulse and flash added in, a flash at 0.8, Range at least 12; past it the light washes its
   own model's paint flat. A preview whose log says `yielded` or `script error` drew nothing.

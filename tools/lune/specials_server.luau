@@ -137,7 +137,9 @@ local function fight(gun, seconds: number, isCheat: boolean?)
 	return count, big
 end
 
-for _, name in { "Yo-Yo", "Boxing Gloves", "Frying Pan", "Katana", "Vacuum", "Lawn Mower", "Jackhammer", "Scythe" } do
+for _, name in
+	{ "Yo-Yo", "Boxing Gloves", "Frying Pan", "Katana", "Vacuum", "Lawn Mower", "Jackhammer", "Scythe", "Dragon Claw" }
+do
 	local gun = nil
 	for _, data in DataCore.Weapons.Every do
 		if data.Name == name then gun = data end
@@ -181,6 +183,66 @@ for _, name in { "Yo-Yo", "Boxing Gloves", "Frying Pan", "Katana", "Vacuum", "La
 		crowd(1e9)
 		fight(gun, 8, true)
 		check(damageDealt <= honest * 1.12, `{name}: asking always deals {damageDealt} against {honest}`)
+	end
+end
+
+-- The Dragon Claw: whoever its claw flies through is cut once, a boss by its three edges; what is beside, behind or past its
+-- reach is not touched; on the 6th the X cuts first and then the giant's furrows take everybody in front once.
+do
+	local claw = MeleeRules.Of({ ModelName = "DragonClaw" } :: any)
+	local gun = nil
+	for _, data in DataCore.Weapons.Every do
+		if data.Name == "Dragon Claw" then gun = data end
+	end
+	local spots = {
+		Middle = { 0, -12, 1, false, 1, 2 },
+		Side = { -6, -20, 1, false, 1, 2 },
+		Near = { 3, -4, 1, false, 1, 2 },
+		Wide = { 13, -10, 1, false, 0, 1 },
+		Behind = { 0, 6, 1, false, 0, 0 },
+		Far = { 0, -40, 1, false, 0, 0 },
+		Boss = { -7.5, -24, 3, true, 3, 4 },
+	}
+	for index, kind in { "Left", "Giant" } do
+		local taken: { [string]: number } = {}
+		local seen = {}
+		for name, spot in spots do
+			local feet = V3.new(spot[1], 0, spot[2])
+			seen[name] =
+				{ Id = name, Feet = feet, Chest = feet, Radius = spot[3], Health = 1, MaxHealth = 1, IsBoss = spot[4] }
+		end
+		local field = { Now = 0, Dt = 1 / 60, Feet = V3.zero, Way = V3.new(0, 0, -1), Speed = 0 }
+		function field.Near(at, radius)
+			local list = {}
+			for _, body in seen do
+				if (body.Feet - at).Magnitude <= radius + body.Radius then table.insert(list, body) end
+			end
+			return list
+		end
+		function field.Find(id)
+			return seen[id]
+		end
+		function field.Deal(ids)
+			for _, id in ids do
+				taken[id] = (taken[id] or 0) + 1
+			end
+		end
+		function field.Push() end
+		function field.Hop() end
+		function field.Tell() end
+		local state = claw.New(gun)
+		claw.Cast(state, field, gun, { Count = 1, Kind = kind, Aim = V3.zero, IsAsked = false })
+		for _ = 1, 90 do
+			field.Now += 1 / 60
+			claw.Step(state, field, gun)
+		end
+		for name, spot in spots do
+			local wants = spot[4 + index]
+			check(
+				(taken[name] or 0) == wants,
+				`Dragon Claw {kind}: {name} is cut {taken[name] or 0} times, not {wants}`
+			)
+		end
 	end
 end
 

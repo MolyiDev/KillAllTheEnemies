@@ -33,9 +33,16 @@ local Awakening = require(script.Kinds.Awakening)
 local BigBite = require(script.Kinds.BigBite)
 local Overgrowth = require(script.Kinds.Overgrowth)
 local SpitterPod = require(script.Kinds.SpitterPod)
+local SlimeBall = require(script.Kinds.SlimeBall)
+local BouncePad = require(script.Kinds.BouncePad)
+local GiantSlime = require(script.Kinds.GiantSlime)
+local FireBreath = require(script.Kinds.FireBreath)
+local FireTornado = require(script.Kinds.FireTornado)
+local DragonForm = require(script.Kinds.DragonForm)
 local Doom = require(script.Passives.Doom)
 local Horns = require(script.Passives.Horns)
 local StoneHeart = require(script.Passives.StoneHeart)
+local Wildfire = require(script.Passives.Wildfire)
 local Corpses = require(script.Corpses)
 local Empower = require(script.Empower)
 local Field = require(script.Field)
@@ -78,6 +85,12 @@ local KINDS: { [TData.TAbilityKind]: Types.TKind } = table.freeze({
 	BigBite = BigBite,
 	SpitterPod = SpitterPod,
 	Overgrowth = Overgrowth,
+	SlimeBall = SlimeBall,
+	BouncePad = BouncePad,
+	GiantSlime = GiantSlime,
+	FireBreath = FireBreath,
+	FireTornado = FireTornado,
+	DragonForm = DragonForm,
 })
 
 -- The code behind each class passive that does something: a module in Passives/ and its line here.
@@ -85,6 +98,7 @@ local PASSIVES: { [TData.TPassiveKind]: Types.TPassive } = table.freeze({
 	Doom = Doom,
 	Horns = Horns,
 	StoneHeart = StoneHeart,
+	Wildfire = Wildfire,
 })
 
 local Tune = table.freeze({
@@ -694,9 +708,18 @@ local function cast(player: Player, slot: number, aimPoint: Vector3, isScripted:
 	AbilityService.OnCast:Fire(player, ability, ability.Cooldown == nil, root)
 end
 
--- `player`'s `slot` cast for them at `aimPoint` by the server (the tutorial: the Decoy thrown out of the pod's door, the
--- Cannon called when its prompt was never pressed), with every guard a press has; an ability is free, an ultimate
--- spends its meter.
+-- `ability` cast at `aimPoint` by somebody who is no player (a party's bot: `caster.Player` is its stand-in, standIns), with
+-- its kind's own rules alone: when, and how strong an ability, is the caller's. False while the last one is still out.
+function AbilityService.CastAs(caster: Types.TCaster, ability: TData.TAbility, aimPoint: Vector3): boolean
+	local field = Field.Current
+	local kind = KINDS[ability.Kind]
+	if not field or field.IsPaused() or not kind or not isRealPoint(aimPoint) then return false end
+	if isOut(caster.Player, ability) then return false end
+	if domes.IsAny() then aimPoint = domes.Clip(caster.Root.Position, aimPoint, 0.25) :: any end
+	kind.Cast(caster, ability, aimPoint)
+	return true
+end
+
 -- Sets off what `player`'s cast of the ability in `slot` left out (a doll standing), its whole effect as at its end: a
 -- story's (the tutorial's Decoy popping in the shot that watches it). Nothing for a kind with nothing to set off.
 function AbilityService.Detonate(player: Player, slot: number)
@@ -715,6 +738,9 @@ function AbilityService.Keep(player: Player, slot: number, seconds: number?, rea
 	if keep then keep(player, seconds, reach) end
 end
 
+-- `player`'s `slot` cast for them at `aimPoint` by the server (the tutorial: the Decoy thrown out of the pod's door, the
+-- Cannon called when its prompt was never pressed), with every guard a press has; an ability is free, an ultimate
+-- spends its meter.
 function AbilityService.CastFor(player: Player, slot: number, aimPoint: Vector3)
 	cast(player, slot, aimPoint, true)
 end

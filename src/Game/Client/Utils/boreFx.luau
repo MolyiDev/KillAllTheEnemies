@@ -7,6 +7,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local brokenFloor = require(script.Parent.Parent.Parent.GlobalClient.Utils.brokenFloor)
+local burstHost = require(script.Parent.Parent.Parent.GlobalClient.Utils.burstHost)
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
 local houseFire = require(script.Parent.Parent.Parent.GlobalClient.Utils.houseFire)
 local scaledEmitters = require(script.Parent.Parent.Parent.GlobalClient.Utils.scaledEmitters)
@@ -189,9 +190,8 @@ local Tune = table.freeze({
 })
 
 type TKit = {
-	-- What is thrown from the middle, and for a big body the disc the rest comes off.
+	-- The middle, on the Part that is moved: for a big body the disc the rest comes off.
 	Anchor: Attachment,
-	Host: Part?,
 	Bursts: { [string]: ParticleEmitter },
 }
 
@@ -427,7 +427,11 @@ local function kitOf(look: TLook, grown: number): TKit
 		disc.Parent = boreFx.Folder()
 		host = disc
 	end
-	middle.Parent = host or Workspace.Terrain
+	if host then
+		middle.Parent = host
+	else
+		burstHost.Adopt(middle)
+	end
 	local anchor: Instance = host or middle
 	local bursts: { [string]: ParticleEmitter } = {}
 
@@ -477,7 +481,7 @@ local function kitOf(look: TLook, grown: number): TKit
 		end
 	end
 
-	local made: TKit = { Anchor = middle, Host = host, Bursts = bursts }
+	local made: TKit = { Anchor = middle, Bursts = bursts }
 	sizes[grown] = made
 	return made
 end
@@ -489,12 +493,7 @@ end
 -- `layers` thrown at `at` along `way` (up off a floor, down off a roof), in `look`, `grown` times a pod's.
 local function emitAll(layers: { [string]: number }, at: Vector3, way: Vector3, look: TLook, grown: number)
 	local made = kitOf(look, grown)
-	local host, frame = made.Host, turnedTo(at, way)
-	if host then
-		host.CFrame = frame
-	else
-		made.Anchor.WorldCFrame = frame
-	end
+	burstHost.Place(made.Anchor, turnedTo(at, way))
 	for name, count in layers do
 		-- A square frame wider than a pod's reads as a pane of glass, on a floor or a roof.
 		if grown > 1 and (name == "Ring" or name == "RingHot") then continue end
@@ -505,9 +504,7 @@ end
 local function shedOf(): TShed
 	local found = shedKit
 	if found then return found end
-	local shed = Instance.new("Attachment")
-	shed.Name = "BoreShed"
-	shed.Parent = Workspace.Terrain
+	local shed = burstHost.New("BoreShed")
 	local crumbs = gritOf("Crumbs", shed, 25)
 	crumbs.Speed = NumberRange.new(1, 6)
 	crumbs.Lifetime = NumberRange.new(0.8, 1.2)
@@ -519,7 +516,7 @@ end
 -- A hot hole's own: a wisp out of it at `at` along `way`, and off a roof a few crumbs.
 local function shedAt(at: Vector3, way: Vector3)
 	local made = shedOf()
-	made.Shed.WorldCFrame = turnedTo(at, way)
+	burstHost.Place(made.Shed, turnedTo(at, way))
 	if way.Y < 0 then fxBudget.Emit(made.Crumbs, 1, at) end
 	fxBudget.Emit(made.Wisp, 1, at)
 end

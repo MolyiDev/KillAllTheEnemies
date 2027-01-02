@@ -41,6 +41,22 @@ of new players.**
 - **Who comes in late** (a friend's invite, after wave 1) is in no funnel: their first step could be wave 12. Their end
   is `LateRunEnded`. A revive on the results goes on with the same session.
 
+## The playtime funnel
+
+`Playtime`, one session a visit, **across every server a teleport takes the player through**. **How many are still here at
+each minute, and did an update move it?** 46 steps of Roblox's 100: `Joined`, then `1 min` to `45 min`, one each (the user's
+pick, 2027-01-01), so the step's number is its minute plus one.
+
+- **Field 1** (off `Joined`): `First visit` or `Later visit`. `First visit` is the curve of new players.
+- **The clock** is the seconds on our servers, loading in, from the lobby to the tutorial to a run and back
+  (`VisitsService.PlayOf`; a stay that goes on with a visit keeps `VisitAt` and `PlayedBefore` in the save). The AFK world's
+  time counts for nothing, nor does the black between two places. Gone over 3 minutes, or back after quitting: a new visit.
+- **It says when, never why**: that is the run's funnel, the onboarding's, `Left` and the visits. Never put a minute inside
+  one of those: Roblox counts every earlier step as done, so a slow player's `5 min` would clear waves they never cleared.
+- **Before it existed**, read off the saves (978 new players' first visits, 2026-12-29 to 2027-01-01, 2,498 of 3,672 saves
+  read): 1 min 81%, 2 67%, 3 49%, 4 38%, 5 31%, 7 22%, 10 14%, 15 8.5%, 20 4%, 30 1%. Left in the tutorial 34%, after it and
+  before a first match 26%, in that match 23%, before seeing the game 14%.
+
 ## The onboarding funnel
 
 Once a player, for good. **Where exactly do we lose somebody who opened the game for the first time?** Every step is
@@ -118,10 +134,10 @@ amounts.
 | Field | Holds |
 | --- | --- |
 | Transaction type | Roblox's own, below |
-| Item (`itemSku`) | What was bought when it is a weapon, a class or a chest, else the source's name |
+| Item (`itemSku`) | What was bought when it is a weapon or a class, else the source's name |
 | 1 | The source, below |
 | 2 | Where: the wave band (`1-5`, `6-10`, `11-15`, `16-20`, `21-40`, `41-60`, `61+`), `Lobby` or `AFK` |
-| 3 | Which one paid (the event, the code, the offer), a shard's type (`Basic`, `Boss`...), or what was bought when it is an ability, a potion or a good of the stall (`BOUGHT_IN_FIELD`) |
+| 3 | Which one paid (the event, the code, the offer), a shard's type (`Basic`, `Boss`...), or what was bought when it is an ability, a potion, a chest or a good of the stall (`BOUGHT_IN_FIELD`) |
 
 **Earned**
 
@@ -153,8 +169,8 @@ amounts.
 
 | Source | Currency | Type | Item |
 | --- | --- | --- | --- |
-| `Weapon` | Gems (the lobby), Gold (a run's ladder) | Shop | the weapon |
-| `WeaponLevel` | Gems, Shards (the last two levels) | Shop | the weapon |
+| `Weapon` | Gems (the lobby), Gold (a run's ladder and its levels past it) | Shop | the weapon; for Gold in field 3 (since 2027-01-01) |
+| `WeaponLevel` | Gems, Shards (the last two levels) | Shop | the weapon, in field 3 (since 2027-01-01; an item until then) |
 | `Class` | Gems | Shop | the class |
 | `Box` | Gems | Shop | (the box is field 3) | A cosmetic box: its price less what the pieces already owned paid back, one event a press |
 | `AbilityLevel` | Gems, Shards (the last two levels) | Shop | (the ability is field 3) |
@@ -163,7 +179,7 @@ amounts.
 | `MarketWeapon` | Shards | Shop | the weapon (the shard type is field 3) |
 | `Brew` | Shards | Shop | (the potion is field 3) |
 | `Health` | Gold | Shop | |
-| `Chest` | Gold | Shop | the chest |
+| `Chest` | Gold | Shop | (the chest is field 3; it was the item before 2026-12-31) |
 | `Ability` | Gold | ContextualPurchase | (the ability is field 3) |
 | `Reroll` | Gold | ContextualPurchase | |
 | `Stall` | Gold | Shop | (the good on the trader robot's stall, a relic, an upgrade card or an ability, is field 3) |
@@ -271,12 +287,12 @@ under "Other".
 
 | Limit | Roblox | Ours |
 | --- | --- | --- |
-| Events a minute | 120 + 20 a player | about 8 a player on average, 107 in the busiest minute of four players' run to wave 40 (200 allowed) |
+| Events a minute | 120 + 20 a player | about 9 a player on average (one of them the minute played), 117 in the busiest minute of four players' run to wave 40 (200 allowed) |
 | Custom event names | 100 | 17 |
-| Funnels, steps in one | 10, 100 | 2, 16 |
+| Funnels, steps in one | 10, 100 | 3, 70 |
 | Currencies | 10 | 3 |
 | Transaction types | 20 | 8 |
-| Items (`itemSku`) | 100 | 83 at the very most: a kind of thing with many names (abilities, potions, the stall's goods) rides field 3, so a new weapon or class is what fills it |
+| Items (`itemSku`) | 100 | 91 at the very most (2027-01-01: the weapons' levels and what a run's Gold buys ride field 3 too, so the ten weapons achievements give, never bought with Gems, are never told; the Dragon neither. Until then each run weapon level was an item of its own, "<weapon> level", which the check did not count), since the chests ride field 3 too (until then they were items). A kind of thing with many names (abilities, potions, the stall's goods, chests) rides field 3 (`BOUGHT_IN_FIELD`), so a new weapon or class that is sold is what fills it: **nine names are left** |
 | Field combinations | 8,000 | a few hundred |
 
 `lune run tools/lune/analytics.luau "$PWD" [events]` plays a four-player run to wave 40, a late joiner, a quit, a first

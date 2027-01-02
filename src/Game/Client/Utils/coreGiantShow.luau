@@ -2,6 +2,10 @@
 -- pool is coreGiantPool's, the floor under his hands coreGiantFloor's, all that flies, runs and lights coreGiantFx's, his lit and dark parts
 -- his owner's (OnLook). BossController's child for him begins a move as the server says it, and steps this once a frame after his bones are
 -- posed; a move begun over another lets go of what the last still owed.
+local Workspace = game:GetService("Workspace")
+local giantLens = require(script.Parent.giantLens)
+local giantSceneFx = require(script.Parent.giantSceneFx)
+local giantScenes = require(game:GetService("ReplicatedStorage").Shared.Utils.giantScenes)
 local coreGiantBand = require(script.Parent.coreGiantBand)
 local coreGiantCrack = require(script.Parent.coreGiantCrack)
 local coreGiantFloor = require(script.Parent.coreGiantFloor)
@@ -11,6 +15,7 @@ local coreGiantMarks = require(script.Parent.coreGiantMarks)
 local coreGiantPool = require(script.Parent.coreGiantPool)
 local coreGiantSpear = require(script.Parent.coreGiantSpear)
 local coreGiantSpots = require(script.Parent.coreGiantSpots)
+local lavaTouch = require(script.Parent.lavaTouch)
 local creatureFx = require(script.Parent.creatureFx)
 local coreLava = require(script.Parent.coreLava)
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
@@ -31,12 +36,68 @@ local Tune = table.freeze({
 	PALM_HALF = 7,
 	-- Knocks from under before he comes: seconds before his hand is out, how hard, how far its crust is held up after.
 	KNOCKS = table.freeze({
-		table.freeze({ 1.17, 0.35, 0.08 }),
+		table.freeze({ 1, 0.35, 0.08 }),
 		table.freeze({ 0.8, 0.5, 0.2 }),
 		table.freeze({ 0.48, 0.7, 0.36 }),
 		table.freeze({ 0.28, 0.85, 0.5 }),
 	}),
 	BREATH = 0.14,
+	-- Where his light breaks out of him at each burst: degrees round his Heart as he is seen from ahead (0 his left, 90 up), how thick, how much of its length.
+	-- All round and uneven, no two alike, as the Red Queen's and the T-Rex's; those that go up start behind him (coreGiantFx).
+	RAYS = table.freeze({
+		{ At = 1.00, Turn = 122, Thick = 2, Long = 1.5 },
+		{ At = 1.42, Turn = 34, Thick = 1.3, Long = 1 },
+		{ At = 1.70, Turn = 197, Thick = 1.6, Long = 1 },
+		{ At = 2.02, Turn = 330, Thick = 1.1, Long = 0.6 },
+		{ At = 2.30, Turn = 84, Thick = 2.6, Long = 1.4 },
+		{ At = 2.56, Turn = 232, Thick = 0.9, Long = 0.75 },
+		{ At = 2.80, Turn = 28, Thick = 1.5, Long = 1 },
+		{ At = 3.06, Turn = 146, Thick = 2, Long = 1.4 },
+		{ At = 3.18, Turn = 276, Thick = 1.2, Long = 0.5 },
+	}),
+	-- And as he bursts: every way there is.
+	RAYS_LAST = table.freeze({
+		{ Turn = 5, Thick = 3.4, Long = 0.8 },
+		{ Turn = 24, Thick = 1.6, Long = 1 },
+		{ Turn = 47, Thick = 4.8, Long = 1 },
+		{ Turn = 66, Thick = 2.2, Long = 1 },
+		{ Turn = 84, Thick = 5.4, Long = 1 },
+		{ Turn = 101, Thick = 2.6, Long = 1 },
+		{ Turn = 119, Thick = 4.4, Long = 1 },
+		{ Turn = 141, Thick = 1.8, Long = 0.9 },
+		{ Turn = 157, Thick = 3.6, Long = 1 },
+		{ Turn = 183, Thick = 2, Long = 0.6 },
+		{ Turn = 208, Thick = 4.6, Long = 1 },
+		{ Turn = 238, Thick = 2.4, Long = 0.8 },
+		{ Turn = 263, Thick = 3.8, Long = 0.6 },
+		{ Turn = 291, Thick = 1.7, Long = 0.8 },
+		{ Turn = 318, Thick = 4.2, Long = 1 },
+		{ Turn = 343, Thick = 2, Long = 0.7 },
+	}),
+	-- An eye's star: its size, its seconds, and how far it is turned along the eye.
+	GLEAM = 2.9,
+	GLEAM_SECONDS = 0.45,
+	GLEAM_SLANT = 72,
+	-- An eye of his dies down over so long, and lights through its lid in so long.
+	EYE_DIES = 1,
+	EYE_LIGHTS = 0.2,
+	-- The light of his last swell.
+	SWELL = Color3.fromRGB(186, 104, 255),
+	-- A knock of a scene's view his pool answers: none softer than this, its lava thrown no oftener than this; and where the floor jumps at a hard one.
+	LENS_CLEAR = 11,
+	KNOCK_LEAST = 0.15,
+	KNOCK_CLEAR = 27,
+	-- And no higher a wave for a harder one.
+	KNOCK_WAVE = 2.5,
+	-- As he pushes himself up it gives again under his hands, seconds after the first.
+	LEANS = table.freeze({ 0.42, 0.85 }),
+	-- What gathers as his arms go up: a stone and a crystal, so many times, a tenth apart.
+	GATHERS = 8,
+	KNOCK_EVERY = 0.22,
+	KNOCK_FLOOR = table.freeze({ Vector3.new(-13, 0, 15), Vector3.new(14, 0, 14), Vector3.new(1, 0, 21) }),
+	-- He is on his way: so many steps of his light under the crust, to where his hand comes out (his own frame).
+	COMES = 8,
+	COMES_TO = Vector3.new(4, 0, 11),
 	-- His Heart: beats a minute whole and at his last, and how long one beat's light takes to go.
 	BEAT_SLOW = 46,
 	BEAT_FAST = 112,
@@ -44,9 +105,8 @@ local Tune = table.freeze({
 	-- Laid bare it races.
 	BEAT_BARE = 150,
 	UP_BARE = 0.6,
-	-- His pool dark over him in so many seconds, and his Heart's last beat under it this long after he is gone.
+	-- His pool dark over him in so many seconds.
 	DARKENS = 1.2,
-	LAST_BEAT = 2.5,
 	-- His Slam's crack, in his own frame: from where the club lands to its end, and how fast it opens (the server's numbers: FIGHT.md).
 	CRACK_FROM = 31,
 	CRACK_TO = 62,
@@ -130,7 +190,6 @@ local function stonesOf(list: { { Bone: string, Root: Vector3, Tip: Vector3 } },
 	return spots
 end
 
--- A hand or the club down on the floor: the floor under it jumps, and what lies on it is thrown.
 -- What has yet to burst, in turn (Burst).
 local bursting: { () -> () } = {}
 
@@ -142,14 +201,16 @@ export type TGiant = {
 	Heart: { Bone: string, Offset: Vector3 },
 	-- The tips of his open hand's fingers, by bone.
 	Tips: { [string]: Vector3 },
+	-- Whose he is by name: what a scene of his has moves of its own for (TakeScene).
+	Kind: string?,
 }
 local giant: TGiant? = nil
 
 -- The tip of each finger of his open hand, in its bone's frame.
 local TIPS = table.freeze({
-	FingerAL = Vector3.new(1.3, -2.4, 4),
-	FingerBL = Vector3.new(0.6, -2.5, 4.6),
-	FingerCL = Vector3.new(-1.5, -2.3, 3.9),
+	FingerAL = Vector3.new(1.1, -2.4, 4.3),
+	FingerBL = Vector3.new(0.1, -2.5, 4.9),
+	FingerCL = Vector3.new(-0.8, -2.3, 4.4),
 })
 
 -- The rock broken round his fingertips, where his open hand has come down to stay.
@@ -171,15 +232,36 @@ local function gripped()
 	if color and out.Magnitude > 0.1 then coreGiantPool.Chip(lying, spots, out.Unit, color) end
 end
 
+-- The floor struck; in a scene not where its blocks would stand before the lens. False where it would not jump, and wants a
+-- crater instead.
+local function strike(floor: Vector3, half: number, size: number): boolean
+	if giantLens.IsOn() and (floor - Workspace.CurrentCamera.CFrame.Position).Magnitude < half + Tune.LENS_CLEAR then
+		return true
+	end
+	return coreGiantFloor.Jump(floor, half, size)
+end
+
+-- A hand or the club down on the floor: the floor under it jumps, and what lies on it is thrown.
 local function land(spot: { Bone: string, Offset: Vector3 }, size: number, half: number, isClub: boolean?)
 	local at = point(spot)
 	if not at then return end
 	local color, floor = coreGiantGround.At(at + UP * 2)
 	if not floor then return end
-	if not coreGiantFloor.Jump(floor, half, size) then creatureFx.Crater(floor, half, 1.2, 0.7 * size) end
+	if not strike(floor, half, size) then creatureFx.Crater(floor, half, 1.2, 0.7 * size) end
 	coreGiantFx.Palm(floor, color, size, isClub)
 	if not isClub then gripped() end
 	if pool then coreGiantPool.Wave(pool, 0.6 * size) end
+end
+
+-- His weight comes onto a hand of his: his arms carry him, or he would sink. The floor goes down under it, dust is pressed out and a
+-- little lava comes up between his fingers.
+local function lean(spot: { Bone: string, Offset: Vector3 }, seconds: number)
+	local at = point(spot)
+	if not at then return end
+	local color, floor = coreGiantGround.At(at + UP * 2)
+	if not floor then return end
+	coreGiantFloor.Press(floor, Tune.PALM_HALF, seconds)
+	coreGiantFx.Lean(floor, color)
 end
 
 local function breakOut(spot: { Bone: string, Offset: Vector3 })
@@ -209,6 +291,31 @@ local function heartOf(): Vector3?
 	return point(if giant then giant.Heart else coreGiantSpots.Heart)
 end
 
+-- How far the star in an eye of his is turned, in degrees: upright, or its long arm along the eye.
+local function slant(isLeft: boolean): number
+	if giantScenes.LIGHT.Star ~= "Along" then return 0 end
+	return if isLeft then -Tune.GLEAM_SLANT else Tune.GLEAM_SLANT
+end
+
+-- The middle of what is seen of each eye under his brow, where it shines (Assets/effects/core/style/scenes/eyes_fit.py); his sparks come off its outer corner.
+local SHINES: { giantSceneFx.TSpot } = {
+	{ Bone = "Head", Offset = Vector3.new(2.44, 2.15, 3.77) },
+	{ Bone = "Head", Offset = Vector3.new(-2.55, 2.13, 4.07) },
+}
+
+-- An eye of his catches: in a star, or the T-Rex's way, a line of light across the picture and a small one in it.
+local function catches(eye: any, isLeft: boolean)
+	local isLine = giantScenes.LIGHT.Star == "Line" and giantLens.IsOn()
+	local place = point(eye)
+	if not isLine then
+		coreGiantFx.Gleam(eye, Tune.GLEAM, Tune.GLEAM_SECONDS, slant(isLeft))
+	elseif place then
+		giantSceneFx.Catch(eye, Tune.GLEAM * 0.6, Tune.GLEAM_SECONDS, false)
+		giantSceneFx.Line(eye)
+		coreGiantFx.Flash(place, 0.3, 26, Tune.GLEAM_SECONDS, true)
+	end
+end
+
 function MOVES.Rise(marks, at)
 	local lying = pool
 	local base = if host then host.Ground().Position else Vector3.zero
@@ -218,6 +325,14 @@ function MOVES.Rise(marks, at)
 	end
 	lightHeart(false)
 	if not lying then return end
+	-- The first of it: a light goes under the crust from his pool's middle to where his hand comes out, and stones hop on it.
+	local ground = if host then host.Ground() else CFrame.new(base)
+	for index = 1, Tune.COMES do
+		at(0.1 + index * 0.11, function()
+			local spot = ground * (Tune.COMES_TO * (index / Tune.COMES))
+			coreGiantFx.Comes(Vector3.new(spot.X, lying.At.Y, spot.Z), index % 3 == 2)
+		end)
+	end
 	for _, knock in Tune.KNOCKS do
 		at(marks.HandIn - knock[1], function()
 			coreGiantPool.Knock(lying, knock[2], knock[3])
@@ -273,7 +388,27 @@ function MOVES.Rise(marks, at)
 		if host then host.OnLook("Eyes", true) end
 		local left, right = point(coreGiantSpots.Eyes[1]), point(coreGiantSpots.Eyes[2])
 		local head = if host then host.Bone("Head") else nil
-		if left and right and head then coreGiantFx.Eyes({ left, right }, head:VectorToWorldSpace(Vector3.zAxis)) end
+		coreGiantFx.Lid(false, true, 0)
+		coreGiantFx.Lid(true, true, 0)
+		coreGiantFx.Lid(true, false, Tune.EYE_LIGHTS)
+		if left and right and head then
+			catches(SHINES[1], true)
+			coreGiantFx.EyesBurn(coreGiantSpots.Eyes)
+		end
+	end)
+	at(marks.EyeR, function()
+		local right = point(coreGiantSpots.Eyes[2])
+		local head = if host then host.Bone("Head") else nil
+		coreGiantFx.Lid(false, false, Tune.EYE_LIGHTS)
+		if right and head then catches(SHINES[2], false) end
+	end)
+	at(marks.Find, function()
+		local left, right = point(coreGiantSpots.Eyes[1]), point(coreGiantSpots.Eyes[2])
+		local head = if host then host.Bone("Head") else nil
+		if left and right and head and giantScenes.LIGHT.Star ~= "Line" then
+			coreGiantFx.Gleam(SHINES[1], Tune.GLEAM * 0.7, 0.35, slant(true))
+			coreGiantFx.Gleam(SHINES[2], Tune.GLEAM * 0.7, 0.35, slant(false))
+		end
 	end)
 	at(marks.Heart, function()
 		lightHeart(true)
@@ -282,11 +417,53 @@ function MOVES.Rise(marks, at)
 		coreGiantPool.Wave(lying, 0.7)
 		coreGiantFx.Churn(1, Tune.WAIST)
 	end)
+	-- Both arms up, and all there is goes into his jaws while they rise: the floor's stones hop, his crystals catch one after another.
+	at(marks.LetGo, function()
+		if giantLens.IsOn() then coreGiantFx.BreatheIn(coreGiantSpots.Mouth, marks.Slam - marks.LetGo - 0.1) end
+		coreGiantPool.Knock(lying, 0.6, 0.9)
+	end)
+	for index = 1, Tune.GATHERS do
+		at(marks.LetGo + 0.1 * index, function()
+			local way = index * 2.4
+			local off = Vector3.new(math.cos(way), 0, math.sin(way)) * lying.Radius * 0.85
+			coreGiantFx.Comes(lying.At + off, true)
+			local tips = stonesOf(coreGiantSpots.Crown, 0.9)
+			local tip = tips[(index - 1) % math.max(#tips, 1) + 1]
+			if tip then coreGiantFx.Glint(tip) end
+		end)
+	end
+	-- His club lit over him, and both down on the edge at once: the floor breaks, and it lets his voice go.
+	at(marks.Top - 0.3, function()
+		for index, tip in stonesOf(coreGiantSpots.ClubStones, 0.9) do
+			if index % 3 == 1 then coreGiantFx.Glint(tip) end
+		end
+	end)
+	at(marks.Slam, function()
+		land(coreGiantSpots.Palm, 1.5, Tune.PALM_HALF * 1.2)
+		land(coreGiantSpots.ClubFloor, 1.5, Tune.PALM_HALF * 1.2, true)
+		coreGiantPool.Wave(lying, 1.4)
+		coreGiantFx.Churn(1.2, Tune.WAIST)
+		coreGiantFx.PoolLight(1)
+	end)
+	-- He pushes himself up on both hands, and at the end comes down onto them again, harder.
+	at(marks.Lean, function()
+		lean(coreGiantSpots.Palm, marks.Up2 - marks.Lean)
+		lean(coreGiantSpots.ClubFloor, marks.Up2 - marks.Lean)
+	end)
+	for _, when in Tune.LEANS do
+		at(marks.Lean + when, function()
+			for _, spot in { coreGiantSpots.Palm, coreGiantSpots.ClubFloor } do
+				local hand = point(spot)
+				local color, floor = coreGiantGround.At((hand or base) + UP * 2)
+				if hand and floor then coreGiantFx.Lean(floor, color) end
+			end
+		end)
+	end
 	at(marks.Blow, function()
-		land(coreGiantSpots.Palm, 0.75, Tune.PALM_HALF)
+		land(coreGiantSpots.Palm, 1.2, Tune.PALM_HALF)
 	end)
 	at(marks.Blow + 0.03, function()
-		land(coreGiantSpots.ClubFloor, 0.75, Tune.PALM_HALF, true)
+		land(coreGiantSpots.ClubFloor, 1.2, Tune.PALM_HALF, true)
 	end)
 	at(marks.RoarFrom, function()
 		coreGiantPool.Wave(lying, 1.4)
@@ -419,7 +596,7 @@ function MOVES.Spear(marks, at, order)
 			coreGiantFx.SpearLands(floor, way, color)
 			if order.Landed then order.Landed(floor) end
 			spearEndsAt = clock + Tune.SPEAR_STANDS
-		end)
+		end, stonesOf({ coreGiantSpots.Stone }, 0.95)[1])
 	end)
 	at(marks.Catch, function()
 		land(coreGiantSpots.Palm, 0.7, Tune.PALM_HALF)
@@ -451,6 +628,10 @@ end
 function MOVES.Up(marks, at, order)
 	local lying = pool
 	if not lying then return end
+	-- His burst out of it is Break's from the first finger on: lavaTouch only lets it hang on him and drip.
+	at(0, function()
+		lavaTouch.Told(lying.At, lying.Radius, marks.HandIn + 1.1)
+	end)
 	at(marks.HandIn, function()
 		if host then host.OnLook("Eyes", true) end
 		lightHeart(true)
@@ -579,14 +760,50 @@ function MOVES.Death(marks, at)
 			local spot = point(place)
 			local ground = if host then host.Ground() else nil
 			if not spot or not ground then return end
-			coreGiantFx.Burst(spot, ground:VectorToWorldSpace(place.Out).Unit, 0.7 + 0.12 * index)
+			coreGiantFx.Burst(spot, ground:VectorToWorldSpace(place.Out).Unit, 0.7 + 0.12 * index, place.Out.Z > 0.9)
 			coreGiantFx.Pour("Body", 1.5, place.Bone)
 			if lying then coreGiantPool.Wave(lying, 0.5 + 0.15 * index) end
 		end)
 	end
+	-- His light breaks out of him one ray at a time, each sooner than the last, and all of them stay.
+	for _, ray in Tune.RAYS do
+		at(ray.At, function()
+			local ground = if host then host.Ground() else nil
+			if ground then coreGiantFx.Ray(coreGiantSpots.Heart, ground, ray) end
+		end)
+	end
+	-- All of it back into him; and for a breath there is nothing.
+	at(marks.Draw, function()
+		beatEvery = 0.16
+		coreGiantFx.BreatheIn(coreGiantSpots.Mouth, marks.Breath - marks.Draw - 0.35)
+		coreGiantFx.PoolLight(0.3)
+		coreGiantFx.Churn(0.5, Tune.WAIST)
+	end)
+	at(marks.Draw + 0.25, function()
+		coreGiantFx.RaysBack(0.35)
+	end)
+	-- His own veins last: his arms', then his body's, and there is only the Heart.
+	at(marks.Breath - 0.42, function()
+		if host then host.OnLook("Arms", false) end
+	end)
+	at(marks.Breath - 0.16, function()
+		if host then host.OnLook("Body", false) end
+	end)
+	at(marks.Breath, function()
+		beatEvery = nil
+		lightHeart(false)
+		coreGiantFx.PoolLight(0)
+		coreGiantFx.Churn(0, Tune.WAIST)
+		if lying then coreGiantPool.Settle(lying, 0.1) end
+	end)
 	at(marks.Burst5, function()
 		local heart = point(coreGiantSpots.Heart)
 		if not heart then return end
+		lightHeart(true)
+		coreGiantFx.PoolLight(1)
+		local ground = if host then host.Ground() else nil
+		if ground then coreGiantFx.RaysBurst(coreGiantSpots.Heart, ground, Tune.RAYS_LAST) end
+		coreGiantFx.Opens(heart)
 		coreGiantFx.HeartBursts(heart, stonesOf(coreGiantSpots.Crown, 0.6))
 		coreGiantFx.Leak(coreGiantSpots.Pour, marks.Last - marks.Burst5)
 		if lying then
@@ -598,24 +815,41 @@ function MOVES.Death(marks, at)
 	for _, name in { "CrownR", "CrownL" } do
 		at(marks[name], function()
 			local crown = point({ Bone = name, Offset = Vector3.zero })
-			if crown and lying then coreGiantFx.CrownFalls(Vector3.new(crown.X, lying.At.Y, crown.Z)) end
+			if crown then coreGiantFx.Shatter(crown, UP, 1.2) end
 		end)
 	end
 	at(marks.Fall, function()
 		land(coreGiantSpots.Palm, 1, Tune.PALM_HALF)
+		land(coreGiantSpots.ClubFloor, 1, Tune.PALM_HALF, true)
+		-- His chest and his chin over the edge, with all his weight.
+		local head = point({ Bone = "Head", Offset = Vector3.new(0, -3, 3) })
+		if head and lying then coreGiantFx.Topples(Vector3.new(head.X, lying.At.Y, head.Z), aheadOf()) end
 		coreGiantFx.PoolLight(0.7)
 		if lying then coreGiantPool.Wave(lying, 1.2) end
 	end)
 	at(marks.Reach, function()
 		land(coreGiantSpots.Palm, 0.35, 5)
 	end)
+	-- Nothing of the lava's flies up before his face as he looks at us.
+	at(marks.Look - 0.7, function()
+		coreGiantFx.Churn(0, Tune.WAIST)
+	end)
+	at(marks.EyeR, function()
+		coreGiantFx.Lid(false, true, Tune.EYE_DIES)
+	end)
 	at(marks.Last, function()
-		-- No burst: it only goes out.
+		-- No burst: it only dies down, the other one not all the way out yet.
+		coreGiantFx.Lid(true, true, Tune.EYE_DIES)
 		beatEvery = nil
 		lightHeart(false)
-		if host then host.OnLook("Eyes", false) end
 		coreGiantFx.PoolLight(0.35)
-		coreGiantFx.Churn(0.4, Tune.WAIST)
+		coreGiantFx.Churn(0, Tune.WAIST)
+	end)
+	at(marks.Last + Tune.EYE_DIES, function()
+		-- The dark eyes themselves only once there is nothing to see go.
+		if host then host.OnLook("Eyes", false) end
+		coreGiantFx.Lid(false, false, 0)
+		coreGiantFx.Lid(true, false, 0)
 	end)
 	at(marks.Sink + 0.9, function()
 		if lying then coreGiantPool.Wave(lying, 0.6) end
@@ -625,18 +859,42 @@ function MOVES.Death(marks, at)
 		if hand then coreGiantFx.Shed({ hand }, 1) end
 	end)
 	-- His hand has let go: the pool goes dark from its rim in, over him.
-	at(marks.Gone - 0.15, function()
-		coreGiantShow.Bury()
+	at(marks.Gone - 0.1, function()
+		coreGiantShow.Bury(0.85)
 	end)
-	-- Quiet, and once more, from far under it: one beat, and it is out.
-	at(marks.Gone + Tune.LAST_BEAT, function()
-		if not lying then return end
-		coreGiantPool.Beat(lying)
-		coreGiantFx.LastBeat(lying.At)
-	end)
-	at(marks.Gone + Tune.LAST_BEAT + 0.16, function()
+	at(marks.Gone + 0.3, function()
 		coreGiantFx.PoolLight(0)
 	end)
+	-- Quiet, and once more, from far under it: one slow swell through the cracks, and it is out.
+	at(marks.Swell, function()
+		if lying then coreGiantPool.Swell(lying, marks.SwellEnds - marks.Swell, Tune.SWELL) end
+	end)
+end
+
+-- The view was knocked, in a scene: his pool with it, the lava jumping along its edge; and the floor round it at a hard one.
+local splashedAt = 0
+giantLens.OnKnock = function(size: number)
+	local lying = pool
+	if not lying or size < Tune.KNOCK_LEAST then return end
+	coreGiantPool.Wave(lying, 0.4 * math.min(size, Tune.KNOCK_WAVE))
+	if giantLens.Clear > 0 or (clock - splashedAt < Tune.KNOCK_EVERY and size < 1) then return end
+	splashedAt = clock
+	coreGiantFx.Splash(
+		lying.At,
+		lying.Radius * 0.92,
+		math.round(3 + 6 * math.min(size, 1.5)),
+		13 + 12 * math.min(size, 1.5)
+	)
+	local ground = if host then host.Ground() else nil
+	if size < 1 or not ground then return end
+	for _, spot in Tune.KNOCK_FLOOR do
+		local at = lying.At + ground:VectorToWorldSpace(spot)
+		local _, floor = coreGiantGround.At(at + UP * 2)
+		-- Not right before the lens: a block of it would cover him.
+		if floor and (floor - Workspace.CurrentCamera.CFrame.Position).Magnitude > Tune.KNOCK_CLEAR then
+			strike(floor, 5, math.min(0.55 * size, 1))
+		end
+	end
 end
 
 -- ============================== Public ==============================
@@ -666,13 +924,13 @@ function coreGiantShow.Host(): (THost?, coreGiantPool.TPool?)
 end
 
 -- He is dead in his pool: it goes dark over him, for good (till Clear).
-function coreGiantShow.Bury()
+function coreGiantShow.Bury(seconds: number?)
 	local lying = pool
 	if not lying then return end
 	coreGiantFx.Churn(0, Tune.WAIST)
 	coreGiantFx.PoolLight(0.12)
 	coreGiantFx.Quench(lying.At, lying.Radius)
-	coreGiantPool.Freeze(lying, Tune.DARKENS)
+	coreGiantPool.Freeze(lying, seconds or Tune.DARKENS)
 	-- Nothing of the lava's comes up through it any more.
 	coreLava.Quiet(lying.At.X, lying.At.Z, lying.Radius, true)
 	deadPool = lying
@@ -693,7 +951,7 @@ function coreGiantShow.Burst(circles: { { At: Vector3, Radius: number } }?)
 			table.insert(bursting, function()
 				if index == 1 then
 					coreGiantFx.Splash(circle.At, circle.Radius * 0.7, count + 2, 34)
-					creatureFx.Shake(circle.At, 0.5, 40)
+					if not giantLens.IsOn() then creatureFx.Shake(circle.At, 0.5, 40) end
 				end
 				coreGiantFx.Geyser(at)
 			end)
@@ -780,6 +1038,22 @@ function coreGiantShow.Circle(facing: Vector3, seconds: number, isLeft: boolean?
 	coreGiantPool.Circle(lying, facing, seconds, if isLeft then laps else -laps, coreGiantFx.Circling)
 end
 
+-- The moves of a giant that are scenes (his Rise, his Death), by whose they are: told by the scene's own module (giantMoltenScene, giantShatteredScene) in place of his fight's.
+export type TScened = { Moves: { [string]: (marks: TMarks, at: TAt, order: any) -> () }, Marks: { [string]: TMarks } }
+local scened: { [string]: TScened } = {}
+function coreGiantShow.TakeScene(kind: string, of: TScened)
+	scened[kind] = of
+end
+function coreGiantShow.SceneMove(kind: string?, move: string): (((marks: TMarks, at: TAt, order: any) -> ())?, TMarks?)
+	local of = if kind then scened[kind] else nil
+	if not of then return nil, nil end
+	return of.Moves[move], of.Marks[move]
+end
+-- His fight's own telling of `move`, for a scene to go on from.
+function coreGiantShow.OwnMove(move: string): ((marks: TMarks, at: TAt, order: any) -> ())?
+	return if giant then giant.Moves[move] else MOVES[move]
+end
+
 -- `move` begun now (a clip's name), `tempo` times as fast, with what the server says of it.
 function coreGiantShow.Play(move: string, tempo: number?, order: any?)
 	table.clear(owed)
@@ -788,8 +1062,12 @@ function coreGiantShow.Play(move: string, tempo: number?, order: any?)
 	coreGiantFx.LetGo()
 	isBare = false
 	beatEvery = nil
-	local begin = if giant then giant.Moves[move] else MOVES[move]
-	local marks = if giant then giant.Marks[move] else (coreGiantMarks :: { [string]: TMarks })[move]
+	local kind = if giant then giant.Kind else nil
+	local begin, marks = coreGiantShow.SceneMove(kind, move)
+	if not begin then
+		begin = if giant then giant.Moves[move] else MOVES[move]
+		marks = if giant then giant.Marks[move] else (coreGiantMarks :: { [string]: TMarks })[move]
+	end
 	if not begin or not marks then return end
 	local from, pace = clock, tempo or 1
 	begin(marks, function(seconds, run)

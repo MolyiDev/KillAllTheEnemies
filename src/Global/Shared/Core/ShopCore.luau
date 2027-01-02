@@ -2,16 +2,19 @@
 -- what it holds and costs, and what the passes add. A pass or a bundle is kept in the profile by its Name
 -- (TProfile.Entitlements), whether it was bought here, on the game's page, or given.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local BlackMarketCore = require(ReplicatedStorage.GlobalShared.Core.BlackMarketCore)
 local BoxesCore = require(ReplicatedStorage.GlobalShared.Core.BoxesCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EmotesCore = require(ReplicatedStorage.GlobalShared.Core.EmotesCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
+local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
 local ShardsCore = require(ReplicatedStorage.GlobalShared.Core.ShardsCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local EClassesIds = require(ReplicatedStorage.Types.Enums.Data.EClassesIds)
+local EPlaceIds = require(ReplicatedStorage.Types.Enums.EPlaceIds)
 local EGamePasses = require(ReplicatedStorage.Types.Enums.EGamePasses)
 local EProducts = require(ReplicatedStorage.Types.Enums.EProducts)
 local ESystems = require(ReplicatedStorage.Types.Enums.ESystems)
@@ -70,6 +73,10 @@ ShopCore.TRIALS = table.freeze({
 	Colors = true,
 } :: { [string]: boolean })
 
+-- Whether offers not made on Roblox yet (their ids 0) are on show: never to players, but to us in Studio and in the test
+-- copies, so one can be looked at before its pass exists (a purchase of it does nothing).
+ShopCore.SHOWS_UNMADE = RunService:IsStudio() or EPlaceIds.IsTest
+
 -- The offer sold for a few days a player (TProfile.StarterEndsAt), counted from the first lobby after their first match:
 -- before it they cannot tell what is in it, so it is on show with no deadline (the lobby's badge has its price). A deadline shown is a real one: past it the shop, its card, its gift and the
 -- lobby's badge (StarterPackController) are all gone.
@@ -103,6 +110,7 @@ local function gun(name: string, isEquipped: boolean?): TContent
 	assert(not data.IsDailyPrize, `ShopCore: {name} is the daily rewards' prize`)
 	assert(not data.IsPlus, `ShopCore: {name} is Roblox Plus members' own`)
 	assert(not data.IsFreeReward, `ShopCore: {name} is the free rewards' prize`)
+	assert(not data.Achievement, `ShopCore: {name} is an achievement's prize`)
 	return PrizesCore.Gun(name, nil, isEquipped)
 end
 
@@ -231,6 +239,28 @@ ShopCore.OFFERS = table.freeze({
 			gems(2000),
 		},
 	},
+	-- The Dragon's: its class is the level 250 prize as well, sold for nothing else (the user's, 2026-12-31). Its pass and the Slime's
+	-- are made, off sale until the publish that has them (PlanEquipment.md section 6).
+	{
+		Name = "DragonBundle",
+		Section = "Featured",
+		Title = "DRAGON",
+		Subtitle = "BUNDLE",
+		Description = "Grants the following:\n- Dragon class\n- Dragon Claw\n- Dragon's Hoard\n- Dragon Flight\n- Dragon Ride\n- Firestarter title\n- 2,000 Gems",
+		Robux = 999,
+		ProductId = 0,
+		GamePassId = EGamePasses.DragonBundle,
+		GiftProductId = EProducts.GiftDragonBundle,
+		Class = EClassesIds.Dragon,
+		Contents = {
+			class(EClassesIds.Dragon),
+			gun("Dragon Claw"),
+			piece("Dragon's Hoard"),
+			cosmetic("Dragon Flight"),
+			cosmetic("Dragon Ride"),
+			gems(2000),
+		},
+	},
 	{
 		Name = "LichBundle",
 		Section = "Featured",
@@ -259,7 +289,7 @@ ShopCore.OFFERS = table.freeze({
 		Section = "Featured",
 		Title = "GARGOYLE",
 		Subtitle = "BUNDLE",
-		Description = "Grants the following:\n- Gargoyle class\n- Boulder\n- Stone Wings\n- Wing Flight\n- Stoneheart title\n- 2,000 Gems",
+		Description = "Grants the following:\n- Gargoyle class\n- Boulder\n- Stone Wings\n- Gargoyle Flight\n- Stoneheart title\n- 2,000 Gems",
 		Robux = 799,
 		ProductId = 0,
 		GamePassId = EGamePasses.GargoyleBundle,
@@ -269,7 +299,7 @@ ShopCore.OFFERS = table.freeze({
 			class(EClassesIds.Gargoyle),
 			gun("Boulder"),
 			cosmetic("Stone Wings"),
-			cosmetic("Wing Flight"),
+			cosmetic("Gargoyle Flight"),
 			gems(2000),
 		},
 	},
@@ -313,6 +343,25 @@ ShopCore.OFFERS = table.freeze({
 			gems(2000),
 		},
 	},
+	-- The Slime's: the cheap one, so no movement in it (the user's, 2026-12-31), and the Gems every bundle gives. 199: what it
+	-- gives is worth 222 Robux of Gems, and at 249 it asked more than that with no ride of its own (Balance.md 18).
+	{
+		Name = "SlimeBundle",
+		Section = "Featured",
+		Title = "SLIME",
+		Subtitle = "BUNDLE",
+		Description = "Grants the following:\n- Slime class\n- Slime Blaster\n- Splatmaster title\n- 2,000 Gems",
+		Robux = 199,
+		ProductId = 0,
+		GamePassId = EGamePasses.SlimeBundle,
+		GiftProductId = EProducts.GiftSlimeBundle,
+		Class = EClassesIds.Slime,
+		Contents = {
+			class(EClassesIds.Slime),
+			gun("Slime Blaster"),
+			gems(2000),
+		},
+	},
 	-- The way in, once (the user's, 2026-12-09 and 21): a head start across the game and nothing a bundle sells, so no
 	-- bundle loses to it. The lobby's tutorial has given a tier 1 gun, so this one is a later tier's and the one every
 	-- player knows, its accessory is its own and worn from the next run's first wave (both put on as it is bought), the
@@ -340,14 +389,14 @@ ShopCore.OFFERS = table.freeze({
 		Name = "ArsenalBundle",
 		Section = "Bundles",
 		Title = "ARSENAL BUNDLE",
-		Description = "Grants the following:\n- Multi Pistol\n- Auto Shotgun\n- Grenade Launcher\n- Harpoon Gun\n- Quartermaster title",
+		Description = "Grants the following:\n- Twin Pistols\n- Auto Shotgun\n- Grenade Launcher\n- Harpoon Gun\n- Quartermaster title",
 		Robux = 599,
 		ProductId = 0,
 		GamePassId = EGamePasses.ArsenalBundle,
 		GiftProductId = EProducts.GiftArsenalBundle,
 		-- One of every tier, each a step past the Gems ladder's plain guns, the last an Epic (the Harpoon Gun, in the Laser
 		-- Cannon's place since 2026-12-06: PlanWeapons.md section 3).
-		Contents = { gun("Multi Pistol"), gun("Auto Shotgun"), gun("Grenade Launcher"), gun("Harpoon Gun") },
+		Contents = { gun("Twin Pistols"), gun("Auto Shotgun"), gun("Grenade Launcher"), gun("Harpoon Gun") },
 	},
 	gemPack("GemsSmall", SMALL_PACK_GEMS, SMALL_PACK_ROBUX),
 	gemPack("GemsMedium", 7000, 249),
@@ -492,6 +541,19 @@ local BOX_PASS = "BoxSkip"
 -- for the prices (ShopController), so it is empty on the server.
 ShopCore.OffSale = {} :: { [string]: boolean }
 
+-- Whether `offer` stays in the profile once got: a pass or a bundle. A class bundle with no pass yet is kept as well: the
+-- console gives it.
+function ShopCore.IsKept(offer: TOffer): boolean
+	return offer.GamePassId ~= 0 or offer.Class ~= nil
+end
+
+-- Whether `offer`, the only way to something, is not made on Roblox yet: no list shows that something to a player who
+-- lacks it.
+function ShopCore.IsHeldBack(offer: TOffer?): boolean
+	if not offer or ShopCore.SHOWS_UNMADE then return false end
+	return offer.GamePassId == 0 and offer.ProductId == 0
+end
+
 -- Whether `offer` may be sold now (SwitchesCore): not switched off itself, nor anything it gives, nor the system it is
 -- for. Asked before a prompt only: an offer paid for, here or on the game's page, is granted whatever this says.
 function ShopCore.IsOnSale(offer: TOffer): boolean
@@ -530,6 +592,18 @@ function ShopCore.BundleOf(gunName: string): TOffer?
 	end
 
 	return nil
+end
+
+-- The weapon wave 100's boss gives for every mission and difficulty (FINAL BOSS): nowhere while the waves past 20 are not.
+local function waitsForDeep(gunName: string): boolean
+	local weapon = LoadoutCore.ByName[gunName]
+	return weapon ~= nil and weapon.Achievement == "FinalBoss" and not MapsCore.HasDeep()
+end
+
+-- Whether gun `gunName` comes only with a bundle not made yet (IsHeldBack), or with what the game does not have yet: no
+-- list, loan, pad, range or draw gives it to a player who lacks it. The console's commands do not ask.
+function ShopCore.IsGunHeldBack(gunName: string): boolean
+	return ShopCore.IsHeldBack(ShopCore.BundleOf(gunName)) or waitsForDeep(gunName)
 end
 
 -- The offer that is the only way to a piece of equipment no boss drops (a bundle's accessory), or nil.
@@ -595,7 +669,7 @@ end
 
 -- Whether there is an end to how many of `offer` a profile takes (IsOwned): never for Gems.
 function ShopCore.IsLimited(offer: TOffer): boolean
-	return offer.GamePassId ~= 0 or offer.HasOwnGrant == true or offer.Section == "Snacks"
+	return ShopCore.IsKept(offer) or offer.HasOwnGrant == true or offer.Section == "Snacks"
 end
 
 -- How many of `kind` the offers `waiting` hold.
@@ -618,7 +692,7 @@ end
 function ShopCore.IsOwned(profile: TProfile.TProfile, offer: TOffer, waiting: { TOffer }?): boolean
 	if not ShopCore.IsLimited(offer) then return false end
 	local isWaiting = waiting ~= nil and table.find(waiting, offer) ~= nil
-	if offer.GamePassId ~= 0 then return isWaiting or ShopCore.HasPass(profile, offer.Name) end
+	if ShopCore.IsKept(offer) then return isWaiting or ShopCore.HasPass(profile, offer.Name) end
 
 	local content = offer.Contents[1]
 	if offer.Section == "Snacks" then

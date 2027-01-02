@@ -36,3 +36,27 @@ event Ended {
 	call: SingleAsync,
 	data: Player.Type
 }
+
+-- The same three for a bot of the party (Bots.Set), told by its number: it plays an emote or holds a hand out (bot, emote
+-- Id); it and a player are a pair (bot, player, whether the bot held its hand out, then as Paired has them); and its
+-- emote is over before its time (bot).
+event BotStarted {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, u8)
+}
+
+event BotPaired {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, Player.Type, boolean, u8, Vec.Type, f32, u8, u8[])
+}
+
+event BotEnded {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: u8
+}

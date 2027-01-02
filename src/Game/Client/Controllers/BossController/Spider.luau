@@ -859,9 +859,10 @@ function Spider.OnGlob(
 	end)
 end
 
--- A frame of it: its thread built ahead, and a tick for every blade its IK puts down.
+-- A frame of it: its thread built ahead, and a tick for every blade its IK puts down. The red Queen's is built by her own step, in
+-- her red: from here, through her entrance, her 900 threads were turned white and back.
 function Spider.Step(api: Types.TApi, boss: Types.TBoss)
-	spiderFx.Warm()
+	if not boss.Kit.Swings then spiderFx.Warm() end
 	local legs = EnemiesController.GetLegs(boss.InstanceId)
 	if not legs or legs.Landings == boss.LegLandings then return end
 	boss.LegLandings = legs.Landings

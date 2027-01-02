@@ -3,7 +3,6 @@
 -- price slab and the gift button beside it, a bundle's title as the head tags draw it, and a card's cheer when what it
 -- sells becomes the player's.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
 local vide = require(ReplicatedStorage.Packages.vide)
@@ -59,12 +58,11 @@ Parts.STAMP_SECONDS = 1.2
 -- The bench's switches, one an element still being picked (the user picks off the shop story, which writes them
 -- before it builds the screen); the game draws GAME_LOOKS. Art: what a card's face is painted with (Backdrop). Hero:
 -- what a class bundle's page shows (Show: its scene played live, without its effects; Film: its film where it has
--- one, else its Picture). Unmade: offers not created on Roblox yet are shown (the bench, and Studio, so one can be
--- looked at before its pass exists; a purchase of one there fails).
+-- one, else its Picture). Unmade: offers not created on Roblox yet are shown (the bench, Studio and the test copies).
 Parts.GAME_LOOKS = table.freeze({
 	Art = "Themes",
 	Hero = "Show",
-	Unmade = RunService:IsStudio(),
+	Unmade = ShopCore.SHOWS_UNMADE,
 	-- The Shark Launcher's card, the popup's and the receipt's (Parts.SHARK): on the bench until the user picks.
 	Shark = "Deep",
 })
@@ -162,7 +160,17 @@ end
 Parts.HERO = {} :: { string }
 function Parts.FillHero()
 	table.clear(Parts.HERO)
-	for _, key in { "LichBundle", "MinotaurBundle", "GargoyleBundle", "BogMonsterBundle", "WitchBundle" } do
+	for _, key in
+		{
+			"DragonBundle",
+			"LichBundle",
+			"MinotaurBundle",
+			"GargoyleBundle",
+			"BogMonsterBundle",
+			"WitchBundle",
+			"SlimeBundle",
+		}
+	do
 		if not Parts.IsShown(ShopCore.ByName[key]) then continue end
 		table.insert(Parts.HERO, key)
 	end
@@ -273,12 +281,16 @@ Parts.LOOKS = table.freeze({
 	-- Its card draws the launcher itself (Stage/Shark), its receipt the gun's model: the Picture is never drawn.
 	SharkLauncher = { Accent = Parts.SEA, Picture = EIcons.Star, Art = "Rays" },
 	MinotaurBundle = { Accent = Palette.Pink, Picture = EIcons.ClassMinotaur, Art = "Spotlight" },
+	-- Its fire's orange.
+	DragonBundle = { Accent = Color3.fromRGB(255, 112, 40), Picture = EIcons.ClassDragon, Art = "Spotlight" },
 	LichBundle = { Accent = Palette.Green, Picture = EIcons.ClassLich, Art = "Spotlight" },
 	GargoyleBundle = { Accent = Palette.Gold, Picture = EIcons.ClassGargoyle, Art = "Spotlight" },
 	-- The bullfrog's plum.
 	BogMonsterBundle = { Accent = Palette.Violet, Picture = EIcons.ClassMandrake, Art = "Spotlight" },
 	-- The Healing Potion's rose.
 	WitchBundle = { Accent = Palette.Pink, Picture = EIcons.ClassWitch, Art = "Spotlight" },
+	-- Its slime's blue.
+	SlimeBundle = { Accent = Color3.fromRGB(64, 176, 255), Picture = EIcons.ClassSlime, Art = "Spotlight" },
 	StarterPack = { Accent = Palette.Green, Picture = EIcons.StarterCrate, Art = "Rays" },
 	ArsenalBundle = { Accent = Palette.Violet, Picture = EIcons.ArsenalCase, Art = "Dots" },
 	GemsSmall = { Accent = Palette.Steel, Picture = EIcons.GemTrio, Art = "Dots" },

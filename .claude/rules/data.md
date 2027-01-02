@@ -53,9 +53,9 @@ takes is counted as having left; what a player did worth a line in their save is
 
 ### Networking
 
-Two Blink networks, each with its own **256-event id space** (ids are one byte; the 257th generates without an error
+Three Blink networks, each with its own **256-event id space** (ids are one byte; the 257th generates without an error
 and breaks at runtime): `blink/.blink` for hot gameplay (both places), `blink/Meta.blink` for cold domains (`Configs`,
-`Profile`, `Lobby`, `Console`), required as `GlobalClient.NetworkMeta` / `GlobalServer.NetworkMeta`. Domain files live
+`Profile`, `Lobby`, `Console`), `blink/Classes.blink` for the abilities of every class after the Gargoyle (an ability a file; the main network has been full since 2026-12-30), required as `GlobalClient.NetworkMeta` / `GlobalServer.NetworkMeta` and `NetworkClasses`. Domain files live
 in `blink/Client` and `blink/Server`, each imported by one network, never both. Single-value payloads are written bare
 (`data: boolean`): `(boolean)` does not parse. Blink comments are `--`, not `//`. Never use plain RemoteEvents for game
 traffic. `blink/postprocess.py` gives each player 120 events a second on each remote (240 at once) and drops the rest:
@@ -104,4 +104,6 @@ The weapons screen shows no type word, only what the bullets do (UI.md, "the wea
 is also the save key (`TProfile.Loadout`) and what `ShopCore`, `DailyRewardsCore`, `backGunFits` and `weapon hold
 <name>` look a gun up by: a rename changes them all, and a migration once the game is live. The EWeaponsIds keys, file
 names and `ModelName` keep the pack's names. A gun only the daily rewards give says `IsDailyPrize`, one only a bundle
-gives says `Bundle`: neither is sold for Gems or featured (Balance.md sections 2 and 10).
+gives says `Bundle`: neither is sold for Gems or featured (Balance.md sections 2 and 10). One an achievement gives names it
+(`Achievement`): without `IsBlackMarket` that is the only way to it, and **a better weapon of a tier is never won before a worse one** (each goal
+holds the one before it: Balance.md section 17, `achievements.luau`).

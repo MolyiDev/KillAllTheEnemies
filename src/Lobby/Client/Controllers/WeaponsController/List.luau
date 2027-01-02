@@ -186,7 +186,7 @@ local function card(
 	-- A gun not owned wears its price, or the lock if Gems do not buy it: three cards a row leave no room for both. The
 	-- price is pinned by its left middle in the top left corner, the lock by its middle in the top right. A daily
 	-- reward's prize wears the day that gives it where the price would be, a gun Roblox Plus members get free PLUS, the
-	-- free rewards' prize FREE.
+	-- free rewards' prize FREE, an achievement's WIN.
 	local way = Parts.WayOf(gun)
 	local giftDay = if way == "Daily" then DailyRewardsCore.DayOf(gun.Name) else nil
 	local isPriced = gun.Price > 0 and way ~= "Bundle"
@@ -317,6 +317,9 @@ local function card(
 						Position = UDim2.fromOffset(0, 0),
 					})
 					elseif way == "Market" then ItemCard.Chip("WEB", Palette.Violet, false, EIcons.WebOfFortune, {
+						Position = UDim2.fromOffset(0, 0),
+					})
+					elseif way == "Achievement" then ItemCard.Chip("WIN", Palette.Steel, false, EIcons.Trophy, {
 						Position = UDim2.fromOffset(0, 0),
 					})
 					elseif isPriced then ItemCard.Chip(

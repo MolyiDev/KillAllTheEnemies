@@ -946,7 +946,7 @@ local function holdSeat(rest: TRestPod?)
 	local isSeated = rest ~= nil
 	if isSeatHeld == isSeated then return end
 	isSeatHeld = isSeated
-	WeaponController.IsMounted = isSeated
+	WeaponController.SetMounted("Pod", isSeated)
 	if not rest then
 		CameraController.Seat(nil)
 		return

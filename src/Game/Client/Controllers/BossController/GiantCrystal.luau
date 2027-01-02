@@ -8,7 +8,9 @@ local coreGiantShow = require(script.Parent.Parent.Parent.Utils.coreGiantShow)
 local coreGiantSpear = require(script.Parent.Parent.Parent.Utils.coreGiantSpear)
 local giantSounds = require(script.Parent.Parent.Parent.Utils.giantSounds)
 local GiantCore = require(ReplicatedStorage.Shared.Core.GiantCore)
+local setAimPieces = require(ReplicatedStorage.Shared.Utils.setAimPieces)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
+local EnemyWorldRef = require(ReplicatedStorage.GlobalShared.ECS.References.EnemyWorldRef)
 local EBossMoves = require(ReplicatedStorage.Types.Enums.EBossMoves)
 local GiantTypes = require(script.Parent.GiantTypes)
 local Types = require(script.Parent.Types)
@@ -38,7 +40,7 @@ local GiantCrystal = {
 	Name = "Crystal",
 	Rise = CRYSTAL.Rise.Length,
 	Death = CRYSTAL.Death.Length,
-	Looks = table.freeze({ Body = { "Bone" }, Heart = { "Heart" }, Eyes = { "Eyes" } }),
+	Looks = table.freeze({ Body = { "Bone" }, Arms = { "Bone" }, Heart = { "Heart" }, Eyes = { "Eyes" } }),
 	Glass = table.freeze({}),
 	Loop = "Drink",
 	Play = coreGiantShow.Play,
@@ -65,6 +67,12 @@ function GiantCrystal.Where(giant: TGiant, name: string): (Vector3 | false)?
 	return coreGiantSpear.Flying() or if stone then stone.TransformedWorldCFrame.Position else false
 end
 
+-- What the guns here hit of him, as the server has it (Kinds/Crystal): low while he drinks.
+local function setPieces(boss: TBoss, isDrinking: boolean)
+	local entity = EnemyWorldRef:Search(boss.InstanceId)
+	if entity then setAimPieces(entity, if isDrinking then CRYSTAL.Drink.Pieces else nil) end
+end
+
 function GiantCrystal.Attack(
 	api: TApi,
 	boss: TBoss,
@@ -77,6 +85,7 @@ function GiantCrystal.Attack(
 	order: any
 )
 	local id = boss.InstanceId
+	setPieces(boss, clip == "Drink")
 	if string.sub(clip, 1, 4) == "Slam" then
 		local along = to - from
 		local off = math.atan2(along.X, along.Z) - yaw
@@ -112,7 +121,9 @@ function GiantCrystal.Move(
 	value: number,
 	tempo: number
 )
-	if move == EBossMoves.GiantUnder then
+	if move == EBossMoves.BreakOff then
+		setPieces(boss, false)
+	elseif move == EBossMoves.GiantUnder then
 		boss.IsBuried = true
 		-- Who came late never saw him go.
 		if #boss.Timeline == 0 then
@@ -140,6 +151,8 @@ function GiantCrystal.Move(
 		local edge = giant.Root
 		-- `tempo`: how far out it is by now.
 		local isRising = value > 0
+		-- Who came late never saw him begin: he drinks still.
+		if isRising then setPieces(boss, true) end
 		local farthest = if attack > 0 then attack else CRYSTAL.Drink.To
 		coreGiantCrack.Flood(
 			edge,

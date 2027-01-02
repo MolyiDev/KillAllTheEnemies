@@ -179,6 +179,10 @@ local Tune = table.freeze({
 	-- A body going back under with no Burrow clip (Tomb.Burrow) is wholly under by this share of its BurrowSeconds,
 	-- before the server brings it up elsewhere.
 	BURROW_UNDER_SHARE = 0.8,
+	-- A crowd leaving a scene's picture (HideCrowd): each is under in this share of its time, the first of them where it is told from, those LEAVES_REACH
+	-- studs off and more the last.
+	LEAVES_IN = 0.55,
+	LEAVES_REACH = 110,
 	-- A look's rig key is its type's id plus its index times this (ids go on the wire as a u16: rigKeyOf).
 	LOOK_KEY_STEP = 65536,
 	-- A body's idle and walk play this share faster or slower than their speed, its own (Loops.Of), so a crowd that
@@ -429,8 +433,13 @@ local Tomb = {
 	Gaits = {} :: { [number]: { Idle: Animation?, Walk: Animation?, WalkSpeed: number } },
 	-- Living bodies whose place a scene has taken (TakeBody): out of sight, and gone with nothing drawn once killed.
 	Taken = {} :: { [number]: true },
+	-- Living bodies nobody draws for now (Bodies.Stow): "Leaving" until its next drawing puts it by, then "Away"; "Ready"
+	-- unseen still, with its clips running.
+	Stowed = {} :: { [number]: "Leaving" | "Away" | "Ready" },
 	-- Every body is out of the picture (HideCrowd).
 	IsCrowdHidden = false,
+	-- On its way out of it (HideCrowd with seconds), by the real clock: the match is held under a scene. Nil when not.
+	Leaving = nil :: { From: number, Seconds: number, At: Vector3 }?,
 	-- Each rig's bones by name (mummyMoves' BoneOf), weak so a destroyed rig's go with it.
 	Bones = setmetatable({}, { __mode = "k" }) :: { [Model]: { [string]: Bone } },
 }
@@ -464,7 +473,7 @@ local alwaysMarked: { [number]: boolean } = {}
 local tints: { [number]: { Color: Color3, Transparency: number } } = {}
 -- Bodies drawn where their driver says (Drive): a function of the enemy clock giving the ground CFrame, nil once it
 -- lets go.
-local drivers: { [number]: (enemyClock: number) -> CFrame? } = {}
+local drivers: { [number]: (enemyClock: number) -> (CFrame?, CFrame?) } = {}
 -- Bodies that make no idle groan (Hush): a boss in a scene of its own, which has its own voice.
 local hushed: { [number]: true } = {}
 local nextIdleGroan = 0
@@ -646,8 +655,9 @@ local apexShiftPerRadius = 1
 -- Each type's EnemiesCore.ViewSphere, read per body per frame.
 local viewSpheresById: { [number]: vector } = {}
 
--- The rendered ground CFrame of an enemy, or nil while it is parked or has no rig. For effects that sit on a body.
+-- The rendered ground CFrame of an enemy, or nil while it is parked, stowed or has no rig. For effects that sit on a body.
 function EnemiesController.GetCFrame(instanceId: number): CFrame?
+	if Tomb.Stowed[instanceId] then return nil end
 	local entity = EnemyWorldRef:Search(instanceId)
 	local cframe = if entity then EnemyWorld:get(entity, Components.CFrame) else nil
 	if not cframe or cframe.Position.X == FAR_AWAY_X then return nil end
@@ -770,8 +780,15 @@ end
 
 -- Every body of the match out of the picture while `isOn` (a story scene's: no film has the crowd in it), and back
 -- where it stands after. Their rigs stay theirs: a crowd's given up and taken again would be a clone and a swap each.
-function EnemiesController.HideCrowd(isOn: boolean)
-	if Tomb.IsCrowdHidden == isOn then return end
+-- `seconds`: with no cut to hide it, they sink under the floor in that long, from `at` outward, and are out of the picture then.
+function EnemiesController.HideCrowd(isOn: boolean, seconds: number?, at: Vector3?)
+	local wasLeaving = Tomb.Leaving ~= nil
+	if isOn and seconds and at and not Tomb.IsCrowdHidden then
+		Tomb.Leaving = Tomb.Leaving or { From = os.clock(), Seconds = seconds, At = at }
+		return
+	end
+	Tomb.Leaving = nil
+	if Tomb.IsCrowdHidden == isOn and not wasLeaving then return end
 	Tomb.IsCrowdHidden = isOn
 	Tomb.HeldFx.SetCrowdHidden(isOn)
 	if isOn then
@@ -787,8 +804,9 @@ function EnemiesController.HideCrowd(isOn: boolean)
 end
 
 -- A scene takes living body `instanceId`'s place: out of sight from now on, and gone with no fall, corpse, flash or
--- burst once the server kills it. Answers the ground frame it stood on, nil with no such body drawn.
-function EnemiesController.TakeBody(instanceId: number): CFrame?
+-- burst once the server kills it. Answers the ground frame it stood on, nil with no such body drawn. `isOnBody`: the scene is
+-- on the body itself, which stays in the picture until the scene hides it or the kill comes.
+function EnemiesController.TakeBody(instanceId: number, isOnBody: boolean?): CFrame?
 	local entity = EnemyWorldRef:Search(instanceId)
 	local enemyData = if entity then EnemyWorld:get(entity, Components.Data) else nil
 	if not enemyData or Tomb.Taken[instanceId] then return nil end
@@ -796,15 +814,16 @@ function EnemiesController.TakeBody(instanceId: number): CFrame?
 	local stood = EnemiesController.GetCFrame(instanceId)
 		or (if at then CFrame.new(at) * CFrame.Angles(0, yaws[instanceId] or 0, 0) else nil)
 	Tomb.Taken[instanceId] = true
-	EnemiesController.Hide(instanceId, true)
+	if not isOnBody then EnemiesController.Hide(instanceId, true) end
 	EnemiesController.OnBodyTaken:Fire(instanceId, enemyData.Id)
 	return stood
 end
 
 -- Draws a body where `driver` says each frame instead of chasing its packets: given the enemy clock, it returns the
 -- ground CFrame, or nil to let go (the body then glides on from there). nil takes a driver off. For a boss's runs,
--- turns and dive (BossController), which the server moves faster than its packets can show.
-function EnemiesController.Drive(instanceId: number, driver: ((enemyClock: number) -> CFrame?)?)
+-- turns and dive (BossController), which the server moves faster than its packets can show. A second CFrame is how it
+-- is drawn there (one tumbling through the air): shots and effects go by the first.
+function EnemiesController.Drive(instanceId: number, driver: ((enemyClock: number) -> (CFrame?, CFrame?))?)
 	-- Let go, it keeps facing the way it was driven until a packet turns it: a held match (an intro) or a dive streams
 	-- none, so the yaw it has is stale or missing, and it would swing round to it.
 	if not driver and drivers[instanceId] then
@@ -1159,6 +1178,16 @@ function EnemiesController.StopMoves(instanceId: number)
 		if track.Priority.Value >= ATTACK_PRIORITY.Value then stop(track, Tune.CLIP_FADE) end
 	end
 end
+
+-- The blend rig `model` was given this frame (its Death begun, say) takes `seconds` instead: one far off its rest pose is not whipped
+-- into what begins at it.
+function EnemiesController.SoftenBlend(model: TData.TEnemyModel, seconds: number)
+	local blend = blends[model]
+	if blend and blend.IsPending then blend.Seconds = seconds end
+end
+
+-- The clip of its set boss `instanceId` dies by instead of its Death, from what it was in the middle of (BossController's GiantClips); nil: its Death.
+EnemiesController.DeathOf = nil :: ((instanceId: number) -> string?)?
 
 -- Body `instanceId` (a boss) stands and walks by clips `idle` and `walk` of its set from now on, the walk's made for
 -- `walkSpeed` studs a second; nil for its own again. What it plays now is blended over to them.
@@ -1868,6 +1897,7 @@ local function forgetId(instanceId: number)
 	EnemiesController.GiantParts[instanceId] = nil
 	Tomb.Gaits[instanceId] = nil
 	Tomb.Taken[instanceId] = nil
+	Tomb.Stowed[instanceId] = nil
 end
 
 -- The floor height under a point: the arena only (never an enemy, which all sit at the origin). Off the arena, or
@@ -2205,6 +2235,8 @@ local function removeEnemy(
 		local isCreature = enemyData.IsCreature == true
 		local fallOf = EnemiesController.Creatures.FallOf
 		local fall = if isCreature and killerId and fallOf then fallOf(instanceId, enemyData) else nil
+		local deathOf = EnemiesController.DeathOf
+		if enemyData.Boss and deathOf then fall = deathOf(instanceId) end
 		if fall then deathClip = clipsById[enemyData.Id].Named[fall] or deathClip end
 		-- Nobody's kill is a creature's own blast, but one that comes on set rounds has none: the T-Rex's guards crumble
 		-- with his shield, and a body that size never pops out of sight.
@@ -2682,7 +2714,11 @@ local function onKilled(
 	local chest, aim = hitPosition(instanceId)
 	local isTaken = Tomb.Taken[instanceId] == true
 	launches.KillDamage = damage
+	-- Whom it is that falls, for a fire that knows its dead by who they are (blasts.OfBody), its bricks burnt with it.
+	blasts.Dying = instanceId
+	EnemyImpacts.Charred = if chest then blasts.BrickOf(instanceId, chest) else nil
 	local at = removeEnemy(instanceId, killerId, isOverkill, killerPosition, isMelt)
+	blasts.Dying, EnemyImpacts.Charred = nil, nil
 	if at then
 		-- Straight through its dozen listeners (none waits): a thread for each was half of what a kill cost a phone.
 		EnemiesController.OnEnemyKilled:FireSync(
@@ -2794,6 +2830,20 @@ function Tomb.Rise(
 	blendOut(track, clips)
 end
 
+-- A stowed body's rig far away with its clips stopped, once: nothing of it is written again until it is let out. Its CFrame
+-- stays where its driver has it, which is where its hits are told.
+function Tomb.PutAway(entity: jecs.Entity<any>, instanceId: number, bone: Bone)
+	Tomb.Stowed[instanceId] = "Away"
+	stopAll(EnemyWorld:get(entity, Components.Model) :: TData.TEnemyModel)
+	isShown[instanceId] = nil
+	isAnimated[instanceId] = nil
+	isWalking[instanceId] = nil
+	bone.Transform = FAR_AWAY_CFRAME
+	local driver = drivers[instanceId]
+	local at = if driver then driver(TimeCore.EnemyClock) else nil
+	if at then EnemyWorld:set(entity, Components.CFrame, at) end
+end
+
 -- A body's rig, nil while it has none (bannerShow rides a bearer's).
 function Tomb.ModelOf(instanceId: number): Model?
 	local entity = EnemyWorldRef:Search(instanceId)
@@ -2852,6 +2902,20 @@ function Tomb.Burrow(instanceId: number)
 	local track = getTrack(model, clip, ATTACK_PRIORITY, false)
 	play(track, Tune.LOCOMOTION_FADE)
 	Tomb.Diving[instanceId] = track
+end
+
+-- How far under the floor a body of a leaving crowd is drawn (HideCrowd), `age` seconds into it: slow to start, as one that burrows.
+function Tomb.LeaveSink(
+	leaving: { From: number, Seconds: number, At: Vector3 },
+	age: number,
+	feet: Vector3,
+	height: number
+): number
+	local x, z = feet.X - leaving.At.X, feet.Z - leaving.At.Z
+	local far = math.min(math.sqrt(x * x + z * z) / Tune.LEAVES_REACH, 1)
+	local own = leaving.Seconds * Tune.LEAVES_IN
+	local down = math.clamp((age - far * (leaving.Seconds - own)) / own, 0, 1)
+	return height * Tune.RISE_DEPTH * down * down
 end
 
 -- How far under the floor a body climbing out of it is drawn, `height` its rig's: its whole height and more as it
@@ -2940,6 +3004,11 @@ local function update(dt: number)
 	local gameDt = TimeCore.GetDeltaTime(dt)
 	local timeScale = TimeCore.TimeScale
 	local gravity = TimeCore.GRAVITY * Tune.RAGDOLL_GRAVITY_SCALE
+	-- The match is held as a crowd leaves: they fall on by the real clock, and go under with the rest.
+	local leaving = Tomb.Leaving
+	if leaving then
+		gameDt, timeScale = dt, 1
+	end
 
 	for i = #clipCorpses, 1, -1 do
 		local corpse = clipCorpses[i]
@@ -2976,7 +3045,10 @@ local function update(dt: number)
 			track:AdjustSpeed(timeScale)
 		end
 		if gameDt <= 0 then continue end
-		if corpse.began and not corpse.isHeld and track.Length > 0 then
+		if leaving then
+			corpse.lingers = 0
+			corpse.sinkSpeed = math.max(corpse.sinkSpeed or Tune.SINK_SPEED, 2 * corpse.sinkDepth / leaving.Seconds)
+		elseif corpse.began and not corpse.isHeld and track.Length > 0 then
 			local at = math.min(TimeCore.GameClock - corpse.began, track.Length - Tune.DEATH_HOLD_MARGIN)
 			if math.abs(track.TimePosition - at) > Tune.DEATH_DRIFT then track.TimePosition = at end
 		end
@@ -3037,10 +3109,13 @@ local function update(dt: number)
 				corpse.sinkDelay = Tune.SINK_DELAY
 				corpse.sinkDepth = Ragdoll.TopY(body) - body.floorY + Tune.SINK_MARGIN * rig.scale
 			end
-		elseif corpse.sinkDelay > 0 then
+		elseif corpse.sinkDelay > 0 and not leaving then
 			corpse.sinkDelay -= gameDt
 		else
 			-- Limbs are posed relative to the torso, so sinking the whole body is Root's write alone.
+			if leaving then
+				corpse.sinkSpeed = math.max(corpse.sinkSpeed or Tune.SINK_SPEED, 2 * corpse.sinkDepth / leaving.Seconds)
+			end
 			corpse.sunk = math.min(corpse.sinkDepth, corpse.sunk + (corpse.sinkSpeed or Tune.SINK_SPEED) * gameDt)
 			local sunkFrame = CFrame.new(0, -corpse.sunk, 0) * corpse.restingFrame
 			corpse.root.Transform = rig.rootRestInverse * sunkFrame * rig.rootRest + shiftOf(corpse.root)
@@ -3057,17 +3132,27 @@ local function update(dt: number)
 	local enemyDt = TimeCore.GetEnemyDeltaTime(dt)
 	local hiddenIds = EnemiesController.Hidden
 	local isCrowdHidden = Tomb.IsCrowdHidden
+	local leaveAge = if leaving then os.clock() - leaving.From else 0
 	local gaits = Tomb.Gaits
 	local creatures = EnemiesController.Creatures
 	for entity, cf, bone, instanceId, enemyData in RiggedQuery do
 		local targetPos = positions[instanceId]
 		if not targetPos then continue end
+		local stowed = Tomb.Stowed[instanceId]
+		if stowed == "Away" then continue end
+		if stowed == "Leaving" then
+			Tomb.PutAway(entity, instanceId, bone)
+			continue
+		end
 		local cfPos = cf.Position
 		local isFar = cfPos.X == FAR_AWAY_X
 		local updatedAt = lastUpdate[instanceId]
 		-- A driven body is where its driver says, packets or none (a boss under the floor streams none).
 		local driver = drivers[instanceId]
-		local driven = if driver then driver(enemyClock) else nil
+		local driven: CFrame?, posed: CFrame? = nil, nil
+		if driver then
+			driven, posed = driver(enemyClock)
+		end
 		if driver and not driven then drivers[instanceId] = nil end
 		if driven then
 			targetPos = driven.Position
@@ -3082,11 +3167,16 @@ local function update(dt: number)
 		end
 		-- An entrance drives the boss himself: he is the one body its scene shows.
 		local hidden = if isCrowdHidden and not driven then true else hiddenIds[instanceId]
+		-- A boss's own (a giant's hands), brought in for the scene: out of it from its first frame, as ever.
+		if leaving and not driven and (enemyData.IsBoss or enemyData.Boss or Tomb.IsGiantPart(enemyData.Id)) then
+			hidden = true
+		end
 		if
 			isHeldStill
 			and (instanceId + renderFrame) % Tune.FAR_STRIDE ~= 0
 			and not flinchStartedAt[instanceId]
 			and hidden == nil
+			and not leaving
 		then
 			continue
 		end
@@ -3227,7 +3317,14 @@ local function update(dt: number)
 		-- rewrites its root.
 		local isHeldFar = not isAnimated[instanceId] and cameraDistSq > animationDistanceSq
 		local isRising = Tomb.RisingFrom[instanceId] ~= nil or Tomb.BurrowingFrom[instanceId] ~= nil
-		if isHeldFar and cf == target and not flinchStartedAt[instanceId] and not isRising and hidden == nil then
+		if
+			isHeldFar
+			and cf == target
+			and not flinchStartedAt[instanceId]
+			and not isRising
+			and hidden == nil
+			and not leaving
+		then
 			continue
 		end
 
@@ -3253,12 +3350,16 @@ local function update(dt: number)
 			drawn = flinched(instanceId, cf, now - flinchedAt, short * short)
 		end
 		if enemyData.Flight then drawn = mummyMoves.Tilt(instanceId, drawn, enemyDt) end
+		if posed then drawn = posed end
 		local lift = groundLifts[rigKeyOf(enemyData, instanceId)]
 		if isRising then
 			local sink = Tomb.Sink(instanceId, enemyData, lift.Y * 2, enemyClock)
 			if sink > 0 then
 				drawn -= Vector3.new(0, sink, 0)
 			end
+		end
+		if leaving and not driven then
+			drawn -= Vector3.new(0, Tomb.LeaveSink(leaving, leaveAge, cf.Position, lift.Y * 2), 0)
 		end
 		-- Hidden: written every frame, as a playing clip writes Root's too.
 		if hidden then
@@ -3267,8 +3368,11 @@ local function update(dt: number)
 		end
 		if hidden == false then hiddenIds[instanceId] = nil end
 		-- A creature leans about its feet, wherever its mesh's middle is over them.
-		bone.Transform = (if isCreature then lift * drawn else drawn * lift) + shiftOf(bone)
+		bone.Transform = (if isCreature and not posed then lift * drawn else drawn * lift) + shiftOf(bone)
 	end
+
+	-- All of them under: out of the picture as a cut has them, till the scene lets go.
+	if leaving and leaveAge >= leaving.Seconds then EnemiesController.HideCrowd(true) end
 
 	-- Nothing visible had a groan to give: held shut a beat, or every visible body would test for one every frame.
 	if wantsIdleGroan then nextIdleGroan = enemyClock + Tune.IDLE_GROAN_MIN end
@@ -3713,7 +3817,23 @@ EnemiesController.OnStart = function()
 	-- The bodies the abilities set and carry are these.
 	Bodies.GetCFrame = EnemiesController.GetCFrame
 	Bodies.SetStiff = EnemiesController.SetStiff
+	Bodies.SetTint = EnemiesController.SetTint
 	Bodies.Drive = EnemiesController.Drive
+	Bodies.Fly = EnemiesController.Drive
+	Bodies.IdsNear = EnemiesController.IdsNear
+	Bodies.HueOf = function(instanceId: number): Color3?
+		local entity = EnemyWorldRef:Search(instanceId)
+		local enemyData = if entity then EnemyWorld:get(entity, Components.Data) else nil
+		local pieces = if enemyData then enemyData.Pieces else nil
+		return if pieces then pieces.Hero else nil
+	end
+	Bodies.Swallow = function(instanceId: number, isSwallowed: boolean)
+		Tomb.Taken[instanceId] = if isSwallowed then true else nil
+	end
+	Bodies.Stow = function(instanceId: number, how: ("Away" | "Ready")?)
+		if how == "Away" and Tomb.Stowed[instanceId] == "Away" then return end
+		Tomb.Stowed[instanceId] = if how == "Away" then "Leaving" else how
+	end
 	Bodies.Shape = function(instanceId: number): (vector?, boolean)
 		local enemyData = enemyDataOf(instanceId)
 		if not enemyData then return nil, false end

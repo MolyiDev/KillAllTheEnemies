@@ -91,7 +91,7 @@ local Tune = table.freeze({
 	CURSE_DAMAGE = 1.4,
 	CURSE_SPEED = 1.15,
 	-- Game seconds it stands before it sinks back into the floor, curse and all.
-	LIFE_SECONDS = 60,
+	LIFE_SECONDS = 45,
 	-- Its monsters crumble over this many seconds once it is over, nearest first, whatever their count.
 	CRUMBLE_SECONDS = 0.3,
 	-- The damage share is sent at most this often while blows land (the boss bar's rate).

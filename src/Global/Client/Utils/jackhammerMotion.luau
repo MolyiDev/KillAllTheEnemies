@@ -8,6 +8,7 @@
 -- the chisel, +Y along the bar to the right (so the left fist is at -APART). View space is the camera's.
 local meleeMotion = require(script.Parent.meleeMotion)
 local recoilSpring = require(script.Parent.recoilSpring)
+local stepSwing = require(script.Parent.stepSwing)
 
 local jackhammerMotion = {}
 
@@ -72,6 +73,8 @@ local Tune = table.freeze({
 	WALK_MOST = 60,
 	-- A step's length as the stage and the game walk (radians a stud).
 	STEP = 0.55,
+	-- How far it bobs with them (studs): it is a weight, carried.
+	BOBS = 0.07,
 	BREATH = 0.05,
 	BREATH_RATE = 0.4,
 })
@@ -93,6 +96,8 @@ export type TState = {
 	Bored: number,
 	BoredSpeed: number,
 	Walked: number,
+	-- How wide it swings with the steps (stepSwing).
+	Steps: number,
 	-- How they walk now (studs a second, their own right and ahead) and where they were (`Root`: whoever owns the state sets
 	-- the holder's feet's frame before each Step).
 	Walk: Vector3,
@@ -137,6 +142,7 @@ function jackhammerMotion.New(spec: any): TState
 		Bored = 0,
 		BoredSpeed = 0,
 		Walked = 0,
+		Steps = 1,
 		Walk = Vector3.zero,
 		Root = nil,
 		LastAt = nil,
@@ -238,10 +244,12 @@ function jackhammerMotion.Step(state: TState, dt: number, isClose: boolean, spee
 	local root = state.Root
 	local going = Vector3.new(0, 0, -speed)
 	-- Some players' frames report no time at all: over none it is not a number, for good.
-	if root and dt > 0 then
+	-- The frame's own seconds: the root goes on through a blow's stop, which holds `dt` back.
+	local frameDt = state.FrameDt or dt
+	if root and frameDt > 0 then
 		local last = state.LastAt or root.Position
 		state.LastAt = root.Position
-		going = root:VectorToObjectSpace((root.Position - last) / dt) * Vector3.new(1, 0, 1)
+		going = root:VectorToObjectSpace((root.Position - last) / frameDt) * Vector3.new(1, 0, 1)
 		if going.Magnitude > Tune.WALK_MOST then going = Vector3.zero end
 	end
 	state.Walk = state.Walk:Lerp(going, 1 - math.exp(-Tune.WALK_RATE * dt))
@@ -287,8 +295,11 @@ function jackhammerMotion.Step(state: TState, dt: number, isClose: boolean, spee
 	-- It wanders on its point as they lean into it, slowly and never the same.
 	local wander = (math.sin(clock * 3.1) + math.sin(clock * 5.3 + 1) * 0.6) * run
 	local step = state.Walked * Tune.STEP
-	local swing = math.sin(step) * hoist
-	local bob = math.abs(math.cos(step)) * hoist
+	state.Steps += (stepSwing(pace, state.IsCarried) - state.Steps) * (1 - math.exp(-Tune.WALK_RATE * dt))
+	local swung = hoist * state.Steps
+	local swing = math.sin(step) * swung
+	-- Up and down twice a stride with no corner at the bottom: a bare |cos| kicks there, and that is a shake.
+	local bob = math.cos(step) ^ 2 * swung
 
 	local now = state.Now
 	now.Chest = -0.13 - (0.14 + 0.1 * bored) * run + 0.05 * hoist + state.Rock * 0.5 + breath * 0.25
@@ -301,13 +312,13 @@ function jackhammerMotion.Step(state: TState, dt: number, isClose: boolean, spee
 
 	-- Third person: the point on the floor, the bar over it as far off as the tool is long.
 	local deep = Tune.REST_DEEP * (1 - run) + (Tune.DEEP + (Tune.DEEPEST - Tune.DEEP) * bored) * run
-	local under = -deep * (1 - hoist) + hoist * (Tune.HOIST + 0.12 * bob)
+	local under = -deep * (1 - hoist) + hoist * (Tune.HOIST + Tune.BOBS * bob)
 	-- The bar where the body has it, the point as far off as the tool is long: boring in, it bites a little nearer.
 	local rest, busy = Tune.REST_BAR, Tune.BAR
 	local bar = rest:Lerp(busy, run)
 		+ Vector3.new(
 			state.Sway * 0.25 + 0.06 * swing,
-			breath + hoist * (Tune.HOIST_BAR + 0.1 * bob) - Tune.BORES_DOWN * bored * run,
+			breath + hoist * (Tune.HOIST_BAR + Tune.BOBS * bob) - Tune.BORES_DOWN * bored * run,
 			state.Rock * -0.3
 		)
 	local fall = bar.Y - under

@@ -188,6 +188,7 @@ H.Stub(NAME .. "/Shots", {
 H.Stub(NAME .. "/Riders", {
 	Build = function() end,
 	Destroy = function() end,
+	KeepHidden = function() end,
 })
 local canShow = true
 local function newShow(isHome: boolean, lead: number)

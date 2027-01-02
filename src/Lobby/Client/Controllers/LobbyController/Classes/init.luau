@@ -34,6 +34,7 @@ local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.
 local Scrollbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Scrollbar)
 local PriceStrike = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.PriceStrike)
 local ShardParts = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ShardParts)
+local SegmentBar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.SegmentBar)
 local StatParts = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.StatParts)
 local TabBar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TabBar)
 local Switched = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Switched)
@@ -137,6 +138,15 @@ local Layout = table.freeze({
 	-- The next level's price over UPGRADE, every details panel's cost block (DetailParts.Cost), 14 over the slab: clear
 	-- of its brackets at a press.
 	COST = Vector2.new(24, 542),
+	COST_WIDTH = 472,
+	-- Where a prize's level stands (TClass.LevelPrize), over the slab of a class not got yet: its plate, and in it the
+	-- words' middle and the bar's top.
+	PRIZE = Vector2.new(24, 634),
+	PRIZE_SIZE = Vector2.new(472, 92),
+	PRIZE_PAD = 22,
+	PRIZE_WORDS_Y = 32,
+	PRIZE_WORDS = 30,
+	PRIZE_BAR_Y = 56,
 	DESCRIPTION = Vector2.new(24, 330),
 	DESCRIPTION_WIDTH = 472,
 	DESCRIPTION_TEXT = 21,
@@ -184,6 +194,12 @@ local ACCENTS = table.freeze({
 	CorpseLance = Palette.Steel,
 	GraveGrasp = Palette.Violet,
 	Doomsday = Palette.Gold,
+	SlimeBall = Palette.Steel,
+	BouncePad = Palette.Violet,
+	GiantSlime = Palette.Gold,
+	FireBreath = Palette.Pink,
+	FireTornado = Palette.Steel,
+	DragonForm = Palette.Gold,
 })
 local MAX_LEVEL = AbilitiesCore.MAX_LEVEL
 local STARS = LevelStars.Count(MAX_LEVEL)
@@ -337,7 +353,10 @@ end
 -- Whether they buy `class`, not owned yet, or raise any of its abilities.
 function Classes.HasOffer(state: Types.TLobbyState, class: TData.TClass): boolean
 	if Classes.IsOff(class) then return false end
-	if not state.OwnedClasses()[class.Id] then return class.Price ~= nil and class.Price <= state.Gems() end
+	if not state.OwnedClasses()[class.Id] then
+		local price = AbilitiesCore.GemsPrice(class)
+		return price ~= nil and price <= state.Gems()
+	end
 	for slot = 1, AbilitiesCore.UltimateSlot(class) do
 		if Classes.CanRaise(state, class, slot) then return true end
 	end
@@ -740,6 +759,7 @@ local function classCard(
 	local priceY = Layout.PRICE_Y + Layout.CLASS_NAME_TEXT / 2
 	local rarityLook = Stage.RARITIES[class.Rarity]
 	local rarity = rarityLook.Accent
+	local price, prizeLevel = AbilitiesCore.GemsPrice(class), class.LevelPrize
 	local size = Layout.CLASS_CARD_SIZE
 	local wider = function(): number
 		return Scrollbar.Widen(room())
@@ -821,8 +841,8 @@ local function classCard(
 				TextXAlignment = Enum.TextXAlignment.Left,
 				ZIndex = 4,
 			}),
-			-- What a class not owned costs, on his price's line.
-			if class.Price
+			-- What a class not owned costs, on his price's line, or the level whose reward it is.
+			if price or prizeLevel
 				then create("Frame")({
 					Name = "Price",
 					AnchorPoint = Vector2.new(1, 0.5),
@@ -844,10 +864,10 @@ local function classCard(
 						Padding = UDim.new(0, 6),
 					}),
 					Lettered.Picture({
-						Picture = EIcons.Gem,
+						Picture = if price then EIcons.Gem else EIcons.Rank,
 						Longest = Layout.GEM,
 						LetterSize = Layout.PRICE_TEXT,
-						Color = Theme.Color.Gem,
+						Color = if price then Theme.Color.Gem else Palette.Pink,
 						Name = "Gem",
 						LayoutOrder = 1,
 						ZIndex = 4,
@@ -855,9 +875,11 @@ local function classCard(
 					Lettered.Words({
 						Name = "Amount",
 						LayoutOrder = 2,
-						Text = Components.Commas(class.Price),
+						Text = if price
+							then Components.Commas(price)
+							else Translate.F("LEVEL {level}", { level = prizeLevel }),
 						Size = Layout.PRICE_TEXT,
-						Color = Theme.Color.Gem,
+						Color = if price then Theme.Color.Gem else Palette.Pink,
 						IsVerbatim = true,
 						ZIndex = 4,
 					}),
@@ -918,6 +940,8 @@ local function classList(state: Types.TLobbyState, actions: Types.TLobbyActions,
 		end
 		return listed
 	end)
+	-- The first card's way in, for the bar: back from EQUIPMENT the panel never fades, only what is in it comes in again.
+	local firstDealt = arrival(state, ScreenMotion.Deal(Timing.LIST, 1), Timing.DEAL)
 	local room = source(1)
 	local cards = table.create(#all)
 	for index, class in all do
@@ -927,6 +951,20 @@ local function classList(state: Types.TLobbyState, actions: Types.TLobbyActions,
 		+ Layout.CLASS_CARD_STEP * (math.max(#all, 1) - 1)
 		+ Layout.CLASS_CARD_SIZE.Y
 		+ Scrollbar.Room.UNDER
+	local list = Scrollbar.Window({
+		Name = "Classes",
+		Width = Layout.PANEL_SIZE.X,
+		Top = Layout.LIST_WINDOW_Y,
+		Height = function(): number
+			return Layout.PANEL_SIZE.Y + lift() - Layout.LIST_WINDOW_Y - Scrollbar.Room.BOTTOM
+		end,
+		Canvas = canvas,
+		-- Drawn out once the page's first card has landed, as every list's.
+		Shown = function(): number
+			return shown() * firstDealt()
+		end,
+		Room = room,
+	}, cards)
 
 	return pageGroup("ClassListGroup", shown, {
 		panel(state, Timing.LIST + Shared.TITLE_DELAY, "ClassList", EIcons.Helmet, "ALL CLASSES", function(): string
@@ -945,17 +983,7 @@ local function classList(state: Types.TLobbyState, actions: Types.TLobbyActions,
 				)
 			end,
 			Components.Sheen(landed, 3),
-			(Scrollbar.Window({
-				Name = "Classes",
-				Width = Layout.PANEL_SIZE.X,
-				Top = Layout.LIST_WINDOW_Y,
-				Height = function(): number
-					return Layout.PANEL_SIZE.Y + lift() - Layout.LIST_WINDOW_Y - Scrollbar.Room.BOTTOM
-				end,
-				Canvas = canvas,
-				Shown = shown,
-				Room = room,
-			}, cards)),
+			list,
 		}),
 	})
 end
@@ -1482,7 +1510,7 @@ local function costLine(
 		local at = state.UpgradeRefusedAt()
 		return math.round(Timing.JOLT * Motion.Shake(Progress(state.Now(), at, Timing.JOLT_SECONDS), at))
 	end)
-	local width = Layout.PANEL_SIZE.X - 2 * Layout.COST.X
+	local width = Layout.COST_WIDTH
 
 	return Components.FadeGroup("Cost", function(): number
 		return Motion.Out(shown())
@@ -1522,6 +1550,60 @@ local function costLine(
 				return lastPaidAt() + Flight.SECONDS
 			end,
 		}, {}),
+	})
+end
+
+-- How far the player is on the way to the level whose reward a class is, where another's price stands: its bar runs up as
+-- the row comes in.
+local function prizeLine(state: Types.TLobbyState, prizeLevel: number): { Instance }
+	local shown = dealt(state, Timing.ROW_COST, Timing.DEAL)
+	local size = Layout.PRIZE_SIZE
+	local width = size.X - 2 * Layout.PRIZE_PAD
+	local function never(): number?
+		return nil
+	end
+
+	return Components.FadeGroup("Prize", function(): number
+		return Motion.Out(shown())
+	end, {
+		Position = function()
+			local drop = math.round(Shared.PIECE_DROP * (1 - Motion.Decelerate(shown())))
+			return UDim2.fromOffset(Layout.PRIZE.X, Layout.PRIZE.Y - drop)
+		end,
+		Size = UDim2.fromOffset(size.X, size.Y),
+		ZIndex = 4,
+	}, {
+		Components.DarkPlate({}, {
+			Name = "Plate",
+			Size = UDim2.fromScale(1, 1),
+			Lettered.Words({
+				Name = "Level",
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.new(0.5, 0, 0, Layout.PRIZE_WORDS_Y),
+				Text = function()
+					return Translate.F("LEVEL {level} / {goal}", { level = state.Level(), goal = prizeLevel })
+				end,
+				IsVerbatim = true,
+				Size = Layout.PRIZE_WORDS,
+				MaxWidth = width,
+				Color = Palette.Gold,
+				ZIndex = 5,
+			}),
+			SegmentBar.Build({
+				Width = width,
+				Now = state.Now,
+				Of = function(): number
+					return prizeLevel
+				end,
+				Count = derive(function(): number
+					return state.Level() * Motion.Out(shown())
+				end),
+				Goal = state.Level,
+				TimeOf = never,
+				FullAt = never,
+				ZIndex = 5,
+			}, { Position = UDim2.fromOffset(Layout.PRIZE_PAD, Layout.PRIZE_BAR_Y) }),
+		}),
 	})
 end
 
@@ -1651,10 +1733,13 @@ local function classInfo(state: Types.TLobbyState, actions: Types.TLobbyActions,
 		return isOwned() and not isEquipped() and not Classes.IsOff(class)
 	end)
 	-- A class not owned is sold on its slab as a gun is (the weapons screen's): its Gems price, gold while the Gems held
-	-- reach it.
-	local price = class.Price
-	local priceWord = if price then Components.Commas(price) else "LOCKED"
-	local priceGlyph = if price then EIcons.Gem else EIcons.Lock
+	-- reach it. A level's prize says its level as a day's says its day, and leads to LEVEL REWARDS.
+	local price, prizeLevel = AbilitiesCore.GemsPrice(class), class.LevelPrize
+	local priceWord = if price
+		then Components.Commas(price)
+		elseif prizeLevel then Translate.F("LEVEL {level}", { level = prizeLevel })
+		else "LOCKED"
+	local priceGlyph = if price then EIcons.Gem elseif prizeLevel then EIcons.Rank else EIcons.Lock
 	local canBuy = derive(function(): boolean
 		return price ~= nil and state.Gems() >= price and not Classes.IsOff(class)
 	end)
@@ -1662,6 +1747,7 @@ local function classInfo(state: Types.TLobbyState, actions: Types.TLobbyActions,
 		if Classes.IsOff(class) then return "Off" end
 		if isEquipped() then return "Go" end
 		if isOwned() then return "Violet" end
+		if prizeLevel then return "Pink" end
 		return if canBuy() then "Gold" else "Off"
 	end)
 	local wearWord = derive(function(): string
@@ -1694,7 +1780,9 @@ local function classInfo(state: Types.TLobbyState, actions: Types.TLobbyActions,
 				Shards = levels.Shards[index],
 				-- The cost block rides the panel's foot (Bottom), which keeps its place as the panel grows over it.
 				ShardFrom = function(type: number): Vector2
-					return Layout.COST + Vector2.new(0, lift()) + ShardParts.ShardAt(SHARD_TYPES, type)
+					return Layout.COST
+						+ Vector2.new(0, lift())
+						+ ShardParts.ShardAt(Layout.COST_WIDTH, SHARD_TYPES, type)
 				end,
 				IsTop = index == STARS,
 			})
@@ -1739,6 +1827,20 @@ local function classInfo(state: Types.TLobbyState, actions: Types.TLobbyActions,
 					return costLine(state, cost, shards, levels.StarPaidAt[STARS], isGift)
 				end),
 			}),
+			if prizeLevel
+				then create("Frame")({
+					Name = "PrizeLevel",
+					Size = UDim2.fromScale(1, 1),
+					BackgroundTransparency = 1,
+					ZIndex = 4,
+					Visible = function()
+						return not isOwned()
+					end,
+					Kept.Part(function()
+						return prizeLine(state, prizeLevel)
+					end),
+				})
+				else nil,
 			Kept.Part(function(): TextButton
 				return infoSlab(state, {
 					Index = 1,
@@ -1767,7 +1869,7 @@ local function classInfo(state: Types.TLobbyState, actions: Types.TLobbyActions,
 					Kind = wearKind,
 					Content = { DetailParts.SlabWords({ Glyph = wearGlyph, Word = wearWord, Kind = wearKind }) },
 					IsLive = function(): boolean
-						return canWear() or (not isOwned() and price ~= nil)
+						return canWear() or (not isOwned() and (price or prizeLevel) ~= nil)
 					end,
 					OnPress = function()
 						actions.GetClass(class.Id)

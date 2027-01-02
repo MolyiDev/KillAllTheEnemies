@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
 local brokenFloor = require(script.Parent.Parent.Parent.GlobalClient.Utils.brokenFloor)
+local burstHost = require(script.Parent.Parent.Parent.GlobalClient.Utils.burstHost)
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
 local houseFire = require(script.Parent.Parent.Parent.GlobalClient.Utils.houseFire)
 local scaledEmitters = require(script.Parent.Parent.Parent.GlobalClient.Utils.scaledEmitters)
@@ -142,9 +143,7 @@ end
 
 -- The pieces of one loot's look (VFX.md 30's layers and 51's glow, in its ramp): the bursts and the running glints.
 local function buildKit(ramp: TRamp): TKit
-	local anchor = Instance.new("Attachment")
-	anchor.Name = "TreasureBursts"
-	anchor.Parent = Workspace.Terrain
+	local anchor = burstHost.New("TreasureBursts")
 	local bursts: { [string]: ParticleEmitter } = {}
 
 	-- The white-hot heart, biggest on its first frame.
@@ -324,7 +323,7 @@ end
 local function emit(kit: TKit, name: string, count: number, at: Vector3)
 	local emitter = kit.Bursts[name]
 	if not emitter or count <= 0 then return end
-	kit.Anchor.WorldPosition = at
+	burstHost.PlaceAt(kit.Anchor, at)
 	fxBudget.Emit(emitter, count, at)
 end
 

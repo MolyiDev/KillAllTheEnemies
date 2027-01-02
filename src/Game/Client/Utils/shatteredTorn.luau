@@ -36,6 +36,9 @@ local Tune = table.freeze({
 	TIPS = 0.34,
 	-- A drop: over its mark by CARRIED of the time, held there shaking until it falls for the last FALLS seconds.
 	CARRIED = 0.52,
+	-- Drawn back this far first, for so long: the hand's wind up (its clip RipDrop).
+	BACK = 5,
+	BACK_FOR = 0.24,
 	HANGS_AT = 30,
 	FALLS = 0.3,
 	-- It lands: the ring of blocks it sends out, and how wide it stands the floor up.
@@ -44,7 +47,6 @@ local Tune = table.freeze({
 	SUNK = 1.4,
 	-- Drops off its underside, one slab's in so many seconds.
 	DRIPS = 0.16,
-	SOFT = 7,
 	LAVA_HOLD = 10,
 	-- The rock torn off under it is still molten, and cools to this share in COOLS seconds, in so many steps; the fall fans it up again.
 	SKIN = 12,
@@ -85,13 +87,13 @@ local SIDES = table.freeze({
 	Enum.NormalId.Left,
 	Enum.NormalId.Right,
 })
--- Dark at first, hot last.
+-- Dark at first, hot last: orange and brown, never a plain red, which reads as blood.
 local MOLTEN = {}
 for step = 0, Tune.STEPS do
 	local u = step / Tune.STEPS
 	MOLTEN[step] = if u < 0.5
-		then Color3.fromRGB(58, 14, 8):Lerp(Color3.fromRGB(176, 44, 8), u * 2)
-		else Color3.fromRGB(176, 44, 8):Lerp(Color3.fromRGB(255, 98, 14), u * 2 - 1)
+		then Color3.fromRGB(56, 32, 24):Lerp(Color3.fromRGB(222, 128, 40), u * 2)
+		else Color3.fromRGB(222, 128, 40):Lerp(Color3.fromRGB(255, 176, 70), u * 2 - 1)
 end
 
 local slabs: { [number]: TSlab } = {}
@@ -332,7 +334,7 @@ local function land(index: number, slab: TSlab, at: Vector3)
 		{ "FireGlow", 1 },
 	})
 	-- What was molten under it is thrown out from there.
-	coreGiantFx.Splash(at, 4, 9, 34)
+	shatteredBurst.Splash(at, 4, 26)
 	creatureFx.Later(0.04, function()
 		for turn = 1, 5 do
 			local way = Vector3.new(math.cos(turn * 1.257), 0, math.sin(turn * 1.257))
@@ -341,7 +343,7 @@ local function land(index: number, slab: TSlab, at: Vector3)
 	end)
 	shatteredFloor.Ripple(at, 4, Tune.LANDS + 3, 42, 2.8)
 	coreGiantFx.Flash(at + UP * 3, 0.45, 34, 0.3)
-	creatureFx.Shake(at, 3, 100)
+	creatureFx.Shake(at, 2.6, 100)
 	if slab.Stands then
 		slab.State = "Stands"
 		slab.Since = clock
@@ -425,11 +427,18 @@ local function stepSlab(index: number, slab: TSlab)
 				1
 			)
 		if age < falls then
-			local u = math.min(age / (slab.Seconds * Tune.CARRIED), 1)
+			local u = math.clamp((age - Tune.BACK_FOR) / (slab.Seconds * Tune.CARRIED - Tune.BACK_FOR), 0, 1)
 			local eased = 1 - (1 - u) ^ 3
 			-- Lifted a little as it is held: the breath before the fall.
 			local breath = math.clamp((age - falls + 0.25) / 0.25, 0, 1)
 			at = slab.From:Lerp(level, eased) + UP * 2.2 * breath
+			if u <= 0 then
+				local away = (slab.From.Position - level.Position) * Vector3.new(1, 0, 1)
+				local back = math.sin(math.clamp(age / Tune.BACK_FOR, 0, 1) * math.pi) * Tune.BACK
+				if away.Magnitude > 1 then
+					at += (away.Unit + UP * 0.5) * back
+				end
+			end
 			if u >= 1 then
 				at += random:NextUnitVector() * 0.16
 			end

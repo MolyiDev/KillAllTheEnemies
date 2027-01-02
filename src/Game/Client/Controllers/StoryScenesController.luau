@@ -7,6 +7,9 @@
 -- An ending comes before its boss's kill: his body is taken as it starts (EnemiesController.TakeBody), so the kill that
 -- follows it shows nothing. The Crystal T-Rex's leaves his bones where he fell until he comes back.
 --
+-- A giant of the great pool falls on his own body (Utils/giantEnding, begun by BossController), with a lens, bars, a black and
+-- a music of its own: only what goes round it is done here, and the squad stays in its picture.
+--
 -- And the sunset of a mission that has one (TMission.Sunset, Utils/missionDusk): as far along as the way to its boss, all
 -- of it while he is up.
 --
@@ -20,6 +23,7 @@ local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local vide = require(ReplicatedStorage.Packages.vide)
 local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
+local BossController = require(script.Parent.BossController)
 local CutsceneController = require(script.Parent.CutsceneController)
 local EnemiesController = require(script.Parent.EnemiesController)
 local MatchController = require(script.Parent.MatchController)
@@ -29,6 +33,7 @@ local PodController = require(script.Parent.PodController)
 local GraphicsQualityController =
 	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GraphicsQualityController)
 local MusicController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.MusicController)
+local giantEnding = require(script.Parent.Parent.Utils.giantEnding)
 local hungShell = require(script.Parent.Parent.Utils.hungShell)
 local missionDusk = require(script.Parent.Parent.Utils.missionDusk)
 local nextBoss = require(script.Parent.Parent.Utils.nextBoss)
@@ -285,7 +290,9 @@ local function entranceOf(kit: TData.TEnemyBoss?): number?
 end
 
 local function endingOf(kit: TData.TEnemyBoss?): number?
-	return StoryScenesCore.EndingOf(kit, MatchController.MapName, MatchController.BossWayNumber > 1)
+	local scene = StoryScenesCore.EndingOf(kit, MatchController.MapName, MatchController.BossWayNumber > 1)
+	-- A giant's is on his own body: nothing of it is fetched or made ahead.
+	return if scene and not StoryScenesCore.GiantFall(scene) then scene else nil
 end
 
 -- The scene that comes next, fetched and made while there is time (one is kept made at a time): the opening until the
@@ -423,16 +430,18 @@ local function lookAtOf(scene: TPlaying): Vector3
 	return (if at then scene.Stage * at else scene.Stage).Position + Vector3.yAxis * Tune.LOOK_HEIGHT
 end
 
+-- What is alive of the blow that killed him, which would hang in the held match all through the scene (a nuke's fills the sky).
+local function clearBlow()
+	nukeFx.Stop()
+	thrownPieces.ClearAll()
+	storyScene.ClearSparks()
+end
+
 -- On screen now. One that cannot be drawn here leaves the match as it is: held, then on with it.
 local function begin(scene: TPlaying)
 	local boss = if scene.Kind == "Entrance" then EnemiesController.GetModel(scene.InstanceId) else nil
-	-- The blow that killed him hangs in the held match, its burst standing in the shot for the whole scene (a nuke's
-	-- fills the sky): what is alive of it goes. An emitter with a Rate throws on by itself.
-	if scene.Kind == "Ending" then
-		nukeFx.Stop()
-		thrownPieces.ClearAll()
-		storyScene.ClearSparks()
-	end
+	-- An emitter with a Rate throws on by itself.
+	if scene.Kind == "Ending" then clearBlow() end
 	-- What the scene gives back as it ends is what it finds.
 	if ENDS_IN_DAY[scene.Scene] then missionDusk.Set(0, 0) end
 	scene.HasBegun = storyScene.Play(scene.Scene, {
@@ -457,10 +466,43 @@ local function begin(scene: TPlaying)
 	black(0)
 end
 
+-- It is over here, under its black, which this one goes on from.
+local function finishGiant()
+	MissionsController.SetHidden(false)
+	EnemiesController.HideCrowd(false)
+	StoryScenesController.IsPlaying(false)
+	black(1)
+	liftedAt = os.clock()
+	-- A frame after the scene is put away (finish has the why).
+	RunService.PreRender:Once(function()
+		if not StoryScenesController.IsPlaying() then UiFade.Cut(false) end
+	end)
+end
+
+-- A giant's fall, `name`, on his body: from this frame, as the server's has begun. Where he is not drawn here the match is only held.
+local function takeGiant(name: string, instanceId: number, stage: CFrame)
+	clearBlow()
+	if not BossController.PlayEnding(instanceId, name, stage, finishGiant) then
+		warn(`[StoryScenesController] {name} could not fall in his scene here`)
+		return
+	end
+	black(0)
+	liftedAt = nil
+	StoryScenesController.IsPlaying(true)
+	MissionsController.SetHidden(true)
+	EnemiesController.HideCrowd(true)
+	UiFade.Cut(true)
+end
+
 local function take(sceneId: number, instanceId: number, stage: CFrame, pods: { CFrame }?, riders: { Player })
 	local kind = StoryScenesCore.Kind(sceneId)
 	if not kind then return end
 	if playing then finish(playing, false) end
+	local giant = StoryScenesCore.GiantFall(sceneId)
+	if giant then
+		takeGiant(giant, instanceId, stage)
+		return
+	end
 	local scene: TPlaying = {
 		Scene = sceneId,
 		Kind = kind :: StoryScenesCore.TKind,
@@ -616,6 +658,7 @@ ServerNetworkMissions.StoryScene.On(
 ServerNetworkMissions.StoryGo.On(go)
 
 CutsceneController.OnSkipped:Connect(function()
+	giantEnding.Skip()
 	local scene = playing
 	if not scene or scene.SkippedAt then return end
 	scene.SkippedAt = os.clock()
@@ -625,6 +668,7 @@ end)
 -- The pods' word may beat an opening's last frame here. The screen is theirs from now on.
 PodController.OnTaking:Connect(function()
 	if playing then finish(playing, false) end
+	giantEnding.Cut()
 	black(0)
 	liftedAt = nil
 	land()
@@ -637,6 +681,7 @@ end)
 
 MatchController.OnMatchStarted:Connect(function()
 	if playing then finish(playing, false) end
+	giantEnding.Cut()
 	hasLanded = MatchController.IsBehind
 	endingNext = nil
 	begunAt = os.clock()

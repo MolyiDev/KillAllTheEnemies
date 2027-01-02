@@ -12,4 +12,9 @@ return table.freeze({
 	RedOpening = 10,
 	RedEntrance = 11,
 	RedEnding = 12,
+	-- The giants of the great pool fall (PlanDeep.md): no mission's.
+	CrystalGiantFall = 13,
+	MoltenGiantFall = 14,
+	ShatteredGiantFall = 15,
+	TheCoreFall = 16,
 })

@@ -2,6 +2,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local EShardsIds = require(ReplicatedStorage.Types.Enums.Data.EShardsIds)
+local EStoryScenes = require(ReplicatedStorage.Types.Enums.EStoryScenes)
 local TData = require(ReplicatedStorage.Types.TData)
 
 -- Wave 40's boss for a squad that stays (PlanDeep.md section 2): the hungry crystal itself, up out of the great pool to the waist,
@@ -77,6 +78,11 @@ local data: TData.TEnemy = {
 		clip("DrinkIn", 1.2),
 		clip("Drink", 3),
 		clip("Stagger", 5.6),
+		-- Up out of his Drink by himself, and on into Under.
+		clip("DrinkOut", 2.7),
+		-- Killed with it up, or down in the floor: Death from its second second on (GiantClips).
+		clip("DeathHigh", 12.6),
+		clip("DeathLow", 12.6),
 	},
 	IntroRound = 40,
 	SpawnWeight = 0,
@@ -115,10 +121,11 @@ local data: TData.TEnemy = {
 		ChargeSpeed = 1,
 		WalkSteps = {},
 		ChargeSteps = {},
-		DeathDown = 4.617,
-		DeathLength = 11.2,
+		DeathDown = 6.6,
+		DeathLength = 12.6,
+		EndingScene = EStoryScenes.CrystalGiantFall,
 		-- His Rise: out of the pool he stands in.
-		Intro = { Length = 12, ShotsAhead = 0, IdleAt = 6, End = 12 },
+		Intro = { Length = 16.8, ShotsAhead = 0, IdleAt = 6, End = 16.8, Scene = "CrystalA" },
 	},
 }
 

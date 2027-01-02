@@ -1,0 +1,12 @@
+import "../Types/CharacterInstanceId.blink"
+import "../Types/Vec.blink"
+
+-- A giant hand comes out of the ground (GiantHandsCore), to everybody, its shooter too, in a match and in the lobby's range
+-- alike. (shooter, their shot's count, the floor under it, the flat way it goes, the floor of its other places:
+-- GiantHandsCore.Ground)
+event Raised {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (CharacterInstanceId.Type, u16, Vec.Type, Vec.Type, Vec.Type[])
+}

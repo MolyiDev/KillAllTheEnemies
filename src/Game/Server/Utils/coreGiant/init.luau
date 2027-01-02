@@ -185,6 +185,13 @@ function coreGiant.StandPart(body: Types.TBody, dataId: number, at: vector, heal
 	return entity, instanceId
 end
 
+-- Its health is `health` from now by his own doing: nobody's shot took or gave the difference.
+function coreGiant.SetPartHealth(entity: any, health: number)
+	EnemyWorld:set(entity, Components.CurrentHealth, health)
+	local part = parts[entity]
+	if part then part.Health = health end
+end
+
 -- Deferred: it may be asked inside his own removal.
 function coreGiant.TakePart(entity: any)
 	parts[entity] = nil
@@ -214,6 +221,7 @@ function coreGiant.New(entity: any, kit: TData.TEnemyBoss, root: vector): Types.
 		BusyUntil = 0,
 		Lines = 0,
 		StopAt = -1,
+		Moves = 0,
 		BareUntil = 0,
 		State = nil,
 	}
@@ -286,6 +294,8 @@ end
 -- No blow takes him past a line he has not answered (Components.HealthStop).
 local function updateStop(body: Types.TBody, giant: Types.TGiant)
 	if giant.StopAt == giant.Lines then return end
+	-- (Asked for again at the same line, as his slabs go: nothing was answered.)
+	if giant.StopAt >= 0 then giant.Moves = 0 end
 	giant.StopAt = giant.Lines
 	local line = giant.Kind.Lines[giant.Lines + 1]
 	if line then
@@ -333,7 +343,7 @@ function coreGiant.Step(body: Types.TBody, giant: Types.TGiant, now: number, dt:
 		if kind.Force(body, giant, now, name) then return end
 	end
 	local line = kind.Lines[giant.Lines + 1]
-	if line and share <= line then
+	if line and share <= line and giant.Moves >= kind.Between then
 		kind.Answer(body, giant, now, giant.Lines + 1)
 		return
 	end

@@ -10,8 +10,8 @@ follows, the user's calls, and the plan for the next boss. The source scene plac
 
 ## The roster and the rotation
 
-A map's bosses take turns, the easier first: `MapsCore.LIST`'s `Bosses`, picked by `RoundCore.GetBoss`, one after 20 waves'
-bodies or sooner by time (`MapsCore.BOSS_EVERY`; Balance.md section 9). A boss whose rig is not in the place is skipped.
+A map's bosses take turns, the easier first: `MapsCore.LIST`'s `Bosses`, picked by `RoundCore.GetBoss`, one on every
+20th wave (`MapsCore.BOSS_EVERY`; Balance.md section 9). A boss whose rig is not in the place is skipped.
 
 - Baseplate has both (Spider Queen, then T-Rex), the Fossil Dig the T-Rex, the Spider Cave the Queen.
 - Planned: Pirate Cove (T-Rex, Spider Queen), Grass Lands (Pumpkin Head, Spider Queen).

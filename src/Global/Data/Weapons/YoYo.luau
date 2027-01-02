@@ -12,6 +12,7 @@ local data: TData.TGun = {
 	Rarity = "Rare",
 	Tier = 1,
 	Price = 1600,
+	Achievement = "CrowdControl",
 	Kinds = { "Melee" },
 	-- A throw right through the lane, four bites far in it and the lane again on the way home (MeleeRules/YoYo, whose Tune has
 	-- the shares): 1.5 of it to whoever it goes through both ways, 2.7 to a body where it spins.

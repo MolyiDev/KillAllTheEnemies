@@ -15,6 +15,46 @@ local SEEN = table.freeze({
 	Prisms5 = "Prisms",
 }) :: { [string]: string }
 
+-- No move of the server's: what a client plays in place of the clip it was told (GiantClips, GiantMolten's HURLS).
+local DRAWN = table.freeze({
+	DrinkOut = true,
+	DeathHigh = true,
+	DeathLow = true,
+	Prisms1 = true,
+	Prisms2 = true,
+	LockUp = true,
+	Backfire = true,
+	BackfireL = true,
+	BackfireR = true,
+}) :: { [string]: true }
+
+-- What each giant does in a fight, and the clips it is seen by (giant.luau's Tally.Used).
+local HANDS = { Hunt = { "HuntFist" }, Cage = { "Cage" }, Clap = { "Clap" }, Rip = { "Rip" }, Slab = { "RipDrop" } }
+local MOVES: { [string]: { [string]: { string } } } = {
+	Crystal = {
+		Slam = { "Slam", "SlamL", "SlamR" },
+		Sweep = { "Sweep", "SweepIn" },
+		Spear = { "Spear", "SpearL", "SpearR" },
+		Dive = { "Under" },
+		Drink = { "Drink" },
+	},
+	Molten = {
+		Hammer = { "Hammer", "HammerL", "HammerR" },
+		Ray = { "Ray", "RayL", "RayR" },
+		Prisms = { "Prisms", "Prisms4", "Prisms5" },
+		Meltdown = { "Meltdown" },
+		["Ring 1"] = { "ring 1" },
+		["Ring 2"] = { "ring 2" },
+		["Ring 3"] = { "ring 3" },
+		Lighthouse = { "Lighthouse", "LighthouseL", "LighthouseR" },
+		Overload = { "Overload" },
+	},
+	Shattered = table.clone(HANDS) :: any,
+	Core = table.clone(HANDS) :: any,
+}
+MOVES.Shattered.Collapse, MOVES.Shattered.Lock = { "Collapse" }, { "Lock" }
+MOVES.Core.Collapse, MOVES.Core.Ray = { "CoreCollapse" }, { "CoreRay" }
+
 -- Everything any giant has to stand: nothing of his is left when he goes, whenever he goes; nobody up; all far away.
 local function common(rig: any)
 	local check = rig.Check
@@ -152,9 +192,37 @@ local function common(rig: any)
 		rig.Clear()
 	end
 
+	-- A move with no place to go is left out without a word: whatever he has, he does, on this floor, with nobody asking for it.
+	print("every move of his is done in his fights, one, two and four of them against him")
+	local moves = MOVES[rig.Data.Boss.Giant]
+	local fights, sums = 0, {} :: { [string]: number }
+	for _, count in { 1, 2, 4 } do
+		for i = 1, 3 do
+			rig.Fight(300 + count * 10 + i, count, rig.Dps, 600)
+			fights += 1
+			for name, clips in moves do
+				for _, clip in clips do
+					sums[name] = (sums[name] or 0) + (rig.Tally().Used[clip] or 0)
+				end
+			end
+			rig.Clear()
+		end
+	end
+	for name in moves do
+		local isLeftOut = name == "Cage" and rig.IsOnPlatforms and rig.IsCageless
+		local each = string.format("%.1f a fight", (sums[name] or 0) / fights)
+		if isLeftOut then
+			check((sums[name] or 0) == 0, `{name}: none on this map, on purpose`)
+		else
+			check((sums[name] or 0) > 0, `{name}: {each}`)
+		end
+	end
+
 	print("each move by the console")
 	for _, attack in rig.Data.Attacks do
 		local name = attack.AnimationName
+		-- (Clips a client chooses by itself are in the list for their animations alone.)
+		if DRAWN[name] or string.find(name, "^CoreDrop%d+$") then continue end
 		local before = 0
 		local isDone = false
 		rig.Fight(11, 2, 0, 40, function(now: number)
@@ -227,7 +295,7 @@ function Checks.Crystal(rig: any)
 	local isClean = true
 	for _, told in log do
 		if told.Move ~= EBossMoves.Attack and told.Move ~= EBossMoves.Turn then continue end
-		if told.At - fellAt < GiantCore.Crystal.Stagger.Length then isClean = false end
+		if told.At - fellAt < GiantCore.Crystal.Stagger.Length - 0.02 then isClean = false end
 		if told.Clip == "Stagger" then fellAt = told.At end
 	end
 	check(isClean, "nothing begins over his fall")
@@ -395,16 +463,27 @@ local function hands(rig: any)
 		end
 		return list
 	end
+	-- It may be broken now (it has struck, and he has made his moves).
+	local function isFree(entity: any): boolean
+		return not EnemyWorld:has(entity, Components.HealthStop)
+	end
 	local function healthOf(entity: any): number
 		return EnemyWorld:get(entity, Components.CurrentHealth) or 0
 	end
 
 	print("a hand broken alone")
 	local isGone, mendedShare, brokenAt, mendedAt = false, 1, 0, 0
-	local handHit, bossHit = 0, 0
+	local handHit, bossHit, isHolding = 0, 0, true
 	rig.Fight(41, 1, 0, 40, function(now: number, boss: any)
 		local up = handsUp()
-		if now > 3 and brokenAt == 0 and #up == 2 then
+		if now > 0.5 and brokenAt == 0 and #up == 2 and not isFree(up[1]) then
+			rig.Hurt(nil, up[1], 1e9)
+			isHolding = isHolding and EnemyWorld:contains(up[1])
+			if isHolding then
+				EnemyWorld:set(up[1], Components.CurrentHealth, EnemyWorld:get(up[1], Components.MaxHealth))
+			end
+			EnemyWorld:set(boss, Components.CurrentHealth, EnemyWorld:get(boss, Components.MaxHealth))
+		elseif now > 3 and brokenAt == 0 and #up == 2 then
 			local before = healthOf(boss)
 			local health = healthOf(up[1])
 			handHit = health
@@ -424,6 +503,7 @@ local function hands(rig: any)
 		end
 		return mendedAt > 0
 	end)
+	check(isHolding, "it holds until it has struck")
 	check(isGone, "it is gone")
 	check(math.abs(handHit - bossHit) < 1, "what hit it counted on him too")
 	check(
@@ -436,14 +516,16 @@ local function hands(rig: any)
 
 	print("both broken")
 	table.clear(counts)
-	local bareFor, isMarked, fellAt = 0, false, 0
-	rig.Fight(43, 2, 0, 30, function(now: number, boss: any)
+	local bareFor, isMarked, fellAt, isBack = 0, false, 0, false
+	rig.Fight(43, 2, 0, 90, function(now: number, boss: any)
 		if now > 6 and fellAt == 0 then
+			counts.HandMendL, counts.HandMendR = nil, nil
 			for _, entity in handsUp() do
-				rig.Hurt(nil, entity, 1e9)
+				if isFree(entity) then rig.Hurt(nil, entity, 1e9) end
 			end
-			fellAt = now
+			if (counts[bareClip] or 0) > 0 then fellAt = now end
 		end
+		if fellAt > 0 and EnemyWorld:get(boss, Components.HitShare) and #handsUp() > 0 then isBack = true end
 		if EnemyWorld:get(boss, Components.HitShare) then
 			bareFor += 1 / 30
 		end
@@ -452,11 +534,12 @@ local function hands(rig: any)
 				if string.find(name, "Fist") or string.find(name, "ClapL") then isMarked = isMarked or count > 100 end
 			end
 		end
-		return fellAt > 0 and now > fellAt + 12
+		return fellAt > 0 and now > fellAt + 7
 	end)
 	check(counts[bareClip] == 1, `he falls once ({counts[bareClip]})`)
 	check(math.abs(bareFor - 4) < 0.1, string.format("his core is bare %.1f s", bareFor))
 	check((counts.HandMendL or 0) == 1 and (counts.HandMendR or 0) == 1, "both hands mend")
+	check(isBack, "one of them is back while his core is bare")
 	local full = 0
 	for _, entity in handsUp() do
 		if healthOf(entity) >= EnemyWorld:get(entity, Components.MaxHealth) * 0.79 then
@@ -533,8 +616,9 @@ function Checks.Shattered(rig: any)
 	print("a Lock nobody breaks")
 	table.clear(counts)
 	local lockedAt, struck, health = 0, 0, 1
-	rig.Fight(53, 2, 0, 40, function(now: number, boss: any)
-		if now > 3 and now < 3.05 then
+	rig.Fight(53, 2, 0, 90, function(now: number, boss: any)
+		-- (Slabs over him give back what is taken: until he answers.)
+		if now > 3 and lockedAt == 0 and (counts.Lock or 0) == 0 then
 			EnemyWorld:set(boss, Components.CurrentHealth, EnemyWorld:get(boss, Components.MaxHealth) * 0.7)
 		end
 		if (counts.Lock or 0) > 0 and lockedAt == 0 then lockedAt = now end

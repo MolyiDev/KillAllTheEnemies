@@ -2590,7 +2590,7 @@ an avatar's size and grown by the statue's (`Size.Y / 2`).
 
 ## 46. A body that flies on stone wings, in code (the Gargoyle, 2026-12-07, five rounds, played in a Lobby playtest by probe)
 
-Every body whose Movement look is Wing Flight (Models.md 62) flies on its wings, a stud off the floor as the Lich glides
+Every body whose Movement look is Gargoyle Flight (Models.md 62) flies on its wings, a stud off the floor as the Lich glides
 and the Witch hovers. Drawn only: the body walks, jumps and is hit as any other.
 
 - **One clock, two readers.** `BodyPoseController/Wingbeat` is the beat, run inside a winged `Glide`
@@ -4586,7 +4586,7 @@ What was strange, and what mends it:
 - **Of several fits, take the pair (aimed, lowered) whose elbows turn least a frame on the way between** (`like_first.jump`): the AK-47's right elbow went from 12 degrees a frame to 3.
 - **Look from behind first, standing AND running** (`hands/tests/moving.mjs`): it is the view a player has of the others and of themselves, and every fault here was seen only there. `tests/sheet.mjs` has all weapons from six sides.
 
-## 88. The giants of the pool: a body that does what its hands do, loose hands, recoil, a grab, a hand that dies (2026-12-29, 32 films in five rounds, all "GOOD"; filmed in ror, not in `src`, not played)
+## 88. The giants of the pool: a body that does what its hands do, loose hands, recoil, a grab, a hand that dies (2026-12-29, 32 films in five rounds, all "GOOD"; in the game since 2026-12-31)
 
 The Crystal, Molten and Shattered Giant's attacks, entrances and deaths (PlanDeep.md). Clips in `Assets/models/Bosses/{CoreGiant,MoltenGiant,ShatteredGiant}/moves/v6` and `v7`, the four makers' notes in
 `Assets/effects/core/style/{moves,molten,scenes,shattered}/REPORT.md`, the user's words round by round in `style/BRIEF.md`. The Core waits for its paint.
@@ -4641,7 +4641,7 @@ The Crystal, Molten and Shattered Giant's attacks, entrances and deaths (PlanDee
 
 **The last giant (The Core, 2026-12-30, films not yet judged): a body whose core is its face looks at the PLAYER, not at the mark.** Turned to the place a blow lands, he stood edge-on for the whole hunt: whoever is hunted has left it. The drawn wheel turns after them (`overlay_core`, `shatteredBody.stepWheel`), his Root does not. And stones that hang after a burst go on tumbling and drifting: three seconds of them held still was a stopped film.
 
-### Round 7 (2026-12-30): all 42 of the giants' films approved (the last three made again, `style/r6/BRIEF7.md`; not in `src`)
+### Round 7 (2026-12-30): all 42 of the giants' films approved (the last three made again, `style/r6/BRIEF7.md`)
 
 - **Law 6: no part of a body goes through another part of it, nor lies over its face from the lens.** Sent back: head halves that sank into the closing chest and climbed out through it (The Core's end), claws across a face (the
   Molten Giant's end). Measured on the film's record with the real triangles, against the depth of the rest pose: `style/r6/checks/others.py`. A body that builds itself: each stone round the others at its own height, the skull last, from above.
@@ -4650,7 +4650,7 @@ The Crystal, Molten and Shattered Giant's attacks, entrances and deaths (PlanDee
 - **A boss is filmed from low and close** ("too much sky in the shot ... make the camera be more down ... to magnify the size of the boss"): the eye 2 to 3 studs over the lava, 20 studs before his chest, his top at 2 to 8% down the open
   picture; lower alone, from the old distance, changed almost nothing. `style/r6/rise/face/low.py` works the aim out from where his highest stone is.
 
-### Round 6 (2026-12-30): five laws for heavy things, from what the user said of The Core (33 films made again, `style/r6/BRIEF.md`; judged: Round 7 above, not in `src`)
+### Round 6 (2026-12-30): five laws for heavy things, from what the user said of The Core (33 films made again, `style/r6/BRIEF.md`; judged: Round 7 above)
 
 The tumbling just above was the WRONG answer ("if something is moving and then loses connection then the force should go on in the direction that was going because there is no force to stop it"). What replaced it:
 
@@ -4680,6 +4680,27 @@ The tumbling just above was the WRONG answer ("if something is moving and then l
 - **Measure a reference by what it COVERS, frame by frame** (`Assets/effects/axe/cover.py` for ours, a mask on their film): Rivals' heavy axe is 18% of the view held and 4 to 14% in a cut. It says where we differ (ours stood over the middle), never how thick our arms are.
 - **A slash lays the blade over and sweeps it round in front, its point at the enemies halfway.** Kept from pointing at them, it stood up in the sky and only went left to right.
 - **A check that says 0 stops is not the user's eye**: two rounds passed it and were still "robotic". Real speed first, then slowed, then the numbers.
+
+**Two hands that each swing** (the Dragon Claws, 2026-12-31, in the game, judged on films): each hand is a `meleeMotion` of its own, the left one worked out as a right hand and mirrored (`clawMotion`, `SPEC.LeftSpec`), and a swing says whose it is (`With`).
+
+- **The hand that is not cutting is winding up**: the end of one's rake is the body's turn that draws the other back, so nothing stops between them.
+- **A finish with both is one shape read from far**: the arms thrown wide (0.05 to 0.15 s), crossed in one go at 0.20, and home. The body does not turn in it: it opens and shuts.
+
+**A hold that is alive, and a hand that hauls itself out** (the Dragon Claws, round 4, 2026-12-31: "The idle pose with the dragon claws look strange and too still ... the big dragon hand seems to move in a snap when it appears"; the film passed: "It's good, you can add it"; in `src`, not played). `clawStance`, laid over `clawMotion`'s springs and taken off before they are stepped, so no rake changed.
+
+- **Why the old one was strange**: both arms straight out at shoulder height, one the mirror of the other, palms at whoever stands in front, on an upright body with its legs shut: somebody giving in. Now the feet are planted wide, the chest is low, in and turned, one hand is out low ahead and the other drawn back high, talons in and down. Look from the front, the side, behind and above before saying what is wrong.
+- **Too still, measured**: in 20 s its hands covered 0.16 studs and its body none. The parts: breath from the chest out to the hands (each later), the weight staying on a foot and going over, each hand's own drift, a cat's kneading (one hand presses as the other lets go, finger after finger), and every 4 to 8 s one act (a hand opened wide, a talon drawn over the other's with small sparks). Two waves that never fall together for each, no two parts on one number: nothing to count. Calmer than the gloves' bounce, for it is heavy.
+- **On the move** the hands go with the steps; a start, a stop, a turn, a jump and a landing drag them after the body on a spring each. An ease that starts at full speed is a jolt (0.2 studs in a frame at a jump): the walk's and the air's shares are springs too.
+- **A thing that comes out of a hole COMES OUT, it does not grow.** The giant grew 7 times in 0.18 s, 53% in one frame. Now what is seen of it is what has come through (its Hand's mesh as long as is out, held at the knuckles), it is half its size from the first and never grows over 4% a frame, and it goes away from the eye while it does. Fingers through, shut on the rim, the haul, the hang (0.7 studs a frame, never 0), the fall (fastest at the floor), the drag (slower as it digs), and burnt from the wrist down, its talons last.
+- **It took 0.54 s without anybody waiting**: the holder's next press comes while it still climbs, so its blow, sounds and kick are its effect's own (`meleeFx/DragonClaw`), not the shot's, which is gone by then (`KindNow` says whose a hit is).
+- **Nobody looking, it stands still**: off the screen or past 130 studs only the rakes are stepped (`State.IsUnseen`, `SpecialMeleeController`), and it comes in again over half a second. Seen, eight players' claws cost 1.6 times eight players' gloves (`round4/cost.luau`, in lune; not measured on a phone).
+- **On the move a hand is carried, never pumped** (the user, 2027-01-01: "the dragon claws move too much when walking and too fast, not smooth at all, make sure it doesn't happen with other animations"). The swing was counted off the ground alone (0.61 radians a stud, 0.3 studs each way): in the lobby (33 studs a second) a claw's tip
+  covered 11.3 studs a second, to and fro 3.2 times, where every other weapon covers under 1.5; on wings too, where there are no steps. Now one slow roll to two of the camera's strides, 0.09 studs. **The rule for every held thing is `stepSwing`**: past a match's 22 studs a second the swing narrows as much as it quickens, and carried (a flight, a mount) there is none. Also mended: a bare `|cos|` kicks at the bottom
+  of each step (the Jackhammer); what reads its holder's speed off the root needs the frame's own seconds (`state.FrameDt`), for a blow's stop holds `dt` back and made them eight times as fast; a ramp at 33 studs a second is no jump. Check: `tools/lune/walkshake.luau` (every held weapon, both views, every pace).
+- **Running has a pose of its own** (the same day: "Looks too goofy having the hands like that open, look at how its done in the boxing gloves and look the r6 reference animations"). Laid beside them: arms 35 to 40 degrees out to the sides, palms showing, fingers hanging, on an upright chest; the gloves point straight ahead and close on a turned chest, and an R6 run leans, one arm ahead and the other
+  behind, close to the body. So `RUN` (`meleeKinds/DragonClaw`): chest 23 degrees in and 24 round, the left claw level ahead, the right one trailing low with its BACK to whoever is behind (its palm there reads as an open hand again), talons curled under (a third as much in first person, or the claw is a fist). The head takes the lean back (`TSwingMore.Nod`) and the legs run straight (`Stance`). A jump keeps it: let go in the air, the trailing hand was flung ahead.
+  A is the gloves' own guard (kept in `round4/guards_film.sh`'s film, `preview/round4/claws_guards.mp4`); from behind it hides both claws. **B picked by the user** (2027-01-01, on the film); in `src`, not seen in Studio by us.
+- Checked by `Assets/effects/dragonclaw/round4/idle_check.luau` (jolts) and `measure.py` (the giant, frame by frame); worn with the Dragon's wings and tail in `with_wings.png`.
 
 ## 90. A dragon as a player's body, and the tail a player wears: a controller of planted feet, and a mind that is calm (2026-12-31, films; the user: "I Like the movement, its very good"; not in `src`, not seen in Studio)
 
@@ -4727,9 +4748,26 @@ Fourteen scripted cases, then a player's input changed at random every 0.3 to 1.
 
 ### How the game would run it (`GAME`, the end of `steer.py`)
 
+**It runs: `src/Global/Client/Utils/dragonBody`** (its `init.luau` says which piece does what), the served model `Assets/models/Abilities/dragon_models.rbxmx`. Made and held to the python in
+`Assets/models/Abilities/Dragon/game/`: `make.py` (the four FBX), `upload.py`, `build.luau` (`IS_ROUGH` is the switch that takes the shine off its flats), `port.py` (the clips and the rig as Luau: run it after a clip changes),
+`prove.py` then `prove.luau` (the same input through both, every channel of every frame), `film.sh` (a case through the real module in ror), `ground.sh` (ramp, stairs, wall, the growth). A number changed in `Tune.luau` is changed in `steer.py` too, or
+the proof says nothing. What the python never had and the module does: the floor's real height under each foot and the tail, a wall (the feet are planned by the pace it really makes), another player's dragon, any frame rate.
+
 - **Clips**: TakeOff, Fly, Crash, and Roar and Idle for shows. Walking, running and turning are code.
 - **Sent** ten times a second: place, facing, stick, look, fire, in the air or not, and when a state began. Never a foot. Each client plans the feet itself and is drawn towards the sent place: 0.03 studs off as a rule, 1.3 at the worst; on the inputs alone it drifts up to 14.
 - **Written**: 47 bones a frame, 31 with the wings laid. About 0.02 ms a dragon on this PC by a stand-in in lune that does as much arithmetic, before `tidy`: not a port, not measured in Roblox or on a phone.
+
+### A body that goes back into a smaller one (Dragon Form's end, 2026-12-31; "some things disappear in a snap ... the wings can be placed in the exact same way the others are placed")
+
+`Utils/dragonFormBack.luau`: curves through few keys, then a spring, a part each. 2.25 s in all, theirs to steer again at 1.43, shielded to the end and half a second past it.
+
+- **Each part goes to where it came from**: the big wing takes the worn wing's place, size and pose (nine numbers fitted by `back/fit.py`, the finger bones slid in to its lengths), and the two change places in the frame they lie on each other: 0.2 to 0.4 studs at the wrist, tips under 0.8.
+  A piece not worn goes on shrinking into the back or the hips; other people's wings grow out as it goes.
+- **The change is hidden by being the same, not by a cloud**: the player's torso rides in the middle of the beast's trunk until it is smaller than they are, then their own height curve takes them up. A piece is cut only once it is inside the body.
+- **A Motor6D's Transform is drawn a frame after it is written, a Size at once**: whatever takes over is posed and sized a frame ahead, out of sight.
+- **It is a move, not a shrink**: weight back, two hind steps, wings thrown open, in, a crouch, up, one breath out. The wings come last.
+- **Cut short it still goes in** (0.5 s, into whatever that body is doing); in first person it is gone at once, the lens is inside it.
+- **Snaps are counted** (`back/snaps.py`): every part's place, size and sight a frame, all, none, wings only, tail only, another set's. Each line that says "comes" or "goes" is explained or mended.
 
 ### Before the next big creature is shown
 
@@ -4740,3 +4778,97 @@ Fourteen scripted cases, then a player's input changed at random every 0.3 to 1.
 5. Tail and head: is anything quicker than a thinking animal would do it?
 6. A rough of the 90 and the walking S first, from the side, above and the player's camera, an arrow on the floor for the stick and one for the look. Then the whole.
 7. After it is passed: freeze it, and lay each later change against it joint by joint (`touches.py against versions/passed`).
+
+## 91. The Dragon's two movements: a young dragon ridden, and a body that lies into its flight (2026-12-31, in `src`, filmed through the real modules in ror, not played)
+
+The user: "the movement of the wings is not enough for the dragon, the gargoyle already has something like that". So the bundle has two, both drawn only, for any class: **Dragon Ride** (id 55) and **Dragon Flight** (id 54). Who moves how is `AbilityController/Movements/DragonMoves`; both are a
+seat to `BodyPoseController` (`AddSeat`). Films: `Assets/effects/dragonmoves/film.sh <DragonRide|DragonFlight|ToadRide> <work folder> <view> ...`.
+
+**The ride** (`Utils/dragonRide`, `Utils/dragonBody/Mount`; the model `Assets/models/Abilities/Dragon/ride`, served by `Dragon/game/build.luau`).
+
+- **It has a movement of its own** since round 2 (below; `dragonBody/Young{Tune,Feet,Row}`, only the bones, the tail's springs and the skin are the big one's). It does not steer itself: the rider's root says where, how fast and which way.
+- **A jump lasts half a second**: one stroke of the wings, hands folded under the chest and hind legs trailing the push, then all four reaching down, its nose by the climb; it comes down on its wings a little behind the root (at most 1.2 studs), hands first,
+  the hind feet 0.18 s after them and on into the gallop, with a dip by the fall.
+- **Young by proportions, not by scale alone** (`young.py`): the head 1.48 times, eyes round and lifted out of the brow, a short snout, stubs for horns, big paws, small wings. The big one's eye made larger stayed a glare: a round dome with a slit was needed.
+- **A piece taken off a model uncovers what was left out under it.** The big one's back had faces dropped under its tiles; with the tiles gone the young one had holes in its back, seen only from above, after an upload. Look from six sides, above and below too, before an upload.
+- **First person**: the ride is as high as a horse, so its back is brought down 1.75 studs under the eye (`ownRide`) and neck and head are laid low by the controller itself (`DUCK`), or the horns stand on the crosshair.
+- **Seen without a film**: `Dragon/ride/run.luau <out> <case>` runs the code in lune (film, paces, spins, turns, jumps, slope, stops, stand, play), `see.py` draws it on the real mesh, `measure.py` weighs a stride or (`all`) every frame, `under.py` says what goes through the
+  floor, `through.py` which legs go through each other. Seconds each: the first look at every change.
+
+### Round 2: a gait for each pace (2026-12-31; the user of round 1: "The animations of the young dragon look rough compared to the big dragon, its walk its bad"; its beat and reach are round 3's, below)
+
+Films: `Assets/effects/dragonmoves/preview/round2/before_and_now.{mp4,png}` (`film.sh`, `PACES=1` for walk, trot, stop and turns; `compare.py`).
+
+- **What was wrong was the stand, not the scale.** The big one's feet at twice its pace: each still stood 27% of a 0.66 s round, so it had to stand through 6.4 of its studs where a leg reaches 4, and the code that never lets a leg go straight let the BODY down instead: the belly on the floor, legs sprawled.
+  **A foot stands through about the same ground at every pace: faster is a shorter stand and more air, never a longer reach.**
+- **Measured first**: a cheetah filmed at 1,200 a second with its own clock in the picture (`Assets/references/dragon/living/cheetah_stride.png`; Wikimedia, "Cheetahs on the Edge", CC BY). A round 0.275 s; each foot stands 15 to 17% of it; hind, hind (+0.11), stretched in the air 0.22,
+  hand (0.50), hand (0.66), gathered in the air 0.19. Hips highest while the hands stand, shoulders while the hind legs push; the back rounded gathered, hollow stretched; the head level.
+- **Under 5.3 studs a second it walks** (hind, hand, hind, hand), under 9.3 it trots (two across), past that it gallops; it never gallops backward or sidelong.
+- **A foot that swings is worked out in the body's own space, one that stands in the world.** Its way starts and ends at the speed of the ground going by, so by itself it trails out behind, folds, reaches past its place and is drawn back as it lands. A standing foot slips 0.00.
+- **Its middle joint points a quarter round from the way the leg lies.** One fixed way lies along a leg flung out behind, and the elbow flips over (160 degrees in a frame).
+- **A paw is lifted by what its claws need or by its stride, whichever is more, not both**: added up, the foot came up to the hip and the leg folded to nothing. The claws went 2 studs through the floor until `under.py` looked at the drawn mesh; the joints alone had said nothing.
+- **The slope is how the rider's own floor rises as they go**, not where the feet stand: the feet are of two moments, and the body nodded up and down a hill. A foot looks for its own floor only near the camera and on its way down.
+- **Where it is heading is felt 0.09 s ahead** (the speed and how fast it changes): read off the speed alone every start was three gaits in five frames. A start sits back and springs off the hind legs; a stop drops the hips, braces the hands, skids half the way for 0.24 s and opens the wings.
+- **Left standing** it looks about, tilts its head (turned after the pose: no joint of the row rolls), leans, settles its wings; the head leads every turn.
+- **The rider** is two late springs: sinks into the seat and comes off it (chest and thighs fold with it), the back taking 42% of the dragon's pitch, half of all that with a tool in the hands.
+- **In its rider's own eyes** its heaves are a third, its idle looks smaller, and the neck stops evening out the head (the view holds the back still, so there the evening was the movement): the head is never up to the crosshair.
+- **The big one is the same to the last joint**: `run.luau <out> <case> big` on the code before and after, byte for byte, with its fire and its flight. A frame of the young one costs 0.12 ms in lune where it was 0.22.
+
+### Round 3: few and long, and no paw through another (2026-12-31; the user of round 2: "look at the walk of the fox to make it better, I think it goes too fast", then of this one, picked: "The front paws and the back paws go one inside another."; in `src`, filmed, not played)
+
+Films: `Assets/effects/dragonmoves/preview/round3/before_fox_now.mp4` (`film.sh` with `PACES=2` and `3`, `compare3.py`) and `paws.mp4` (its `below` view, through the floor; `compare_paws.py`).
+
+- **The Ghost Fox's beat is the measure of a mount's**: 0.8 strides a second and 0.032 for each stud a second more, liked where 2.45 was "too fast for the amount of distance traveled". The dragon, bigger, is at or under it at every pace: 0.93 a second walking at 4.5, 1.03 at 8,
+  1.24 at 16, 1.48 at 22 (15 studs each, was 10.6 at 2.08), 1.76 at 33. What a leg reaches is the same, so the longer stride is air: 40% of it off the floor at 22 (was 24%).
+- **A longer round needs the body to do more in it**: let down fast onto each pair of feet and up slower (`HEAVE`, `BREAST`), the back opened by the hind legs' drive in a third of the round and gathered in the rest, ribs a moment after the loins (`LOINS`, `RIBS`: loops of keys, as the fox's), no two bounds of a size.
+- **A stop can now catch it in the middle of a leap**: a paw's place, its way and the throw of the stop are gone over to in a few frames, never there in one.
+- **Its paws are 2 studs wide and 2 long, so two legs of a side cannot pass on one line.** They went through each other in 45% of all frames, up to 0.5 studs, and the joints' distances had not shown it: `ride/through.py <run.json>` tests every triangle of one leg against every one of the other's. What makes room, in order of what it gave:
+  hands in under the chest and hind feet out round them (`HAND_OUT`, `HIND_OUT`, `APART`, the nearer they are the more: `Feet.Close`); hands let go sooner and trail less, hinds land further back (`HAND_ON`, `HIND_ON`, `FOLLOW`); the gathered air made longer than the stretched (`GALLOP_ON`); knees out and elbows in as they go by.
+  Knees out all the time looked like a frog from behind: only while they pass.
+- **Sidelong, backward and turned on the spot** a paw keeps to its own side of a line (`IN`), stands through less ground (`ACROSS`, `BACKWARD`), looks for a place no standing paw has (`room`), and is taken up early when its body has left it in another's way (`isAstray`). Whipped round, it hops.
+- **A knee that snapped round** (130 to 170 degrees in a frame) was a foot drawn up level with its own hip: which way the leg lies there turns right round. It is taken to hang; and what turns a knee outward is measured across the leg, never along it.
+- **Now**: 0 frames of legs through legs walking, trotting, galloping, setting off, jumping, on a slope and standing (7,300 looked at); in whipped turns, sideways reversals and hard stops ten single frames of 2,300, 0.17 studs at the most; with a random stick for a minute 1%, 0.3 at the most.
+
+**The flight** (`Utils/dragonFlight`; the worn wings read the stroke from `dragonWorn.FlyOf`).
+
+- **Not the Gargoyle's**: that one stands upright on one steady beat. This one lies forward (65 degrees at a run, 48 with a gun in the hands), two or three slow strokes and then a glide of 0.55 to 1 s with the wings held out and trembling, never still.
+- **A stroke turns with the body.** An upright wing beats on its open axis; on a body that lies, up and down is the sweep's. `DragonWings` has both and goes from one to the other by how far it lies.
+- **It banks into the turn of its WAY**, not of its facing: with a gun held the body faces the aim and the mouse would throw it about.
+- **A gun's hold turns the torso, and on a lying body that turn is a roll**: the wings looked banked for good. They turn back about their roots (`SQUARE`).
+- **What hangs off the back at an angle that was right upright stands up off a level back** (the tail, a scorpion's): its lifts are taken away as the body lies, and the floor it was held over is not there any more.
+- **A flare ends everything**: a landing and a stop throw the wings wide and the body back for half a second.
+- Eased off as its body is taken for a pose of its own (`AddSeat(seat, true)`): a mount is just gone, a lying body has to get up.
+
+## 92. Two guns and two drum sticks: springs of its own for each hand (the pairs, 2026-12-31, filmed through the game's own first person and body, silent, not judged by the user, not in `src`)
+
+`Assets/effects/pairs/`: `src/pairMotion.luau` (the guns), `src/drumMotion.luau`, `film.sh`.
+
+- **One state, both views**: a hand's push, turn and roll are springs in a right hand's own space, mirrored for the left; first person lays them on the fist, third on a stiff arm out of its shoulder. A shot shoves its own hand (55% on its own frame), the other comes a little ahead, the chest turns to the side that fired.
+- **A shot's kick is still settling as the other hand fires** (pistols: rate 24 and 18.5, a shot each 0.24 s): the two overlap, so left and right read as one rhythm and nothing waits.
+- **What a pair does when it stops is half of its character**: the pistols whirl round the finger (below), the SMGs tip up and smoke, the miniguns sag and run down. After a long burst only, and a shot cuts in (the whirl goes on to the nearest whole turn).
+- **A gun is spun BY A HAND** (the first one was sent back: "The roll animation of the double barrettes look strange"): the arm stood still while the gun turned alone at one speed, and the two went opposite ways. As it is done: the wrist cocks back (0.08 s), the barrel drops ahead, the hand drives it
+  with a small circle a quarter turn ahead of it and gives way beside it, two turns, and the grip slaps back into the palm, which is knocked down by it. Both the same way, 0.03 s apart. **It never leaves the hand** ("Usually the weapons don't go out of your hand when they spin"): the fist comes up flush beside the trigger guard and stays on it all the way round, no gap in any frame.
+- **The body holds it as first person does** (the user, 2026-12-31: "With how the weapons are in first person, have it in mind for third person"): measured, not by eye: `python3 Assets/effects/pairs/seat.py` prints where the weapon sits on the arm in both views. The fist's place along the
+  weapon is carried over in the WEAPON's studs (the body's arm is a third thicker beside it than first person's), how far it stands out of the hand's top too; gun and arm are rolled as one (12 degrees); arms straight ahead, as level as in the view.
+- **A whole turn round the finger in front of an R6 arm always goes through the arm**: it is whirled beside the fist (`WhirlGun`, with the arm giving way: `WhirlArm`) and comes back in.
+- **A hit on something unseen is told by three things at once** (the drums round the player, 2026-12-31): the stick stops on it (below), only the part it struck lights up from the tip outward and goes out from the outside in (1.1 s), and the wave leaves from that spot. Each hit goes to
+  another place, so the hands travel. How: a soft round alpha baked into each drum's own colour map about its hit spot (`drums/make_lit.py`), one tight and one wide piece faded at their own pace.
+- **A stop is never a freeze** (the user: "you can see the frying pan stop to make this better, make sure its smooth while also having the 'stop'"): frozen for 3 frames and then flung at full speed it reads as lag. As the Frying Pan's (`meleeKinds/FryingPan`, `RING`): the motion goes on at a tenth of its speed, pressed a little
+  into what it met, the THING shivers from the frame of contact (14 times a second, 3 to 5 degrees, dying in 0.075 s), and the way out gathers over its first frames (`u * u * (1 + e) / (u + e)`). 0.06 s, the big blow 0.12.
+- **Two turns are one motion**: a twirl that ran down after one turn, waited and began again "gets stuck for a moment". One that is asked to go on takes its angle AND its speed with it (a cubic from both), and it arrives still turning, at 0.8 of its middle speed, to be caught: a little past, the hand nods, still.
+  Measure it: the angle a frame on the real module in lune, let go of at six moments; no frame inside it may stand still.
+- **A sound's wave has even edges and is seen through**: with a wobbled white crest it was sea foam (`drums/make_effects.py`, WALL and BAND).
+- **A loop of eight needs a breath**: the drums' eighth beat was gone in 0.36 s and nobody would have seen the skull. One beat of rest after it (`RestAfter`) shows the whole kit, and the hands twirl in it. **And the breath is counted**: eight strokes and a rest are nine, which is no bar and cannot be music; it is six, the big one, and the rest (Drum Sticks).
+- **Two hands that strike by turns strike a MIRROR** (as far out, as low, as big), each on its own side; a kit laid out as a real one is lopsided and sends a hand across the other.
+
+## 93. A weapon with no hands on it: the whole body throws it (the Giant Hands, 2027-01-01, in the game, unpublished)
+
+Sent back: "some of the animations have the arms shoulder too inside the torso, also the arms movements are ~rough, you can see our boxing gloves animations too".
+
+- **An R6 arm's root is 1.5 studs out, never nearer.** Ours turned about 1.2: every arm was 0.3 in the chest at rest, up to 0.69 in a blow, in 573 of 720 frames. The references stay at 1.5 (0.04 either way) and leave it UP (to 0.46) and along (to 0.64).
+  `giantHandsBody.outOfChest` pushes what is left out by the shortest way; the poses are keyed clean first, or that push is a jerk of its own.
+- **Rough was the chest swinging stiff arms about, under loose springs.** An arm is aimed in the WORLD and laid on the chest by the chest's whole turn (82's `aimed`), so the chest can go 30 degrees a frame and the arm's path stays one curve; loose pieces on it follow at damping 0.72, never 0.42.
+- **The blow is the torso's**: coiled 0.95 low, thrown up on its toes, 48 degrees over and a stud down in 6 frames, carried on, and gathered under the OTHER hand, whose wind-up that is. The idle arm goes the other way, as in a run.
+- **A leg's tip is kept as its difference from the line to its hip** (`toHip`): with plain angles a foot still on its way to a new stance left its leg 2.7 studs off the body.
+- **Nothing starts ahead of the press**: the chest leads the arms by 0.018 s, and with that from the first frame on the press itself was a jerk of half a stud.
+- **Check**: `Assets/effects/gianthands/r6/draw.py` (ours on the references' own drawing, and how deep each arm is in the chest, fastest frames, jolts) and `r6/drawn.py <record>` (the same off what the game's code drew). Any order of shots, one cut short, standing and running.

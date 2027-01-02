@@ -119,6 +119,11 @@ local aggroCounts: { [number]: number } = {}
 -- from LeaveAt to LandAt on the enemy clock, straight across, and really up in the air by Height (leapArc) at its top.
 type TLeap = { From: vector, To: vector, LeaveAt: number, LandAt: number, Height: number }
 local leaps: { [any]: TLeap } = {}
+-- Bodies flung high by an ability (Fling), on their way down to where they land: as a leap, carried across and up its
+-- arc on the enemy clock, `OnDown` told the frame it is down.
+type TFling = { From: vector, To: vector, LeaveAt: number, LandAt: number, Height: number, OnDown: () -> () }
+local flings: { [any]: TFling } = {}
+local landed: { () -> () } = {}
 -- Crowd bodies charging: down their line (From, Direction, Length) from RunAt to EndAt at Speed, sliding SKID_STUDS on
 -- to SkidAt, then held facing the run (TTick.Locks) until HoldUntil. Telegraph is their warning: only what it covers is
 -- hit, each player once.
@@ -232,7 +237,7 @@ function Sights.IsBlind(enemy: any, from: vector, to: vector): boolean
 end
 
 local tick: enemiesUpdate.TTick = {
-	Dt = TimeCore.FIXED_DT,
+	Dt = TimeCore.CROWD_DT,
 	CharacterFeet = {},
 	CharacterRuns = {},
 	CharacterTurns = {},
@@ -324,8 +329,8 @@ local slowShares: { [any]: number } = {}
 -- Where each carried body is being taken (Carry); the tick reads it to let them move faster than a walk.
 local carries: { [any]: vector } = {}
 tick.Carries = carries
--- Reset to 0 after each step rather than carrying the remainder: carrying it raises the effective rate ~17% and
--- changes movement pace, for no frame-time gain (performance/audit-2026-10-21/REPORT.md).
+-- What is left of a step is carried over, or 60 frames a second make 9 steps and not 10; whole steps missed in a freeze
+-- are dropped, never caught up.
 local accumulator = 0
 -- Ticks since every character's field last flooded over the crowd as it stands (NavService.RefloodCrowded): twice a
 -- second, so the bodies behind a stalled crowd route round it as it grows.
@@ -341,6 +346,16 @@ local function isMovable(enemyEntity: any, isForced: boolean?): boolean
 	local data = EnemyWorld:get(enemyEntity, Components.Data)
 	if isForced then return data ~= nil and not data.IsProp and data.BaseMovementSpeed > 0 end
 	return not (data and data.IsUnstoppable)
+end
+
+-- Whatever `enemyEntity` was winding up or running at is off (its warning taken back, a leap or a charge dropped): a body
+-- held on its warning would keep its ground.
+local function dropMove(enemyEntity: any)
+	EnemyAttacksService.Drop(enemyEntity)
+	leaps[enemyEntity] = nil
+	rushes[enemyEntity] = nil
+	locks[enemyEntity] = nil
+	EnemyMovementService.Carry(enemyEntity, nil)
 end
 
 -- Throws `enemyEntities` as an event does, before it pushes (Push) or carries (Carry) them out with isForced: each body
@@ -360,13 +375,7 @@ function EnemyMovementService.Throw(enemyEntities: { any }, up: number)
 		-- A wind-up with nothing winding up is a body climbing out of the floor: it rises where it is.
 		if windup and windup > 0 and not windingUp then continue end
 
-		if windingUp or rushes[enemyEntity] then
-			EnemyAttacksService.Drop(enemyEntity)
-			leaps[enemyEntity] = nil
-			rushes[enemyEntity] = nil
-			locks[enemyEntity] = nil
-			EnemyMovementService.Carry(enemyEntity, nil)
-		end
+		if windingUp or rushes[enemyEntity] then dropMove(enemyEntity) end
 		local moving = velocity or vector.zero
 		EnemyWorld:set(enemyEntity, Components.AttackWindup, math.min(windup or 0, -THROWN_SECONDS))
 		EnemyWorld:set(enemyEntity, Components.Velocity, vector.create(moving.x, up, moving.z))
@@ -436,6 +445,38 @@ function EnemyMovementService.Toss(enemyEntities: { any }, speed: number)
 		local velocity = EnemyWorld:get(enemyEntity, Components.Velocity) or vector.zero
 		EnemyWorld:set(enemyEntity, Components.Velocity, vector.create(velocity.x, speed, velocity.z))
 	end
+end
+
+-- Flings body `enemyEntity` up off the floor to come down at `to` (floor it can walk to in a line: RunLength) in `seconds`
+-- of enemy time, `height` studs up at its top, starting nothing till it is up again; `onDown` is told as it lands, never
+-- of one that is gone by then. False for a body no blow moves, one climbing out of the floor or one already in the air.
+function EnemyMovementService.Fling(
+	enemyEntity: any,
+	to: vector,
+	height: number,
+	seconds: number,
+	onDown: () -> ()
+): boolean
+	-- A number that is not one would stop the whole crowd's update (Push).
+	if to.x ~= to.x or to.y ~= to.y or to.z ~= to.z or seconds <= 0 then return false end
+	if not isMovable(enemyEntity) or flings[enemyEntity] then return false end
+	local from, windup, data, index = EnemyWorld:get(
+		enemyEntity,
+		Components.Position,
+		Components.AttackWindup,
+		Components.Data,
+		Components.AttackIndex
+	)
+	if not from or (data and data.Flight) then return false end
+	local isWinding = windup ~= nil and windup > 0
+	if isWinding and not (data and index and data.Attacks[index]) then return false end
+
+	if isWinding or rushes[enemyEntity] or leaps[enemyEntity] then dropMove(enemyEntity) end
+	EnemyWorld:set(enemyEntity, Components.AttackWindup, math.min(windup or 0, -seconds - THROWN_SECONDS))
+	local now = TimeCore.EnemyClock
+	flings[enemyEntity] =
+		{ From = from, To = to, LeaveAt = now, LandAt = now + seconds, Height = height, OnDown = onDown }
+	return true
 end
 
 -- Stands a lure at `feet` (a point on the nav grid's floor): every body within `radius` flat studs goes for it ahead
@@ -624,6 +665,46 @@ local function applyPushes()
 	end
 end
 
+-- `enemyEntity` on its arc at the end of this tick: `spot` across the floor, `lift` over it. A carry moves it across
+-- alone: the speed up or down pays for the tick's own fall (enemiesUpdate's gravity).
+local function carryOver(enemyEntity: any, spot: vector, lift: number)
+	EnemyMovementService.Carry(enemyEntity, spot)
+	local position, velocity = EnemyWorld:get(enemyEntity, Components.Position, Components.Velocity)
+	if not position or not velocity then return end
+	local climb = (spot.y + lift - position.y) / tick.Dt + Workspace.Gravity * tick.Dt
+	EnemyWorld:set(enemyEntity, Components.Velocity, vector.create(velocity.x, climb, velocity.z))
+end
+
+-- Each flung body on its way (Fling). One pushed off its line by a wall goes on beside it.
+local function stepFlings()
+	local after = TimeCore.EnemyClock + tick.Dt
+	for enemyEntity, fling in flings do
+		if not EnemyWorld:contains(enemyEntity) then
+			flings[enemyEntity] = nil
+			continue
+		end
+		local share = math.clamp((after - fling.LeaveAt) / (fling.LandAt - fling.LeaveAt), 0, 1)
+		carryOver(enemyEntity, fling.From + (fling.To - fling.From) * share, leapArc.Lift(fling.Height, share))
+	end
+end
+
+-- The flung bodies down by now, let go and told of: every frame, so a landing's blow falls on the frame it is drawn on.
+-- Told after the walk over them: what is told may fling the same body again.
+local function landFlings()
+	local now = TimeCore.EnemyClock
+	for enemyEntity, fling in flings do
+		if now < fling.LandAt then continue end
+		flings[enemyEntity] = nil
+		if not EnemyWorld:contains(enemyEntity) then continue end
+		EnemyMovementService.Carry(enemyEntity, nil)
+		landed[#landed + 1] = fling.OnDown
+	end
+	for index, onDown in landed do
+		landed[index] = nil
+		onDown()
+	end
+end
+
 -- Each leaping body's spot at the end of this tick, carried there (Carry), and let go once it has landed.
 local function stepLeaps()
 	local now = TimeCore.EnemyClock
@@ -637,13 +718,7 @@ local function stepLeaps()
 		local share = math.clamp((now + tick.Dt - leap.LeaveAt) / (leap.LandAt - leap.LeaveAt), 0, 1)
 		local spot = leap.From + (leap.To - leap.From) * share
 		EnemyMovementService.Carry(enemyEntity, spot)
-		if leap.Height <= 0 then continue end
-		-- A carry moves it across the floor alone: the speed up or down that has it on its arc at the end of this tick,
-		-- the tick's own fall (enemiesUpdate's gravity) paid for.
-		local position, velocity = EnemyWorld:get(enemyEntity, Components.Position, Components.Velocity)
-		if not position or not velocity then continue end
-		local climb = (spot.y + leapArc.Lift(leap.Height, share) - position.y) / tick.Dt + Workspace.Gravity * tick.Dt
-		EnemyWorld:set(enemyEntity, Components.Velocity, vector.create(velocity.x, climb, velocity.z))
+		if leap.Height > 0 then carryOver(enemyEntity, spot, leapArc.Lift(leap.Height, share)) end
 	end
 end
 
@@ -886,6 +961,7 @@ EnemiesService.OnEnemyRemoving:Connect(function(entity)
 	local leap = leaps[entity]
 	if leap and leap.Height > 0 then EnemyAttacksService.Drop(entity) end
 	leaps[entity] = nil
+	flings[entity] = nil
 	rushes[entity] = nil
 	locks[entity] = nil
 	ownGoals[entity] = nil
@@ -906,9 +982,10 @@ RunService.Heartbeat:Connect(function(dt: number)
 	-- Frozen enemies accumulate raw game time so the frozen stream keeps its rate; otherwise enemy time, so a
 	-- slow-motion crowd steps less often rather than taking shorter steps.
 	local isFrozen = EnemyMovementService.IsHeld or TimeCore.EnemyTimeScale <= 0
+	if next(flings) ~= nil then landFlings() end
 	accumulator += if isFrozen then TimeCore.GetDeltaTime(dt) else TimeCore.GetEnemyDeltaTime(dt)
 	if accumulator < TimeCore.FIXED_DT then return end
-	accumulator = 0
+	accumulator %= TimeCore.FIXED_DT
 
 	if isFrozen then
 		streamFrozen()
@@ -918,6 +995,7 @@ RunService.Heartbeat:Connect(function(dt: number)
 	gatherTargets()
 	applyPushes()
 	if next(leaps) ~= nil then stepLeaps() end
+	if next(flings) ~= nil then stepFlings() end
 	if next(rushes) ~= nil then stepRushes() end
 	if next(SEEKS) ~= nil or next(ownGoals) ~= nil then seekGraves() end
 	if next(carries) ~= nil then applyCarries() end

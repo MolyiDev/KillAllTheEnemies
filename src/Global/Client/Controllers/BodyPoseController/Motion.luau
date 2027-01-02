@@ -326,6 +326,7 @@ function Motion.Pose(rig: Types.TRig)
 				+ rig.RoarRear
 				+ towardTilt
 				+ rig.HeadNod
+				+ (if more and more.Nod then more.Nod * (1 - rig.Seat) else 0)
 				+ rig.StanceNod
 				+ (if drink then drink.Head else 0)
 		)

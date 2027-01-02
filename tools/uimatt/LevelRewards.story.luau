@@ -13,7 +13,9 @@
 -- 1.8 s in), Waiting (LV 4 while 1,255 XP waits in ORDERS), Snack (level 16 with 15's Gems and BOX SNACK waiting, the
 -- premium row shut), SnackPremium (the same with the pass), SnackClaim (CLAIM ALL pressed on it), Slots (level 22: 20's
 -- brew and shards waiting, 24's spin and 25's emote slot to come), SlotsPremium (the same with the pass), PotionSlot
--- (level 150 reached), for `rur-native sequence`. The group-owned images 403 offline, so they are swapped for the local
+-- (level 150 reached), Road (level 246: the Dragon's own row coming up), Prize (level 250 reached, its Dragon waiting), PrizeOwned (the
+-- same, the Dragon theirs already: its Gems), PrizeClaimed (level 252, claimed), PrizeReveal (250's CLAIM pressed 1.8 s in: the card
+-- strikes, the Dragon is revealed and waits over EQUIP and AWESOME!), for `rur-native sequence`. The group-owned images 403 offline, so they are swapped for the local
 -- PNGs they were made from.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -24,6 +26,8 @@ local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local GemPayout = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GemPayout)
 local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
 local LevelRewardsCore = require(ReplicatedStorage.Shared.Core.LevelRewardsCore)
+local RevealScreen = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.RevealScreen)
+local weaponReveal = require(StarterPlayer.StarterPlayerScripts.Client.Utils.weaponReveal)
 local Parts = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.LevelRewardsController.Parts)
 local Screen = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.LevelRewardsController.Screen)
 
@@ -110,11 +114,20 @@ return {
 			"Slots",
 			"SlotsPremium",
 			"PotionSlot",
+			"Road",
+			"Prize",
+			"PrizeOwned",
+			"PrizeClaimed",
+			"PrizeReveal",
 		},
 	},
 	story = function(props)
 		local moment = props.controls.Moment()
-		local isClaim = moment == "ClaimAll" or moment == "FarClaim" or moment == "SnackClaim"
+		local isPrize = moment == "Prize" or moment == "PrizeOwned" or moment == "PrizeReveal"
+		local isClaim = moment == "PrizeReveal"
+			or moment == "ClaimAll"
+			or moment == "FarClaim"
+			or moment == "SnackClaim"
 		local isSnack = moment == "Snack" or moment == "SnackPremium" or moment == "SnackClaim"
 		local isSlots = moment == "Slots" or moment == "SlotsPremium"
 		local isLate = isClaim or moment == "Unlock" or moment == "Close"
@@ -130,6 +143,9 @@ return {
 			elseif isSnack then 16
 			elseif isSlots then 22
 			elseif moment == "PotionSlot" then 150
+			elseif moment == "Road" then 246
+			elseif isPrize then 250
+			elseif moment == "PrizeClaimed" then 252
 			else 23
 		local free = if moment == "Far"
 			then 405
@@ -142,6 +158,9 @@ return {
 			elseif isSnack then 13
 			elseif isSlots then 19
 			elseif moment == "PotionSlot" then 148
+			elseif moment == "Road" then 246
+			elseif isPrize then 249
+			elseif moment == "PrizeClaimed" then 252
 			else 15
 		local premium = if moment == "Premium"
 			then 20
@@ -177,6 +196,14 @@ return {
 			Premium = source(premium),
 			HasPremium = source(hasPremium),
 			IsRestricted = source(false),
+			OwnedClasses = source(
+				(
+						if moment == "PrizeOwned" or moment == "PrizeClaimed"
+							then { [Parts.Goal.Class.Id] = true }
+							else {}
+					) :: { [number]: boolean }
+			),
+			RevealedLevel = source(0),
 			ShownFrom = source(dealFrom - 1),
 			ShownTo = source(dealFrom + 6),
 			PendingRow = source(-1),
@@ -256,6 +283,20 @@ return {
 				state.Strikes(claimed)
 				state.Free(level)
 				state.PendingRow(-1)
+				if moment == "PrizeReveal" then
+					local class = Parts.Goal.Class
+					task.delay(0.45, function()
+						state.RevealedLevel(level)
+						weaponReveal.Play(
+							{ Name = class.Name, Rarity = class.Rarity, Icon = class.Icon, Kind = "Class" },
+							glyphs.Free[level],
+							function()
+								state.RevealedLevel(0)
+							end,
+							{ Choice = { Equip = noop, OnAsking = noop } }
+						)
+					end)
+				end
 			end
 			-- As the controller's follow: the card striking 55% down the window.
 			local frame = window
@@ -314,6 +355,7 @@ return {
 			layers,
 		})
 		swapImages(root)
+		RevealScreen.Host = root
 		task.defer(function()
 			local frame = window
 			if frame then frame.CanvasPosition = Vector2.new(0, top) end

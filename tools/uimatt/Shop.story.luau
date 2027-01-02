@@ -8,7 +8,7 @@
 -- held),
 -- Gift (the gift list up over the shop), Restricted (Passes with paid random items restricted), Leave (shutting from
 -- 0.2 s: render at --time 0.3 for 0.1 s into it), Mega (the biggest Gem pack), Bottom (the end of the scroll), Page1 to
--- Page5 (the hero on that page, scrolled to it), Turn (the hero turning to it 0.2 s in: film it with
+-- Page7 (the hero on that page, scrolled to it), Live (Page1 as players have it: no bundle whose pass is not made), Turn (the hero turning to it 0.2 s in: film it with
 -- `rur-native sequence`), Pick (BUNDLES's tab pressed 0.2 s in: the slab's glide, the glyph's hop, the light down its section's rule; the scroll's
 -- glide is the controller's and is not played here), Spin (the Extra Daily Spin's and Double Luck's row). The
 -- group-owned images 403 offline, so they are swapped for the local PNGs they were made from. The gun models live in the places, so their
@@ -134,8 +134,7 @@ local GUN_MAPS = {
 	["97882098715787"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/M16/color.png",
 	["133912397940449"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/M249/color.png",
 	["112341633689368"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/margins/M249/133912397940449.png",
-	["118799712711918"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/MultiPistol/color.png",
-	["92998236747442"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/margins/MultiPistol/118799712711918.png",
+	["72931981318498"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/Guns/meshes/72931981318498.png",
 	["107605531020006"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/PoisonFlask/color.png",
 	["89025857794578"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/margins/PoisonFlask/107605531020006.png",
 	["135043427823637"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/Revolver/color.png",
@@ -187,12 +186,14 @@ end)
 local SECTIONS =
 	{ Bundles = "Bundles", Gems = "Gems", Passes = "Passes", Restricted = "Passes", Mega = "Gems", Snacks = "Snacks" }
 -- The hero's page each moment opens on.
-local PAGES = { Page1 = 1, Page2 = 2, Page3 = 3, Page4 = 4, Page5 = 5, Turn = 2, Granted = 1 }
+local PAGES =
+	{ Page1 = 1, Page2 = 2, Page3 = 3, Page4 = 4, Page5 = 5, Page6 = 6, Page7 = 7, Live = 1, Turn = 2, Granted = 1 }
 -- The hero pages under the Shark Launcher's card.
 local SCROLLS = { Mega = 1500, Bottom = 99999, Spin = 3560, Turn = 465 }
-for page = 1, 5 do
+for page = 1, 7 do
 	SCROLLS[`Page{page}`] = 465
 end
+SCROLLS.Live = 465
 
 local function swapImages(root: Instance)
 	local function swap(instance: Instance)
@@ -239,6 +240,9 @@ return {
 			"Page3",
 			"Page4",
 			"Page5",
+			"Page6",
+			"Page7",
+			"Live",
 			"Turn",
 			"Pick",
 			"Spin",
@@ -264,8 +268,8 @@ return {
 		Parts.Looks.Art = props.controls.Art()
 		Parts.Looks.Hero = props.controls.Hero()
 		Parts.Looks.Shark = props.controls.Shark()
-		-- The Lich bundle is not made on Roblox yet: the bench shows it anyway.
-		Parts.Looks.Unmade = true
+		-- A bundle not made on Roblox yet is shown on the bench anyway.
+		Parts.Looks.Unmade = moment ~= "Live"
 		Parts.FillHero()
 		local at = os.clock() + MOMENT_AT
 		local owned = {}

@@ -12,6 +12,7 @@ local data: TData.TGun = {
 	Rarity = "Rare",
 	Tier = 4,
 	Price = 15500,
+	Achievement = "MowedDown",
 	Kinds = { "Melee" },
 	-- A tick's at a walk or so: 0.7 of it standing still, 1.3 at a run (MeleeRules/LawnMower).
 	Damage = 135,

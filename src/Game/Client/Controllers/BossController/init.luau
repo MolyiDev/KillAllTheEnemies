@@ -19,6 +19,7 @@ local DeepController = require(script.Parent.DeepController)
 local EnemiesController = require(script.Parent.EnemiesController)
 local MatchController = require(script.Parent.MatchController)
 -- Through PlayerScripts, the copy that runs (see HudController).
+local Steer = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.AbilityController.Steer)
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
 local DebugInfoController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.DebugInfoController)
 local EmotesController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.EmotesController)
@@ -33,6 +34,7 @@ local bossLaunch = require(script.Parent.Parent.Utils.bossLaunch)
 local bossShield = require(script.Parent.Parent.Utils.bossShield)
 local clawFx = require(script.Parent.Parent.Utils.clawFx)
 local creatureFx = require(script.Parent.Parent.Utils.creatureFx)
+local giantEnding = require(script.Parent.Parent.Utils.giantEnding)
 local nextBoss = require(script.Parent.Parent.Utils.nextBoss)
 local storyRun = require(script.Parent.Parent.Utils.storyRun)
 local Live = require(script.Parent.Parent.Utils.storyScene.Live)
@@ -278,6 +280,14 @@ local later: { { At: number, Run: () -> () } } = {}
 -- What is still to come of a boss's fall (its thud, its bones settling) never does: a scene was cut to black over it.
 function BossController.Hush()
 	table.clear(later)
+end
+
+-- Giant `instanceId` falls in scene `name` (giantScenes.Fall) on his own body, turned as `stage` is, before his kill
+-- (StoryScenesController); `onEnded` under its black. False, and nothing begun, where he is not drawn here.
+function BossController.PlayEnding(instanceId: number, name: string, stage: CFrame, onEnded: () -> ()): boolean
+	local boss = bosses[instanceId]
+	if not boss or boss.IsDead or not Giant.Is(boss) then return false end
+	return Giant.End(boss, name, stage, onEnded)
 end
 
 local bones: { [Model]: { [string]: Bone } } = {}
@@ -1369,7 +1379,10 @@ local function update(dt: number)
 	local hasRedQueen = false
 	-- The server holds the match through a boss's intro and tells clients only the scale (TimeCore.IsCutscene is the
 	-- server's), so the intro playing here is what says real time.
-	local isIntro = BossIntroController.IsPlaying() or Live.IsOn
+	-- So does the scene of a giant's death.
+	local isEnding = giantEnding.IsPlaying()
+	local isIntro = BossIntroController.IsPlaying() or Live.IsOn or isEnding
+	local introPace = if isEnding then giantEnding.Pace() else BossIntroController.Pace()
 	for instanceId, boss in bosses do
 		trexFx.SetBare(boss.Data.AnimationSet == "CrystalTRex")
 		local timeline = boss.Timeline
@@ -1389,7 +1402,7 @@ local function update(dt: number)
 
 		stepQuarters(boss)
 		if Giant.Is(boss) then
-			Giant.Step(api, boss, if isIntro then dt else enemyDt, isIntro)
+			Giant.Step(api, boss, if isIntro then dt * introPace else enemyDt, isIntro)
 			boss.LastCFrame = EnemiesController.GetCFrame(instanceId) or boss.LastCFrame
 			continue
 		end
@@ -1411,10 +1424,10 @@ local function update(dt: number)
 	trexFx.SetBare(false)
 	if not hasRedQueen then RedQueen.StepAfter(enemyDt) end
 
-	local fxDt = if isIntro then dt else math.max(now - lastEnemyClock, 0)
+	local fxDt = if isIntro then dt * introPace else math.max(now - lastEnemyClock, 0)
 	lastEnemyClock = now
 	fxClock += fxDt
-	local fxScale = if isIntro then 1 else TimeCore.TimeScale * TimeCore.EnemyTimeScale
+	local fxScale = if isIntro then introPace else TimeCore.TimeScale * TimeCore.EnemyTimeScale
 	local root = selfRoot
 	local passedAt, passedStrength = trexFx.Update(fxDt, fxClock, fxScale, if root then root.Position else nil)
 	-- The intro's camera has its own jolts.
@@ -1423,7 +1436,7 @@ local function update(dt: number)
 	warmNext()
 	bossLaunch.Update(dt, TimeCore.TimeScale)
 	Crystal.StepShared()
-	Giant.StepShared(fxDt, isIntro)
+	Giant.StepShared(fxDt, isIntro, introPace)
 	trexSounds.Update()
 	Execution.Step(api)
 	-- After the scenes have told it where each body's limbs are this frame.
@@ -1579,7 +1592,7 @@ end)
 -- Run over: the body flies as the server threw it, and the screen takes the blow.
 ServerNetworkBosses.Knocked.On(function(velocity: Vector3)
 	local root, humanoid = selfRoot, selfHumanoid
-	if not root or not humanoid then return end
+	if not root or not humanoid or Steer.IsUnmoved then return end
 	humanoid:ChangeState(Enum.HumanoidStateType.Freefall)
 	-- With a giant's tide up it is lava all round: thrown up, never off the platform.
 	local walking = root.AssemblyLinearVelocity

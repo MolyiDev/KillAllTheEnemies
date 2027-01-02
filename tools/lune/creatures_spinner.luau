@@ -192,7 +192,10 @@ end
 -- 3. A puppet carried far off snaps its thread, and it casts again.
 do
 	local spinner, _, crowd = setUp(2)
-	stage.Run(4)
+	for _ = 1, 80 do
+		if countHeld(crowd) == 2 then break end
+		stage.Run(0.1)
+	end
 	check(countHeld(crowd) == 2, "both held")
 	stage.EnemyWorld:set(crowd[1], stage.Components.Position, get(spinner, "Position") + v(0, 0, 40))
 	stage.Run(0.1)

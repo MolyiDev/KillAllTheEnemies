@@ -25,6 +25,7 @@ local LevelRewardsCore = require(ReplicatedStorage.Shared.Core.LevelRewardsCore)
 local Parts = require(script.Parent.Parts)
 local Types = require(script.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
+local TData = require(ReplicatedStorage.Types.TData)
 
 local create = vide.create
 local derive = vide.derive
@@ -50,6 +51,10 @@ local Layout = table.freeze({
 	PLAQUE_SIZE = Vector2.new(170, 56),
 	PLAQUE_TEXT = 21,
 	PLAQUE_GLYPH = 17,
+	-- A class breaks out of its card: how much bigger its picture is than another reward's, and how far its words make
+	-- way for it.
+	CLASS_PICTURE = 1.3,
+	CLASS_SHIFT = 18,
 })
 
 local Timing = table.freeze({
@@ -104,6 +109,8 @@ local Timing = table.freeze({
 -- claim, the row opening, CLAIM growing in), so a card at rest is not worked out again on every tick.
 type TCardMotion = {
 	Reward: () -> LevelRewardsCore.TReward,
+	-- The class it is, nil for any other.
+	Class: () -> TData.TClass?,
 	IsReached: () -> boolean,
 	IsLocked: () -> boolean,
 	IsReady: () -> boolean,
@@ -151,6 +158,9 @@ local function motionOf(state: Types.TLevelsState, row: Types.TRow, level: numbe
 	local isPremiumRow = row == "Premium"
 	local reward = derive(function(): LevelRewardsCore.TReward
 		return Parts.RewardOf(state, level, row)
+	end)
+	local class = derive(function(): TData.TClass?
+		return Parts.ClassOf(reward())
 	end)
 	local isReached = derive(function(): boolean
 		return level <= state.Level()
@@ -219,10 +229,15 @@ local function motionOf(state: Types.TLevelsState, row: Types.TRow, level: numbe
 		return t
 	end
 	local turn = afterStrike(Timing.TURN, Motion.Out, Timing.TURN_DELAY)
-	local accent = Parts.ACCENTS[row]
+	-- A class in its own rarity's colour, on whichever row.
+	local accent = derive(function(): Color3
+		local current = class()
+		return if current then Theme.Rarities[current.Rarity].Accent else Parts.ACCENTS[row]
+	end)
 
 	return {
 		Reward = reward,
+		Class = class,
 		IsReached = isReached,
 		IsLocked = isLocked,
 		IsReady = isReady,
@@ -268,7 +283,7 @@ local function motionOf(state: Types.TLevelsState, row: Types.TRow, level: numbe
 			return Motion.Shake(Progress(state.Now(), at, Timing.SHAKE), at)
 		end),
 		Accent = derive(function(): Color3
-			return accent:Lerp(Parts.CLAIMED, turn())
+			return accent():Lerp(Parts.CLAIMED, turn())
 		end),
 	}
 end
@@ -460,6 +475,7 @@ end
 -- The reward's picture and the light behind it, in the card's colour; a padlock on its corner while the premium
 -- row is shut. The picture is what the Gems burst out of.
 local function icon(
+	state: Types.TLevelsState,
 	motion: TCardMotion,
 	hand: Hand.TReaction,
 	actions: Types.TLevelsActions,
@@ -494,12 +510,17 @@ local function icon(
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = CardIcon.Place(Card.SIZE.Y),
 			ZIndex = 4,
+			-- Out of its card while it is revealed.
+			Visible = function()
+				return state.RevealedLevel() ~= level or not motion.Class()
+			end,
 			vide.action(function(instance: Instance)
 				actions.MarkGlyph(row, level, instance :: GuiObject)
 			end),
 			create("UIScale")({
 				Scale = function()
-					return 1 + 0.12 * hand.Rise() + Timing.PICTURE_THUMP * motion.Thump()
+					local own = if motion.Class() then Layout.CLASS_PICTURE else 1
+					return own * (1 + 0.12 * hand.Rise() + Timing.PICTURE_THUMP * motion.Thump())
 				end,
 			}),
 		}),
@@ -575,11 +596,14 @@ function Card.Build(
 	end)
 	-- The title and its lines stand as one block about the card's middle.
 	local lines = derive(function(): number
-		return (if extra() then 1 else 0) + (if hasEmote then 1 else 0)
+		return (if extra() or motion.Class() then 1 else 0) + (if hasEmote then 1 else 0)
 	end)
+	local function titleX(): number
+		return Layout.TITLE_X + if motion.Class() then Layout.CLASS_SHIFT else 0
+	end
 	local function noteAt(order: number): UDim2
 		local first = Card.SIZE.Y / 2 + Layout.TITLE_TEXT / 2 + 2 - (lines() - 1) * Layout.NOTE_STEP / 2
-		return UDim2.fromOffset(Layout.TITLE_X, first + (order - 1) * Layout.NOTE_STEP)
+		return UDim2.fromOffset(titleX(), first + (order - 1) * Layout.NOTE_STEP)
 	end
 	local isWithin = derive(function(): boolean
 		return motion.IsReached() and not motion.IsLocked()
@@ -671,26 +695,47 @@ function Card.Build(
 				if not motion.IsClaimed() then return 1 end
 				return Progress(state.Now(), motion.StrikeAt(), Timing.SWEEP)
 			end, 3),
-			icon(motion, hand, actions, row, level),
+			icon(state, motion, hand, actions, row, level),
 			Lettered.Words({
 				Name = "Title",
 				AnchorPoint = Vector2.new(0, 0.5),
 				Position = function(): UDim2
-					return UDim2.fromOffset(Layout.TITLE_X, Card.SIZE.Y / 2 - lines() * Layout.NOTE_STEP / 2)
+					return UDim2.fromOffset(titleX(), Card.SIZE.Y / 2 - lines() * Layout.NOTE_STEP / 2)
 				end,
 				Size = Layout.TITLE_TEXT,
-				MaxWidth = Layout.BUTTON.X - Layout.TITLE_X - 12,
+				MaxWidth = function(): number
+					return Layout.BUTTON.X - titleX() - 12
+				end,
 				TextXAlignment = Enum.TextXAlignment.Left,
 				Color = function(): Color3
 					return if isWithin() then motion.Accent() else Palette.Lavender
 				end,
 				IsVerbatim = true,
 				Text = function(): string
+					local title = PrizeParts.TitleOf(motion.Reward()[1], true)
 					-- A gain: beside a padlock a bare amount reads as a price.
-					return `+{PrizeParts.TitleOf(motion.Reward()[1], true)}`
+					return if motion.Class() then title else `+{title}`
 				end,
 				ZIndex = 4,
 			}),
+			-- What a class is, under its name.
+			vide.show(motion.Class, function()
+				return Lettered.Words({
+					Name = "ClassNote",
+					AnchorPoint = Vector2.new(0, 0.5),
+					Position = function(): UDim2
+						return noteAt(1)
+					end,
+					Size = Layout.NOTE_TEXT,
+					MaxWidth = Layout.BUTTON.X - Layout.TITLE_X - Layout.CLASS_SHIFT - 12,
+					TextXAlignment = Enum.TextXAlignment.Left,
+					Color = function(): Color3
+						return if isWithin() then Palette.Gold:Lerp(Parts.CLAIMED, motion.Turn()) else Palette.Lavender
+					end,
+					Text = "NEW CLASS",
+					ZIndex = 4,
+				})
+			end),
 			-- What comes on top, under it.
 			vide.show(extra, function()
 				return Lettered.Amount({

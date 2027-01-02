@@ -77,7 +77,7 @@ local Tune = table.freeze({
 	-- Game seconds it braces and spins up before it bites into the floor.
 	BOOT_SECONDS = 2.4,
 	-- Game seconds the whole dig takes unbitten. Bitten within JAM_SECONDS, it digs at JAM_RATE of its pace.
-	DIG_SECONDS = 42,
+	DIG_SECONDS = 30,
 	JAM_RATE = 0.4,
 	JAM_SECONDS = 0.9,
 	-- The veins it strikes, evenly down its dig; the last (the bottom) is its jackpot, JACKPOT_SHARE of its pay, the rest

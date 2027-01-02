@@ -1,4 +1,6 @@
 -- What travels from a lobby pad to the match. See JoinData.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local BotsCore = require(ReplicatedStorage.GlobalShared.Core.BotsCore)
 
 export type TJoin = {
 	TeleportData: {
@@ -31,6 +33,8 @@ export type TMessage = {
 	HostUserId: number?,
 	-- A new player's run is the tutorial (LobbyTutorialService): theirs alone, and nothing of it is kept.
 	IsTutorial: boolean?,
+	-- The bots the host filled the party with (BotsCore).
+	Bots: { BotsCore.TBot }?,
 	-- When the lobby launched the party, as unix milliseconds: the match times its arrival from it (arrivalTimes).
 	SentAtMs: number?,
 	-- The host's benchmark goes on there with these words (BenchService.GoToMap).

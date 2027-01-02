@@ -11,6 +11,8 @@ The Galaxy A13 at its lowest graphics unless it says otherwise. The diary behind
 | Cave match, 21 shared phases: mean / longest frames' mean | 46.2 / 132 ms | 40.1 / 110 | `phone-r1-cave`, `phone-v148-cave` |
 | Fossil Dig match, 37 shared phases | 32.3 / 104 | 28.8 / 99 | `phone-r1-dig`, `phone-v149-dig` |
 | Lobby, first half minute: worst frame at four spots | 273 to 507 | 118 to 163 | `phone-lighter-low`, `phone-breath-low` |
+| Lobby, nine name tags in view (eight others near), the view moving (low) | 78 | 32 | `p182-tags` |
+| Lobby, facing the four STEP IN TO PLAY signs, the view moving (low) | 48 | 37 | `p180-final` |
 | Lobby at the highest graphics, nine spots, mean | 162 | 120 | `phone-max-lobby`, `phone-lighter-lobby` |
 | Daily rewards open after the loading screen starts to lift | 4.46, 5.14 s | 1.26, 2.08 s | `fresh_day_a.py`, `day3.sh` |
 
@@ -53,9 +55,13 @@ The Galaxy A13 at its lowest graphics unless it says otherwise. The diary behind
 - **A straight taut thread is one Beam** (the Web Spinner's, `silkLine.NewStrand`): eight spinners' 3.3 ms -> 0.2 (`p90-web`).
 - **Corpse Lance's lances kept and used again, a painted shape's piece taken as it rises**: abilities' script in a cast by four 21.9 -> 13.8 ms a frame (8.1 +- 3.2), objects made 732 -> 280 (`p95-lance`). Its pieces and the Ghost Axe's are built ahead too (`p91-ahead`: a match's first casts alone).
 - **Threads and textures written less**: the Web Spinners' silk sized in wider steps, +2.2 (+- 1.1) with 60 bodies (`p19-silk`). A Texture's colour, tiling or transparency is what a write costs; a part's CFrame and a Motor6D's Transform are next to free (`p9-writes`).
+- **An Attachment moved by its own CFrame builds every emitter on it again, off ones too** (`updateInvalidParts`, inside Prepare, which the whole frame waits for): about 0.1 ms an emitter, held to some 4 ms a frame. Carried by a Part it costs nothing (`p143-emit`).
+  `burstHost` does it: 2.0 ms a frame (+- 0.9) in a crowd of 600 (`p148-hosts`). One holder was nearly all of it: the cave crystals', 30 emitters moved up to four times a frame.
+- **A pool whose user draws in several templates keeps each one's copies apart** (`motorParts.WarmFree`, then `WarmWhole` with them `spared`): the red Queen's 900 threads were destroyed and built white through her entrance and red again after (her script 7.1 -> 2.1 ms a frame), her glowing rope's the same in the egg burst (5.8 -> 4.1) (`p155`, `p157`, `p158`).
 
 ## Tried, no gain: do not try again
 
+- **Particles held back further at low graphics, in a mass kill** (12 to 16 pairs each): half of them -0.9 ms (+- 2.1), a bank for the kills' bursts -0.3 (+- 2.4), a hard bank for every burst at 25 a second -1.2 (+- 1.1), and none at all only +2.6 (+- 1.9) (`p208`, `p209`, `p211`). One coin a kill and half the bricks: nothing either.
 - `CanTouch` off on the map, and `PhysicsSteppingMethod` Adaptive (`Default` is already Adaptive).
 - Killing fewer a step in a nuke (4 in place of 14); taking the hit flash off a frozen crowd (55 ms either way).
 - Fetching no sounds ahead for memory; streaming the lobby in round the spawn (it opened later).
@@ -65,6 +71,10 @@ The Galaxy A13 at its lowest graphics unless it says otherwise. The diary behind
 - **2026-12-30, the evening**: other players' casts with 0.4 of their floor, spikes, bricks and particles (`p93`, `p94`: gone with the order swapped); far bodies stepped a cluster at a time, or never (`p97-home`, 0.0 and 0.4); damage numbers sized in whole pixels, the crosshair and the numbers off (`p101-ui`);
   Bull Rush's pieces built ahead (`p91-ahead`); the menus not built behind the player (first opens 100 to 260 ms longer). `BossController`'s 1 ms with no boss is the next boss being built, over by wave 20.
 - **The upgrade pod's scripts are 2.6 ms while it stands** and no one step of them stands out (vases 0.9, dome 0.6, words 0.4; `p45`).
+- **Rigs destroyed and parked by the group, a home at a time**, to rebuild fewer clusters (`updateInvalidatedFastClusters`): 12 pairs of blocks, +0.3 ms (+- 2) (`p147`, `p150`, `p151`).
+- **The crowd's drawing loop, made to do less** (600 alive, 50 written a frame): animated bodies past 25 studs every other frame +0.9 ms (+- 1.1), clips on half as many -0.6 (+- 1.2), held bodies one frame in 6 for 3 +1.1 (+- 0.7), only past 60 studs 0.0 (`p152`, `p153`).
+- **The HUD in the empty arena is not what a frame waits for**: every screen off +1.8 ms (+- 1.5) (`p161-floor`). In a fight it is: 6.3 ms (+- 0.6) with 150 bodies (`p163-quickgui`).
+- **NUKE ALL's card held still while it asks**: +0.5 ms (+- 0.4) against a control of +0.1 (`p204-nuke2`); **the weapon pad's arrow**: -0.1 (+- 0.2) (`p188-arrow`); every small gesture of `UiClock` together +1.8 (+- 0.7) (`p198-uis`).
 
 ## Freezes that are not ours: do not chase
 
@@ -88,9 +98,7 @@ The Galaxy A13 at its lowest graphics unless it says otherwise. The diary behind
 
 ## Open
 
-- **What the lower graphics give a fight on Automatic is not measured**: `turns/quality`, the phone's slider at Automatic. A tester's iPhone (375 x 812)
-  left at 15 FPS on wave 9 and 10 on wave 17, alone, about 70 monsters a wave (2026-12-29, Game 3858): Automatic was judged once, 10 to 30 s into the
-  place. It is judged all match since 2026-12-30.
+- **What the automatic graphics drop gives a fight: 4.5 ms (+- 1.1), two steps down, 60 bodies** (`p12-quick`; with 255 nothing was shown, `p1-quality`). It is judged all match since 2026-12-30.
 - Longest frames of 0.2 to 0.7 s: Classes, Admin, Orders, Mutation and Settings opening, the shop's bundle presses, the
   index's fifth tab scrolling, SAVE NOTICE.
 - The upgrade pod's fall (256 ms), a squad's four loaners running out (547 ms, once), the tutorial's photo (~235 ms).

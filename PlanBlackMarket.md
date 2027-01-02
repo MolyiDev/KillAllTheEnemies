@@ -63,7 +63,7 @@ a price that a player can buy, leaving out the starters, the bundle weapons (`Bu
 
 | Tier | Uncommon | Rare | Epic | Legendary | Mythic |
 | --- | --- | --- | --- | --- | --- |
-| 1 | UZI 700, Revolver 900 | Multi Pistol 1,200 | Fireball 1,500 | Hand Crossbow 1,750 | Spatula 2,000 |
+| 1 | UZI 700, Revolver 900 | Twin Pistols 1,200 | Fireball 1,500 | Hand Crossbow 1,750 | Spatula 2,000 |
 | 2 | SMG 2,000, Pump Shotgun 2,600 | Auto Shotgun 3,400 | Whip 3,800 | Boombox 4,200 | Dice Cup 4,500 |
 | 3 | AK-47 6,000, Sniper 7,000 | Grenade Launcher 8,000 | Freeze Ray 10,000 | Lightning Staff 12,000 | Electric Guitar 14,000 |
 | 4 | Heavy Sniper 12,000, Machine Gun 13,000 | | Harpoon Gun 18,500 | Laser Cannon 21,000 | Eye Book 26,000 |

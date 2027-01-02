@@ -2,10 +2,15 @@
 -- on a map and where the boss stands as an entrance ends. Everything a scene shows is the client's alone
 -- (Client/Utils/storyScene, one data module a scene, exported from its film). The numbers here are that export's
 -- (Assets/cinematics/trex_story/game/checks, and queen_story's): change both together.
+--
+-- A giant of the great pool falls in one too (Giant), on his own body, which every client has: nothing of it is fetched or
+-- waited for, and all of its numbers are giantScenes'.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EStoryScenes = require(ReplicatedStorage.Types.Enums.EStoryScenes)
 local TData = require(ReplicatedStorage.Types.TData)
+local DeepCore = require(ReplicatedStorage.Shared.Core.DeepCore)
+local giantScenes = require(ReplicatedStorage.Shared.Utils.giantScenes)
 
 -- Opening: as the squad lands. Entrance: a boss comes, and stands at EndsAt as it ends. Ending: a boss falls.
 export type TKind = "Opening" | "Entrance" | "Ending"
@@ -29,6 +34,8 @@ type TScene = {
 	IsBound: boolean?,
 	-- How long its black stays past its last picture, when not RING_SECONDS.
 	Ring: number?,
+	-- A giant's fall: its name in giantScenes.Fall.
+	Giant: string?,
 }
 -- On the stage's floor. Id: its type (EEnemiesIds); nil: one of the wave's own.
 export type TStand = { At: Vector3, Id: number? }
@@ -40,6 +47,18 @@ StoryScenesCore.READY_SECONDS = 4
 -- A scene run out stays black this long, the match still held: its last sound rings on into it and is gone by the time the
 -- black lifts (storyScene's ring). A skipped one is out with its fade to black.
 local RING_SECONDS = 1.8
+
+-- A giant's fall, on the maps his film was made for (Faces), his great pool its stage.
+local function giantFall(name: string): TScene
+	local fall = giantScenes.Fall[name]
+	return table.freeze({
+		Name = `{name}GiantFall`,
+		Kind = "Ending" :: TKind,
+		Seconds = giantScenes.RealAt(fall, fall.Seconds),
+		IsBound = true,
+		Giant = name,
+	})
+end
 
 local SCENES: { [number]: TScene } = table.freeze({
 	[EStoryScenes.BrokenOpening] = table.freeze({
@@ -169,6 +188,10 @@ local SCENES: { [number]: TScene } = table.freeze({
 		IsBound = true,
 	}),
 	[EStoryScenes.RedEnding] = table.freeze({ Name = "RedEnding", Kind = "Ending", Seconds = 20.28, IsBound = true }),
+	[EStoryScenes.CrystalGiantFall] = giantFall("Crystal"),
+	[EStoryScenes.MoltenGiantFall] = giantFall("Molten"),
+	[EStoryScenes.ShatteredGiantFall] = giantFall("Shattered"),
+	[EStoryScenes.TheCoreFall] = giantFall("Core"),
 }) :: any
 
 -- Where the films stood on the maps they were made on: open sand west of the dig's pit, the pit toward +X. On whole pairs
@@ -238,9 +261,24 @@ function StoryScenesCore.HeldSeconds(sceneId: number): number
 	return StoryScenesCore.Seconds(sceneId) + StoryScenesCore.Ring(sceneId)
 end
 
+-- The giant's fall it is, by its name in giantScenes.Fall and whole; nil for any other scene.
+function StoryScenesCore.GiantFall(sceneId: number): (string?, giantScenes.TScene?)
+	local scene = SCENES[sceneId]
+	local name = if scene then scene.Giant else nil
+	if not name then return nil, nil end
+	return name, giantScenes.Fall[name]
+end
+
 -- Its stage on the map named `mapName` (MapsCore), nil on a map it was not made on.
 function StoryScenesCore.StageOf(sceneId: number, mapName: string): CFrame?
 	if not SCENES[sceneId] then return nil end
+	local _, fall = StoryScenesCore.GiantFall(sceneId)
+	if fall then
+		-- Where he stands, turned the way he falls.
+		local face = if fall.Faces then fall.Faces[mapName] else nil
+		local pool = if face then DeepCore.PoolOf(mapName) else nil
+		return if pool and face then CFrame.new(pool.Center) * CFrame.Angles(0, math.rad(face), 0) else nil
+	end
 	return (STAGES_OF[sceneId] or STAGES)[mapName]
 end
 

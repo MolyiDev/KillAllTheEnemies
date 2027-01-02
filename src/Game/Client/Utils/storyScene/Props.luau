@@ -9,6 +9,7 @@ local meteorFx = require(script.Parent.Parent.meteorFx)
 local meteorPieces = require(script.Parent.Parent.meteorPieces)
 local Ground = require(script.Parent.Ground)
 local Piece = require(script.Parent.Piece)
+local Ray = require(script.Parent.Ray)
 local Track = require(script.Parent.Track)
 local Types = require(script.Parent.Types)
 
@@ -31,14 +32,6 @@ local Tune = table.freeze({
 	-- The crystals standing round a scene, by tier: the nearest the lens first.
 	FIELD = table.freeze({ 8, 14, 24 }),
 	FIELD_LEVEL = 1.5,
-	-- A ray as a chest's column is made (chestBeam): a soft halo, its paint, a white core.
-	HALO = "rbxassetid://73630841936567",
-	RAY_LEAST = 0.06,
-})
-local RAY = table.freeze({
-	table.freeze({ Wide = 4.2, Texture = Tune.HALO, Emission = 0.6, Bright = 1.6, Fade = { 0.35, 0.55, 1 } }),
-	table.freeze({ Wide = 1, Texture = "", Emission = 0.2, Bright = 1.2, Fade = { 0.1, 0.35, 1 } }),
-	table.freeze({ Wide = 0.3, Texture = "", Emission = 1, Bright = 2.2, Fade = { 0, 0.3, 1 } }),
 })
 
 type TLook = { At: number, Part: MeshPart, Surface: SurfaceAppearance?, Rest: number, Glow: number }
@@ -54,7 +47,7 @@ type TProp = {
 	IsGone: boolean,
 }
 type TLamp = { Pod: number?, Part: Part, Light: any, IsAimed: boolean, Way: Track.TTrack, Written: number }
-type TRay = { Data: Types.TRay, Way: Track.TTrack, Low: Attachment, Top: Attachment, Beams: { Beam }, IsOn: boolean }
+type TRay = { Data: Types.TRay, Way: Track.TTrack, Drawn: Ray.TRay }
 export type TProps = {
 	Props: { TProp },
 	-- What their glow is rounded to.
@@ -110,30 +103,7 @@ local function newLook(story: Instance, look: Types.TLook, size: number, holder:
 end
 
 local function newRay(data: Types.TRay, holder: Folder): TRay
-	local anchor = Piece.Unseen("Ray", Vector3.one * 0.2, holder)
-	anchor.CFrame = CFrame.identity
-	local low, top = Instance.new("Attachment"), Instance.new("Attachment")
-	low.Parent, top.Parent = anchor, anchor
-	local beams = table.create(#RAY)
-	for i, look in RAY do
-		local beam = Instance.new("Beam")
-		beam.Attachment0, beam.Attachment1 = low, top
-		beam.FaceCamera, beam.Segments = true, 1
-		beam.LightInfluence, beam.LightEmission, beam.Brightness = 0, look.Emission, look.Bright
-		beam.Texture, beam.TextureMode = look.Texture, Enum.TextureMode.Stretch
-		-- Its colours are the core's first.
-		beam.Color = ColorSequence.new(data.Colors[#RAY + 1 - i])
-		beam.Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, look.Fade[1]),
-			NumberSequenceKeypoint.new(0.55, look.Fade[2]),
-			NumberSequenceKeypoint.new(1, look.Fade[3]),
-		})
-		beam.ZOffset = 0.05 * i
-		beam.Enabled = false
-		beam.Parent = anchor
-		beams[i] = beam
-	end
-	return { Data = data, Way = Track.Read(data.Way), Low = low, Top = top, Beams = beams, IsOn = false }
+	return { Data = data, Way = Track.Read(data.Way), Drawn = Ray.New(data.Colors, holder) }
 end
 
 -- Each layout of the meteor's crystals grown at size 1 about the origin, to be stood at any size.
@@ -395,22 +365,9 @@ function Props.Step(props: TProps, t: number)
 
 	for _, ray in props.Rays do
 		local wide = if t >= ray.Data.At and t < ray.Data.Till then Track.At(ray.Way, t, 8) else 0
-		-- Under it nothing but a hair of a ray is left.
-		local isOn = wide > Tune.RAY_LEAST
-		if isOn ~= ray.IsOn then
-			ray.IsOn = isOn
-			for _, beam in ray.Beams do
-				beam.Enabled = isOn
-			end
-		end
-		if not isOn then continue end
 		local from = stage * Track.VectorAt(ray.Way, t, 1)
 		local way = stage:VectorToWorldSpace(Track.VectorAt(ray.Way, t, 4))
-		-- Its anchor stands at the world's middle.
-		ray.Low.Position, ray.Top.Position = from, from + way * Track.At(ray.Way, t, 7)
-		for i, beam in ray.Beams do
-			beam.Width0, beam.Width1 = RAY[i].Wide * wide * ray.Data.Taper, RAY[i].Wide * wide * 1.5
-		end
+		Ray.Show(ray.Drawn, from, from + way * Track.At(ray.Way, t, 7), wide, ray.Data.Taper)
 	end
 end
 

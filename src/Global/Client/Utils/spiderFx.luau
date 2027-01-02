@@ -379,6 +379,8 @@ local Tune = table.freeze({
 	SILK_HERE_FRAME = 2,
 	-- Of them, the rings of a coloured silk's shots: seven in the air at once, GLOB_RINGS of RING_LENGTHS each.
 	SILK_RINGS = 210,
+	-- And the lengths that glow on every device: a line she hangs from, one coming apart and its stub (redQueenFx).
+	SILK_LIT = 45,
 	-- Where the web leaves its blades.
 	CAST_JET = NumberRange.new(12, 16),
 	CAST_PIXELS = NumberRange.new(12, 16),
@@ -765,6 +767,8 @@ local WORN = table.freeze({
 	CUT_SHARE = 0.85,
 	SPIKES = 12,
 	SPIKE_HOLD = 1.2,
+	-- Slabs of each of its two sizes built ahead (WarmImpale).
+	WARM_SLABS = 24,
 	WAVE_SPEED = 55,
 	-- A body eaten: her crunch at this size; a meal's bead at FEED_SIZE, its trail this many a frame.
 	CRUNCH_SIZE = 0.3,
@@ -896,6 +900,8 @@ type TSilkLook = {
 	Lit: BasePart,
 	-- The thread round a glob.
 	Ring: BasePart,
+	-- Ring and Lit: their copies are built once and never turned into Strand (Warm).
+	Apart: { BasePart },
 	Bead: BasePart,
 	Glob: BasePart,
 	Paint: fxPaint.TPaint,
@@ -1265,8 +1271,8 @@ local webBalls = {
 	Heart = nil :: BasePart?,
 	HeartOf = nil :: BasePart?,
 }
--- The ring templates whose copies are all built (Warm).
-local hasRings: { [BasePart]: boolean } = {}
+-- The templates kept apart (TSilkLook.Apart) whose copies are all built (Warm).
+local hasApart: { [BasePart]: boolean } = {}
 local templates: Instance? = nil
 -- Its templates as they are thrown: a fresh copy a burst a frame, on the clock Update is given (Utils/kitLayers).
 local kit = kitLayers.New(FLOOR_SIZED)
@@ -2098,14 +2104,18 @@ function spiderFx.Warm(most: number?): boolean
 	local strand = strandTemplate
 	if not strand then return false end
 	local perCall = most or Tune.SILK_WARM_FRAME
-	-- A coloured silk's shot is wound in rings of another shade: a volley's kept apart, once, or each shot had 30 threads
-	-- destroyed for its own and WarmWhole turned them back.
-	local ring = if look then look.Ring else nil
-	if ring and not hasRings[ring] then
-		hasRings[ring] = motorParts.WarmFree(silkThreads, ring, Tune.SILK_RINGS, perCall, true)
-		return false
+	-- A coloured silk's shot is wound in rings of another shade, and the line she hangs from glows on every device: a volley's
+	-- and a line's are kept apart, once, or each had its threads destroyed for its own and WarmWhole turned them back.
+	local apart = if look then look.Apart else nil
+	if apart then
+		for index, other in apart do
+			if hasApart[other] or other == strand then continue end
+			local count = if index == 1 then Tune.SILK_RINGS else Tune.SILK_LIT
+			hasApart[other] = motorParts.WarmFree(silkThreads, other, count, perCall, true, apart)
+			return false
+		end
 	end
-	if not motorParts.WarmWhole(silkThreads, strand, perCall, ring) then return false end
+	if not motorParts.WarmWhole(silkThreads, strand, perCall, apart) then return false end
 	-- (The red Queen winds no cocoon.)
 	local box = cocoonSilk.Box
 	if look or cocoonSilk.IsWarm or not box then return true end
@@ -2168,11 +2178,13 @@ local function newLook(silk: TSilk, strand: BasePart, bead: BasePart, ball: Base
 	local core = pure:Lerp(color, RED_SILK.CORE * strength)
 	local lit = litStrand(strand, core, color, atStrength(RED_SILK.CLEAR, strength))
 	local tail = atStrength(RED_SILK.TAIL, strength)
+	local ring = repainted(strand, strand.Color:Lerp(color, atStrength(RED_SILK.RING, strength)))
 	return {
 		Silk = silk,
 		Strand = if isGlowing then lit else repainted(strand, pure:Lerp(color, pale)),
 		Lit = lit,
-		Ring = repainted(strand, strand.Color:Lerp(color, atStrength(RED_SILK.RING, strength))),
+		Ring = ring,
+		Apart = { ring, lit },
 		Bead = repainted(bead, bead.Color:Lerp(color, atStrength(RED_SILK.RING, strength))),
 		Glob = selfLit(ball, pure:Lerp(color, pale)),
 		Paint = fxPaint.Tinted(`silk{colorKey(color)}:{strength}`, function(from: Color3, time: number)
@@ -3983,12 +3995,17 @@ function spiderFx.WornHit(at: Vector3, into: Vector3)
 	emit(found, "Pixels", math.max(math.round(roll(WORN.HIT_PIXELS) * WORN.HIT_SIZE), 1))
 end
 
+-- How big her Slam is for an impale out to `radius`.
+local function impaleSize(radius: number): number
+	return radius / math.sqrt(2) / WORN.SHOCK_SIDE
+end
+
 -- The Spider Legs' impale round `floor` (the wearer's feet), out to `radius` (the grace in): her landing with no pool of
 -- light, sized so its shock's corners stand on the reach; a cut out of every blade (`blades`, where they came down) to
 -- near the reach; the floor pushed up all over it, as if stabbed from below; a wave rolled to it.
 function spiderFx.WornImpale(floor: Vector3, normal: Vector3, color: Color3, radius: number, blades: { Vector3 })
 	if not ready() or not near(floor, Tune.RANGE) then return end
-	local size = radius / math.sqrt(2) / WORN.SHOCK_SIDE
+	local size = impaleSize(radius)
 	local found = placeSized("Slam", size, floor + normal * Tune.LIFT, normal)
 	tint(found, color)
 	emit(found, "Bloom", 1)
@@ -4115,6 +4132,31 @@ function spiderFx.WarmWorn(step: number): boolean
 		placeSized("Feed", WORN.FEED_SIZE, motorParts.PARK.Position)
 	end
 	return step <= 3
+end
+
+-- What a wearer's first impale out to `radius` throws (WornImpale) built ahead in the paint it is called in, a piece a
+-- call: 40 to 60 ms of a phone's in the frame it slammed. `built` is how many pieces are; returns how many are now
+-- (math.huge: all).
+function spiderFx.WarmImpale(built: number, radius: number): number
+	if not ready() then return built end
+	local parked = motorParts.PARK.Position
+	if built == 0 then
+		placeSized("Slam", impaleSize(radius), parked)
+	elseif built == 1 then
+		placeSized("Slam", impaleSize(radius) / WORN.ECHO, parked)
+	elseif built < 2 + WORN.SPIKES then
+		-- All of them are thrown in one frame, each from a copy of its own: the next one is made once the others are out.
+		for _ = 1, built - 1 do
+			placeSized("Stab", WORN.STAB_SIZE, parked)
+		end
+	else
+		-- Its cracks and spikes are of the two smallest slabs alone.
+		for index = 1, math.min(2, #rubble) do
+			if not motorParts.WarmFree(slabs.Parts, rubble[index], WORN.WARM_SLABS, 1) then return built + 1 end
+		end
+		return math.huge
+	end
+	return built + 1
 end
 
 -- The Queen's Fangs shut through what they hold at `at`, facing `forward`: a flash of steel (its silk is WornSilk's, and what

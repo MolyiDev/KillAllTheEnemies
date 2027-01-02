@@ -233,6 +233,7 @@ function viewMotion.Raise(hold: TData.TGunHold, kickBack: number, kickClimb: num
 	strain = 0
 	lastSighted = nil
 	if not isPlain then return end
+	if hold == "Pair" then return end
 	raiseMove.At = Tune.RAISE
 	raiseTurn.At = feel.RaiseTurn
 end

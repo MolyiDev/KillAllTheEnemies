@@ -761,6 +761,10 @@ Kit, numbers and tools: `Assets/effects/melee/` (`BRIEF.md`, "WHAT IS SETTLED").
 
 - **The swing** (round 7): the hands cross the view and leave it; how, and Rivals' numbers, in Animations.md 89. The arms are the common box all through it, their cut ends in the picture as they cross.
 - **A shaft lies ON the arms, in view for its whole length** (the Spear): round 7 put the fist over it and the user sent it back ("almost entirely inside the arms", they liked the arms before). A stab's hands then travel less (2.2 studs), and that is right.
+- **The Spear is carried on the right, its blade up beside the crosshair, and stabs from the hip, then from over the shoulder** (2027-01-01; the user, of the one before: "too close of how it is in rivals"). That one was Rivals' own: dead center, the point
+  under the crosshair, a stab from the right and one from the left, which our body never did. They picked this out of four (`Assets/effects/melee/Spear/variants/`: `NOTES.md`, the films, `in_game.sh` for the real controllers offline). **A reference's stance is for ideas: ours shows OUR third person's move.**
+  Its shoulders move with the keys (`TArms`), and at the hip's full stretch the forearm falls away under the shaft, or the shaft's butt comes out through the arm.
+- **A weapon on each hand** (the Dragon Claws, 2026-12-31): at rest both stand in the lower corners, pitched up with the talons half open and pointing in, the right one nearer and higher, the left one out low ahead (`clawStance`), the middle third of the view empty. Pointed ahead they are two fists; higher, they are over what is aimed at. `Posers.Special` gives the left arm's roll as its seventh value.
 
 ### A hold taken from another game (the Double Axe from Rivals' Battle Axe, 2026-12-30: six takes, so in this order)
 
@@ -808,3 +812,20 @@ The user, on the first remade guns in the game: the Double Barrel's right click 
 - The kick's springs and each shot's side are `Utils/recoilSpring`, one for the gun and the view. What is worked out from how fast something changes forgets its last value when a gun comes to hand (`viewMotion.Raise`): swapped with the
   right click held, the aim goes 0 to 1 in one frame, and the new gun flashed 41 degrees over.
 - `film.luau` takes `Trace` (the sight's place on the screen each frame, no pictures, 0.1 s a gun) and `StrafeEvery`.
+
+## 32. A gun in each hand (the pairs, 2026-12-31; films only, not in `src`)
+
+Kit, code and films: `Assets/effects/pairs/` (README first). `Hold = "Pair"`: PairController poses both, `ViewmodelController.Posers.Pair`, the Handle between the hands and every piece of both guns on its own Weld.
+
+- **Each hand is the Pistol's right hand moved out**, never a gun laid in the corner: the eye looks down its back, the arm is level and runs straight ahead under it. **The user's own arms (2026-12-31): fist x 0.96 to 1.02, y -0.82 to -0.98, z about -1.65, tip up 3 to 6 degrees and in 3, the gun's top leaning OUT 12 with the arm rolled as much (`RightRoll` 0.2094)**, shoulder 8 behind. The models' first pictures had them at x 1.26 to 1.57, turned, the arms cutting in from the sides: like no other weapon of ours. **Lay a new hold under the Pistol's and the UZI's on one sheet before anything moves.**
+- The middle stays free: both tips end about 10% of the view under the crosshair. The right click is the same hand drawn in (x 0.66 to 0.90), its roll KEPT: a gun that stands upright as it aims leaves the rolled arm behind. Nobody aims down a sight.
+- **A stick is held as a drummer's: ACROSS the fist, standing up out of it, the hand closed on its grip and the butt under it** (the user: "they are pointing forward when they should be pointing more up and be grabbed more from the handle like other weapons"; photos in `Assets/effects/pairs/drums/reference/`).
+  Rest 60 degrees up, raised 82, on the skin -7. Mine came out of the arm's front like a barrel. In line with the arm, for the 3 frames of a hit, the fist goes back so that the butt is inside it, never on top.
+- **What goes up in a stroke stays low**: the Drum Sticks' lifted arms filled the sides of the view (23% of it on average, now 12%). Seven beats are the wrist's; only the eighth goes over the head, which makes it bigger.
+- The first frame is drawn before the pair's controller has seen the tool: `pose` lays the pieces itself then.
+- The user's page with them in: `Assets/effects/pairs/arm_editor/Arm_editor.html` (a copy of the editor; its README says how it goes into `tools/arm_editor`).
+
+## 33. Two stone arms and nothing held (the Giant Hands, 2027-01-01, in the game)
+
+Nothing is in the hand, so the arms ARE the weapon: `Hold = "Puppet"`, `Hold.Arm = 1.77`, `GiantArmClose` in first person (the third person's blocks 1.18 units longer at their far ends: every weapon's arm here is 1 : 3), at rest `X 1.04, Y -0.87, Z -2.15`.
+The user asked "the arms are in the correct size like the other viewmodels?" and they were not: 6.4% of the view against the others' 9.9%. **Measure a new hold's arms as a share of the view beside three shipped ones before the first showing.**

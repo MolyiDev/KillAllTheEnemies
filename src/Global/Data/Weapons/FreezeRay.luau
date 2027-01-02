@@ -18,7 +18,7 @@ local data: TData.TGun = {
 	-- Placed by Balance.md section 3. A charged ray a second: its worth is the crowd on its line, the chill a little
 	-- more. A ray every 0.25 s through one body scored the same and read as a stream of bolts, not a ray (the user,
 	-- 2026-12-07).
-	Damage = 300,
+	Damage = 320,
 	FireInterval = 1,
 	-- Each shot charges this long before it fires (WeaponController, freezeFx): held, a ray a second.
 	Charge = 0.7,

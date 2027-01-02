@@ -65,6 +65,16 @@ for _, class in DataCore.Classes.Every do
 	end
 end
 
+-- Each class a level's reward gives (TClass.LevelPrize), by that level.
+AbilitiesCore.PrizeAtLevel = {} :: { [number]: TData.TClass }
+for _, class in DataCore.Classes.All do
+	local level = class.LevelPrize
+	if not level then continue end
+	assert(not AbilitiesCore.PrizeAtLevel[level], `AbilitiesCore: two classes at level {level}`)
+	AbilitiesCore.PrizeAtLevel[level] = class
+end
+table.freeze(AbilitiesCore.PrizeAtLevel)
+
 -- Each ability's copy at each level above the first, made on first ask.
 local leveled: { [TData.TAbility]: { [number]: TData.TAbility } } = {}
 
@@ -97,6 +107,12 @@ end
 function AbilitiesCore.PlayedClass(classId: number?): TData.TClass
 	local class = AbilitiesCore.ClassOf(classId)
 	return if SwitchesCore.IsHeldOn("Classes", class.Name) then class else CLASSES[AbilitiesCore.DEFAULT_CLASS]
+end
+
+-- What `class` is sold for in Gems: nil for one everybody has and for a prize (TClass.LevelPrize), whose Price is only
+-- its worth. Whatever sells a class, or says it can be bought, asks this.
+function AbilitiesCore.GemsPrice(class: TData.TClass): number?
+	return if class.LevelPrize then nil else class.Price
 end
 
 -- The class whose (non-ultimate) ability `ability` is, nil for an ultimate.

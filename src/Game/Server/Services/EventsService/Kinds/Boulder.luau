@@ -66,7 +66,7 @@ local Tune = table.freeze({
 	-- Game seconds it heaves up out of the floor before it rolls, and it rolls RUN_SECONDS; then it cracks, slowing to a
 	-- stop over CRACK_SECONDS, and bursts.
 	RISE_SECONDS = 2.4,
-	RUN_SECONDS = 30,
+	RUN_SECONDS = 24,
 	CRACK_SECONDS = 1.8,
 	CRACK_BRAKE = 2.5,
 	-- Its steering: down its target's flowfield up to LOOK nodes ahead, aimed at the farthest of them it can roll to in a

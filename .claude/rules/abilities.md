@@ -31,6 +31,10 @@ paths:
   ultimate in full, where any other kill charges half (`RoundCore.GetUltimateCharge`).
 - **The body faces where a kind runs it, never the aim** (`AbilityController/Steer`, `Steer.Face`;
   `BodyPoseController.Ahead`).
+- **A kind that runs the body lays its speed on as `Steer.PaceOf(speed)`, asked each frame**, never worked out from the Humanoid's `WalkSpeed` (a
+  web's hold, slow motion or a screen may be on it: a ride pressed in a web ran at 580 studs a second). The walk's one writer in each place sets `Steer.Walk`.
+- **Whatever picks a body to fly at, throw or carry asks `AbilityService/Swallowed`** (what a Giant Slime holds is nobody else's; blows still reach it) and
+  `Falls.IsUp`; on the client one somebody else draws is `flungBodies.Hold`, one nobody draws `Bodies.Stow`.
 - **Heals reach players only through the field** (`TField.Standing`, `HealthOf`, `Heal`), never a downed one;
   **structures are healed through `AbilityService/Structures`** (`Statues.Heal`, which keeps their drawn wear,
   `Pods.Heal`), never by a kind reaching into DefenseService.

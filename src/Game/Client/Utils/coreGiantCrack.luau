@@ -16,6 +16,8 @@ coreGiantCrack.SKIN = "rbxassetid://126774548272137"
 local SKIN_WIDE = 32
 
 local Tune = table.freeze({
+	-- Seconds of a frame that laying cracks takes at most, past a length of each.
+	GROWS = 0.003,
 	-- A crack is cut in lengths of about this, each off its line by OFF studs and TURN radians at most.
 	LONG = 3.6,
 	OFF = 0.35,
@@ -94,6 +96,9 @@ export type THot = {
 	Cools: number,
 	OnOut: ((at: Vector3, along: Vector3, index: number) -> ())?,
 	Along: Vector3,
+	-- Lays its next length, false once all are: the floor is looked for five times under each, and all of one in the frame it opens was 276 of a
+	-- phone's ms. nil where it is whole.
+	Grow: (() -> boolean)?,
 	-- A well's: its middle, how wide it gets, and its rows spread as it fills.
 	Well: { At: Vector3, Radius: number, From: number, Spread: number }?,
 }
@@ -207,7 +212,8 @@ function coreGiantCrack.Open(
 		end
 	end
 	local before: TLength?, beforeColor = nil, Color3.new()
-	for index = 1, count do
+	local opensAt = clock
+	local function lay(index: number)
 		local far = (index - 0.5) * each
 		local color, floor = coreGiantGround.At(from + along * far + UP * 2)
 		-- Over a drop there is nothing to crack.
@@ -215,7 +221,7 @@ function coreGiantCrack.Open(
 		if not floor or not level or math.abs(floor.Y - level) > Tune.LEVEL then
 			if before then cap(before, -1, beforeColor) end
 			before = nil
-			continue
+			return
 		end
 		-- One way, then the other: a crack, not a road.
 		local top = topRound(floor, floor.Y, along * each * 0.45, across * wide * 0.45)
@@ -246,7 +252,7 @@ function coreGiantCrack.Open(
 			Skin = skin,
 			Rest = rest * CFrame.new(0, Tune.TOP - Tune.DEEP / 2 - (index % 2) * 0.02, 0),
 			Rims = rims,
-			At = clock + seconds * far / long,
+			At = opensAt + seconds * far / long,
 			IsOut = false,
 			Cooled = 0,
 			IsStill = false,
@@ -255,7 +261,14 @@ function coreGiantCrack.Open(
 		if not before then cap(length, 1, color) end
 		before, beforeColor = length, color
 	end
-	if before then cap(before, -1, beforeColor) end
+	local laid = 0
+	local function grow(): boolean
+		laid += 1
+		if laid <= count then lay(laid) end
+		if laid < count then return true end
+		if before then cap(before, -1, beforeColor) end
+		return false
+	end
 	folder.Parent = Workspace
 	local hot: THot = {
 		Folder = folder,
@@ -264,6 +277,7 @@ function coreGiantCrack.Open(
 		Cools = Tune.COOL,
 		OnOut = onOut,
 		Along = along,
+		Grow = grow,
 	}
 	table.insert(hots, hot)
 	return hot
@@ -321,6 +335,7 @@ end
 function coreGiantCrack.Cool(hot: THot?, seconds: number)
 	if not hot or hot.EndsAt <= clock then return end
 	hot.EndsAt, hot.Cools = clock, math.max(seconds, 0.05)
+	hot.Grow = nil
 	for _, length in hot.Lengths do
 		if not length.IsOut then length.At = math.huge end
 	end
@@ -580,6 +595,25 @@ local function stepLength(hot: THot, length: TLength, index: number)
 	length.IsStill = u >= 1 and out >= 1
 end
 
+-- A length of every crack still to be laid, and more of them while there is time for it in this frame.
+local function growHots()
+	local started = os.clock()
+	local isMore = true
+	while isMore do
+		isMore = false
+		for _, hot in hots do
+			local grow = hot.Grow
+			if not grow then continue end
+			if grow() then
+				isMore = true
+			else
+				hot.Grow = nil
+			end
+		end
+		if os.clock() - started > Tune.GROWS then return end
+	end
+end
+
 -- Once a frame, `dt` of the enemies' time.
 function coreGiantCrack.Step(dt: number)
 	clock += dt
@@ -602,6 +636,7 @@ function coreGiantCrack.Step(dt: number)
 			table.remove(splits, at)
 		end
 	end
+	growHots()
 	for at = #hots, 1, -1 do
 		local hot = hots[at]
 		for index, length in hot.Lengths do

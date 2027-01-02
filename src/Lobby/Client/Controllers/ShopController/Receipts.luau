@@ -200,7 +200,7 @@ end
 -- could hold no more of it (ShopService's grant). No gun's and class's prices refunded beside a bundle's contents come to
 -- that (tools/lune/bundles.luau).
 local function isPaidWhole(offer: ShopCore.TOffer, context: TContext): boolean
-	return (offer.GamePassId ~= 0 or offer.HasOwnGrant == true) and context.Refund == ShopCore.RobuxToGems(offer.Robux)
+	return (ShopCore.IsKept(offer) or offer.HasOwnGrant == true) and context.Refund == ShopCore.RobuxToGems(offer.Robux)
 end
 
 -- What `offer` gave, a line each, in its card's order. A gift's Gems go to the receiver, so none fly here.

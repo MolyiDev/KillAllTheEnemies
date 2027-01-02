@@ -134,6 +134,23 @@ local function isLiving(enemyEntity: any): boolean
 	return (EnemyWorld:get(enemyEntity, Components.CurrentHealth) or 0) > 0
 end
 
+local function isBoss(enemyEntity: any): boolean
+	return EnemyWorld:contains(enemyEntity) and EnemyWorld:has(enemyEntity, Tags.Boss)
+end
+
+local function isFixed(enemyEntity: any): boolean
+	local data = if EnemyWorld:contains(enemyEntity) then EnemyWorld:get(enemyEntity, Components.Data) else nil
+	return data ~= nil and data.BaseMovementSpeed <= 0
+end
+
+-- What EnemyMovementService.Fling refuses for good: a boss, a rooted or unstoppable body, one that flies by itself.
+local function isGrounded(enemyEntity: any): boolean
+	if not EnemyWorld:contains(enemyEntity) then return false end
+	if isBoss(enemyEntity) or EnemyWorld:has(enemyEntity, Tags.Rooted) then return true end
+	local data = EnemyWorld:get(enemyEntity, Components.Data)
+	return data ~= nil and (data.IsUnstoppable == true or data.Flight ~= nil)
+end
+
 -- Every standing player's character as a caster (a player picking an upgrade too: a heal can still reach them).
 local function standing(out: { any }): { any }
 	table.clear(out)
@@ -201,9 +218,9 @@ function abilitiesArena.Install()
 			return if EnemyWorld:contains(enemyEntity) then EnemyWorld:get(enemyEntity, Components.InstanceId) else nil
 		end,
 		IsLiving = isLiving,
-		IsBoss = function(enemyEntity: any): boolean
-			return EnemyWorld:contains(enemyEntity) and EnemyWorld:has(enemyEntity, Tags.Boss)
-		end,
+		IsBoss = isBoss,
+		IsFixed = isFixed,
+		IsGrounded = isGrounded,
 		MaxHealth = function(enemyEntity: any): number
 			return if EnemyWorld:contains(enemyEntity)
 				then EnemyWorld:get(enemyEntity, Components.MaxHealth) or 0
@@ -219,13 +236,14 @@ function abilitiesArena.Install()
 		end,
 
 		-- An ability's blow is a hit its caster's relics answer (RelicsService.Hit), as a weapon's is.
-		Damage = function(characterEntity: jecs.Entity<any>?, enemyEntities: { any }, damage: number)
+		Damage = function(characterEntity: jecs.Entity<any>?, enemyEntities: { any }, damage: number, isTick: boolean?)
 			fought(characterEntity, #enemyEntities)
 			damage *= power()
 			isAbilityBlow = true
-			EnemiesService.DamageMultiple(characterEntity, enemyEntities, damage)
+			EnemiesService.DamageMultiple(characterEntity, enemyEntities, damage, false, isTick)
 			isAbilityBlow = false
-			RelicsService.Hit(characterEntity, nil, enemyEntities, damage)
+			-- A burn's beat is no hit: twice a second on a whole crowd, a relic would answer every one.
+			if not isTick then RelicsService.Hit(characterEntity, nil, enemyEntities, damage) end
 		end,
 		DamageOne = function(characterEntity: jecs.Entity<any>?, enemyEntity: any, damage: number)
 			fought(characterEntity, 1)
@@ -236,6 +254,10 @@ function abilitiesArena.Install()
 		end,
 		Toss = EnemyMovementService.Toss,
 		Push = EnemyMovementService.Push,
+		Fling = EnemyMovementService.Fling,
+		Reach = function(from: vector, way: Vector3, longest: number): number
+			return EnemyMovementService.RunLength(from, vector.create(way.X, 0, way.Z), longest)
+		end,
 		Slow = EnemyMovementService.Slow,
 		Carry = EnemyMovementService.Carry,
 		Speed = function(enemyEntity: any): number?

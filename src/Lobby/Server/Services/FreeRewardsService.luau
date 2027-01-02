@@ -63,9 +63,9 @@ local function isInGroup(player: Player): (boolean, boolean)
 	return false, true
 end
 
--- One question to Roblox: whether the player has the notifications on. False as well when it gives no answer (no key,
--- HTTP requests off, an outage): the claim then waits for a later visit, so nobody is shut out of the prize by it.
-local function readOptIn(player: Player): boolean
+-- One question to Roblox: whether the player has the notifications on, nil when it gives no answer (no key, HTTP
+-- requests off, an outage).
+local function readOptIn(player: Player): boolean?
 	local isAnswered, result = pcall(function(): boolean
 		local response = HttpService:RequestAsync({
 			Url = string.format(
@@ -84,9 +84,11 @@ local function readOptIn(player: Player): boolean
 		hasWarnedOptIn = true
 		warn("[FreeRewardsService] notifications not checked, claims wait for a later visit:", result)
 	end
-	return false
+	return nil
 end
 
+-- Whether Roblox says the notifications are on. No answer counts as off (the claim then waits for a later visit, so
+-- nobody is shut out of the prize by it) and is not asked for again: only an "off" can be a moment behind.
 local function isOptedIn(player: Player, tries: number): boolean
 	for try = 1, tries do
 		if try > 1 then task.wait(OPT_IN_WAIT) end
@@ -94,7 +96,8 @@ local function isOptedIn(player: Player, tries: number): boolean
 		local count = optInsRead[player] or 0
 		if count >= OPT_IN_BUDGET then return false end
 		optInsRead[player] = count + 1
-		if readOptIn(player) then return true end
+		local isOn = readOptIn(player)
+		if isOn ~= false then return isOn == true end
 	end
 	return false
 end
@@ -145,17 +148,14 @@ local function claim(player: Player, index: number): number
 	-- Asked for in an earlier visit it is paid as it is. Before that, the notifications pay at once when Roblox says they
 	-- are on (asked again on every press, so turning them on later in the visit counts); the like never can.
 	local askedKey = FreeRewardsCore.ASKED_KEYS[index]
-	if askedKey then
-		local isAsked = profile.FreeRewards ~= nil and profile.FreeRewards[askedKey] == true
-		local fresh = freshAsks[player]
-		local isFresh = fresh ~= nil and fresh[index] == true
-		if not isAsked or isFresh then
-			local isDone = index == FreeRewardsCore.NOTIFY and isOptedIn(player, if isAsked then 1 else OPT_IN_TRIES)
-			if not isDone then
-				-- They left while Roblox was asked: nothing to write, and no entry kept for them.
-				if not player.Parent then return Status.Failed end
-				return if isAsked then Status.Rejoin else ask(player, index, askedKey)
-			end
+	local mask = FreeRewardsCore.Mask(profile.FreeRewards, freshAsks[player])
+	if askedKey and not FreeRewardsCore.Has(mask, FreeRewardsCore.READY_BITS[index]) then
+		local isAsked = FreeRewardsCore.Has(mask, FreeRewardsCore.ASKED_BITS[index])
+		local isDone = index == FreeRewardsCore.NOTIFY and isOptedIn(player, if isAsked then 1 else OPT_IN_TRIES)
+		if not isDone then
+			-- They left while Roblox was asked: nothing to write, and no entry kept for them.
+			if not player.Parent then return Status.Failed end
+			return if isAsked then Status.Rejoin else ask(player, index, askedKey)
 		end
 	end
 

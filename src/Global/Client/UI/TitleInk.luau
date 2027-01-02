@@ -27,6 +27,10 @@ return table.freeze({
 	[20] = table.freeze({ Core = 56, Width = 321, Middle = 4.5 }), -- Granite
 	[21] = table.freeze({ Core = 72, Width = 495, Middle = -18.5 }), -- Bulldozer
 	[22] = table.freeze({ Core = 40, Width = 343, Middle = 4.5 }), -- Necromancer
+	[52] = table.freeze({ Core = 62, Width = 604, Middle = -2.5 }), -- Splatmaster
+	[56] = table.freeze({ Core = 43, Width = 257, Middle = 3 }), -- Berserker
+	[57] = table.freeze({ Core = 62, Width = 974, Middle = -2.5 }), -- Perfect Attendance
+	[53] = table.freeze({ Core = 70, Width = 398, Middle = -3.5 }), -- Firestarter
 	[23] = table.freeze({ Core = 72, Width = 677, Middle = -17.5 }), -- Fossil Hunter
 	[24] = table.freeze({ Core = 41, Width = 319, Middle = 4 }), -- Queenslayer
 	[25] = table.freeze({ Core = 58, Width = 355, Middle = 0.5 }), -- Legend
@@ -35,12 +39,15 @@ return table.freeze({
 	[28] = table.freeze({ Core = 44, Width = 314, Middle = 2.5 }), -- Titan Slayer
 	[38] = table.freeze({ Core = 44, Width = 571, Middle = 3.5 }), -- Not A Scratch
 	[39] = table.freeze({ Core = 68, Width = 366, Middle = -1.5 }), -- Lone Wolf
+	[58] = table.freeze({ Core = 71, Width = 283, Middle = -4 }), -- Dap God
 	[29] = table.freeze({ Core = 64, Width = 367, Middle = -2.5 }), -- Apocalypse
 	[30] = table.freeze({ Core = 57, Width = 480, Middle = 3 }), -- Endless
 	[40] = table.freeze({ Core = 78, Width = 519, Middle = -13.5 }), -- Flawless
 	[41] = table.freeze({ Core = 44, Width = 307, Middle = 2.5 }), -- King Of Hell
 	[42] = table.freeze({ Core = 57, Width = 615, Middle = 3 }), -- Impossible
 	[43] = table.freeze({ Core = 57, Width = 222, Middle = -1 }), -- 100%
+	[54] = table.freeze({ Core = 44, Width = 420, Middle = 3.5 }), -- Final Boss
+	[55] = table.freeze({ Core = 44, Width = 395, Middle = 3.5 }), -- Hardcore
 	[31] = table.freeze({ Core = 54, Width = 935, Middle = 1.5 }), -- Quartermaster
 	[32] = table.freeze({ Core = 54, Width = 472, Middle = -5.5 }), -- Hexmaster
 	[33] = table.freeze({ Core = 42, Width = 369, Middle = -10 }), -- Swamp King

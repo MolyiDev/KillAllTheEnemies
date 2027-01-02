@@ -99,6 +99,7 @@ for tier = 1, LoadoutCore.TIERS do
 			elseif gun.IsPlus then "Plus"
 			elseif gun.IsDailyPrize then "the daily prize"
 			elseif gun.IsFreeReward then "the free reward"
+			elseif gun.Achievement then `an achievement's, {gun.Achievement}`
 			else "NO SHARD PRICE (BlackMarketCore.KINDS, or a kind switched off)"
 		print(string.format("  not sold: %s (%s)", gun.Name, why))
 	end

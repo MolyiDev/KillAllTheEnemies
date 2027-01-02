@@ -11,9 +11,20 @@ Steer.Way = nil :: Vector3?
 Steer.Face = nil :: Vector3?
 -- What the body's walk speed is multiplied by meanwhile.
 Steer.Pace = 1
+-- What the body walks at by itself now (studs a second): its cards and pieces in, Pace and whatever slows or holds it still
+-- out. Written by the one writer of its WalkSpeed in each place (TimeController in a match, the lobby's bodyWalk).
+Steer.Walk = 16
+-- Whether no blow throws the body meanwhile (a dragon a rushing monster runs into): it stands, and the blow is only felt.
+Steer.IsUnmoved = false
 -- Where the keys (or the stick) say to go meanwhile, flat in the world, as long as they are pressed (0 to 1): for a
 -- kind that lets the player steer what it runs (a leap's landing).
 Steer.Keys = Vector3.zero
+
+-- The pace that runs the body at `speed` studs a second. Asked for as it is laid on, never kept, and never worked out from
+-- the Humanoid's WalkSpeed: that is what is written with the pace, a web's hold and the match's slow motion on it.
+function Steer.PaceOf(speed: number): number
+	return speed / math.max(Steer.Walk, 1)
+end
 
 -- Runs the body along `way` at `pace` times its walk, or with nil gives it back to the keys.
 function Steer.Run(way: Vector3?, pace: number?)

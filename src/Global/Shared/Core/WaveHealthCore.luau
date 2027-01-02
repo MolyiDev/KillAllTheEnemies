@@ -60,8 +60,7 @@ end
 
 -- What a boss come in `round` takes: its summons' scale, times BOSS_HEALTH's, and past its waves LATER_BOSS_HEALTH for
 -- every BOSS_EVERY waves past the BOSS_EVERY-th. The wave's scale grows in a straight line while a player's damage grows faster (a gun step and the
--- cards), so on it alone every boss after the first would fall quicker than the one before (Balance.md section 9). By
--- the wave, not by the bosses before: a squad whose bosses come early meets more of them, never tougher ones.
+-- cards), so on it alone every boss after the first would fall quicker than the one before (Balance.md section 9).
 function WaveHealthCore.Boss(round: number, playerCount: number): number
 	local scale = WaveHealthCore.Summons(round, playerCount)
 	if round <= BOSS_HEALTH[1].Round then return scale end

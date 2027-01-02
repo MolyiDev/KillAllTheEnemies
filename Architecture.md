@@ -246,7 +246,7 @@ The kinds, and what a name in each does:
 | `Events` | `Gem Drill`, `Gold Enemy` | never comes, **and one running ends at once** | what it paid is kept |
 | `Relics`, `Upgrades` | `Evil Bomb`; `Fire Rate` | not rolled, not dealt | kept for the run |
 | `Potions` | `Magic Bomb` | not brewed | not drunk, so not used up |
-| `Equipment`, `Cosmetics` | `Rex Skull`; `Wing Flight` | not dropped, sold or put on | from the next run it neither counts nor is drawn |
+| `Equipment`, `Cosmetics` | `Rex Skull`; `Gargoyle Flight` | not dropped, sold or put on | from the next run it neither counts nor is drawn |
 | `Products` | an offer's name or an `EProducts` key: `LichBundle`, `GemsSmall`, `NukeAll`, `QuickRevive` | not offered; `Gift` before an offer's name stops its gift alone | **a receipt is always granted** |
 | `Systems` | below | below | |
 
@@ -328,24 +328,22 @@ spawns or takes an id from a client asks `SwitchesCore.IsOn` beside `Enabled`.**
   **A squad's wave is a whole solo wave a player** (`RoundCore.GetSquadScale`), spawned as many times faster
   (`squadPour`), and sized for the players playing (`squadShare.Squad`: none idle 3 minutes, so idle friends bring no
   bigger waves); a boss still grows for everybody present (`GetBossPartyScale`).
-- **The boss comes at any wave** (2026-12-17, the user's, after Survive a Million Monkeys brought its first boss at wave 22
-  to a player skipping and at wave 14 to one who was not; Balance.md section 9, "The boss at any wave"). One way at a
-  time (`RoundService`'s `way`): it fills from every kill since the last boss fell (`BOSS_EVERY` waves' bodies, the waves
-  not opened yet counted for the party as it stands: `RoundCore.GetWayNeeded`) and, past `WAY_GRACE_SECONDS` (330) of
-  game time on it, from time too, full `WAY_FILL_SECONDS` (120) later with no kill (`RoundCore.GetWayShare`; each later
-  way allows `WAY_TIME_GROWTH`, 1.5, times the one before's seconds). Time runs in countdowns and fights, never in a
-  rest or under a console boss. Full, its boss comes in the wave being fought, or in the one a countdown was for
-  (`attachBoss`, the countdown cut short as ever), and that wave is a boss round for this run
+- **The boss comes on waves 20, 40, 60... and no other** (2027-01-01, the user's; from 2026-12-17 until then time could bring him on
+  any wave). He comes `BOSS_ARRIVE_SECONDS` after his wave opens, however few of
+  the bodies before are dead: until later the same day he waited for half of his wave's, and a squad skipping it met him on wave 22. His wave
+  brings half its bodies (`WayCore.BOSS_WAVE_SHARE`), each worth twice, and is skipped by nobody. The HUD's bar is how many waves are behind
+  (`RoundService`'s `waySteps`), never kills.
+  **`WayCore` keeps the way there short for whoever plays** (Balance.md section 9, "Shorter waves"): a squad slower than the
+  model's gets smaller waves, each body worth as much more Gold (`sizeForPace`, `bodyWorth`), and to wave 20 the next countdown starts
+  with a quarter of the newest wave left (`WayCore.OpensNext`), as a skip's does, the wave still open. Its seconds are counted in
+  countdowns and fights, never in a rest or under a console boss. That wave is a boss round for this run
   (`RoundService.IsBossRound`: his kill pays `RoundCore.GetBossKillGems`, a giant's his own, no event or chest for sale comes in it). Its fall
-  starts the next way after the wave it came in (`endWay`) and owes the rest. **Nothing pours in from the boss's
-  coming to the end of that rest** (the user's, 2026-12-17: skipped waves poured into the fight, and before that into
-  the extraction): as it arrives `cutOwed` drops what every open wave still owes and shrinks their kill counts to
-  match (`OnRoundKilled`: pods and free revives), so only the bodies on the map are fought with it, its wave clears
-  and pays before the rest, and the waves go on from the countdown after it. Kills made while a boss is coming or up
-  count for no way. **Anything keyed to the boss asks RoundService, never the wave number**: which boss is the run's
+  starts the next way after the wave it came in (`endWay`) and owes the rest. **His wave goes on pouring in through his
+  fight** (since 2026-12-20; for three days before that what the open waves still owed was dropped as he came), but under a giant,
+  whose tide holds it to a few at a time until he falls (`RoundService.CapPour`, `DeepCore.TideAlive`). The rest opens once no wave is
+  left open, and the waves go on from the countdown after it. **Anything keyed to the boss asks RoundService, never the wave number**: which boss is the run's
   count (`RoundCore.GetBoss(number)`, `RoundService.BossesBeaten`), its health its wave's
-  (`RoundCore.GetBossHealthScale`, its numbers in `GlobalShared`'s `WaveHealthCore`, by which the index shows a giant's health on his wave too: a line of its own to wave 40, `BOSS_HEALTH`, then `LATER_BOSS_HEALTH` for every 20 waves past the 20th, never for the bosses before:
-  a squad meeting its bosses early meets more, never tougher ones), and a difficulty opens on its kill
+  (`RoundCore.GetBossHealthScale`, its numbers in `GlobalShared`'s `WaveHealthCore`, by which the index shows a giant's health on his wave too: a line of its own to wave 40, `BOSS_HEALTH`, then `LATER_BOSS_HEALTH` for every 20 waves past the 20th), and a difficulty opens on its kill
   (`MapsCore.BossBest`: the boss's number times 20 into `TProfile.DifficultyBest`, which saves from before read the
   same; a clear writes nothing there now), **of the run's mission alone** (2026-12-22: `RoundService.MissionName`, set by
   `MissionsService`; the keys are "Crystals:Hard", and a run with no mission opens none). The HUD's way (`Rounds.BossWay`) is (which boss, how full as bodies, the
@@ -431,7 +429,7 @@ the console gives one (`mission crystals`). A run with none is survival as befor
   (`HoldForMission`), and as a boss's way fills he goes under while the boss waits for his body to be gone
   (`RoundService.HoldBossArrival(isHeld, holder)`, held by name). Gone under uncracked he keeps the damage and comes a wave later
   (`TMissionKind.ComesBack`). **It is done by his death alone** (`TMissionKind.IsWon`), cracked or not, on the frame after the kill: the
-  boss's own rest follows, so the pods bring the prize. It cannot hang: the boss comes by time, a boss taken away comes again, and with
+  boss's own rest follows, so the pods bring the prize. It cannot hang while the waves are fought: a boss taken away comes again, and with
   him switched off or his model missing the boss that came in his place finishes it. A piece's health is 475 at wave 1 times the waves' and
   the party's scale and 1 / 1.15 / 1.3 / 1.5 by difficulty: 6 to 12 s of the average solo player's free guns on Normal. A crack pays an
   event's pot, split by damage. On the wire it shares `CrystalHealth` and `CrystalBroken` with the giant crystals
@@ -466,7 +464,8 @@ the console gives one (`mission crystals`). A run with none is survival as befor
 - **The rests**: every boss's fall brings one, the mission done or not (the user's, 2026-12-20: the stall missing after a boss felt
   strange). EXTRACT before it is done goes home without its prize: the pod's tip warns MISSION NOT DONE under its line
   (`RestController.ChoiceTip`, `nearTip.TInfo.Warning`), the EXTRACTED panel's mission plate says MISSION NOT DONE, and the analytics
-  log `ExtractedEarly`. Done, `OweRest` owes one more, which opens once nothing is left open and no event or upgrade pod is on the map
+  log `ExtractedEarly`. **A rest comes after a boss and after nothing else** (the user's, 2027-01-01: one opened on wave 31 as a mission was done): done after a
+  boss, its prize waits for the next one's rest, which opens once no event, upgrade pod or loaner is on the map
   (`HoldRestArrival`; no new one comes while it is owed).
 - **Its prize** (`MissionsCore.PrizeOf`: 100 Gems and 20% of a level on Normal, x1.5, x2 and x3 above) is paid by `MatchService` as a pod
   takes the player home with it done, beside the extraction bonus and **never through `EconomyService.AddGameplayGems`**, which
@@ -710,7 +709,7 @@ and make it tinier until its cleared and reveals the chest ... The player needs 
   `EventsService/Shockwave` as the Crystal Siege's burst does), walking at 35% of their speed for 2.5 s: its finder has
   its opening to themselves (the user, 2026-12-12); `huntFx.Shock` draws it (a square ring of dust and a skirt of puffs
   out along the floor).
-- **Its end** (`Events.HuntEnded`, each player's Gold and Gems from it): every chest found and opened, 60 s from its
+- **Its end** (`Events.HuntEnded`, each player's Gold and Gems from it): every chest found and opened, 45 s from its
   start (90 until the user's 2026-12-11), `event clear` (the mounds left sink), or the run ending (gone; a chest already dug still
   pays).
 - **Coins while digging** (the user, 2026-12-10: "so the players still feel rewarded for clearing a full pile and they
@@ -1262,7 +1261,7 @@ playtest from the server, not yet played through by a person):
   (it bites) and then its own rush (which bites nothing), so its swarm stands round it. Tuned with
   `tools/lune/siege.luau` (Balance.md section 9).
 - **The rush is a swarm** (the user, 2026-12-12: "it should feel like a swarm, hitting the 200 count or more"): from
-  the dome's burst and for 30 s, each slice raises packs of 3 within 4 studs of one spot (one `RoundService.MakeRoom`
+  the dome's burst and for 24 s, each slice raises packs of 3 within 4 studs of one spot (one `RoundService.MakeRoom`
   a pack) until it has its most standing, swelling as the siege goes: a held side a pack every 0.9 s down to 0.35 s, up
   to 40 rising to 110 standing (as many as its gunner lets stand: about 85 round a slow one, 56 round a quick one);
   every other side a pack every 0.45 s down to 0.3, 35 rising to 60, its turret firing every 0.35 s; the cap (255)
@@ -1305,7 +1304,7 @@ playtest from the server, not yet played through by a person):
   **pot**. `SiegeProgress` sends each their own souls and the party's.
 - **The pay**, all at its end: over its time (`SiegeEnded` 0), recalled by `event clear` (2) or broken (1). Each player gets
   the pot's share of their souls among the players there (lost when none has any; paid when broken too: it is the
-  wave's own Gold) and their step's pay: their souls' step (`SiegeCore.STEPS`: 0, 12, 28, 50, 80; GOLD, WOODEN, RARE,
+  wave's own Gold) and their step's pay: their souls' step (`SiegeCore.STEPS`: 0, 10, 22, 40, 64; GOLD, WOODEN, RARE,
   EPIC, LEGENDARY; broken, GOLD) paying 0.35, 0.7, 1, 1.4 and 2 times a player's part of the Gold Zombie's jackpot and
   of 60% of a Gem Zombie's in Gems. Each step past GOLD is a **chest** (`SiegeCore.CHESTS`: the Wooden, Rare, Epic and
   Legendary Chests, not when broken) that comes up out of the floor at their prize (`SiegeCore.PrizeAt`: beside their
@@ -1321,7 +1320,7 @@ playtest from the server, not yet played through by a person):
 - **The client** (`EventsController.Siege` feeds `Client/Utils/siegeShow`; pieces `siegePieces`, copies of
   `ReplicatedStorage.Models.Events.CrystalSiege` on a heart each, every bone a Motor6D, every light a mesh; effects `siegeFx`; the fall, crater and blaze are the pod's and the meteor's; filmed by
   `Assets/effects/siege/preview.sh`): see VFX.md, "the Crystal Siege". Mounted, this player's body is held at its
-  seat (put back before the physics step and before it is drawn), `WeaponController.IsMounted` keeps its own gun from
+  seat (put back before the physics step and before it is drawn), `WeaponController.SetMounted` (by name: a pod's seat, a dragon and an emote put it by too) keeps its own gun from
   firing or turning the body, the view is held in third person behind the body whatever the player's zoom
   (`CameraController.Seat`: 4 studs over the root of the seat the look puts the body at, right and up of it, 11 studs
   back, never within 8.5 of the crystal's line; Halo's stationary turrets; at 2.5 up the crosshair sat on the gun;
@@ -1392,8 +1391,7 @@ when it has field files).
   A restart's is spread over frames too (the squad is there); the old grid answers until then.
 - **The stones between two tides** (`Course` rows marked `after` or `waves`) stand over lava that stays: `waves` from when their ground is baked, both again as a tide has fallen back.
 - **One event for all of it** (`Deep.Told`, the game network's last id): what comes later is an act in `EDeepActs`, never an event.
-- **The waves** (RoundService's `deep`): the boss is on his wave exactly, in the middle of it, never by time; a squad slower than the model gets
-  smaller waves for the same Gold (`DeepCore.WaveShare`); each stay raises the bodies' health and damage (never a boss's), how the crowd hunts and how the
+- **The waves**: the boss's wave and a slow squad's smaller waves are every run's (`WayCore`, with seconds of its own past wave 20 here); each stay raises the bodies' health and damage (never a boss's), how the crowd hunts and how the
   fight is paced (`director.Raised`), and pays its Gems `DeepCore.GEMS` times over (never a giant's own, `RoundCore`'s `GIANT_GEMS`). Past wave 100 there is no boss, every wave is tougher than the last, and pods come every 20
   waves with a quiet of 45 s. Balance.md section 9, "After wave 20".
 - **The first five waves after a stay hit hardest** (`DeepCore.Surge`: more bodies, tougher, fading), and the HUD counts to the next way out (`escapeWords`: WAVE 27/40, ESCAPE).
@@ -1762,6 +1760,21 @@ else can bring one: their data is `Enabled = false`). Each design is `Assets/mod
   what every boss gets from a squad is `Kind.Heads` (put on in `coreGiant.Arrive`, by who is on the server then: `TGiant.Party`). The first two send
   lava up again once a blow has struck, while he rests (`Geysers.After`). Two of these never overlap within 1.6 s of each other. A slab nobody could get
   out of comes down beside them or in the lava (`slabSpot`), and nothing of the last two lands within 2 of a hole of theirs. The Core has no Cage in the cave (`CAGELESS`).
+- **A giant's death is a story scene** (`StoryScenesCore.GiantFall`, `EStoryScenes` 13 to 16, its numbers in `giantScenes.Fall`), as the T-Rex's and the Queens': the match held, his
+  kill, chest and rest once, after it, run out or skipped. `BossIntroService.OnScene` tells the tide before any client: whoever stands where he comes down is moved first, and the
+  lava falls back in real time under the held match (`DeepService/Tide`). `TheEnd` is The Core's death with the scenes switched off. A second giant of a kind in one run dies by the plain clip.
+- **Where The Core's light stands on platforms** (`RaySpots`): in the lava between them, looked for all over the band 20 to 32 out from him by the platforms' own
+  edges, for each set of them. (Until 2026-12-28 it was one ring at 26, every 15 degrees: the clear places there are a few degrees wide, none of the 24 turns met one on
+  either map, and he never did it.) Each place, each way round, whole and half, is asked once whether it leaves a way out from every platform
+  (`Escape.IsOutrunByAll`, one a step), and only those are used. It is told and over between two levels of the flood (`isBetweenFloods`), his holes go dark first and
+  none is made while it turns. A move with no place to go is skipped without a word, so `giant.luau ... check` fails when one of a giant's list is never done in his fights.
+- **The islands' stone posts are read off the map's field** (`coreGiant/Posts`, from the flood's level 4 on), never by a ray: the server's boxes for them are unseen
+  (`Ground.Raise`) and `sightCast` goes through what is unseen. They are shade from his light, no floor to `Escape`, and a fist keeps 4.5 off them. Without them his
+  light has no fair place at all on the last level.
+- **What a gun hits of the Crystal Giant is lower while he drinks** (`GiantCore.Crystal.Drink.Pieces`, set with `setAimPieces` by `Kinds/Crystal` and by
+  `GiantCrystal` on the clients, from the clip `Drink` until he lets go): his mouth is in the lava then, and his standing cylinders, 24 tall, stopped shots at his hands in
+  the empty air over him. Nothing in a Drink counts on his chest or Heart: his health is held at its line, and only his hands (`GiantGrip`) are hit for anything.
+- **Nobody sets out through his lava** in `Escape` unless they stand in it: a cell beside them that lies under a hole was taken for a way out of it.
 - **`LightPlaces`** (by map and by the flood's level, and the islands' own) is written by `ShatteredGiant/client/light_places.py` out of
   `moves/light.json`, which `ways.py` makes off the map's floor: after a change to either map's floor run both.
 - **The last two on the client** (`BossController/GiantShattered`, one code for both kinds; it also holds this client's own player's pull and
@@ -1921,12 +1934,12 @@ weapon.
   holds the swing a moment on a body (`Feel.Stop`). **A blow lands where its holder stands and faces THEN, never where they pressed** (`MeleeCore.Stand`, both sides; the Double Axe's slam too: at a walk of 22 the Mace's
   0.42 s left it 9 studs behind). The server's copy of a walking player trails 0.14 s at any ping, so it strikes from `GlobalServer/Utils/strikeStand` (feet, way and head; measured: within 2 studs of the player's own screen at 0 and at 400 ms there and back). First person's shoulders move with the chest (a Poser's fourth and fifth values); the body's step, tilt and stride go through `BodyPoseController.AddSwing`, which any number of controllers can join;
   the view is thrown by `viewPunch.Blow`. **A new one**: its data, a spec, a kit, `KINDS` in `MeleeController`, `OWN_HOLDS`, `warmAssets.GUN_EXTRAS`, `LoanerCore.ROWS`, `ShardsCore.GUN_KINDS`, its model's way (PackRemade/NIGHT.md), sounds in `Sounds.Guns.<ModelName>`.
-- **The special melee weapons** (Hold and Spell `"Special"`: the Yo-Yo, the Boxing Gloves, the Frying Pan, the Katana, the Vacuum, the Lawn Mower, the Jackhammer, the Scythe; 2026-12-30). Each has a RULE of its own,
+- **The special melee weapons** (Hold and Spell `"Special"`: the Yo-Yo, the Boxing Gloves, the Frying Pan, the Katana, the Vacuum, the Lawn Mower, the Jackhammer, the Scythe; 2026-12-30; the Dragon Claw 2026-12-31). Each has a RULE of its own,
   `GlobalShared/Core/MeleeRules/<ModelName>` (`Cast`, `Step`, `Reach`, `Wait`, on the bodies `MeleeField` hands it), and that one file deals it everywhere: the match (`Spells/Special`), the range (`rangeSpecials`), and the tools (`tools/lune/specials.luau`
   for `crowd` and `score`; `specials_server.luau` plays each on the real service). What a rule must show goes out as `SpecialMelee.Told` (the Meta network: the match's own is full). The client: `SpecialMeleeController` over `meleeKinds/<ModelName>` (the hold, the
   pieces, the sounds' times, its loops) with a `...Motion` module for how it moves, and `meleeFx/<ModelName>` on `Effects.<ModelName>Fx`. How a body it kills leaves is the weapon's to say (`launches.Ask`: thrown, burst on the spot, swallowed), and one that hurts many
   times a second throws no hit bricks (`launches.IsQuiet`). A big move is asked for by the client (`WeaponController.SpecialAsks`) and granted by the rule on its own count. A loop starts at a random place in itself (`Beat`: on one of its beats); takes that are steps
-  (the Scythe's cells) say `Steps`. **A new one**: its rule, spec, motion, kit and data, `PIECES` in `GunsCore` for its moving parts, and the plain ones' list above. The sources, films and notes: `Assets/effects/melee/specials/`.
+  (the Scythe's cells) say `Steps`. **A new one**: its rule, spec, motion, kit and data, `PIECES` in `GunsCore` for its moving parts, and the plain ones' list above. One worn on the arm (the Claw, `clawMotion`) gives the first person's arm its own turn (`ArmRoll`, the sixth value of a `ViewmodelController.Posers` pose), or the sleeve lies level while the hand rolls. The sources, films and notes: `Assets/effects/melee/specials/`.
 - **Melee.** A melee weapon (Hold "Melee", the Spatula) has a `Tip`, not a Muzzle, and poses itself
   (`SpatulaController`, `ViewmodelController.Posers`); the bodies it kills fly the server's flights through
   `Client/Utils/launches` (Models.md 26, VFX.md 52). Its first person is keyed on the screen on the swing's own clock,
@@ -2034,6 +2047,18 @@ aim (`Abilities.Cast`); cooldowns, the ultimate's meter (kills, never time) and 
 - **A kind that picks a body aimed at** sends the point on the body the crosshair is on (`WeaponController.AimOnBody`,
   through the kind's `AimAt`), never the first body along the head's line (a camera above sees past the one in front:
   Potion Toss).
+- **The Slime and the Dragon** (2026-12-31; PlanAbilities.md; events on the third network, `NetworkClasses`: the main one is full):
+  - Slime Ball and Bounce Pad: `Kinds/SlimeBall`, `Kinds/BouncePad` on both sides, thrown bodies through `Falls`, looks in `slimeFx`, `slimeBallFx` and `slimeModels` (VFX.md 152; checks `slime`, `fling`). Giant Slime: VFX.md 147, `giantSlimeMotion`; while ridden the Slime Ball leaves its mouth twice (`Empower`).
+  - What it holds is in `AbilityService/Swallowed`: no ball, pad, charge, bite or other slime takes it. Past the four seen, its bodies are put by on every client (`Bodies.Stow`: no clip, nothing written) and made ready again as it swells. Its rider's client drops a ride the server never answered (`CONFIRM`).
+  - Fire Breath, Fire Tornado and the passive Wildfire share `Fires` (who burns, how it passes on) and `dragonFireFx` (VFX.md 149; `Mouths[characterId]` is where a dragon's own flame leaves).
+  - The Dragon is level 250's prize or the bundle's, never for Gems (`TClass.LevelPrize`, `ClassesService.Buy` refuses it); who owns it at 250 gets 40,000 Gems.
+  - A bundle whose pass is not made (id 0) shows and sells nowhere on live servers, and its gun is kept out of every other door by `ShopCore.IsGunHeldBack` (`tools/lune/unmade.luau`).
+- **Dragon Form** (VFX.md 148; numbers and the timeline both sides use in `Shared/Core/DragonFormCore`, check `tools/lune/dragonform.luau`):
+  - The caster's own client flies their root along the arc, through the pass and down (`Kinds/DragonForm`, `Steer`), lower under a roof and down early before a wall or the map's edge; the server follows the
+    root, deals, and brings it down by its own clock from a client that says nothing. `AbilityService/Form` says who is one: `bodyWatch` rests a body aloft, `WeaponService` takes no shot from it, a tornado starts further ahead.
+  - The root is not the dragon: it walks where the dragon's feet can take it (`dragonBody:Step` gives the speed and the way it faces), its head 13 studs ahead kept out of walls.
+  - `Moved` goes out ten times a second, unreliable, and is all a late joiner needs; `Leapt`, `Landed` and `Ended` are the big moments.
+  - The Fire Breath's key, the ultimate's and the fire button all breathe (`Local.TakesPress`). The view is `CameraController.Ride`: out of first person and back in after.
 - **The Minotaur's** (VFX.md 66, its look since 2026-12-17 105; numbers in `Shared/Core/BullRushCore`, `GhostAxeCore`, `FrenzyCore`):
   - Bull Rush carries a heap ahead of the charger (`EnemyMovementService.Carry`; every client draws it on the horns
     through `EnemiesController.Drive`) and dumps it with a roar's shockwave (at once, skidding, when pressed again: a
@@ -2231,7 +2256,7 @@ boss's look and rarity, with no bonus (Balance.md 11). Console:
   antennas are sprung (`EquipmentWearController/Antennas`). Nothing else gives it.
 - **A class's own parts are cosmetics owned with the class** (`TCosmetic.Class`: the Minotaur's Horns and Bull Tail, the
   Lich Crown, the Witch Hat, the Spitter Shoulders, given by EquipmentService as a class is owned); **its movement is
-  its bundle's** (Glide, Wing Flight with the Stone Wings, Broom Ride, Stampede, Toad Ride (`Utils/toadRide`): PlanCosmetics.md section 8). Whether a look hides
+  its bundle's** (Glide, Gargoyle Flight with the Stone Wings, Broom Ride, Stampede, Toad Ride (`Utils/toadRide`): PlanCosmetics.md section 8). Whether a look hides
   the avatar's own accessories is `TCosmetic.OverAccessories`; a class's own part hides none of them
   (`EquipmentCore.Covers`). What a class comes with (`TClass.Looks`, an aura too) goes into empty slots as it is picked
   and leaves as another is, while still on (`EquipmentCore.ChangeClass`).
@@ -2347,6 +2372,10 @@ a piece can be several, one a limb; their model file draws them Pixelated).
   server keeps a place, a body and two clocks, and tells a word each time it changes (`Tricks.Fired`, whose last value is the body it is about:
   the network has one free event left, so a new thing joins an event it fits); a place says where it draws a body
   (`EquipmentTricksController.SetBodyFinder`).
+- **Dragon's Hoard** (the Dragon bundle's, trick `Hoard` on both sides): `TTrick.Paid` tells a trick that a kill paid its wearer Gold and whether it was a
+  jackpot (`RoundService.OnKillPaid` -> `tricksArena` -> `EquipmentTricksService.Paid`; the range counts every kill as paid), so `Killed` is the others' as it was.
+  `TField.Jolt` shoves and hops one body (nothing on the range). The rig (`EquipmentWearController/DragonHoard`) flies by its own wing beats and counts them and its
+  lid's slams, which the trick voices. `tools/lune/hoard.luau` runs its rules.
 - **A piece that floats off the body rides the root, never the Torso**, and trails it round an arc (where the body is
   and which way it faces on two springs, its lag eased, never clamped): 3 studs out, every clip and lean of the Torso
   and a hard clamp on a run shook it (measured: the second difference of its world position read at the last render
@@ -2368,13 +2397,16 @@ RANDOM | RESET | FRONT under the avatar, which stays turned as the hand leaves i
 - **The copy stands in the dressing room** (`Lobby/Client/Utils/dressingRoom`, Maps.md section 12): while the classes
   screen is up the camera is taken behind a cut into a room only that client has, far from the plaza, and the page on
   show stands its copy on the pedestal (`avatarTurntable.BuildInRoom`); the player's body stays where it stood. On
-  COSMETICS the camera eases over so the avatar stands between the rail and the panel (`dressingRoom.SetCenter`). The
+  COSMETICS the camera eases over so the avatar stands between the rail and the panel (`dressingRoom.SetCenter`). What
+  hides its rider or is wider than the page's room is looked at from further off and a little from its side
+  (`classAvatar`'s `VIEWS`, `dressingRoom.SetView`): that diagonal is its front, where it comes back to when let go. The
   room is lit in the shown thing's rarity; the avatar drops in as it comes up and hops on in a puff when another class
   replaces it or a whole look changes (UNDO, RANDOM, an outfit). A place without the room (a story) draws the copy in a
   ViewportFrame.
 - Every tab stands one rig, the equipment page's copy of the class worn, kept for the whole visit
-  (`EquipmentController.StageCopy`), so a tab change moves nothing; only another class shown on CLASSES gets a copy of
-  its own, stepping on in a puff (`dressingRoom.Stand`), the one off the disc waiting on it hidden (`hiddenBodies`).
+  (`EquipmentController.StageCopy`), so a tab change moves nothing; only another class shown on CLASSES, or a body whose
+  mount CLASSES takes off (`Classes/Stage`'s `RIDE_SHOWN_AS`: the Dragon Ride hides its rider, so the page shows the Dragon
+  Flight; the user, 2026-12-31), gets a copy of its own, stepping on in a puff (`dressingRoom.Stand`), the one off the disc waiting on it hidden (`hiddenBodies`).
 
 #### The tutorial's intro (StationController, TutorialService; 2026-12-17, round 5: the fall and the landing, `tutorial on`)
 
@@ -2449,7 +2481,7 @@ films' mounts (`mounts.sh`), so a change here is filmed as it is.
   commander's gun drawn from their hands on its last two steps (the copy `Adopt`ed then and handed `Riders.DrawGun`, as
   a pod's rider), and the camera turned round the short way onto the player's own view and field of view (`podViews.Turn` to
   `CameraController.ReturnPose`), on which it hands back: eased from rest to rest, never past it (the user's pick, 2026-12-27). The pod shuts and lifts off behind them (`init`'s `leave`).
-- **Bravo's faces** (`Client/Utils/bravoFace`, 2026-12-20; Assets/models/Bravo/faces, round 3): **one face a trooper
+- **Bravo's faces** (`GlobalClient/Utils/bravoFace`, 2026-12-20, in both places since the bots' recruits took three more faces, 5 to 7; Assets/models/Bravo/faces, round 3): **one face a trooper
   for their head and their portrait, as GOOBER's is**. The face is the head's front, a 20 x 20 grid at 16 pixels a stud
   (the helmet leaves about 14 x 11 in sight), and the portrait (32 x 24) is the helmeted head at that same pixel with
   those very pixels for its face. `Data` is written by `face.py` (never by hand), `Draw` draws it (`lune run
@@ -2884,7 +2916,7 @@ the design; Models.md 100 the model; Animations.md 57 the clips.
   `PromptController`), two edge marks (the EXTRACT card's green chest over its door, the KEEP GOING card's pink flag
   over its lever, each folding into its own prompt as that comes up), the way to it on the floor (`Utils/podGuide`,
   VFX.md 100), the ring of lights as `RestController.SecondsShown`, and the seat's view
-  (`CameraController.Seat` round the window, `WeaponController.IsMounted`). The rest's choices are said where they are
+  (`CameraController.Seat` round the window, `WeaponController.SetMounted`). The rest's choices are said where they are
   made: the tip beside the EXTRACT (door) or SEND IT BACK (lever, KEEP GOING) prompt (`RestController.ChoiceTip`,
   `Utils/nearTip`): what it pays and how many of the squad chose it. No cards stand over the world; the host's PAUSE
   stays under the wave plate (`RestController/Panel`). A rest's pod never lands on floor something holds: with no
@@ -3246,7 +3278,8 @@ The rules are in CLAUDE.md; this is the detail behind them.
   `Workspace.HeldLooks`, on the Handle's Welds; the Tool and Handle stay in the hand).
   - Anything that hides, fades or copies a body covers `wornLooks.Parts` too. A scene keeping a body out of view while a
     copy stands in for it calls `GlobalClient/Utils/hiddenBodies` (everything welded to it, its emitters and lights
-    switched off, `fxBudget` throwing nothing off it, no glide cues), and `copyCharacter` puts the worn ones back in a
+    switched off, `fxBudget` throwing nothing off it, no glide cues; what is no scene hides it by a name of its own, as the Dragon Form does, and it is
+    seen again once nobody hides it), and `copyCharacter` puts the worn ones back in a
     copy as its "Equipment" folder.
   - Anything that looks into a held Tool asks `wornLooks.ModelOf`, `ToolDescendants` or `CloneTool`, never `tool.Model`
     or `tool:Clone()`, and never puts the model back in the Tool to do it (the PlayerModule then shows it, undoing first
@@ -3263,6 +3296,32 @@ The rules are in CLAUDE.md; this is the detail behind them.
   `Client/Utils/kitLayers` (`Place`: a fresh copy a burst a frame; never keep what it returns); anything else that can
   throw one template from two places in a frame takes its copies in turn (`gunFx`, `enemyImpacts`). Four feet landing
   together ticked under one burst (2026-11-27).
+
+### A party's bots (2026-12-31)
+
+For players who do not want to play alone. ADD BOT stands over each black body of the queue (`Lobby/PartyBotsController`), for the host
+alone and only while the party is open; at most three (`BotsCore.MOST`), and a real player who comes in takes a bot's place (their own bot's, if they are one).
+
+- **Who**: the friend the host plays with the most, then the next one (`GlobalServer/Utils/botFriends`, the user's, 2026-12-31): by the waves they cleared together here
+  (`TProfile.PlayedWith`, counted by `BotsService` as a wave clears), then, for friends nothing is counted of, in the order Roblox lists them (its own guess at the closest,
+  as far as can be told: undocumented, but the user found theirs mostly right). One sent away comes back last. With no friend left, one of three
+  recruits of ours, Ace, Juno and Brick (`BotsCore.RECRUITS`, `bravoFace` 5 to 7: Bravo's gear, never one of the four). Every plate and
+  prompt says BOT. **A host with no friends at all who brought Bravo home (the mission's `IsDone`) can draw Reyes, Kane, Mira and Doc too** (the user's, 2026-12-31), each as
+  likely as a recruit, never on Rescue Bravo itself, where the same four stand in their crystals (`BotsCore.HasBravo`). They are themselves: their
+  own gun the whole run, never a class's hat (Human, so a Decoy), the mission's way of fighting (`gunners.BRAVO`), and no stronger than any other bot. The party's bots go in the pad's token, and PLAY AGAIN keeps them.
+- **In the run** (`BotsService`; `Hands` its dap, throws, waves and dances): each has a random class of five and casts its ability
+  (`AbilityService.CastAs`, weaker and rarer than a player's), and climbs the Common to Rare guns behind its player, never ahead. The brain is
+  Bravo's (`Server/Utils/gunners`, shared with the mission's `Troopers`): follow, pick a target, fire. A blow is the player's it follows,
+  0.15 of theirs a bot, their boosts counted once (`IsPlain`; Bravo's four in their mission are tuned with them counted twice), and so is the kill.
+- **Beside the player, never behind**: their places are taken off the way the camera looks (`Tune.WAYS`); one between its player and
+  the camera for a second takes another, their pods come down ahead (`PodService.PlacesBeside`), and a Stone Ward's statue is
+  dropped only well ahead: all three hid the player in the first playtest.
+- **Not hurt, not seen by monsters**, cannot revive, and does not keep a run alive. A run with bots is a Squad's on the boards.
+- **Emotes** (`EmotesService.AddBot`, `PlayAs`, `AnswerAs`): a bot answers a held hand after 2.5 s, so a real teammate comes first, and
+  holds out its own at times between waves. One lucky roll a turn for all the bots together.
+- **Drawn** by `BotsController` on each client (`GlobalClient/Utils/botBody` the body, `allyWalk` the walk, shared with Bravo's), hidden
+  while a scene has the screen. `bots <0-3>` gives them to the run going on; the live switch is `Bots`.
+- Checked by `tools/lune/bots.luau`.
 
 ### The lobby
 
@@ -3561,9 +3620,9 @@ gems before getting them from the orders / achievements").
 
  A list of prizes on screen is `UI/PrizeParts`, a count toward a goal `UI/SegmentBar`.
 
-#### Achievements and badges (2026-12-16: run headless and rendered, not playtested; five badges exist on Roblox)
+#### Achievements and badges (2026-12-16; the weapons they give played in Studio 2027-01-01)
 
-Fifty-one goals finished once and for good, the third tab of ORDERS, each with a Roblox badge (`AchievementsCore.LIST`;
+Sixty-six goals (seventy-one where the waves past 20 are on) finished once and for good, the third tab of ORDERS, each with a Roblox badge (`AchievementsCore.LIST`;
 UI.md, "Kill All The Monsters: ACHIEVEMENTS"; Balance.md section 17).
 
 - **Goals are the titles'** (`TitlesCore.TGoal`, counted by `TitlesCore.ProgressOf` for both): worked out from what the
@@ -3572,6 +3631,12 @@ UI.md, "Kill All The Monsters: ACHIEVEMENTS"; Balance.md section 17).
   the title is shown as one of its prizes; every other achievement is a first or a feat no title asks for
   (`tools/lune/achievements.luau` fails on a goal written twice). No goal counts levels (the AFK world pays XP) or asks
   for a purchase.
+- **Nine give a weapon** (`TGun.Achievement` names the achievement, `AchievementsCore.GunOf` reads it back; Balance.md section 17). It is theirs at the look
+  at the tab, as every prize is (`waitingPrizes.Redeem` says a weapon was among them, and `AchievementsBoardService` then sends `Loadout.Sync`). Once the look's moments
+  have played, `AchievementsController` reveals each weapon they had not (`weaponReveal`) over EQUIP or AWESOME!. On the weapons screen its card says WIN, and
+  its slab, ACHIEVEMENT, opens the tab on that one (`WeaponsController.AchievementAsked`, `OrdersController.Open(name)`), and comes back to the gun.
+- **FINAL BOSS** (2027-01-01, not played) asks for wave 100's boss in every mission that has him, on every difficulty: `MissionsCore.FINALS` and `FinalsOf`, one feat each, counted by `FeatsService`'s
+  `countFinal`. Its card has a grid in place of its bar (`AchievementsController/Finals`), told by `Achievements.State`'s last list. It, the four giants' and their titles are listed nowhere while `MapsCore.HasDeep()` is false (`TitlesCore.DEEP_ONLY`).
 - **One place decides, in either place**: `AchievementsService` (global) reads a player's goals again half a second after
   their profile changes; a met one is written down (`TProfile.Achievements`, the time), its prizes kept in
   the same write for the tab's next look (`waitingPrizes`, ORDERS above), told (`Achievements.Completed`) and its badge given. The lobby's `AchievementsBoardService` sends
@@ -4012,6 +4077,17 @@ The console's commands to press instead of type, in both places, for whoever the
   `CanvasPosition` is screen px under a UIScale: read and write it through `Scrollbar.Units`.
 
 ## Before Calling It Done
+
+### The Giant Hands
+
+One plan a shot (`GiantHandsCore.Plan`: kind, ground, blows by the second), made by the server (`WeaponService/Spells/Hands`, the range's `rangeHands`), told by `NetworkClasses.GiantHands` and drawn by every client from the same numbers
+(`GiantHandsController`; `giantHandsPose` the giant hands, `giantHandsBody` and `giantHandsMotion` the holder, `giantHandsFx` / `Floor` / `Held` / `Stone` / `Sounds` the rest). The holder's own shot is drawn at the press and settled by the server's count.
+- **Gold is read off the Tool in the hand, never off `WeaponController.Gun`**: that is the plain weapon by its id, with no look told, so the shooter alone saw stone hands beside gold arms while everybody else saw gold (found in the first match played,
+  2027-01-01; the film had handed the look over by itself). Any weapon whose effects change with its look asks the same. The models: `Models.GoldGuns.{GiantHands,GiantHand,GiantArm,GiantArmClose}`, each with rigs of its own (`isGoldNear`).
+- **Its hands, blocks and bricks are built as somebody takes it** (`giantHandsFx.Warm(isGold)`, from the controller's `track`; each look its own four hands): until 2027-01-01 nothing called it, and the first shot built them in its own frame (worst frame in Studio, medians of five:
+  first slam 1.18 -> 0.87 ms, first clap 1.45 -> 0.60). With nobody holding one and nothing of one left, `Step` leaves at once (about 9 -> 3 us a frame). A `Warm` is checked by counting what stands parked before any shot; **to measure a first use in Studio, clone the
+  modules**: `execute_luau` keeps them between calls.
+- Played 2027-01-01, one player in Studio on a PC: a match (a horde of 120, a loaner in between, both views, both looks) and the range of the AFK place, no script error. Not yet: a phone, two players, a real avatar.
 
 ### Studio, playtests and probes
 

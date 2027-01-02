@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ArenaCore = require(ReplicatedStorage.Shared.Core.ArenaCore)
 local DeepCore = require(ReplicatedStorage.Shared.Core.DeepCore)
 local coreField = require(ReplicatedStorage.Shared.Utils.coreField)
+local giantScenes = require(ReplicatedStorage.Shared.Utils.giantScenes)
 
 local coreTide = {}
 
@@ -39,10 +40,20 @@ coreTide.Tune = table.freeze({
 	GOES_FROM = table.freeze({ [5] = 24.7 }) :: { [number]: number },
 	-- When the front leaves the pool, seconds of his entrance: as both his hands come down, or as he breaks free (his Rise clip's
 	-- blow), by his number in the run.
-	RISES_AT = table.freeze({ [2] = 9.42, [3] = 8.73, [4] = 10, [5] = 7.7 }) :: { [number]: number },
-	-- When it begins to fall back, seconds from his last hit: his fall's blow (his data's DeathDown); The Core's with his
-	-- ending's ebb (TheEnd).
-	FALLS_AT = table.freeze({ [2] = 4.62, [3] = 5.42, [4] = 8.2, [5] = 11 }) :: { [number]: number },
+	RISES_AT = table.freeze({
+		[2] = giantScenes.RealAt(giantScenes.Rise.CrystalA, 9.35),
+		[3] = giantScenes.RealAt(giantScenes.Rise.Molten, 10.6),
+		[4] = giantScenes.RealAt(giantScenes.Rise.Shattered, 11.4),
+		[5] = giantScenes.RealAt(giantScenes.Rise.Core, 13.2),
+	}) :: { [number]: number },
+	-- When it begins to fall back, seconds from his last hit: his fall's blow, on his clip's own clock (his data's DeathDown); The
+	-- Core's with his ending's ebb (TheEnd). In a scene (StoryScenesCore.GiantFall) its seconds start so that it is this as he comes down.
+	FALLS_AT = table.freeze({
+		[2] = giantScenes.Fall.Crystal.Falls,
+		[3] = giantScenes.Fall.Molten.Falls,
+		[4] = giantScenes.Fall.Shattered.Falls,
+		[5] = giantScenes.Fall.Core.Falls,
+	}) :: { [number]: number },
 	-- A platform that sinks: stood on this long, it shakes for WARNS, is under for UNDER, and takes MOVES each way.
 	SINKS_AFTER = 5,
 	SINKS_WARNS = 1.5,

@@ -359,8 +359,8 @@ local function begin(playerCount: number)
 	ward, bossAt, spared, completed, isOther = nil, nil, nil, 0, false
 	RoundService.MapName = "Baseplate"
 	RoundService.Difficulty = "Normal"
-	-- On the wave a boss's way fills in: killed bodies count as the way's.
-	RoundService.JumpTo(RoundCore.BOSS_EVERY)
+	-- On the wave before a boss's own, which opens with the event still on.
+	RoundService.JumpTo(RoundCore.BOSS_EVERY - 1)
 	for _ = 1, 400 do
 		frame()
 		if RoundService.State == RoundService.ERoundState.Fighting then break end
@@ -395,7 +395,7 @@ for _, squad in { 1, 4 } do
 	local waited = play(120, isEventOver)
 	local fullGold, fullGems = paid()
 	check(RoundService.IsBossTime(), "the boss's way is not full")
-	check(waited > 42, `it is over in {waited} s with a monster standing`)
+	check(waited > 30, `it is over in {waited} s with a monster standing`)
 	check(count("Events.DrillVein") == 4 and last("Events.DrillEnded")[1] == 0, "it does not finish")
 
 	where = `the drill, {squad} in the run, every monster dead`

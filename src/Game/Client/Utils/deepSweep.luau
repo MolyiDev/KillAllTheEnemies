@@ -7,14 +7,18 @@ local Workspace = game:GetService("Workspace")
 local TelegraphController = require(script.Parent.Parent.Controllers.TelegraphController)
 local GiantCore = require(ReplicatedStorage.Shared.Core.GiantCore)
 local ETelegraphs = require(ReplicatedStorage.Types.Enums.ETelegraphs)
+local coreBlocks = require(script.Parent.coreBlocks)
 local coreGiantFx = require(script.Parent.coreGiantFx)
 local coreGiantGround = require(script.Parent.coreGiantGround)
 local coreSafe = require(script.Parent.coreSafe)
 local creatureFx = require(script.Parent.creatureFx)
+local deepBurn = require(script.Parent.deepBurn)
+local deepCharge = require(script.Parent.deepCharge)
 local deepLayers = require(script.Parent.deepLayers)
 local deepPrism = require(script.Parent.deepPrism)
 local deepRay = require(script.Parent.deepRay)
 local dinoFx = require(script.Parent.dinoFx)
+local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
 
 local deepSweep = {}
 
@@ -23,7 +27,6 @@ local FLAT = Vector3.new(1, 0, 1)
 
 -- Assets/effects/core/moltenfx/textures/make_lead.py.
 deepSweep.LEAD = "rbxassetid://118303444926371"
-deepSweep.BURN = "rbxassetid://134866254946455"
 
 local LIGHTHOUSE = GiantCore.Molten.Lighthouse
 
@@ -43,10 +46,13 @@ local Tune = table.freeze({
 	LIFT = 0.16,
 	-- How wide the shadow of a crystal is where it stands.
 	SHADOW = 2 * GiantCore.Molten.Prism.Radius,
+	-- The server's begins so far behind its middle (GiantCore.IsShaded).
+	FROM = 1.05,
 	POOL = GiantCore.POOL_RADIUS,
 	SHAKE_EVERY = 0.35,
-	LIGHT = 0.6,
-	LIGHT_RANGE = 40,
+	-- The floor it runs over: a block of it thrown up this often, so big, and voxels of its light off it.
+	KICK_EVERY = 0.035,
+	KICK = NumberRange.new(0.8, 1.7),
 })
 deepSweep.INNER = Tune.INNER
 
@@ -67,9 +73,21 @@ local going: TSweep? = nil
 local since = 0
 local isOut = false
 local shakesAt = 0
+-- How long it draws in, and which of the charge's steps it is in.
+local charges, step = 0, 0
+local kicksAt = 0
+local random = Random.new()
 local stopped: any = nil
-local lead: { Part: BasePart, Beams: { { Beam: Beam, A: Attachment, B: Attachment, Wide: number, Off: number } } }? =
-	nil
+type TLead = {
+	Beam: Beam,
+	A: Attachment,
+	B: Attachment,
+	Wide: number,
+	Off: number,
+	-- How high it lies, nil till its floor is looked for.
+	Low: number?,
+}
+local lead: { Part: BasePart, Beams: { TLead } }? = nil
 
 -- The crystals that stand now, and those whose shadow lies on the floor.
 local crystals: { any } = {}
@@ -85,35 +103,35 @@ local function leads()
 			{
 				Wide = Tune.AHEAD,
 				Off = Tune.AHEAD / 2,
-				Clear = 0,
-				Bright = 1.6,
-				Glows = 0.6,
-				Color = Color3.new(1, 1, 1),
-			},
-			-- What it has burnt cools in three steps.
-			{
-				Wide = Tune.BEHIND,
-				Off = -Tune.BEHIND / 2,
-				Clear = 0,
-				Bright = 1.7,
-				Glows = 0.35,
-				Color = Color3.new(1, 1, 1),
-			},
-			{
-				Wide = Tune.BEHIND,
-				Off = -Tune.BEHIND * 1.5,
-				Clear = 0.12,
+				Clear = 0.1,
 				Bright = 1.2,
-				Glows = 0.25,
-				Color = Color3.fromRGB(255, 176, 130),
+				Glows = 0.4,
+				Color = deepRay.COLORS.Hue,
+			},
+			-- What it has burnt cools in three steps, one lying over the next.
+			{
+				Wide = Tune.BEHIND * 1.7,
+				Off = -Tune.BEHIND * 0.5,
+				Clear = 0,
+				Bright = 1.8,
+				Glows = 0.7,
+				Color = deepRay.COLORS.Rose,
 			},
 			{
-				Wide = Tune.BEHIND,
-				Off = -Tune.BEHIND * 2.5,
-				Clear = 0.45,
-				Bright = 0.9,
-				Glows = 0.1,
-				Color = Color3.fromRGB(230, 110, 80),
+				Wide = Tune.BEHIND * 1.9,
+				Off = -Tune.BEHIND * 1.4,
+				Clear = 0.05,
+				Bright = 1.5,
+				Glows = 0.4,
+				Color = deepRay.COLORS.Hue,
+			},
+			{
+				Wide = Tune.BEHIND * 1.9,
+				Off = -Tune.BEHIND * 2.1,
+				Clear = 0.25,
+				Bright = 1.2,
+				Glows = 0.2,
+				Color = deepRay.COLORS.Paint,
 			},
 		}
 	do
@@ -124,7 +142,7 @@ local function leads()
 		beam.Attachment0, beam.Attachment1 = a, b
 		beam.FaceCamera = false
 		beam.Segments = 1
-		beam.Texture = if index == 1 then deepSweep.LEAD else deepSweep.BURN
+		beam.Texture = if index == 1 then deepSweep.LEAD else deepRay.IMAGES.Strip
 		beam.TextureMode = Enum.TextureMode.Static
 		beam.TextureLength = if index == 1 then 14 else 18
 		beam.TextureSpeed = 0
@@ -135,7 +153,7 @@ local function leads()
 		beam.Transparency = NumberSequence.new(look.Clear)
 		beam.Enabled = false
 		beam.Parent = part
-		beams[index] = { Beam = beam, A = a, B = b, Wide = look.Wide, Off = look.Off }
+		beams[index] = { Beam = beam, A = a, B = b, Wide = look.Wide, Off = look.Off, Low = nil }
 	end
 	part.Parent = Workspace.Terrain
 	made = { Part = part, Beams = beams }
@@ -171,18 +189,29 @@ local function pointsOf(sweep: TSweep, turn: number): ({ Vector3 }?, any)
 	return { heart, level + out * Tune.INNER, level + out * math.max(far, Tune.INNER + 2) }, by
 end
 
+-- The floor under each is looked for every LEADS_ASK-th frame, each in its turn.
+local LEADS_ASK = 3
+local leadsAsked = 0
 local function layLeads(sweep: TSweep, turn: number, reach: number, isGoing: boolean)
+	leadsAsked += 1
 	for index, one in leads().Beams do
 		local isOn = index == 1 or isGoing
 		if one.Beam.Enabled ~= isOn then one.Beam.Enabled = isOn end
-		if not isOn then continue end
+		if not isOn then
+			one.Low = nil
+			continue
+		end
 		local wide = if index == 1 and not isGoing then Tune.AHEAD_FIRST else one.Wide
 		local half = wide / 2
 		local out = outOf(turn + sweep.Way * (if index == 1 then half else one.Off))
 		-- Across it, its picture runs from the ray the way it goes.
 		local across = UP:Cross(out) * -sweep.Way
-		local _, far = coreGiantGround.At(sweep.At + out * reach * 0.7 + UP * 2, true)
-		local low = math.max(sweep.At.Y, if far then far.Y else -math.huge) + Tune.LIFT
+		local low = one.Low
+		if not low or (index + leadsAsked) % LEADS_ASK == 0 then
+			local _, far = coreGiantGround.At(sweep.At + out * reach * 0.7 + UP * 2, true)
+			low = math.max(sweep.At.Y, if far then far.Y else -math.huge) + Tune.LIFT
+			one.Low = low
+		end
 		local from, to = sweep.At * FLAT + out * Tune.INNER + UP * low, sweep.At * FLAT + out * reach + UP * low
 		local turned = CFrame.fromMatrix(Vector3.zero, out, across)
 		one.A.WorldCFrame, one.B.WorldCFrame = turned + from, turned + to
@@ -194,7 +223,7 @@ local function hideLeads()
 	local made = lead
 	if not made then return end
 	for _, one in made.Beams do
-		one.Beam.Enabled = false
+		one.Beam.Enabled, one.Low = false, nil
 	end
 end
 
@@ -205,6 +234,15 @@ local function lit(by: any)
 	if by then deepPrism.Ray(by, true) end
 end
 
+-- How long until the light comes round to `yaw`.
+local function comesTo(sweep: TSweep, yaw: number): number
+	local rest = math.deg((yaw - sweep.From) * sweep.Way) % 360
+	for tenth = 0, (LIGHTHOUSE.Round - LIGHTHOUSE.Light) * 10 do
+		if math.abs(GiantCore.LightTurn(LIGHTHOUSE.Light + tenth / 10)) >= rest then return tenth / 10 - since end
+	end
+	return LIGHTHOUSE.Round - LIGHTHOUSE.Light - since
+end
+
 -- What lies behind a crystal is never burnt: from him to it and on, as wide as it hides.
 local function shadow(sweep: TSweep, id: any)
 	local middle = deepPrism.Middle(id)
@@ -213,12 +251,20 @@ local function shadow(sweep: TSweep, id: any)
 	local far = off.Magnitude
 	if far >= Tune.REACH - 2 or far <= Tune.STOPS then return end
 	shaded[id] = true
-	coreSafe.Show(`DeepShadow{id}`, {
-		Kind = "Wedge",
-		Long = Tune.REACH - far,
-		Near = Tune.SHADOW,
-		Far = Tune.SHADOW * Tune.REACH / far,
-	}, CFrame.new(middle.X, sweep.At.Y, middle.Z) * CFrame.Angles(0, math.atan2(off.X, off.Z), 0))
+	coreSafe.Show(
+		`DeepShadow{id}`,
+		{
+			Kind = "Wedge",
+			Long = Tune.REACH - far - Tune.FROM,
+			Near = Tune.SHADOW * (far + Tune.FROM) / far,
+			Far = Tune.SHADOW * Tune.REACH / far,
+		},
+		CFrame.new(middle.X, sweep.At.Y, middle.Z)
+			* CFrame.Angles(0, math.atan2(off.X, off.Z), 0)
+			* CFrame.new(0, 0, Tune.FROM),
+		nil,
+		comesTo(sweep, math.atan2(off.X, off.Z))
+	)
 end
 
 -- The shadows as the crystals stand: one that is broken shelters nobody any more.
@@ -245,31 +291,98 @@ end
 -- Its first line lies on the floor from now.
 function deepSweep.Start(sweep: TSweep)
 	deepSweep.Clear()
-	since, isOut, shakesAt = -sweep.Lit, false, 0
+	since, isOut, shakesAt, kicksAt = -sweep.Lit, false, 0, 0
 	if since > LIGHTHOUSE.Round - LIGHTHOUSE.Light then return end
 	deepPrism.Standing(crystals)
 	local way = pointsOf(sweep, sweep.From)
 	if not way then return end
 	going = sweep
-	deepRay.Draw(ray, way, math.max(sweep.Lit - deepRay.RUN, 0.01), { Bare = 1 })
+	deepRay.Draw(
+		ray,
+		way,
+		math.max(sweep.Lit - deepRay.RUN, 0.01),
+		{ Bends = { 2 }, Around = sweep.At, Inner = Tune.INNER }
+	)
+	charges = sweep.Lit - deepRay.RUN
+	step = 0
+	if charges > 0.3 then deepCharge.Begin(way[1], way[3]) end
 	-- Under it, round his pool, nobody is burnt either.
-	coreSafe.Show("DeepSweepRing", { Kind = "Ring", Inner = Tune.POOL, Outer = Tune.INNER }, CFrame.new(sweep.At))
+	coreSafe.Show(
+		"DeepSweepRing",
+		{ Kind = "Ring", Inner = Tune.POOL, Outer = Tune.INNER },
+		CFrame.new(sweep.At),
+		nil,
+		sweep.Lit
+	)
 	shade(sweep)
 	if sweep.Lit <= 0 then return end
 	local out = outOf(sweep.From)
 	local _, far = stopsAt(sweep, out)
 	local start = sweep.At + out * Tune.INNER
 	local width, long = GiantCore.Molten.Light.Width, far - Tune.INNER
-	TelegraphController.Show(Tune.MARK, ETelegraphs.Line, start, sweep.From, long, width, sweep.Lit, 0, true, false)
+	TelegraphController.Show(
+		Tune.MARK,
+		ETelegraphs.Line,
+		start,
+		sweep.From,
+		long,
+		width,
+		sweep.Lit,
+		0,
+		true,
+		false,
+		true
+	)
 end
 
 function deepSweep.Clear()
 	unshade()
 	if going and not isOut then TelegraphController.End(Tune.MARK) end
+	-- (The charge is his Ray's too: one of that is not this one's to put out.)
+	if going then deepCharge.Clear() end
 	going = nil
 	lit(nil)
 	hideLeads()
+	deepBurn.Out("Sweep")
 	deepRay.Clear(ray)
+end
+
+-- As his ray's own (moltenRay): nil while there is no charge.
+local function charge(way: { Vector3 }): deepCharge.TStep?
+	if isOut or charges <= 0.3 then return nil end
+	local draws = math.max(charges - deepRay.BREATH, 0.1)
+	local gone = charges + since + deepRay.RUN
+	local now = math.clamp(math.floor(gone / draws * 3) + 1, 1, 3)
+	if now ~= step then
+		step = now
+		coreGiantFx.Flash(way[1], 0.2 * now, 24 + 6 * now, 0.5, true)
+		creatureFx.Shake(way[1], 0.2 * now, 90)
+	end
+	return {
+		Aim = CFrame.lookAt(way[1], way[2]),
+		Share = math.clamp(gone / draws, 0, 1),
+		Level = now,
+		Hush = math.clamp((gone - draws) / deepRay.BREATH, 0, 1),
+	}
+end
+
+-- It ploughs the floor up as it goes over it.
+local function kick(sweep: TSweep, turn: number, reach: number)
+	if since < kicksAt then return end
+	kicksAt = since + Tune.KICK_EVERY / math.max(fxBudget.Share(), 0.3)
+	local at = sweep.At + outOf(turn) * random:NextNumber(Tune.INNER, reach)
+	local cell = coreBlocks.Read(at)
+	deepLayers.Throw(if cell then cell.At else at, UP, { { "Pixels", 2 }, { "PixelsShade", 2 } })
+	if not cell then return end
+	local size = random:NextNumber(Tune.KICK.Min, Tune.KICK.Max)
+	local block = coreBlocks.Take(cell, Vector3.new(size * 1.2, size * 0.8, size))
+	if not block then return end
+	coreBlocks.Place(block, block.Rest)
+	coreBlocks.Throw(
+		block,
+		outOf(turn + math.pi / 2) * sweep.Way * random:NextNumber(-6, 20) + UP * random:NextNumber(18, 38),
+		random:NextNumber(4, 11)
+	)
 end
 
 function deepSweep.Step(dt: number)
@@ -283,6 +396,7 @@ function deepSweep.Step(dt: number)
 	local way, by = pointsOf(sweep, turn)
 	if not way then return end
 	deepRay.Move(ray, way)
+	deepCharge.Tell(charge(way))
 	layLeads(sweep, turn, ((way[3] - sweep.At) * FLAT).Magnitude, turned > 0)
 	if not isOut then
 		if since < -deepRay.RUN then return end
@@ -292,21 +406,19 @@ function deepSweep.Step(dt: number)
 		deepLayers.Throw(
 			heart,
 			ahead,
-			{ { "Star", 1 }, { "Heart", 1 }, { "Halo", 1 }, { "Streaks", 12 }, { "Pixels", 12 } }
+			{ { "Heart", 1 }, { "Bars", 5 }, { "DarkBars", 3 }, { "Streaks", 9 }, { "PixelsShade", 6 } }
 		)
+		deepCharge.Fire(CFrame.lookAt(heart, way[2]))
 		coreGiantFx.Flash(heart + ahead * 4, 0.8, 46, 0.5, true)
 		creatureFx.Shake(heart, 1.2, 140)
 		deepRay.Fire(ray, nil, function(at, along)
-			-- Struck off the crystal that stops it: back and to both sides. At its open end, a few.
-			if stopped then
-				deepLayers.Throw(at - along * 1.6, UP - along * 1.4, { { "Streaks", 4 }, { "Pixels", 4 } })
-			else
-				deepLayers.Throw(at, UP - along * 0.8, { { "Pixels", 2 } })
-			end
+			-- Brightest where a crystal stops it; at its open end, less.
+			deepBurn.At("Sweep", at, -along, if stopped then 1 else 0.35)
 		end)
 		return
 	end
 	lit(by)
+	kick(sweep, turn, ((way[3] - sweep.At) * FLAT).Magnitude)
 	if since >= shakesAt then
 		shakesAt = since + Tune.SHAKE_EVERY
 		creatureFx.Shake(way[3], 0.35, 60)
@@ -316,6 +428,7 @@ function deepSweep.Step(dt: number)
 	going = nil
 	lit(nil)
 	hideLeads()
+	deepBurn.Out("Sweep")
 	deepRay.Cut(ray)
 end
 

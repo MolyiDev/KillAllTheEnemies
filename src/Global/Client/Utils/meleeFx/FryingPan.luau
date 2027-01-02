@@ -107,7 +107,6 @@ local Tune = table.freeze({
 local PLAIN =
 	table.freeze({ Color3.fromRGB(216, 192, 146), Color3.fromRGB(122, 94, 66), Color3.fromRGB(236, 218, 180) })
 
-type TPoint = { At: Vector3, Out: Vector3, BornAt: number }
 type TBrick = {
 	Mover: motorParts.TMover,
 	Template: BasePart,
@@ -135,10 +134,9 @@ export type TOn = {
 }
 export type TFx = {
 	On: TOn,
-	-- The stroke: its points, newest last, and the places it is drawn through.
+	-- The stroke, and the points it is drawn through, newest last.
 	Stroke: meleeStroke.TStrip?,
-	Points: { TPoint },
-	Places: { Vector3 },
+	Points: { meleeStroke.TPoint },
 	WasCutting: boolean,
 	-- The pan and the clock a frame ago: the arc between two frames is filled in along the turn.
 	LastHeld: CFrame?,
@@ -361,82 +359,52 @@ local cooled = meleeStroke.Cooling(Tune.LIFE, function(age: number): Color3
 	return keys[#keys].Value
 end)
 
--- How much of its breadth a place `age` seconds old still has.
-local function leftAt(age: number): number
-	return math.sqrt(math.clamp(1 - age / Tune.LIFE, 0, 1))
-end
+local LOOK: meleeStroke.TLook = table.freeze({
+	Life = Tune.LIFE,
+	Fly = Tune.FLY,
+	FlyRate = Tune.FLY_RATE,
+	Pull = Tune.PULL,
+	Width = Tune.WIDTH,
+	Cooled = cooled,
+})
+local CLOSE_LOOK: meleeStroke.TLook = table.freeze({
+	Life = Tune.LIFE,
+	Fly = Tune.CLOSE_FLY,
+	FlyRate = Tune.FLY_RATE,
+	Pull = Tune.CLOSE_PULL,
+	Width = Tune.CLOSE_WIDTH,
+	Cooled = cooled,
+})
 
 -- Through its points: laid while the pan swings, then left to fly out and cool. On the frames' clock: the hit-stop holds the
 -- pan, and its stroke is gone meanwhile.
 local function layStroke(self: TFx, held: CFrame, isCutting: boolean)
 	local now = clock
-	local on, points, places = self.On, self.Points, self.Places
-	local eye = Workspace.CurrentCamera.CFrame.Position
+	local on, points = self.On, self.Points
 	if isCutting and not on.IsClose then
 		local was = self.LastHeld or held
 		local tip = held.Position + held.LookVector * on.Tip
-		local way, sight = tip - was.Position - was.LookVector * on.Tip, (tip - eye).Unit
+		local way = tip - was.Position - was.LookVector * on.Tip
+		local sight = (tip - Workspace.CurrentCamera.CFrame.Position).Unit
 		isCutting = (way - sight * way:Dot(sight)).Magnitude > way.Magnitude * Tune.ACROSS
 	end
 	if isCutting then
 		if not self.WasCutting then table.clear(points) end
-		local reach = on.Tip * (if on.IsClose then Tune.CLOSE_ALONG else Tune.ALONG)
-		local apart = if on.IsClose then Tune.CLOSE_APART else Tune.APART
-		local from = self.LastHeld or held
-		local moved = held.Position + held.LookVector * reach - from.Position - from.LookVector * reach
-		local count = math.clamp(math.ceil(moved.Magnitude / apart), 1, Tune.POINTS)
-		for step = 1, count do
-			local u = step / count
-			local between = from:Lerp(held, u)
-			local way = between.LookVector
-			local point =
-				{ At = between.Position + way * reach, Out = way, BornAt = self.LastAt + (now - self.LastAt) * u }
-			local last, before = points[#points], points[#points - 1]
-			if last and before and (last.At - before.At).Magnitude <= apart * 0.8 then
-				points[#points] = point
-				continue
-			end
-			if #points >= Tune.POINTS then table.remove(points, 1) end
-			points[#points + 1] = point
-		end
+		meleeStroke.Trace(
+			points,
+			self.LastHeld or held,
+			held,
+			on.Tip * (if on.IsClose then Tune.CLOSE_ALONG else Tune.ALONG),
+			if on.IsClose then Tune.CLOSE_APART else Tune.APART,
+			Tune.POINTS,
+			self.LastAt,
+			now
+		)
 	end
 	self.LastHeld, self.LastAt = held, now
 	self.WasCutting = isCutting
 
-	local count = #points
-	local newest = points[count]
-	local stroke = self.Stroke
-	if not stroke then return end
-	if count < 2 or now - newest.BornAt >= Tune.LIFE then
-		meleeStroke.Show(stroke, false)
-		return
-	end
-	local fly = if on.IsClose then Tune.CLOSE_FLY else Tune.FLY
-	local pull = if on.IsClose then Tune.CLOSE_PULL else Tune.PULL
-	local width = (if on.IsClose then Tune.CLOSE_WIDTH else Tune.WIDTH) * pull
-	-- Its tail goes out first: the stroke begins where a place is just gone.
-	local first = 1
-	while first < count - 1 and now - points[first + 1].BornAt >= Tune.LIFE do
-		first += 1
-	end
-	local laid = 0
-	for index = first, count do
-		local point = points[index]
-		local age = now - point.BornAt
-		laid += 1
-		places[laid] = eye:Lerp(point.At + point.Out * fly * (1 - math.exp(-Tune.FLY_RATE * age)), pull)
-	end
-	local oldest, last = now - points[first].BornAt, now - newest.BornAt
-	if oldest > Tune.LIFE then
-		local after = now - points[first + 1].BornAt
-		places[1] = places[1]:Lerp(places[2], (oldest - Tune.LIFE) / math.max(oldest - after, 1e-3))
-		oldest = Tune.LIFE
-	end
-	local middle = now - points[(first + count) // 2].BornAt
-	local a, b, c, d = meleeStroke.Fit(places, laid)
-	local tail, front = meleeStroke.Ends(leftAt(oldest), leftAt(middle), leftAt(last))
-	meleeStroke.Put(stroke, a, b, c, d, width * tail, width * front)
-	meleeStroke.Paint(stroke, cooled(oldest, middle, last))
+	if self.Stroke then meleeStroke.Follow(self.Stroke, points, now, if on.IsClose then CLOSE_LOOK else LOOK) end
 end
 
 -- ================================================================ The stage's calls
@@ -447,7 +415,6 @@ function fryingPanFx.New(on: TOn): TFx
 		On = on,
 		Stroke = nil,
 		Points = {},
-		Places = table.create(Tune.POINTS, Vector3.zero),
 		WasCutting = false,
 		LastHeld = nil,
 		LastAt = 0,

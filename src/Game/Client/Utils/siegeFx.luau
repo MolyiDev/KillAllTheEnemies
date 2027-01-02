@@ -5,6 +5,7 @@
 local ContentProvider = game:GetService("ContentProvider")
 local Lighting = game:GetService("Lighting")
 local Workspace = game:GetService("Workspace")
+local burstHost = require(script.Parent.Parent.Parent.GlobalClient.Utils.burstHost)
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
 local scaledEmitters = require(script.Parent.Parent.Parent.GlobalClient.Utils.scaledEmitters)
 local voxels = require(script.Parent.Parent.Parent.GlobalClient.Utils.voxels)
@@ -383,9 +384,7 @@ local function newSparks(color: Color3): TSparks
 	end
 	local copies = table.create(Tune.COPIES)
 	for i = 1, Tune.COPIES do
-		local at = Instance.new("Attachment")
-		at.Name = "SiegeSparks"
-		at.Parent = Workspace.Terrain
+		local at = burstHost.New("SiegeSparks")
 		-- Jumping out quick and hanging there, drifting up.
 		local glint = emitter("Glint", at)
 		glint.SpreadAngle = Vector2.new(110, 110)
@@ -425,7 +424,7 @@ local function sparkAt(at: Vector3, color: Color3): TSpark
 	end
 	local spark = kept.Copies[kept.Next]
 	kept.Next = kept.Next % #kept.Copies + 1
-	spark.At.WorldPosition = at
+	burstHost.PlaceAt(spark.At, at)
 	return spark
 end
 

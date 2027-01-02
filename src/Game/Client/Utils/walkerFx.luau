@@ -3,6 +3,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 -- Up through PlayerScripts (this module runs there), the copies that run (see HudController).
+local burstHost = require(script.Parent.Parent.Parent.GlobalClient.Utils.burstHost)
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
 local thrownPieces = require(script.Parent.Parent.Parent.GlobalClient.Utils.thrownPieces)
 local creatureFx = require(script.Parent.creatureFx)
@@ -43,9 +44,7 @@ end
 
 local function build()
 	for _ = 1, Tune.COPIES do
-		local anchor = Instance.new("Attachment")
-		anchor.Name = "WalkerBursts"
-		anchor.Parent = Workspace.Terrain
+		local anchor = burstHost.New("WalkerBursts")
 		table.insert(anchors, anchor)
 
 		-- Dust pressed out from under a weight, low and out.
@@ -126,9 +125,12 @@ local function throw(at: Vector3, direction: Vector3?, list: { { any } })
 	if #anchors == 0 then build() end
 	turn = turn % Tune.COPIES + 1
 	local way = if direction and direction.Magnitude > 1e-3 then direction.Unit else UP
-	anchors[turn].WorldCFrame = if math.abs(way.Y) > 0.999
-		then CFrame.new(at)
-		else CFrame.lookAt(at, at + way) * CFrame.Angles(-math.pi / 2, 0, 0)
+	burstHost.Place(
+		anchors[turn],
+		if math.abs(way.Y) > 0.999
+			then CFrame.new(at)
+			else CFrame.lookAt(at, at + way) * CFrame.Angles(-math.pi / 2, 0, 0)
+	)
 	for _, entry in list do
 		if entry[2] > 0 then fxBudget.Emit(layers[entry[1]][turn], entry[2], at) end
 	end

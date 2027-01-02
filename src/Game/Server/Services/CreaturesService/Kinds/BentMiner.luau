@@ -236,6 +236,8 @@ local function stepReel(entity: any, move: TMove, now: number)
 		move.IsStepping = false
 		move.Stage = "Finish"
 		move.Until = now + Tune.FINISH
+		-- At once, not at the next Step: the crowd's own step between the two had it back off, and its bite land short.
+		EnemyMovementService.SetGoal(entity, feet)
 		return
 	end
 

@@ -7,6 +7,7 @@
 -- match, opening 0.2 s in: three bars fill from where they were seen, two finished orders are stamped one after
 -- the other and pay their Gems into the counter and their XP into the level plate), Deal (a new day's board, never
 -- looked at, dealt in), Weekly (the weekly board at rest), Tab (WEEKLY picked 0.2 s in, its finished order replayed),
+-- TabHops (WEEKLY picked 0.2 s in, ACHIEVEMENTS at 1 s and DAILY 0.1 s after it: the header's words changing places),
 -- Close (shutting 0.6 s in), Waiting (opening on DAILY 0.2 s in with a weekly order and an achievement finished and
 -- not seen: both their tabs call).
 -- The ACHIEVEMENTS tab: Wall (at rest, a player of some weeks, the nearest on the card), WallNone (a new player's),
@@ -14,7 +15,7 @@
 -- (scrolled to its end 0.6 s in), WallTab (picked 0.2 s in from DAILY), WallOpen (the screen opening on it 0.2 s in,
 -- nothing new), WallHard (scrolled to its end, all done but the hardest, IMPOSSIBLE on the card), WallLong (the longest
 -- name on the card, done; "WallDone:<Name>" or "WallOff:<Name>" for any other, done or not), Finish (opening on one just finished: BUG SPRAY, Rare), FinishMythic (APOCALYPSE, which gives its
--- title), FinishHardest (KING OF HELL), FinishImpossible, FinishLegendary (LONE WOLF), FinishCommon, FinishSkip (the same, pressed 2.6 s in), FinishMany (seven finished: four struck on the wall, the three rarest
+-- title), FinishHardest (KING OF HELL), FinishImpossible, FinishLegendary (LONE WOLF), FinishCommon, FinishGun and FinishArmed (HEAVY HITTER and ARMED TO THE TEETH: a weapon among the prizes), FinishSkip (the same, pressed 2.6 s in), FinishMany (seven finished: four struck on the wall, the three rarest
 -- staged), FinishClose (the screen shut 3 s in, on the stage), FinishOnWall (the other look of a finish: every one struck on the wall, no stage).
 -- The group-owned images 403 offline, so they are swapped for the local PNGs they were made from.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -215,6 +216,10 @@ local function achievementsOf(moment: string)
 		seen[indexOf("HordeBreaker")] = 4100
 	elseif moment == "FinishCommon" then
 		finishNow("PestControl", 64)
+	elseif moment == "FinishGun" then
+		finishNow("HeavyHitter", 0)
+	elseif moment == "FinishArmed" then
+		finishNow("ArmedToTheTeeth", 17)
 	elseif moment == "FinishMythic" then
 		finishNow("Apocalypse", 731200)
 	elseif moment == "FinishHardest" then
@@ -366,6 +371,7 @@ return {
 			"Deal",
 			"Weekly",
 			"Tab",
+			"TabHops",
 			"Close",
 			"Waiting",
 			"Wall",
@@ -380,6 +386,10 @@ return {
 			"WallLong",
 			"Finish",
 			"FinishCommon",
+			"FinishGun",
+			"FinishArmed",
+			"WallOff:CrowdControl",
+			"WallOff:ArmedToTheTeeth",
 			"FinishMythic",
 			"FinishHardest",
 			"FinishImpossible",
@@ -468,6 +478,12 @@ return {
 		-- The replay's prize beats, as the controller plays them.
 		local paid: { [string]: boolean } = {}
 		local isTabbed = false
+		local hops = {
+			{ At = MOMENT_AT, Board = 2 },
+			{ At = 1, Board = Parts.ACHIEVEMENTS },
+			{ At = 1.1, Board = 1 },
+		}
+		local nextHop = 1
 		local function payDue(now: number)
 			local shown = state.Board()
 			local replay = state.Replays()[shown]
@@ -522,6 +538,12 @@ return {
 			DoneAt = source(shown.DoneAt),
 			Shares = source(shown.Shares),
 			Progress = source(shown.Progress),
+			-- Seven of FINAL BOSS's sixteen, all of them once it is done.
+			Finals = source(
+				if shown.Done[AchievementsCore.ByName.FinalBoss.Id]
+					then table.create(16, 1)
+					else { 1, 1, 1, 1, 1, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0 }
+			),
 			Picked = source(shown.Picked or AchievementsParts.Nearest(shown.Done, shown.Progress)),
 			PickedAt = source(-math.huge),
 			Replay = source(nil),
@@ -578,7 +600,9 @@ return {
 				local sums = { Gems = 0, Xp = 0 }
 				for _, index in indexes do
 					for _, prize in AchievementsCore.LIST[index].Prizes do
-						sums[prize.Kind] += prize.Amount
+						if prize.Amount then
+							sums[prize.Kind] += prize.Amount
+						end
 					end
 				end
 				for kind, amount in sums do
@@ -656,6 +680,15 @@ return {
 				state.ToggledAt(now)
 				tab.LeftAt(now)
 				play.Settle()
+			end
+			local hop = if moment == "TabHops" then hops[nextHop] else nil
+			if hop and now >= start + hop.At then
+				nextHop += 1
+				vide.batch(function()
+					state.Board(hop.Board)
+					state.BoardAt(now)
+				end)
+				if hop.Board == Parts.ACHIEVEMENTS then startLook(now) end
 			end
 			if moment == "Tab" and not isTabbed and now >= at then
 				isTabbed = true

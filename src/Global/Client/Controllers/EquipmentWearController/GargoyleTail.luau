@@ -873,6 +873,19 @@ function GargoyleTail.Step(rig: TRig, dt: number, now: number, root: BasePart, b
 	rig.IsFresh = false
 end
 
+-- What another tail hung from the same place is laid with (DragonTail): its links, over the same floor, and how it makes
+-- way for the legs and the torso's turn.
+GargoyleTail.Chain = table.freeze({
+	LinkOf = linkOf,
+	CornersOf = cornersOf,
+	Lay = lay,
+	LayOverFloor = layOverFloor,
+	LegsUnder = legsUnder,
+	LOW_FROM = LOW_FROM,
+	LEGS_LIFT = Tune.LEGS_LIFT,
+	COUNTER = Tune.COUNTER,
+})
+
 -- The angles each joint is shown at (radians: yaw, then pitch, root first), into `into` (emptied first): for a probe or
 -- a film to read.
 function GargoyleTail.Angles(rig: TRig, into: { number }): { number }

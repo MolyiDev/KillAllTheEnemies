@@ -22,6 +22,7 @@ local GraphicsQualityController = require(script.Parent.GraphicsQualityControlle
 local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
 local auraPaint = require(script.Parent.Parent.Utils.auraPaint)
 local bodyFit = require(script.Parent.Parent.Utils.bodyFit)
+local dragonWorn = require(script.Parent.Parent.Utils.dragonWorn)
 local equipmentPieces = require(script.Parent.Parent.Utils.equipmentPieces)
 local fxBudget = require(script.Parent.Parent.Utils.fxBudget)
 local hiddenBodies = require(script.Parent.Parent.Utils.hiddenBodies)
@@ -38,11 +39,14 @@ local wornLooks = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.w
 local Brood = require(script.Brood)
 local Crown = require(script.Crown)
 local CrystalHeart = require(script.CrystalHeart)
+local DragonWings = require(script.DragonWings)
+local DragonHoard = require(script.DragonHoard)
 local EggSac = require(script.EggSac)
 local GargoyleTail = require(script.GargoyleTail)
 local Joints = require(script.Joints)
 local MiniGoober = require(script.MiniGoober)
 local Phylactery = require(script.Phylactery)
+local SlimeHat = require(script.SlimeHat)
 local WarHorn = require(script.WarHorn)
 local Spitters = require(script.Spitters)
 local Trophies = require(script.Trophies)
@@ -69,6 +73,12 @@ local PIECES = DataCore.Equipment.ById
 local BATS = "BatSwarm"
 -- What a Gargoyle's cast borrows on a body wearing no wings (WingsCue).
 local LENT_WINGS = EquipmentCore.LookByName["Stone Wings"]
+-- What the Dragon's wings do for a Gargoyle's cast, and for how long where it says no beat.
+local DRAGON_ANSWERS = table.freeze({
+	Ward = { Cue = "Open", Seconds = 0.35 },
+	Shatter = { Cue = "Breath", Seconds = 0.5 },
+	Awaken = { Cue = "Open", Seconds = 0.9 },
+} :: { [Wings.TCue]: { Cue: dragonWorn.TCue, Seconds: number } })
 
 local Tune = table.freeze({
 	-- Further from the camera than this a piece goes on and off at once and silently.
@@ -141,6 +151,10 @@ type TWearer = {
 	IsHideDue: boolean,
 	-- The ownRide.Version they were given it by.
 	OwnVersion: number,
+	-- What it wears is out of sight (dragonWorn.Hide): the effects switched off for it and whether each was on; and whether
+	-- something has come on since.
+	Out: { [Instance]: boolean }?,
+	IsOutDue: boolean,
 	-- By look Id (EquipmentCore.TLook).
 	Worn: { [number]: TWorn },
 	-- The avatar's own handles hidden under a piece, and their transparency before.
@@ -187,14 +201,16 @@ local wearers: { [Model]: TWearer } = {}
 -- Every piece in motion, the leaving ones too: the frame loop runs only while this has any.
 local moving: { TWorn } = {}
 -- What the tricks last said of each body's Phylactery (how full, and whether it is in play) and Trophy Belt (skulls
--- shown, -1 every one), whether its Mini GOOBER frets, how many crystals its Crystal Heart has standing and how full
--- its Egg Sac is (0 to 1; under 0 out of play), so a piece put on again is drawn as it was.
+-- shown, -1 every one), whether its Mini GOOBER frets, how many crystals its Crystal Heart has standing, how full its
+-- Egg Sac is (0 to 1; under 0 out of play) and its Dragon's Hoard, so a piece put on again is drawn as it was.
 local jarFills: { [Model]: number } = {}
 local jarsInPlay: { [Model]: boolean } = {}
 local trophiesShown: { [Model]: number } = {}
 local goobersFretting: { [Model]: boolean } = {}
 local heartFills: { [Model]: number } = {}
 local sacFills: { [Model]: number } = {}
+local hoardFills: { [Model]: number } = {}
+local hoardsInPlay: { [Model]: boolean } = {}
 -- The moving looks of the bodies a screen stands up (Stage) and each one's root, stepped while it is in the world.
 local staged: { [Model]: { Rigs: { [any]: Joints.TRig }, Root: BasePart } } = {}
 local stagedAuras: { [Model]: TStagedAura } = {}
@@ -429,7 +445,7 @@ end
 -- What `character`'s Gargoyle did, to the wings and the tail it wears (Wings, GargoyleTail: a Stone Ward's call, a
 -- Shatter clenched until its fire beat `seconds` in, an Awakening's roar of `seconds`). A body wearing no wings is lent
 -- them for the cast (an ability borrows its part: PlanCosmetics.md), put on as any look and taken off once the cue is
--- over; a body wearing no tail does without.
+-- over; the Dragon's answer in their place, and a body wearing no tail does without.
 function EquipmentWearController.WingsCue(character: Model?, cue: Wings.TCue, seconds: number?)
 	local wearer = if character then wearers[character] else nil
 	if not wearer then return end
@@ -439,6 +455,12 @@ function EquipmentWearController.WingsCue(character: Model?, cue: Wings.TCue, se
 		local rig = worn.Rig
 		local tail = if rig then rig.Gargoyle else nil
 		if tail then GargoyleTail.Cue(tail, cue, now, seconds) end
+		local dragon = if rig then rig.DragonWings else nil
+		if dragon then
+			local answer = DRAGON_ANSWERS[cue]
+			DragonWings.Cue(dragon, answer.Cue, now, seconds or answer.Seconds)
+			isCued = true
+		end
 		local wings = if rig then rig.Wings else nil
 		if not wings then continue end
 		Wings.Cue(wings, cue, now, seconds)
@@ -892,6 +914,59 @@ function EquipmentWearController.HornSpot(character: Model, mark: number): (Base
 	return WarHorn.Spot(horn, mark)
 end
 
+-- The Dragon's Hoard `character` wears (its rig), or nil: none of what follows asks for one to be there.
+local function hoardOf(character: Model): DragonHoard.TRig?
+	return wornRig(character, "Hoard")
+end
+
+-- How full `character`'s chest is drawn (0 to 1: its coins, their heat, its lid), and whether it is in play.
+function EquipmentWearController.HoardFill(character: Model, fill: number, isInPlay: boolean)
+	hoardFills[character] = fill
+	hoardsInPlay[character] = isInPlay
+	local hoard = hoardOf(character)
+	if hoard then DragonHoard.SetFill(hoard, fill, isInPlay) end
+end
+
+-- A coin went into it; it holds its breath; it is thrown open or drops shut; a coin left it.
+function EquipmentWearController.HoardCaught(character: Model)
+	local hoard = hoardOf(character)
+	if hoard then DragonHoard.Caught(hoard) end
+end
+function EquipmentWearController.HoardGather(character: Model)
+	local hoard = hoardOf(character)
+	if hoard then DragonHoard.Gather(hoard) end
+end
+function EquipmentWearController.HoardOpen(character: Model, isOpen: boolean)
+	local hoard = hoardOf(character)
+	if hoard then DragonHoard.SetOpen(hoard, isOpen) end
+end
+function EquipmentWearController.HoardThrew(character: Model)
+	local hoard = hoardOf(character)
+	if hoard then DragonHoard.Threw(hoard) end
+end
+
+-- How far over its own height it is to fly (studs).
+function EquipmentWearController.HoardRise(character: Model, rise: number)
+	local hoard = hoardOf(character)
+	if hoard then DragonHoard.SetRise(hoard, rise) end
+end
+
+-- The gap under its lid in the world, and its open mouth with its Y out of it; its body; and how many times its wings have beaten
+-- (0 again when it is put on again). Nil with none drawn.
+function EquipmentWearController.HoardPoints(character: Model): (Vector3?, CFrame?)
+	local hoard = hoardOf(character)
+	if not hoard then return nil, nil end
+	return DragonHoard.Points(hoard)
+end
+function EquipmentWearController.HoardPart(character: Model): BasePart?
+	local hoard = hoardOf(character)
+	return if hoard then hoard.Parts.Body.Piece.Handle else nil
+end
+function EquipmentWearController.HoardFlaps(character: Model): number
+	local hoard = hoardOf(character)
+	return if hoard then hoard.Flaps else 0
+end
+
 local function isNearCamera(part: BasePart): boolean
 	local offset = part.Position - Workspace.CurrentCamera.CFrame.Position
 	return offset:Dot(offset) < Tune.MOTION_RANGE * Tune.MOTION_RANGE
@@ -904,11 +979,16 @@ local function stop(worn: TWorn)
 	moving[#moving] = nil
 end
 
+-- The handles a body coming back out of a dragon keeps out of sight (followReturn).
+local heldBack: { [BasePart]: true } = {}
+
 local function destroy(worn: TWorn)
 	stop(worn)
 	local rig = worn.Rig
 	if rig then Joints.Drop(rig) end
 	for _, part in worn.Parts do
+		-- (it may go before the way back is over)
+		heldBack[part.Handle] = nil
 		part.Accessory:Destroy()
 	end
 	local animal = EquipmentCore.AnimalOf(worn.Look)
@@ -962,6 +1042,7 @@ local function rigOf(wearer: TWearer, parts: { equipmentPieces.TPiece }): Joints
 	if rig.Goober then MiniGoober.SetFretting(rig.Goober, goobersFretting[character] == true) end
 	if rig.Heart then CrystalHeart.SetFill(rig.Heart, heartFills[character] or 0) end
 	if rig.Eggs then EggSac.SetFill(rig.Eggs, sacFills[character] or -1) end
+	if rig.Hoard then DragonHoard.SetFill(rig.Hoard, hoardFills[character] or 1, hoardsInPlay[character] == true) end
 
 	return rig
 end
@@ -1202,7 +1283,7 @@ local function stepJoints(dt: number, now: number)
 	for _, wearer in wearers do
 		local offset = wearer.Root.Position - camera
 		if offset:Dot(offset) > range then continue end
-		if (wearer.Head.Position - camera).Magnitude < Tune.FIRST_PERSON then continue end
+		if (wearer.Head.Position - camera).Magnitude < Tune.FIRST_PERSON or wearer.Out then continue end
 		local beat, flying = BodyPoseController.WingbeatOf(wearer.Character)
 		for _, worn in wearer.Worn do
 			local rig = worn.Rig
@@ -1263,7 +1344,7 @@ local function feedAuras(dt: number)
 	local fed = math.min(dt, Tune.AURA_MAX_DT)
 	pickAuras(camera)
 	for _, wearer in wearers do
-		local isOff = aurasOff[wearer.Character] == true
+		local isOff = aurasOff[wearer.Character] == true or wearer.Out ~= nil
 		-- The toys are put away for whoever looks out of their own head, so they are stepped all the same.
 		if wearer.Parade then toyParade.Feed(wearer.Parade, fed, isOff or wearer.Hidden > Tune.HIDDEN_AURA) end
 		local aura = wearer.Aura
@@ -1289,7 +1370,14 @@ local function paint(worn: TWorn, look: EquipmentCore.TLook, paints: { ColorsCor
 	for _, part in worn.Parts do
 		table.insert(handles, part.Handle)
 	end
-	lookPaint.Paint(handles, look.ModelName, if scale then paints else table.create(#paints, ColorsCore.OWN), scale)
+	local asked = if scale then paints else table.create(#paints, ColorsCore.OWN)
+	lookPaint.Paint(handles, look.ModelName, asked, scale)
+	-- A hat's other faces are painted beside it, each from a map of its own.
+	local hat = if worn.Rig then worn.Rig.Slime else nil
+	if not hat then return end
+	for face, holder in if scale then SlimeHat.HoldersOf(hat) else hat.Holders do
+		lookPaint.Paint({ holder }, look.ModelName .. face, asked, scale)
+	end
 end
 
 -- Paints the nearest painted looks within the budget, the rest in their own colours (Tune.PAINT_*).
@@ -1336,13 +1424,111 @@ local function paintPass(now: number)
 	end
 end
 
+local function putOut(out: { [Instance]: boolean }, instance: Instance)
+	if instance:IsA("BasePart") or instance:IsA("Decal") then
+		(instance :: any).LocalTransparencyModifier = 1
+	elseif
+		instance:IsA("ParticleEmitter")
+		or instance:IsA("Light")
+		or instance:IsA("Beam")
+		or instance:IsA("Trail")
+	then
+		local effect = instance :: any
+		if out[instance] == nil then out[instance] = effect.Enabled end
+		effect.Enabled = false
+	end
+end
+
+-- Takes out of sight what the bodies a transformation asks for wear (dragonWorn.Hide), what they put on meanwhile too, and
+-- gives it back. The local player's own goes back to what first person has it at (hideOwn, which runs after).
+local function followHidden()
+	for _, wearer in wearers do
+		local isHidden = dragonWorn.IsHidden(wearer.Character)
+		local out = wearer.Out
+		if not isHidden and not out then continue end
+		if isHidden then
+			if out and not wearer.IsOutDue then continue end
+			local taken = out or {}
+			wearer.Out = taken
+			wearer.IsOutDue = false
+			for _, instance in wearer.Folder:GetDescendants() do
+				putOut(taken, instance)
+			end
+			if wearer.AuraKind == "Lich" then doomFx.Hold(wearer.Character, true) end
+			continue
+		end
+		wearer.Out = nil
+		for effect, wasOn in out :: { [Instance]: boolean } do
+			if effect.Parent then (effect :: any).Enabled = wasOn end
+		end
+		if wearer.AuraKind == "Lich" then doomFx.Hold(wearer.Character, aurasOff[wearer.Character] == true) end
+		wearer.IsHideDue = true
+		if wearer.Player == LocalPlayer or hiddenBodies.Is(wearer.Character) then continue end
+		for _, instance in wearer.Folder:GetDescendants() do
+			if instance:IsA("BasePart") or instance:IsA("Decal") then
+				(instance :: any).LocalTransparencyModifier = 0
+			end
+		end
+	end
+end
+
+-- What hangs on the back, by the spot it is worn on.
+local BACK = table.freeze({ NeckAttachment = true, WaistCenterAttachment = true }) :: { [string]: boolean }
+local returning: { [Model]: true } = {}
+
+-- The looks of a body that comes back out of a dragon, drawn as large as dragonWorn.Return says: hidden or not, so none of them
+-- is ever seen whole before it has grown.
+local function followReturn()
+	for character in returning do
+		if dragonWorn.ReturnOf(character) then continue end
+		returning[character] = nil
+		local wearer = wearers[character]
+		for _, worn in if wearer then wearer.Worn else {} do
+			for _, part in worn.Parts do
+				heldBack[part.Handle] = nil
+				equipmentPieces.Grow(part, nil)
+			end
+		end
+	end
+	for character, to in dragonWorn.Returning() do
+		local wearer = wearers[character]
+		if not wearer or not to then continue end
+		returning[character] = true
+		for _, worn in wearer.Worn do
+			if worn.IsArriving or worn.IsLeaving then continue end
+			local rig = worn.Rig
+			local own: number?, about: Vector3? = nil, nil
+			if rig and rig.DragonWings then
+				own, about = to.Wings, rig.DragonWings.From
+			elseif rig and rig.DragonTail then
+				own, about = to.Tail, rig.DragonTail.From
+			elseif rig and rig.DragonChest then
+				own, about = to.Chest, rig.DragonChest.From
+			end
+			local isHeld = to.IsHeld and rig ~= nil and (rig.DragonWings or rig.DragonTail) ~= nil
+			for _, part in worn.Parts do
+				if isHeld then
+					heldBack[part.Handle] = true
+				elseif heldBack[part.Handle] then
+					heldBack[part.Handle] = nil
+					part.Handle.LocalTransparencyModifier = if wearer.Player == LocalPlayer then wearer.Hidden else 0
+				end
+				local share = own or if BACK[part.Attachment.Name] then to.Back else to.Body
+				-- (in steps: a size is a rebuild)
+				share = math.round(share * 50) / 50
+				equipmentPieces.Grow(part, if share == 1 then nil else math.max(share, 0.02), about)
+			end
+		end
+	end
+end
+
 -- First person hides the body by its parts' LocalTransparencyModifier (the PlayerModule's TransparencyController,
 -- which covers only the character's own descendants): the local player's pieces outside it take the head's, but for the
 -- ride that carries them and what is on their legs, which they see (ownRide).
 local function hideOwn()
 	local character = LocalPlayer.Character
 	local wearer = if character then wearers[character] else nil
-	if not wearer then return end
+	if not wearer or wearer.Out then return end
 	-- Asked first: whether the ride is seen this frame is worked out here, and its version with it.
 	ownRide.IsShown(wearer.Character)
 	local amount = wearer.Head.LocalTransparencyModifier
@@ -1377,7 +1563,12 @@ local function frame(dt: number)
 	followSizes(now)
 	lend(now)
 	returnLent(now)
+	followReturn()
+	followHidden()
 	hideOwn()
+	for handle in heldBack do
+		if handle.LocalTransparencyModifier ~= 1 then handle.LocalTransparencyModifier = 1 end
+	end
 	stepJoints(dt, now)
 	animalBox.Step(dt)
 	feedAuras(dt)
@@ -1443,6 +1634,8 @@ EquipmentWearController.OnCharacterAdded = function(character: TCharacter.TChara
 		Hidden = 0,
 		IsHideDue = false,
 		OwnVersion = 0,
+		Out = nil,
+		IsOutDue = false,
 		Worn = {},
 		Kept = {},
 		Connections = {},
@@ -1477,6 +1670,7 @@ EquipmentWearController.OnCharacterAdded = function(character: TCharacter.TChara
 		wearer.Connections,
 		folder.DescendantAdded:Connect(function()
 			wearer.IsHideDue = true
+			wearer.IsOutDue = true
 		end)
 	)
 	-- Out of the world with its body (a body taken out of the Workspace for a scene, or streamed out), back with it.
@@ -1504,6 +1698,8 @@ EquipmentWearController.OnCharacterRemoving = function(character: TCharacter.TCh
 	goobersFretting[character] = nil
 	heartFills[character] = nil
 	sacFills[character] = nil
+	hoardFills[character] = nil
+	hoardsInPlay[character] = nil
 	local wearer = wearers[character]
 	if not wearer then return end
 	wearers[character] = nil

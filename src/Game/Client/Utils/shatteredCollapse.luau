@@ -1,7 +1,7 @@
 -- The shattered giant pulling the world in and slamming shut: loose bricks torn off the floor and dragged to his core, where they hang round it
 -- like a shell, dust and light running along the ground toward him, the view going dark but for him; one beat of nothing; then the slam, the shell
 -- thrown out, and a wave of the floor's own blocks running out as far as it strikes. With gaps (his quarters) nothing of it rises in those, and
--- they lie in the safe honeycomb from the moment they are told. What is drawn of the wave is where it is: its front is the server's.
+-- they lie in coreSafe's ground from the moment they are told. What is drawn of the wave is where it is: its front is the server's.
 local Lighting = game:GetService("Lighting")
 local Workspace = game:GetService("Workspace")
 local coreBlocks = require(script.Parent.coreBlocks)
@@ -13,6 +13,7 @@ local creatureFx = require(script.Parent.creatureFx)
 local dinoFx = require(script.Parent.dinoFx)
 local shatteredBinds = require(script.Parent.shatteredBinds)
 local shatteredBurst = require(script.Parent.shatteredBurst)
+local burstHost = require(script.Parent.Parent.Parent.GlobalClient.Utils.burstHost)
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
 
 local shatteredCollapse = {}
@@ -42,35 +43,43 @@ local Tune = table.freeze({
 	SHELL = 11.5,
 	SHELL_IN = 7,
 	TURNS = 2.4,
+	-- With his hands shut on it, which are what is shot at, they go round under them: so far down, so wide, so high a band.
+	UNDER = 11,
+	UNDER_WIDE = 14,
+	UNDER_IN = 10.5,
+	UNDER_HIGH = 2,
 	-- The last HUSH seconds before the slam nothing moves and nothing burns.
 	HUSH = 0.3,
 	-- Streaks along the ground from this many ways, how far out they are born, and how many a second from each at the end.
-	WAYS = 14,
+	WAYS = 10,
 	STREAKS_AT = NumberRange.new(20, 46),
-	STREAK_RATE = 11,
+	STREAK_RATE = 7,
 	DUST_RATE = 8,
 	EMBER_RATE = 7,
 	-- The view: how much darker by the hush, and the slam's own.
-	DARK = -0.13,
-	CONTRAST = 0.16,
-	GREY = -0.28,
+	DARK = -0.04,
+	CONTRAST = 0.06,
+	GREY = -0.1,
 	-- The wave: cells of this many studs, up by HIGH as its front passes, falling at FALL, its front WIDE deep. Its inner edge is the pool's.
 	-- Further out than BIG_FROM they are twice that.
 	CELL = 4,
 	BIG = 8,
 	BIG_FROM = 24,
-	HIGH = 6.2,
+	HIGH = 5.4,
+	-- The big ones go up by this share of that: a wall of them hid who stood behind it.
+	BIG_HIGH = 0.6,
 	THICK = 6,
 	FALL = 58,
 	RISES = 0.07,
 	FROM = 14,
+	-- The ground his wave leaves alone is told from here on: past his pool.
+	GAP_FROM = 15.5,
 	OWN = 0.3,
 	-- Cells read ahead a frame, and the share of them that rise in a wave out to 60 (it is four times the floor).
 	A_FRAME = 9,
 	WIDE_SHARE = 0.75,
 	-- Light and dust thrown on its front, at its own speed.
 	FRONT_WAYS = 30,
-	SEEN = 260,
 })
 
 type TLoose = {
@@ -120,6 +129,7 @@ type TPull = {
 	OnSlam: (() -> ())?,
 	-- Only the wave: nothing is pulled in before it.
 	IsWave: boolean,
+	IsUnder: boolean,
 }
 
 local pull: TPull? = nil
@@ -140,7 +150,7 @@ local rate = -1
 
 local function buildStreams()
 	for index = 1, Tune.WAYS do
-		local host = creatureFx.NewHost("ShatteredPull")
+		local host = burstHost.New("ShatteredPull")
 		hosts[index] = host
 		-- Light dragged in low over the floor: thick, bright, gone before it slows.
 		local streak = creatureFx.NewEmitter("PullStreak", SPRITES.BLOCK, host)
@@ -152,9 +162,9 @@ local function buildStreams()
 		streak.Speed = NumberRange.new(26, 40)
 		-- It gains on the way: that is what a pull looks like.
 		streak.Drag = -2.4
-		streak.Size = numbers({ 0, 0.4, 0.35, 1.9, 1, 1.2 })
-		streak.Color = ramp(VIOLET.Deep, VIOLET.Hue, VIOLET.Pale)
-		streak.LightEmission = 0.8
+		streak.Size = numbers({ 0, 0.3, 0.35, 1.7, 1, 0.9 })
+		streak.Color = ramp(VIOLET.Cool, VIOLET.Deep, VIOLET.Hue, VIOLET.Pale)
+		streak.LightEmission = 0.6
 		streak.Brightness = 1.6
 		streaks[index] = streak
 		local dust = creatureFx.NewEmitter("PullDust", SPRITES.PUFF, host)
@@ -232,7 +242,7 @@ local function moveStreams(running: TPull, center: Vector3)
 		local at = running.Ground + way * far
 		local _, floor = coreGiantGround.At(at + UP * 3)
 		if not floor then continue end
-		host.WorldCFrame = CFrame.lookAlong(floor + UP * random:NextNumber(0.7, 2.4), -way + UP * 0.05)
+		burstHost.Place(host, CFrame.lookAlong(floor + UP * random:NextNumber(0.7, 2.4), -way + UP * 0.05))
 	end
 	local ember = embers
 	if ember then boxOf(ember).CFrame = CFrame.new(center - UP * 4) end
@@ -294,8 +304,13 @@ end
 -- Where a brick hangs round the core: a shell that turns, drawn in as the slam nears.
 local function shellAt(running: TPull, loose: TLoose, center: Vector3): Vector3
 	local u = math.clamp((clock - running.From) / (running.SlamAt - running.From), 0, 1)
-	local wide = Tune.SHELL + (Tune.SHELL_IN - Tune.SHELL) * u * u + loose.Own * 2.2
 	local angle = loose.Angle + (clock - running.From) * Tune.TURNS * (0.7 + 0.6 * loose.Own)
+	if running.IsUnder then
+		local ring = Tune.UNDER_WIDE + (Tune.UNDER_IN - Tune.UNDER_WIDE) * u * u + loose.Own * 2.2
+		return center
+			+ Vector3.new(math.cos(angle) * ring, loose.Tilt * Tune.UNDER_HIGH - Tune.UNDER, math.sin(angle) * ring)
+	end
+	local wide = Tune.SHELL + (Tune.SHELL_IN - Tune.SHELL) * u * u + loose.Own * 2.2
 	local level = math.sqrt(math.max(1 - loose.Tilt * loose.Tilt * 0.7, 0))
 	return center + Vector3.new(math.cos(angle) * wide * level, loose.Tilt * wide * 0.8, math.sin(angle) * wide * level)
 end
@@ -397,7 +412,9 @@ local function readWave(running: TPull)
 			Size = ahead.Size,
 			Far = off.Magnitude,
 			Out = off.Unit,
-			High = Tune.HIGH * (1 + Tune.OWN * random:NextNumber(-1, 1)),
+			High = Tune.HIGH
+				* (if ahead.Size == Tune.BIG then Tune.BIG_HIGH else 1)
+				* (1 + Tune.OWN * random:NextNumber(-1, 1)),
 			Block = nil,
 			Lean = random:NextNumber(0.25, 0.6),
 			Spin = random:NextNumber(-0.25, 0.25),
@@ -424,16 +441,21 @@ local function buildFronts()
 		glow.SpreadAngle = Vector2.new(150 / Tune.FRONT_WAYS, 0)
 		glow.Size = numbers({ 0, 5, 0.3, 9, 1, 7 })
 		glow.Squash = NumberSequence.new(-0.9)
-		glow.Transparency = numbers({ 0, 1, 0.1, 0.85, 0.28, 0.4, 0.7, 0.6, 1, 1 })
-		glow.Color = ramp(GOLD, VIOLET.Pale, VIOLET.Hue)
+		glow.Transparency = numbers({ 0, 1, 0.1, 0.9, 0.28, 0.68, 0.7, 0.8, 1, 1 })
+		glow.Color = ramp(VIOLET.Pale, VIOLET.Hue, VIOLET.Deep)
 		glow.LightEmission = 1
 		glow.Brightness = 1.4
 		local spark = layer("FrontSpark", SPRITES.BLOCK)
 		spark.SpreadAngle = Vector2.new(240 / Tune.FRONT_WAYS, 5)
 		spark.Orientation = Enum.ParticleOrientation.VelocityParallel
 		spark.Squash = NumberSequence.new(-1.6)
-		spark.Size = numbers({ 0, 1, 0.2, 2.1, 0.8, 1.8, 1, 0 })
-		spark.Color = ramp(GOLD, VIOLET.Pale, VIOLET.Hue, VIOLET.Deep)
+		spark.Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.9, 0.3),
+			NumberSequenceKeypoint.new(0.2, 1.5, 0.6),
+			NumberSequenceKeypoint.new(0.8, 1.2, 0.5),
+			NumberSequenceKeypoint.new(1, 0),
+		})
+		spark.Color = ramp(VIOLET.Pale, VIOLET.Hue, VIOLET.Deep, VIOLET.Cool)
 		spark.LightEmission = 0.85
 		spark.Brightness = 1.8
 		-- His pool's lava, off the crest and down behind it.
@@ -454,57 +476,86 @@ local function buildFronts()
 	part.Parent = Workspace.Terrain
 end
 
--- The slam's own light, four times any other blow's: out between his pieces as they meet.
-local slamLight = dinoFx.NewThrower("ShatteredSlam", 2, function(layer)
-	-- The core seen for one instant between his pieces as they shut: white-gold, soft, and over.
-	layer("Flare", SPRITES.SOFT, function(emitter)
-		emitter.Lifetime = NumberRange.new(0.15)
-		emitter.Speed = NumberRange.new(0)
-		emitter.Size = numbers({ 0, 30, 0.35, 46, 1, 26 })
-		emitter.Transparency = numbers({ 0, 0.25, 0.4, 0.4, 1, 1 })
-		emitter.ZOffset = 8
-		emitter.Color = ramp(GOLD, AMBER, VIOLET.Hue)
-		emitter.LightEmission = 1
-		emitter.Brightness = 1.7
-	end)
-	layer("Bars", SPRITES.BLOCK, function(emitter)
-		emitter.SpreadAngle = Vector2.new(180, 180)
-		emitter.Orientation = Enum.ParticleOrientation.VelocityParallel
-		emitter.Squash = numbers({ 0, -3.6, 1, -2 })
-		emitter.Lifetime = NumberRange.new(0.13, 0.2)
-		emitter.Speed = NumberRange.new(150, 250)
-		emitter.Drag = 6
-		emitter.Size = numbers({ 0, 5, 1, 1.2 })
-		-- He is as wide as the light: it is seen past his plates.
-		emitter.ZOffset = 9
-		emitter.Color = ramp(GOLD, AMBER, VIOLET.Hue, VIOLET.Deep)
-		emitter.LightEmission = 1
-		emitter.Brightness = 1.7
-	end)
+-- The slam's own light, out between his pieces as they meet: the layers of the Molten Giant's strikes (deepLayers) in the core's gold, grown to him.
+local slamLight, warmSlam = dinoFx.NewThrower("ShatteredSlam", 2, function(layer)
+	-- The core seen for one instant between his pieces as they shut, and its halo after it.
+	for name, look in
+		{
+			Flare = { 0.16, { 0, 22, 0.35, 32, 1, 24 }, 0.35, ramp(GOLD, AMBER), 6 },
+			Halo = { 0.5, { 0, 30, 1, 46 }, 0.62, ramp(AMBER, VIOLET.Hue, VIOLET.Deep), -1 },
+		} :: { [string]: { any } }
+	do
+		layer(name, SPRITES.SOFT, function(emitter)
+			emitter.Lifetime = NumberRange.new(look[1])
+			emitter.Speed = NumberRange.new(0)
+			emitter.Size = numbers(look[2])
+			emitter.Transparency = numbers({ 0, look[3], 0.5, look[3] + 0.18, 1, 1 })
+			emitter.ZOffset = look[5]
+			emitter.Color = look[4]
+			emitter.LightEmission = 1
+			emitter.Brightness = 1.5
+		end)
+	end
+	for name, isDark in { Bars = false, ShadeBars = true } do
+		layer(name, SPRITES.BLOCK, function(emitter)
+			emitter.SpreadAngle = Vector2.new(180, 180)
+			emitter.Orientation = Enum.ParticleOrientation.VelocityParallel
+			emitter.Squash = numbers({ 0, -3.7, 1, -3 })
+			emitter.Lifetime = NumberRange.new(0.08, 0.13)
+			emitter.Speed = NumberRange.new(150, 260)
+			emitter.Drag = 9
+			emitter.Size = numbers({ 0, 2.6, 1, 0.9 })
+			-- He is as wide as the light: it is seen past his plates.
+			emitter.ZOffset = if isDark then 7 else 8
+			emitter.Color = if isDark then ramp(VIOLET.Deep, VIOLET.Cool) else ramp(GOLD, AMBER)
+			emitter.LightEmission = if isDark then 0 else 1
+			emitter.Brightness = if isDark then 1 else 1.8
+		end)
+	end
 	layer("Shards", SPRITES.BLOCK, function(emitter)
 		emitter.SpreadAngle = Vector2.new(180, 180)
 		emitter.Orientation = Enum.ParticleOrientation.VelocityParallel
-		emitter.Squash = numbers({ 0, -2.8, 1, -1.2 })
-		emitter.Lifetime = NumberRange.new(0.4, 0.65)
+		emitter.Squash = numbers({ 0, -2.5, 1, -1.2 })
+		emitter.Lifetime = NumberRange.new(0.34, 0.6)
 		emitter.Speed = NumberRange.new(80, 150)
 		emitter.Drag = 1.8
 		emitter.Acceleration = Vector3.new(0, -40, 0)
-		emitter.Size = numbers({ 0, 3.2, 0.6, 2.2, 1, 0.3 })
-		emitter.ZOffset = 9
-		emitter.Color = ramp(GOLD, AMBER, VIOLET.Hue, VIOLET.Deep)
+		emitter.Size = numbers({ 0, 2.1, 0.6, 1.5, 1, 0.2 })
+		emitter.ZOffset = 6
+		emitter.Color = ramp(GOLD, AMBER, VIOLET.Hue, VIOLET.Deep, VIOLET.Cool)
 		emitter.LightEmission = 0.8
-		emitter.Brightness = 1.7
+		emitter.Brightness = 1.6
 	end)
-	layer("Body", SPRITES.BLOCK, function(emitter)
+	-- The body of it, in every size, a third of it dark; and what goes off after it.
+	for name, isDark in { Body = false, BodyShade = true } do
+		layer(name, SPRITES.BLOCK, function(emitter)
+			emitter.SpreadAngle = Vector2.new(180, 180)
+			emitter.Lifetime = NumberRange.new(0.6, 1.1)
+			emitter.Speed = NumberRange.new(40, 120)
+			emitter.Drag = 4.4
+			emitter.Acceleration = Vector3.new(0, -22, 0)
+			emitter.Size = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 2.2, 1),
+				NumberSequenceKeypoint.new(0.7, 1.9, 0.9),
+				NumberSequenceKeypoint.new(1, 0),
+			})
+			emitter.ZOffset = if isDark then 4 else 5
+			emitter.Color = if isDark
+				then ramp(VIOLET.Deep, VIOLET.Cool)
+				else ramp(GOLD, VIOLET.Pale, VIOLET.Hue, VIOLET.Deep, VIOLET.Cool)
+			emitter.LightEmission = if isDark then 0 else 0.4
+			emitter.Brightness = if isDark then 1 else 1.4
+		end)
+	end
+	layer("Pops", SPRITES.BLOCK, function(emitter)
 		emitter.SpreadAngle = Vector2.new(180, 180)
-		emitter.Lifetime = NumberRange.new(0.55, 0.95)
-		emitter.Speed = NumberRange.new(30, 90)
-		emitter.Drag = 4.6
-		emitter.Size = numbers({ 0, 3, 0.2, 6, 0.65, 4.6, 1, 0 })
-		emitter.ZOffset = 7
-		emitter.Color = ramp(GOLD, VIOLET.Pale, VIOLET.Hue, VIOLET.Deep, VIOLET.Cool)
-		emitter.LightEmission = 0.4
-		emitter.Brightness = 1.35
+		emitter.Lifetime = NumberRange.new(0.6, 0.95)
+		emitter.Speed = NumberRange.new(60, 110)
+		emitter.Drag = 4
+		emitter.Size = numbers({ 0, 0, 0.38, 0, 0.45, 3.6, 0.8, 2.2, 1, 0 })
+		emitter.ZOffset = 5
+		emitter.Color = ramp(GOLD, GOLD, VIOLET.Pale, VIOLET.Hue, VIOLET.Deep)
+		emitter.LightEmission = 0.5
 	end)
 	layer("Dust", SPRITES.PUFF, function(emitter)
 		emitter.SpreadAngle = Vector2.new(180, 180)
@@ -515,7 +566,7 @@ local slamLight = dinoFx.NewThrower("ShatteredSlam", 2, function(layer)
 		emitter.Transparency = numbers({ 0, 0.4, 0.5, 0.65, 1, 1 })
 		coreGiantLayers.Dusty(emitter)
 	end)
-end)
+end, 1)
 
 -- The light and the lava that run ahead of the blocks, all round but in the gaps.
 local function sendFront(running: TPull)
@@ -540,16 +591,24 @@ end
 -- The core flares between his pieces and all of its light is let go: a slam's, or his coming apart. `ground`: the floor under it.
 function shatteredCollapse.Blast(center: Vector3, ground: Vector3)
 	local throw = shatteredBurst.Throw
-	throw(center, UP, { { "VioletCore", 1 }, { "FireCore", 1 }, { "FireBars", 12 }, { "VioletGlow", 1 } })
-	slamLight(center, UP, { { "Flare", 2 }, { "Bars", 34 }, { "Body", 16 } })
+	throw(center, UP, { { "FireCore", 1 } })
+	slamLight(center, UP, {
+		{ "Flare", 1 },
+		{ "Halo", 1 },
+		{ "Bars", 10 },
+		{ "ShadeBars", 5 },
+		{ "Body", 20 },
+		{ "BodyShade", 10 },
+		{ "Pops", 9 },
+	})
 	shatteredBinds.Spark("Body")
 	creatureFx.Later(0.04, function()
-		slamLight(center, UP, { { "Shards", 34 }, { "Dust", 9 } })
-		throw(center, UP, { { "FireStreaks", 12 }, { "Violet", 12 }, { "VioletShade", 10 }, { "Glints", 16 } })
+		slamLight(center, UP, { { "Shards", 16 }, { "Dust", 8 } })
+		throw(center, UP, { { "FireStreaks", 8 }, { "Violet", 10 }, { "Glints", 16 } })
 	end)
-	coreGiantFx.Splash(ground, 13, 11, 44)
-	coreGiantFx.Flash(center - UP * 6, 0.8, 100, 0.85)
-	creatureFx.Shake(ground, 4.4, 150)
+	shatteredBurst.Splash(ground, 13, 44)
+	coreGiantFx.Flash(center - UP * 6, 0.7, 80, 0.6)
+	creatureFx.Shake(ground, 3.4, 150)
 end
 
 local function slam(running: TPull, center: Vector3)
@@ -642,7 +701,8 @@ function shatteredCollapse.Begin(
 	reach: number,
 	ringSpeed: number,
 	gaps: { TGap }?,
-	onSlam: (() -> ())?
+	onSlam: (() -> ())?,
+	isUnder: boolean?
 )
 	shatteredCollapse.LetGo()
 	if #hosts == 0 then buildStreams() end
@@ -663,6 +723,7 @@ function shatteredCollapse.Begin(
 		SlammedAt = nil,
 		FrontAt = 0,
 		OnSlam = onSlam,
+		IsUnder = isUnder == true,
 		IsWave = false,
 	}
 	pull = made
@@ -679,7 +740,7 @@ function shatteredCollapse.Wave(ground: Vector3, seconds: number, reach: number,
 	if pull then pull.IsWave = true end
 end
 
--- Where the wave will leave the floor alone, told while he pulls: the safe honeycomb from his pool's edge to past its reach, its arrows outward.
+-- Where the wave will leave the floor alone, told while he pulls: coreSafe's ground from his pool's edge to past its reach, full as he slams.
 -- `seconds`: until he slams, as the server has it (nil: as it was begun).
 function shatteredCollapse.Gaps(gaps: { TGap }, seconds: number?)
 	local running = pull
@@ -703,12 +764,13 @@ function shatteredCollapse.Gaps(gaps: { TGap }, seconds: number?)
 			`ShatteredGap{index}`,
 			{
 				Kind = "Wedge",
-				Long = running.Reach - Tune.FROM + 2,
-				Near = wide * Tune.FROM,
+				Long = running.Reach - Tune.GAP_FROM + 2,
+				Near = wide * Tune.GAP_FROM,
 				Far = wide * (running.Reach + 2),
 			},
-			CFrame.new(running.Ground) * CFrame.Angles(0, gap.Yaw, 0) * CFrame.new(0, 0, Tune.FROM),
-			running.SlamAt - clock + (running.Reach - Tune.FROM) / running.RingSpeed
+			CFrame.new(running.Ground) * CFrame.Angles(0, gap.Yaw, 0) * CFrame.new(0, 0, Tune.GAP_FROM),
+			running.SlamAt - clock + (running.Reach - Tune.FROM) / running.RingSpeed,
+			running.SlamAt - clock
 		)
 	end
 end
@@ -750,7 +812,7 @@ function shatteredCollapse.Warm(): boolean
 		buildFronts()
 		return false
 	end
-	return coreBlocks.Warm(260)
+	return (warmSlam :: () -> boolean)() and coreBlocks.Warm(260)
 end
 
 -- Once a frame, `dt` of the enemies' time; coreBlocks.Step and coreSafe.Step after it.
@@ -797,7 +859,7 @@ function shatteredCollapse.Step(dt: number)
 	if clock >= running.FrontAt then
 		running.FrontAt = clock + 0.16 - 0.08 * u
 		coreGiantFx.Gulp(center - UP * 3, running.Ground.Y)
-		if random:NextNumber() < 0.35 then coreGiantFx.Splash(running.Ground, 9, 2, 26 + 14 * u) end
+		if random:NextNumber() < 0.35 then shatteredBurst.Splash(running.Ground, 9, 6) end
 	end
 	moveStreams(running, center)
 	running.LooseDebt += (Tune.LOOSE_FROM + (Tune.LOOSE_TO - Tune.LOOSE_FROM) * u) * math.max(fxBudget.Share(), 0.3) * dt

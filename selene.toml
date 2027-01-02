@@ -8,6 +8,9 @@ exclude = [
 	"src/Global/Server/NetworkMeta.luau",
 	"src/Global/Client/NetworkMeta.luau",
 	"src/Global/Types/NetworkMetaTypes.luau",
+	"src/Global/Server/NetworkClasses.luau",
+	"src/Global/Client/NetworkClasses.luau",
+	"src/Global/Types/NetworkClassesTypes.luau",
 	"src/PlayerModule/**",
 	"src/Global/Shared/TopbarPlus/**",
 ]

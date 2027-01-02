@@ -634,7 +634,8 @@ local function contents(
 			Kind = `{rarity.Text} TITLE`,
 			Color = rarity.Accent,
 			IsInk = rarity.IsInk,
-			IsExclusive = true,
+			-- Not one that maxing the class gives as well.
+			IsExclusive = entry.Goal.OrBundle == nil,
 			Title = entry,
 		}
 	end
@@ -1094,6 +1095,9 @@ local PAGES = table.freeze({
 	MinotaurBundle = function(state: Types.TShopState, actions: Types.TShopActions, page: TPage): TPageBuilt
 		return bundlePage(state, actions, page, "MinotaurBundle", "CLASS BUNDLE")
 	end,
+	DragonBundle = function(state: Types.TShopState, actions: Types.TShopActions, page: TPage): TPageBuilt
+		return bundlePage(state, actions, page, "DragonBundle", "CLASS BUNDLE")
+	end,
 	LichBundle = function(state: Types.TShopState, actions: Types.TShopActions, page: TPage): TPageBuilt
 		return bundlePage(state, actions, page, "LichBundle", "CLASS BUNDLE")
 	end,
@@ -1105,6 +1109,9 @@ local PAGES = table.freeze({
 	end,
 	WitchBundle = function(state: Types.TShopState, actions: Types.TShopActions, page: TPage): TPageBuilt
 		return bundlePage(state, actions, page, "WitchBundle", "CLASS BUNDLE")
+	end,
+	SlimeBundle = function(state: Types.TShopState, actions: Types.TShopActions, page: TPage): TPageBuilt
+		return bundlePage(state, actions, page, "SlimeBundle", "CLASS BUNDLE")
 	end,
 })
 

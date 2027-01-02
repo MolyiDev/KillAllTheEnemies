@@ -1,0 +1,108 @@
+import "../Types/CharacterInstanceId.blink"
+import "../Types/EnemyInstanceId.blink"
+import "../Types/Vec.blink"
+
+-- A breath of fire begins, to everybody (the caster drew theirs as they pressed). (caster, the flat way, seconds, reach,
+-- width at its reach)
+event BreathBegan {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (CharacterInstanceId.Type, Vec.Type, f32, f32, f32)
+}
+
+-- Where it is swept to, to everybody but its caster. (caster, the flat way)
+event BreathSteered {
+	from: Server,
+	type: Unreliable,
+	call: SingleAsync,
+	data: (CharacterInstanceId.Type, Vec.Type)
+}
+
+-- (caster)
+event BreathEnded {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: CharacterInstanceId.Type
+}
+
+-- A patch of floor burns, or one that did burns on. (patch, where, radius, seconds from now)
+event FireLaid {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u16, Vec.Type, f32, f32)
+}
+
+-- Patches that go out before their time: drunk by a tornado, or their caster gone.
+event FiresOut {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: u16[]
+}
+
+-- A new run: no fire anywhere.
+event FiresCleared {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: boolean
+}
+
+-- Bodies set alight, or burning on, to everybody (a client ignores the ones it was never shown). (enemies, seconds)
+event Alight {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (EnemyInstanceId.Type[], f32)
+}
+
+-- Wildfire: a flame leaps from where each body burnt up onto the one beside it. (from, onto)
+event FireLeapt {
+	from: Server,
+	type: Unreliable,
+	call: SingleAsync,
+	data: (Vec.Type[], EnemyInstanceId.Type[])
+}
+
+-- A tornado of fire is being beaten up. (caster, its foot, the flat way it will go, its radius, seconds until it goes)
+event TornadoBegan {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (CharacterInstanceId.Type, Vec.Type, Vec.Type, f32, f32)
+}
+
+-- (caster, its foot, its radius)
+event TornadoMoved {
+	from: Server,
+	type: Unreliable,
+	call: SingleAsync,
+	data: (CharacterInstanceId.Type, Vec.Type, f32)
+}
+
+-- Bodies it takes off the floor. (caster, enemies)
+event TornadoLifted {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (CharacterInstanceId.Type, EnemyInstanceId.Type[])
+}
+
+-- Bodies thrown out at its top, and where each comes down. (caster, enemies, where)
+event TornadoThrew {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (CharacterInstanceId.Type, EnemyInstanceId.Type[], Vec.Type[])
+}
+
+-- It is over: it collapses and blows up, or goes out harming nothing. (caster, its foot, the blast's reach: 0 for none)
+event TornadoEnded {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (CharacterInstanceId.Type, Vec.Type, f32)
+}

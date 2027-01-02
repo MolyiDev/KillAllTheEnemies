@@ -28,6 +28,7 @@ local MissionsService = require(script.Parent.MissionsService)
 local PodService = require(script.Parent.PodService)
 local RoundService = require(script.Parent.RoundService)
 local StallService = require(script.Parent.StallService)
+local StoryScenesService = require(script.Parent.StoryScenesService)
 local Troopers = require(script.Parent.MissionsService.Troopers)
 local arenaMap = require(script.Parent.Parent.Utils.arenaMap)
 local PodCore = require(ReplicatedStorage.Shared.Core.PodCore)
@@ -352,8 +353,9 @@ EnemiesService.OnEnemyRemoving:Connect(function(entity: any, isKilled: boolean?)
 	if not data or not data.Boss or not DeepCore.IsGiant(data.Id) or not DeepCore.IsOn(RoundService.MapName) then
 		return
 	end
-	-- And until the lava of his fight has run back: his pods would come down in it.
-	fallLeft = math.max(data.Boss.DeathLength, DeepService.FallSeconds(data.Id))
+	-- One that fell in a scene has been seen to. And until the lava of his fight has run back: his pods would come down in it.
+	local death = if StoryScenesService.HasPlayed(data.Id) then 0 else data.Boss.DeathLength
+	fallLeft = math.max(death, DeepService.FallSeconds(data.Id))
 end)
 
 RoundService.OnRestStarted:Connect(start)

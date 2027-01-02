@@ -1,14 +1,17 @@
 -- A hand of the shattered giant hunting under the ground: the map's floor heaved up over it in its own blocks as it runs and dropped behind it,
 -- crooked; then the stop under somebody, the ground swelling there, drawing in once, and the fist up through it. Where it is under the floor is
 -- the server's word, carried on between two of them; the hand itself is its owner's (Hand says where it is). One for each of his hands.
+-- Under lava there is no floor to heave: the lava itself is pushed up and aside (lavaTouch), and nothing of stone stands out of it.
 local Workspace = game:GetService("Workspace")
 local coreBlocks = require(script.Parent.coreBlocks)
 local coreGiantFx = require(script.Parent.coreGiantFx)
 local coreGiantGround = require(script.Parent.coreGiantGround)
 local coreGiantLayers = require(script.Parent.coreGiantLayers)
+local coreLava = require(script.Parent.coreLava)
 local creatureFx = require(script.Parent.creatureFx)
 local deepLamps = require(script.Parent.deepLamps)
 local dinoFx = require(script.Parent.dinoFx)
+local lavaTouch = require(script.Parent.lavaTouch)
 local shatteredBurst = require(script.Parent.shatteredBurst)
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
 local springStep = require(script.Parent.Parent.Parent.GlobalClient.Utils.springStep)
@@ -25,21 +28,15 @@ local Tune = table.freeze({
 	CELL = 2,
 	-- The ridge: half its width, how high its middle stands, how far ahead of the hand it begins and how long it stays up over it.
 	HALF = 7,
-	CREST = 5,
+	CREST = 4,
 	-- Nearer its middle than this the claws are: the floor before them heaps up FRONT high, and as they go by is thrown aside like a bow wave or
 	-- falls back broken over the light under it. Going at FULL studs a second the heap is as high as it gets.
 	CLAWS = 5,
-	FRONT = 3.4,
+	FRONT = 2.8,
 	FULL = 26,
 	ASIDE = 0.45,
 	ASIDE_OUT = NumberRange.new(15, 32),
 	ASIDE_UP = NumberRange.new(16, 34),
-	-- Lit from under, the bricks before it take on this much of his violet.
-	LIT = 0.28,
-	-- The light it leaves in the furrow: a strip every so many studs, this long along its way, out in GLOWS seconds.
-	SEAM_EVERY = 1.6,
-	SEAMS = 9,
-	GLOWS = 0.5,
 	LEAD = 4.5,
 	CLAIM_EVERY = 0.7,
 	BACK = 5,
@@ -67,12 +64,23 @@ local Tune = table.freeze({
 	-- Bricks thrown off its crest this often, and lava where it runs through some.
 	BRICK_EVERY = 0.045,
 	LAVA_EVERY = 0.07,
+	-- Under lava it throws up a low wave every so many studs of its way, as wide and as hard as this; under somebody, by each knock.
+	WAVES_EVERY = 6,
+	WAVE = 2,
+	WAVE_HARD = 24,
+	-- Only going from one place to another there: tongues of it stand up every so many studs, this many, so far out and thrown up so fast.
+	TONGUES_EVERY = 3,
+	TONGUES = 4,
+	TONGUES_OUT = 2,
+	TONGUES_UP = 27,
+	KNOCK_WAVE = 3,
+	KNOCK_HARD = 22,
 	SHAKE_EVERY = 0.14,
 	-- Sparks a claw cuts up in a second, and what is left of them this near.
-	CUTS = 26,
+	CUTS = 11,
 	CLOSE = 12,
 	CLOSE_LIT = 0.6,
-	LIGHT = 0.3,
+	LIGHT = 0.12,
 	-- The stop: there in STOPS seconds. The ground heaves in knocks (share of the time, how hard), draws in for BREATH before the blow.
 	STOPS = 0.16,
 	-- Then nothing at all for this long: it has found them.
@@ -105,9 +113,6 @@ local Tune = table.freeze({
 	-- Nearer than this it is in somebody's face.
 	FACE = 34,
 })
--- What its light leaves the furrow as.
-local BURNT = Color3.fromRGB(58, 38, 44)
-local GLOW_DARK, GLOW = Color3.fromRGB(52, 20, 96), Color3.fromRGB(150, 74, 255)
 
 type TState = "Ridge" | "Falling" | "Lying" | "Swell" | "Crown" | "Sinking"
 type TRow = {
@@ -161,24 +166,23 @@ type TWake = {
 	BrickAt: number,
 	LavaAt: number,
 	ShakesAt: number,
-	-- The light in the furrow behind it, each strip taken in turn.
-	Seams: { { Part: Part, From: number, Shown: number } },
 	-- What its claws strike up, and whether it is told softer for being close.
 	Cuts: { ParticleEmitter },
 	IsClose: boolean,
-	SeamAt: number,
 	-- How far it will have gone when the floor ahead is next looked at.
 	ClaimsAt: number,
+	-- Where nobody tells it on (Run), when it is there.
+	RunsTill: number,
+	WavesAt: number,
 	Host: Part?,
 	Emitters: { ParticleEmitter },
 	Light: PointLight?,
 	Lit: number,
-	-- The stop: where, since when, for how long, how wide; its dome, and what shines through it.
+	-- The stop: where, since when, for how long, how wide; its dome, and whether the floor is up in it yet.
 	Stop: TStop?,
 	Lift: number,
 	Speed: number,
-	Beds: { Part },
-	BedStage: number,
+	HasSwollen: boolean,
 	OnBurst: ((at: Vector3) -> ())?,
 }
 
@@ -194,6 +198,11 @@ local function brickTemplates(): { BasePart }
 	templates =
 		dinoFx.Chunks("WakeBrick", { Vector3.new(1, 0.8, 1), Vector3.new(1.4, 1.1, 1.2), Vector3.new(2, 1.4, 1.6) })
 	return templates
+end
+
+local function isLava(at: Vector3): boolean
+	local _, isIt = coreLava.Under(at.X, at.Z)
+	return isIt
 end
 
 local function keyOf(x: number, z: number): number
@@ -230,7 +239,11 @@ local function buildHost(wake: TWake): Part
 	grit.Lifetime = NumberRange.new(0.5, 0.85)
 	grit.Speed = NumberRange.new(16, 36)
 	grit.Acceleration = Vector3.new(0, -66, 0)
-	grit.Size = numbers({ 0, 0.9, 0.8, 0.7, 1, 0 })
+	grit.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.8, 0.4),
+		NumberSequenceKeypoint.new(0.8, 0.7, 0.35),
+		NumberSequenceKeypoint.new(1, 0),
+	})
 	coreGiantLayers.Dusty(grit)
 	grit.Rate = 34
 	table.insert(wake.Emitters, grit)
@@ -242,11 +255,15 @@ local function buildHost(wake: TWake): Part
 	sparks.Speed = NumberRange.new(10, 26)
 	sparks.Drag = 1.5
 	sparks.Acceleration = Vector3.new(0, -16, 0)
-	sparks.Size = numbers({ 0, 0.8, 0.3, 1.25, 0.75, 0.9, 1, 0 })
+	sparks.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.75, 0.35),
+		NumberSequenceKeypoint.new(0.75, 0.65, 0.3),
+		NumberSequenceKeypoint.new(1, 0),
+	})
 	sparks.Color = coreGiantLayers.Ramps.Violet
 	sparks.LightEmission = 0.5
 	sparks.Brightness = 1.4
-	sparks.Rate = 24
+	sparks.Rate = 16
 	table.insert(wake.Emitters, sparks)
 	-- Each claw cuts: a tail of light struck up behind it, seen from across the map.
 	for claw = -1.5, 1.5 do
@@ -258,31 +275,21 @@ local function buildHost(wake: TWake): Part
 		cut.EmissionDirection = Enum.NormalId.Front
 		cut.SpreadAngle = Vector2.new(9, 13)
 		cut.Orientation = Enum.ParticleOrientation.VelocityParallel
-		cut.Squash = numbers({ 0, -2.4, 1, -1.4 })
-		cut.Lifetime = NumberRange.new(0.2, 0.36)
-		cut.Speed = NumberRange.new(20, 40)
+		cut.Squash = numbers({ 0, -2.8, 1, -1.8 })
+		cut.Lifetime = NumberRange.new(0.16, 0.28)
+		cut.Speed = NumberRange.new(30, 54)
 		cut.Acceleration = Vector3.new(0, -40, 0)
-		cut.Size = numbers({ 0, 1.5, 0.4, 1.7, 1, 0.3 })
-		cut.Color = ramp(VIOLET.Pale, VIOLET.Hue, VIOLET.Deep)
+		cut.Size = numbers({ 0, 0.9, 0.4, 1, 1, 0.2 })
+		cut.Color = ramp(VIOLET.Pale, VIOLET.Hue, VIOLET.Deep, VIOLET.Cool)
 		cut.LightEmission = 0.9
 		cut.Brightness = 1.7
 		cut.Rate = Tune.CUTS
 		table.insert(wake.Cuts, cut)
 		table.insert(wake.Emitters, cut)
 	end
-	-- And all of it glows from under.
-	local glow = newEmitter(host, "Glow", SPRITES.SOFT)
-	glow.Lifetime = NumberRange.new(0.3, 0.45)
-	glow.Speed = NumberRange.new(0)
-	glow.Size = numbers({ 0, 6, 0.3, 10, 1, 7 })
-	glow.Transparency = numbers({ 0, 1, 0.25, 0.68, 1, 1 })
-	glow.Color = ramp(VIOLET.Pale, VIOLET.Hue)
-	glow.LightEmission = 1
-	glow.Rate = 13
-	table.insert(wake.Emitters, glow)
 	local light = Instance.new("PointLight")
 	light.Color = Color3.fromRGB(170, 96, 255)
-	light.Range = 24
+	light.Range = 18
 	light.Brightness = 0
 	light.Shadows = false
 	light.Enabled = false
@@ -314,11 +321,11 @@ local function wakeOf(name: string): TWake
 		BrickAt = 0,
 		LavaAt = 0,
 		ShakesAt = 0,
-		Seams = {},
 		Cuts = {},
 		IsClose = false,
-		SeamAt = 0,
 		ClaimsAt = 0,
+		RunsTill = 0,
+		WavesAt = 0,
 		Host = nil,
 		Emitters = {},
 		Light = nil,
@@ -326,8 +333,7 @@ local function wakeOf(name: string): TWake
 		Stop = nil,
 		Lift = 0,
 		Speed = 0,
-		Beds = {},
-		BedStage = -1,
+		HasSwollen = false,
 		OnBurst = nil,
 	}
 	wakes[name] = wake
@@ -382,6 +388,7 @@ end
 
 -- The floor's cells the hand has come to: over its front, as wide as the ridge.
 local function claim(wake: TWake)
+	if coreBlocks.Room() == 0 then return end
 	local at, way = wake.At, wake.Way
 	local across = Vector3.new(way.Z, 0, -way.X)
 	local cell = Tune.CELL
@@ -395,7 +402,7 @@ local function claim(wake: TWake)
 			local ahead, aside = off:Dot(way), off:Dot(across)
 			if ahead < -1 or ahead > Tune.LEAD or math.abs(aside) > Tune.HALF then continue end
 			local found = coreBlocks.Read(spot)
-			if not found or math.abs(found.At.Y - at.Y) > 5 then
+			if not found or math.abs(found.At.Y - at.Y) > 5 or isLava(spot) then
 				wake.Taken[key] = true
 				continue
 			end
@@ -405,7 +412,7 @@ local function claim(wake: TWake)
 				local isX = random:NextNumber() < 0.5
 				local step = if isX then Vector3.new(cell, 0, 0) else Vector3.new(0, 0, cell)
 				local other = keyOf(spot.X + step.X, spot.Z + step.Z)
-				local beside = if wake.Taken[other] then nil else coreBlocks.Read(spot + step)
+				local beside = if wake.Taken[other] or isLava(spot + step) then nil else coreBlocks.Read(spot + step)
 				if beside and math.abs(beside.At.Y - found.At.Y) < 0.05 then
 					size += step
 					middle += step / 2
@@ -431,14 +438,11 @@ local function claim(wake: TWake)
 			-- Two banks, and a heap before the claws that is lower than they are.
 			row.High = (if isMiddle then Tune.FRONT * (1 - 0.3 * math.abs(row.Aside)) else Tune.CREST)
 				* (1 + Tune.OWN * random:NextNumber(-1, 1))
-			block.Part.Color = block.Cell.Color:Lerp(VIOLET.Hue, Tune.LIT)
 		end
 	end
 end
 
 local function drop(row: TRow, wait: number)
-	-- Its light has gone by.
-	row.Block.Part.Color = row.Block.Cell.Color
 	row.State = "Falling"
 	row.Since = clock + wait
 	row.From = row.Block.Frame
@@ -470,7 +474,6 @@ local function stepRidge(wake: TWake, row: TRow): boolean
 	if row.IsMiddle then
 		if u < 0.4 then return false end
 		-- The claws are there.
-		row.Block.Part.Color = row.Block.Cell.Color
 		if random:NextNumber() > Tune.ASIDE then
 			drop(row, 0)
 			return false
@@ -521,30 +524,6 @@ end
 
 -- ============================== The swelling, and the fist ==============================
 
-local function buildBeds(wake: TWake, at: Vector3, radius: number)
-	local rows = math.floor(radius * 0.8 / Tune.CELL)
-	for row = -rows, rows - 1 do
-		local z = (row + 0.5) * Tune.CELL
-		local half = math.floor(math.sqrt(math.max(radius * radius * 0.64 - z * z, 0)))
-		if half < 1 then continue end
-		local bed = dinoFx.HiddenPart("ShatteredGlow", Vector3.new(half * 2, 0.1, Tune.CELL))
-		bed.Material = Enum.Material.Neon
-		bed.Color = GLOW_DARK
-		bed.Transparency = 0
-		bed.CFrame = CFrame.new(at.X, at.Y - 0.3, at.Z + z)
-		bed.Parent = Workspace.Terrain
-		table.insert(wake.Beds, bed)
-	end
-	wake.BedStage = -1
-end
-
-local function dropBeds(wake: TWake)
-	for _, bed in wake.Beds do
-		bed:Destroy()
-	end
-	table.clear(wake.Beds)
-end
-
 -- All of the circle's cells: those the ridge has up already are taken over as they are.
 local function claimCircle(wake: TWake, at: Vector3, radius: number)
 	local function toSwell(row: TRow, middle: Vector3)
@@ -559,11 +538,9 @@ local function claimCircle(wake: TWake, at: Vector3, radius: number)
 	for _, row in wake.Rows do
 		local off = (row.Block.Cell.At - at) * Vector3.new(1, 0, 1)
 		if row.State == "Ridge" and off.Magnitude < radius then
-			row.Block.Part.Color = row.Block.Cell.Color
 			toSwell(row, row.Block.Cell.At)
 		elseif off.Magnitude < radius / Tune.SWELLS + Tune.CLEARS then
 			-- Nothing lies on the warning's edge.
-			row.Block.Part.Color = row.Block.Cell.Color
 			row.State = "Sinking"
 			row.Since = clock
 			row.From = row.Block.Frame
@@ -599,7 +576,7 @@ local function takeCircle(wake: TWake, stop: TStop)
 		local key = keyOf(ahead.Spot.X, ahead.Spot.Z)
 		if wake.Taken[key] then continue end
 		local cell = ahead.Cell or coreBlocks.Read(ahead.Spot)
-		if not cell or math.abs(cell.At.Y - stop.At.Y) > 3 then continue end
+		if not cell or math.abs(cell.At.Y - stop.At.Y) > 3 or isLava(ahead.Spot) then continue end
 		cell.Color = coreBlocks.Toned(cell.Color, Tune.TONE)
 		local block = coreBlocks.Take(cell, Vector3.new(Tune.CELL, Tune.DEEP, Tune.CELL))
 		if not block then continue end
@@ -627,7 +604,7 @@ local function stepSwell(wake: TWake, row: TRow)
 end
 
 local function burstUp(wake: TWake, at: Vector3, radius: number)
-	dropBeds(wake)
+	wake.HasSwollen = false
 	wake.Stop = nil
 	wake.Lift, wake.Speed = 0, 0
 	for index = #wake.Rows, 1, -1 do
@@ -665,14 +642,15 @@ local function burstUp(wake: TWake, at: Vector3, radius: number)
 	end
 	local color = coreGiantGround.At(at + UP * 2)
 	local throw = shatteredBurst.Throw
+	local isWet = isLava(at)
 	throw(at + UP * 1.5, UP, {
 		{ "VioletCore", 1 },
 		{ "VioletBars", 12 },
 		{ "VioletStreaks", 13 },
 		{ "Chunks", 6 },
 		{ "VioletGlow", 1 },
-		{ "Dust", if creatureFx.IsNear(at, 14) then 2 else 5 },
-		{ "Grit", 18 },
+		{ "Dust", if isWet then 0 elseif creatureFx.IsNear(at, 14) then 2 else 5 },
+		{ "Grit", if isWet then 0 else 18 },
 	})
 	local eye = Workspace.CurrentCamera.CFrame.Position
 	for index = 1, 6 do
@@ -682,15 +660,16 @@ local function burstUp(wake: TWake, at: Vector3, radius: number)
 		local to = (eye - at) * Vector3.new(1, 0, 1)
 		local isInFace = to.Magnitude < Tune.FACE and way:Dot(to) > 0.5 * to.Magnitude
 		throw(at + way * radius * 0.5 + UP * 0.7, (way + UP * 0.3).Unit, {
-			{ "Press", if isInFace then 0 else 4 },
-			{ "Grit", 5 },
+			{ "Press", if isInFace or isWet then 0 else 4 },
+			{ "Grit", if isWet then 0 else 5 },
 			{ if index % 2 == 0 then "Violet" else "VioletShade", 5 },
 		})
 	end
 	creatureFx.Later(0.05, function()
 		throw(at + UP * 6, UP, { { "Splinters", 12 }, { "Glints", 9 }, { "VioletStreaks", 8 } })
 	end)
-	for index = 1, thrownPieces.Allowed(bricks, math.round(14 * dinoFx.SolidShare()), creatureFx.DistanceTo(at)) do
+	local count = if isWet then 0 else math.round(14 * dinoFx.SolidShare())
+	for index = 1, thrownPieces.Allowed(bricks, count, creatureFx.DistanceTo(at)) do
 		local turn = random:NextNumber(0, 6.28)
 		local way = Vector3.new(math.cos(turn), 0, math.sin(turn))
 		thrownPieces.Throw(
@@ -702,8 +681,8 @@ local function burstUp(wake: TWake, at: Vector3, radius: number)
 			at.Y
 		)
 	end
-	coreGiantFx.Flash(at + UP * 5, 0.62, 48, 0.42, true)
-	creatureFx.Shake(at, 3.4, 110)
+	coreGiantFx.Flash(at + UP * 5, 0.32, 30, 0.26, true)
+	creatureFx.Shake(at, 2.8, 110)
 end
 
 local function stepStop(wake: TWake, dt: number)
@@ -722,11 +701,11 @@ local function stepStop(wake: TWake, dt: number)
 		end
 		return
 	end
-	if #wake.Beds == 0 then
+	if not wake.HasSwollen then
+		wake.HasSwollen = true
 		wake.At = stop.At
 		run(wake, false)
 		claimCircle(wake, stop.At, stop.Radius * Tune.SWELLS)
-		buildBeds(wake, stop.At, stop.Radius * Tune.SWELLS)
 		creatureFx.Shake(stop.At, 0.8, 60)
 	end
 	if age < Tune.STOPS + Tune.STILL then return end
@@ -737,13 +716,15 @@ local function stepStop(wake: TWake, dt: number)
 		stop.Knocked += 1
 		wake.Speed += 11 * knock[2]
 		creatureFx.Shake(stop.At, 0.5 + 0.7 * knock[2], 60)
+		local isWet =
+			lavaTouch.Land(stop.At, Tune.KNOCK_WAVE * (1 + 0.4 * knock[2]), Tune.KNOCK_HARD * (0.6 + knock[2]))
 		local turn = random:NextNumber(0, 6.28)
 		for index = 1, 3 do
 			local way = Vector3.new(math.cos(turn + index * 2.09), 0, math.sin(turn + index * 2.09))
 			shatteredBurst.Throw(stop.At + way * stop.Radius * 0.55 + UP * 1.2, UP, {
 				{ "Violet", 4 },
-				{ "Grit", 5 },
-				{ "Dust", 1 },
+				{ "Grit", if isWet then 0 else 5 },
+				{ "Dust", if isWet then 0 else 1 },
 			})
 		end
 	end
@@ -757,16 +738,8 @@ local function stepStop(wake: TWake, dt: number)
 		if isBreath then 0.8 else Tune.DAMPING,
 		dt
 	)
-	-- Its light through the seams, brighter to the end; dark while it draws in.
+	-- Its light through the floor, brighter to the end; dark while it draws in.
 	local glow = if isBreath then 0.15 else math.clamp(0.2 + 0.5 * u + 0.35 * wake.Lift, 0, 1)
-	local stage = math.round(glow * 10)
-	if stage ~= wake.BedStage then
-		wake.BedStage = stage
-		for _, bed in wake.Beds do
-			bed.Color = GLOW_DARK:Lerp(GLOW, stage / 10)
-			bed.CFrame = CFrame.new(bed.Position.X, stop.At.Y + (if isBreath then -0.3 else 0.04), bed.Position.Z)
-		end
-	end
 	shine(wake, Tune.LIGHT * glow)
 	if age >= stop.Seconds then
 		local at = stop.At
@@ -786,10 +759,26 @@ function shatteredWake.Start(name: string, at: Vector3, way: Vector3)
 	wake.Said, wake.SaidAt, wake.Velocity = wake.At, clock, Vector3.zero
 	local flat = way * Vector3.new(1, 0, 1)
 	wake.Way = if flat.Magnitude > 1e-3 then flat.Unit else Vector3.zAxis
-	wake.Stop = nil
+	wake.Stop, wake.RunsTill = nil, 0
 	run(wake, true)
-	shatteredBurst.Throw(wake.At + UP, UP, { { "Dust", 8 }, { "Grit", 14 }, { "Violet", 6 } })
+	local isWet = isLava(wake.At)
+	shatteredBurst.Throw(
+		wake.At + UP,
+		UP,
+		{ { "Dust", if isWet then 0 else 8 }, { "Grit", if isWet then 0 else 14 }, { "Violet", 6 } }
+	)
 	creatureFx.Shake(wake.At, 1.4, 70)
+end
+
+-- It only goes from one place to another under there, in `seconds`, after nobody: seen by what it heaves on its way.
+function shatteredWake.Run(name: string, from: Vector3, to: Vector3, seconds: number)
+	local way = (to - from) * Vector3.new(1, 0, 1)
+	if way.Magnitude < Tune.WAVES_EVERY or seconds <= 0 then return end
+	shatteredWake.Start(name, from, way)
+	local wake = wakes[name]
+	if not wake then return end
+	wake.Velocity = way / seconds
+	wake.RunsTill = clock + seconds
 end
 
 -- The server's word on where it is, as often as it comes.
@@ -832,7 +821,7 @@ function shatteredWake.LetGo(name: string)
 	if not wake then return end
 	run(wake, false)
 	shine(wake, 0)
-	dropBeds(wake)
+	wake.HasSwollen = false
 	wake.Stop = nil
 	for _, row in wake.Rows do
 		if row.State == "Ridge" or row.State == "Swell" then drop(row, random:NextNumber(0, 0.2)) end
@@ -846,43 +835,6 @@ function shatteredWake.Clear()
 			free(wake, index)
 		end
 		table.clear(wake.Taken)
-	end
-end
-
--- The next strip of its light, in the furrow right behind the claws.
-local function laySeam(wake: TWake)
-	wake.SeamAt = wake.Travelled + Tune.SEAM_EVERY
-	local seams = wake.Seams
-	local seam = seams[1]
-	if #seams < Tune.SEAMS then
-		local part = dinoFx.HiddenPart("ShatteredSeam", Vector3.new(Tune.CLAWS * 1.7, 0.1, Tune.SEAM_EVERY + 0.5))
-		part.Material = Enum.Material.Neon
-		part.Transparency = 0
-		part.Parent = Workspace.Terrain
-		seam = { Part = part, From = 0, Shown = -1 }
-	else
-		table.remove(seams, 1)
-	end
-	seam.From, seam.Shown = clock, -1
-	seam.Part.CFrame = CFrame.lookAlong(wake.At + UP * 0.05 - wake.Way * 0.8, wake.Way)
-	table.insert(seams, seam)
-end
-
--- Out from white violet to burnt rock; then under the floor.
-local function stepSeams(wake: TWake)
-	for _, seam in wake.Seams do
-		if seam.From < 0 then continue end
-		local age = (clock - seam.From) / Tune.GLOWS
-		if age > 1.5 then
-			seam.From = -1
-			seam.Part.CFrame = CFrame.new(0, -400, 0)
-			continue
-		end
-		local shown = math.min(math.floor(age * 8), 8)
-		if shown == seam.Shown then continue end
-		seam.Shown = shown
-		local u = shown / 8
-		seam.Part.Color = if u < 0.3 then VIOLET.Pale:Lerp(GLOW, u / 0.3) else GLOW:Lerp(BURNT, (u - 0.3) / 0.7)
 	end
 end
 
@@ -901,7 +853,6 @@ local function stepRun(wake: TWake, dt: number)
 	wake.Travelled += far
 	local pace = 0.6 + 0.5 * math.min(far / dt / Tune.FULL, 1)
 	wake.Pace += (pace - wake.Pace) * (1 - math.exp(-6 * dt))
-	if wake.Travelled >= wake.SeamAt then laySeam(wake) end
 	local _, floor = coreGiantGround.At(Vector3.new(at.X, wake.At.Y + 2, at.Z))
 	wake.At = Vector3.new(at.X, if floor then floor.Y else wake.At.Y, at.Z)
 	if wake.Travelled >= wake.ClaimsAt then
@@ -922,7 +873,16 @@ local function stepRun(wake: TWake, dt: number)
 	end
 	if far < 1e-3 then return end
 
-	if clock >= wake.BrickAt then
+	local isWet = isLava(wake.At)
+	if isWet and wake.RunsTill > 0 and wake.Travelled >= wake.WavesAt then
+		-- Quick, and seen for a moment only: the lava stands up over it all the way.
+		wake.WavesAt = wake.Travelled + Tune.TONGUES_EVERY
+		coreGiantFx.Splash(wake.At, Tune.TONGUES_OUT, Tune.TONGUES, Tune.TONGUES_UP)
+	elseif isWet and wake.Travelled >= wake.WavesAt then
+		wake.WavesAt = wake.Travelled + Tune.WAVES_EVERY
+		lavaTouch.Land(wake.At, Tune.WAVE, Tune.WAVE_HARD)
+	end
+	if not isWet and clock >= wake.BrickAt then
 		wake.BrickAt = clock + Tune.BRICK_EVERY / math.max(fxBudget.Share(), 0.4)
 		local across = Vector3.new(wake.Way.Z, 0, -wake.Way.X)
 		local side = if random:NextNumber() < 0.5 then -1 else 1
@@ -942,7 +902,7 @@ local function stepRun(wake: TWake, dt: number)
 	end
 	if clock >= wake.LavaAt and coreGiantGround.IsLaid(wake.At) and not coreGiantGround.ShelfAt(wake.At) then
 		wake.LavaAt = clock + Tune.LAVA_EVERY
-		coreGiantFx.Splash(wake.At, 3, 5, 32)
+		shatteredBurst.Throw(wake.At, UP, { { "Gush", 4 } })
 		shatteredBurst.Throw(wake.At + UP * 0.6, UP, { { "Splash", 4 }, { "Skin", 2 } })
 	end
 	if clock >= wake.ShakesAt then
@@ -1017,14 +977,14 @@ function shatteredWake.Step(dt: number, scale: number)
 	clock += dt
 	thrownPieces.Step(bricks, scale)
 	if dt <= 0 then return end
-	for _, wake in wakes do
+	for name, wake in wakes do
 		if wake.Stop then
 			stepStop(wake, dt)
 		elseif wake.IsRunning then
 			stepRun(wake, dt)
+			if wake.RunsTill > 0 and clock >= wake.RunsTill then shatteredWake.LetGo(name) end
 		end
 		stepRows(wake)
-		if #wake.Seams > 0 then stepSeams(wake) end
 	end
 end
 

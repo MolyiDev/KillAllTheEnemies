@@ -543,6 +543,7 @@ local EnemyWorld = H.require("ReplicatedStorage/GlobalShared/ECS/Worlds/EnemyWor
 local Tags = H.require("ReplicatedStorage/GlobalShared/ECS/Tags")
 local EnemiesCore = H.require("ReplicatedStorage/Shared/Core/EnemiesCore")
 local EnemiesService = H.require(SERVICES .. "EnemiesService")
+local IndexCore = H.require("ReplicatedStorage/GlobalShared/Core/IndexCore")
 EnemiesCore.HasModel = function()
 	return true
 end
@@ -596,15 +597,19 @@ for _, boss in bosses do
 			check(EnemyWorld:contains(far), "the far body went at once")
 			step(1.4)
 			check(not EnemyWorld:contains(near) and not EnemyWorld:contains(far), "some of the crowd is left")
-			if isMega then
+			-- A giant stands in his pool: a mega throws him nowhere, and takes up to two supers' worth, no further than the
+			-- phase after his.
+			local isRooted = IndexCore.IsGiant(boss.Id)
+			local most = if isMega then 0.5001 else 0.2501
+			if isMega and not isRooted then
 				check(not EnemyWorld:contains(entity), "the boss still stands")
 				check(held == 0, "its kill waits for an ending scene")
-			elseif share > 0.25 then
+			elseif share > most - 0.0001 then
 				local left = if EnemyWorld:contains(entity)
 					then EnemyWorld:get(entity, Components.CurrentHealth) / max
 					else 0
 				local off = share - left
-				check(off > 0.2 and off <= 0.2501, `it lost {math.round(off * 1000) / 10}%`)
+				check(off > 0.2 and off <= most, `it lost {math.round(off * 1000) / 10}%`)
 				check(left >= line - 0.2511, `it went past two phases, to {left}`)
 			else
 				check(held > 0, "its last quarter does not go through its ending")

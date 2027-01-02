@@ -147,6 +147,7 @@ return {
 			Index = 1,
 			Phase = source(PadsCore.EPhase.Choosing),
 			Count = source(1),
+			Bots = source(0),
 			MaxPlayers = source(4),
 			Mission = source(1),
 			Difficulty = source(1),

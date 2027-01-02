@@ -77,6 +77,9 @@ export type TField = {
 		hop: number,
 		struck: { [any]: any }
 	) -> (),
+	-- The body `target` (Nearest's handle), if it still stands, is shoved `shove` studs along `away` and hopped up at `hop` studs a second,
+	-- both over its Mass (never a boss).
+	Jolt: (target: any, away: Vector3, shove: number, hop: number) -> (),
 }
 
 export type TTrick = {
@@ -94,6 +97,8 @@ export type TTrick = {
 	-- A body went down with its feet at `at`, `isOwn` when the wearer's blow put it down. Called from inside the blow:
 	-- only noted here, and anything it sets off dealt in Step (a blow dealt now would land inside the one landing).
 	Killed: ((wearer: TWearer, at: Vector3, isOwn: boolean, now: number) -> ())?,
+	-- A body that went down with its feet at `at` paid the wearer Gold (`isJackpot`: a jackpot). Called from inside the blow as Killed is.
+	Paid: ((wearer: TWearer, at: Vector3, isJackpot: boolean) -> ())?,
 }
 
 return nil

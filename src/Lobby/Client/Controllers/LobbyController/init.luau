@@ -68,6 +68,7 @@ local InviteGiftController = require(script.Parent.InviteGiftController)
 local MutationController = require(script.Parent.MutationController)
 local BlackMarketController = require(script.Parent.BlackMarketController)
 local RangeController = require(script.Parent.RangeController)
+local bodyWalk = require(script.Parent.Parent.Utils.bodyWalk)
 local panelTop = require(script.Parent.Parent.Utils.panelTop)
 local pageSpread = require(script.Parent.Parent.Utils.pageSpread)
 local classAvatar = require(script.Parent.Parent.Utils.classAvatar)
@@ -376,9 +377,6 @@ local nextAt = {
 }
 -- The local body's root, while it has one.
 local selfRoot: BasePart? = nil
-local selfHumanoid: Humanoid? = nil
--- The body's WalkSpeed from before it was held (holdStill), put back as it is let go.
-local heldWalkSpeed: number? = nil
 -- os.clock until which the body is held for a pad it stepped into, before the server has put it on it, and that pad.
 local stunnedUntil = -math.huge
 local stunnedPad = 0
@@ -432,6 +430,21 @@ end
 
 -- The lobby's sources, for a controller that draws from them (MissionMapController): read, and only MapPins written.
 LobbyController.State = state
+
+-- A body sat in a pod that is no player's (a party's bot: PartyBotsController) takes its place in the camera's shot and lifts
+-- the black body off it as a player's does, until dropped.
+function LobbyController.AddBody(model: Model, root: BasePart)
+	bodies[model] = root
+end
+
+function LobbyController.DropBody(model: Model)
+	bodies[model] = nil
+end
+
+-- The places of this player's pad with somebody in them (Shot.Taken's bits).
+function LobbyController.TakenSpots(): number
+	return shotTaken
+end
 
 -- Whether the classes or weapons page is up: the pages that show a body on a stage, which the head tags make way for.
 function LobbyController.IsPageOpen(): boolean
@@ -572,27 +585,11 @@ local function sinkMovement(_: string, inputState: Enum.UserInputState): Enum.Co
 	return Enum.ContextActionResult.Pass
 end
 
--- A held body cannot walk whatever key is down. It stops for real, so the default Animate hears it stop and goes to
--- idle before the server anchors it: anchored still walking, the walk clip never ends.
-local function holdStill(isHeld: boolean)
-	local humanoid = selfHumanoid
-	if not humanoid then return end
-	if isHeld then
-		if heldWalkSpeed then return end
-		heldWalkSpeed = humanoid.WalkSpeed
-		humanoid.WalkSpeed = 0
-		return
-	end
-
-	if heldWalkSpeed then humanoid.WalkSpeed = heldWalkSpeed end
-	heldWalkSpeed = nil
-end
-
 -- The body walks only off a pad and while no screen covers the lobby. On a pad, or stopped stepping into one, the
 -- movement keys are swallowed as well: with the controls off, the engine still turned the Humanoid's MoveDirection from
 -- them through ContextActionService (a playtest: a sunk W left it at zero, an unsunk S did not), and every turn of it
 -- scuffs dust and sound at the feet (FootstepsController). A key already down as the body is held is not swallowed,
--- so holdStill keeps it from walking.
+-- so bodyWalk keeps it from walking.
 local function updateControls()
 	local isHeld = state.CurrentPad() ~= 0 or os.clock() < stunnedUntil
 	-- A pad's left stick works a menu's selection too: the body stands while one is up.
@@ -601,7 +598,7 @@ local function updateControls()
 	PlayerModule:GetControls():Enable(not isStill)
 	if isHeld == isMovementSunk then return end
 	isMovementSunk = isHeld
-	holdStill(isHeld)
+	bodyWalk.Hold(isHeld)
 	if isHeld then
 		ContextActionService:BindActionAtPriority(
 			HOLD.ACTION,
@@ -1013,7 +1010,7 @@ local function equipClass(classId: number)
 	warmAssets.Class(classId)
 end
 
--- A class not owned is bought with Gems (TClass.Price), checked here first only to answer at once: the server checks it
+-- A class not owned is bought with Gems (AbilitiesCore.GemsPrice; a level's prize leads to LEVEL REWARDS), checked here first only to answer at once: the server checks it
 -- again, and its answer (Classes.Sync) puts it on. Not under levels still asked, whose Syncs come first.
 local function getClass(classId: number)
 	if state.OwnedClasses()[classId] then
@@ -1022,7 +1019,11 @@ local function getClass(classId: number)
 	end
 	local class = DataCore.Classes.ById[classId]
 	if buyAsked or not class or #state.UpgradeAsks() > 0 then return end
-	local price = if Classes.IsOff(class) then nil else class.Price
+	if class.LevelPrize and not Classes.IsOff(class) then
+		swapTo(LevelRewardsController.Open, LevelRewardsController.IsOpen, "LevelRewards")
+		return
+	end
+	local price = if Classes.IsOff(class) then nil else AbilitiesCore.GemsPrice(class)
 	if not price or state.Gems() < price then
 		uiSounds.Play("Back")
 		if price then WeaponsController.CannotAfford("Class", classId) end
@@ -2162,15 +2163,14 @@ LobbyController.Leave = actions.Leave
 
 LobbyController.OnSelfCharacterAdded = function(character)
 	selfRoot = character.HumanoidRootPart
-	selfHumanoid = character.Humanoid
+	bodyWalk.SetBody(character.Humanoid)
 	-- A new body while held (a respawn on the pad) is held still too.
-	if isMovementSunk then holdStill(true) end
+	if isMovementSunk then bodyWalk.Hold(true) end
 end
 
 LobbyController.OnSelfCharacterRemoving = function()
 	selfRoot = nil
-	selfHumanoid = nil
-	heldWalkSpeed = nil
+	bodyWalk.SetBody(nil)
 end
 
 LobbyController.OnCharacterAdded = function(character: TCharacter.TCharacter)
@@ -2233,6 +2233,7 @@ LobbyController.OnStart = function()
 			Part = part,
 			Phase = source(EPhase.Empty),
 			Count = source(0),
+			Bots = source(0),
 			MaxPlayers = source(PadsCore.DEFAULT_PLAYERS),
 			Mission = source(MissionsCore.LIST[1].Id),
 			Difficulty = source(1),
@@ -2814,6 +2815,14 @@ LobbyController.OnStart = function()
 		end, BlackMarketController.IsOpen)
 		swap.Back = { IsOpen = BlackMarketController.IsOpen, Gun = gunId }
 	end)
+	-- A gun an achievement gives: the ACHIEVEMENTS tab in its place, on that one.
+	WeaponsController.AchievementAsked:Connect(function(name: string, gunId: number)
+		if LobbyController.IsClosed("Orders") then return end
+		swapTo(function()
+			OrdersController.Open(name)
+		end, OrdersController.IsOpen)
+		swap.Back = { IsOpen = OrdersController.IsOpen, Gun = gunId }
+	end)
 	-- A daily reward's gun asked for on the weapons screen: the daily screen in its place, on that day's card.
 	WeaponsController.DayAsked:Connect(function(day: number, gunId: number)
 		DailyRewardsController.Focus(day)
@@ -2869,6 +2878,7 @@ LobbyController.OnStart = function()
 			FreeRewardsController.IsOpen()
 			DailyController.IsOpen()
 			BlackMarketController.IsOpen()
+			OrdersController.IsOpen()
 			vide.untrack(backToWeapons)
 		end)
 		vide.effect(function()
@@ -2939,6 +2949,9 @@ LobbyController.OnStart = function()
 		end)
 		vide.effect(function()
 			LevelRewardsController.SetWaitingXp(OrdersController.WaitingXp())
+		end)
+		vide.effect(function()
+			LevelRewardsController.SetOwnedClasses(state.OwnedClasses())
 		end)
 		vide.effect(function()
 			state.LevelsReady(LevelRewardsController.ReadyCount())

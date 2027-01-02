@@ -8,10 +8,12 @@ local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Co
 local HowTo = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.HowTo)
 local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local Presence = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Presence)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local burstPieces = require(script.Parent.Parent.Parent.Utils.burstPieces)
 local pageSpread = require(script.Parent.Parent.Parent.Utils.pageSpread)
+local Parts = require(script.Parent.Parts)
 local Types = require(script.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
@@ -20,7 +22,7 @@ local Palette = Theme.Palette
 local Progress = Motion.Progress
 local CENTRE = Vector2.new(0.5, 0.5)
 local RED = Color3.fromRGB(255, 58, 42)
--- The ? landing.
+-- The ? landing as GOOBER jumps into it.
 local LAND = 0.36
 -- The ?'s middle, off the top left corner of the page's right panel (EQUIPMENT's info, the locker's).
 local BUTTON_AT = table.freeze({
@@ -35,20 +37,34 @@ function HowToGear.ButtonAt(mode: Types.TMode): Vector2
 	return BUTTON_AT[mode] + Vector2.new(pageSpread.Spread(), 0)
 end
 
--- The ?, in a container of its own: the pad walks onto it there (LobbyController's List).
+-- Page `mode`'s own ?, which comes with the page's contents and goes with them. GOOBER's lesson holds it back
+-- (HowToShownAt) until he jumps into it.
+local function pageButton(state: Types.TEquipmentState, actions: Types.TEquipmentActions, mode: Types.TMode): TextButton
+	local presence = Presence.Of(function(): boolean
+		return state.IsShown() and state.Mode() == mode and state.HowToShownAt() ~= math.huge
+	end, state.Now, actions.Stir, Parts.Timing.DEAL_DELAY)
+
+	return HowTo.Button(function()
+		actions.SetHowTo(true)
+	end, function(): number
+		local shown, landAt = presence(), state.HowToShownAt()
+		-- Held back while it was up: it goes as it does with its page.
+		if shown <= 0 or landAt == math.huge then return shown end
+		return shown * Motion.OutBack(Progress(state.Now(), landAt, LAND))
+	end, function(): Vector2
+		return HowToGear.ButtonAt(mode)
+	end, "GearUp")
+end
+
+-- The ? of each page, in a container of their own: the pad walks onto the one on show there (LobbyController's List).
 function HowToGear.Button(state: Types.TEquipmentState, actions: Types.TEquipmentActions): Frame
 	return create("Frame")({
 		Name = "GearHelp",
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
 		ZIndex = 5,
-		HowTo.Button(function()
-			actions.SetHowTo(true)
-		end, function(): number
-			return Motion.OutBack(Progress(state.Now(), state.HowToShownAt(), LAND))
-		end, function(): Vector2
-			return HowToGear.ButtonAt(state.Mode())
-		end, "GearUp"),
+		pageButton(state, actions, "Equipment"),
+		pageButton(state, actions, "Cosmetics"),
 	})
 end
 

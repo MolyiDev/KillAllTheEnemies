@@ -1,0 +1,10 @@
+import "../Types/Vec.blink"
+
+-- Where the breathing player looks, while they breathe. Only the way: the reach, the turn's speed and every hit are the
+-- server's. (a flat way)
+event BreathSteer {
+	from: Client,
+	type: Unreliable,
+	call: SingleAsync,
+	data: Vec.Type
+}

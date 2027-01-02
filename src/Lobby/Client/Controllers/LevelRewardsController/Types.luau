@@ -33,6 +33,11 @@ export type TLevelsState = {
 	Premium: Source<number>,
 	HasPremium: Source<boolean>,
 	IsRestricted: Source<boolean>,
+	-- The classes owned (Classes.Sync, by Id), as they were before a claim under way: a level's class held already is
+	-- paid in Gems (Parts.RewardOf).
+	OwnedClasses: Source<{ [number]: boolean }>,
+	-- The level whose class is out of its card, being revealed: 0 for none.
+	RevealedLevel: Source<number>,
 	-- The levels whose rows are built: the ones in view and a row either side (the road never ends, so only these
 	-- are ever built).
 	ShownFrom: Source<number>,

@@ -11,6 +11,7 @@
 -- a frame (idempotent within a frame).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
+local burstHost = require(script.Parent.burstHost)
 local fxBudget = require(script.Parent.fxBudget)
 local fxLater = require(script.Parent.fxLater)
 local ghostPictures = require(script.Parent.ghostPictures)
@@ -314,9 +315,7 @@ end
 local function kitOf(): TKit
 	local found = kit
 	if found then return found end
-	local anchor = Instance.new("Attachment")
-	anchor.Name = "DomeFxBursts"
-	anchor.Parent = Workspace.Terrain
+	local anchor = burstHost.New("DomeFxBursts")
 
 	local sparks = newEmitter("DomeSparks", Sprites.BLOCK, anchor)
 	sparks.EmissionDirection = Enum.NormalId.Top
@@ -374,10 +373,10 @@ local function emitSparks(at: Vector3, up: Vector3, sparkColor: ColorSequence, c
 	local made = kitOf()
 	local way = if up.Magnitude > 1e-4 then up.Unit else UP
 	if way == UP then
-		made.Anchor.WorldCFrame = CFrame.new(at)
+		burstHost.Place(made.Anchor, CFrame.new(at))
 	else
 		local across = if math.abs(way.Z) > 0.9 then Vector3.xAxis else Vector3.zAxis
-		made.Anchor.WorldCFrame = CFrame.fromMatrix(at, way:Cross(across).Unit, way)
+		burstHost.Place(made.Anchor, CFrame.fromMatrix(at, way:Cross(across).Unit, way))
 	end
 	if made.LastSparkColor ~= sparkColor then
 		made.LastSparkColor = sparkColor

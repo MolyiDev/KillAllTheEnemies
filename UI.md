@@ -744,18 +744,34 @@ VFX.md 88), the designer's card (`Client/Utils/upgradeCard`) on a SurfaceGui eac
   lands, `heldSync`, `BoughtAt`): a refusal's Sync was read as the purchase and threw the Gems again.
 - **A spam path is benched as a sequence and read frame by frame**: one picture of the end state hides the order.
 
-**The last two levels, paid in shards too** (2026-12-16, rendered in rur, not playtested): `UI/ShardParts` (the cells),
+**The last two levels, paid in shards too** (2026-12-16, rendered in rur, not playtested): `UI/ShardParts` (the plates),
 `UI/ShardFlight` (the flight and the star's burst), both screens through `DetailParts.Cost`'s `Shards`. Stories: `Weapons`
 and `Classes`, moments `ShardsRest`, `Shards`, `ShardsShort`, `GemsShort`, `Max`.
 
-- **Two prices in one block, never a second block**: the Gems shrink to the left half and a cell a type slides in on the
-  right, once they have made their room (so MAX LEVEL never runs under a cell leaving).
-- **A cell is its own meter**: it fills in its type's colour with how much is in, edged once it is full, so what is missing
-  is a gap seen before any number is read.
+- **Two prices, two plates side by side** (the user, 2027-01-01: "two separate panels instead of one inside another"; it was
+  a cell inside the Gems' plate): as a level asks for shards the Gems' plate draws back to the left half and the shards'
+  opens from the block's right edge, always `GAP` (10) from it, a plate for each type (two are two rows, the same gap
+  apart). Their words come in once there is room for them; the plates keep their colours all the way, opening and
+  closing (an emptied one closing read as a box left behind).
+- **Every word in them is measured** (`TextFit`): 20 EXPLOSIVE ran out of its box, which had been sized on MAGIC. The
+  amount gives way to its word first, a row's word takes what its count leaves, and the Gems held are
+  written 48.2K once whole they would leave their plate. Check with the longest type, not the default one: `Classes`
+  with `"Class": "Dragon"`, `Weapons` with `"Gun": "FlareGun"`.
+- **Its words are the Web of Fortune's cost row's** (the user, 2027-01-01, who asked why the two differed): lettered, the
+  type's word in its colour, held in green or (short) gold, what is asked in lavender, the shard with its outline. An
+  ability's one plate keeps the Gems' layout: the amount asked in lavender, YOU HAVE plain as the Gems' is, its number
+  green or gold. In a row the count gives way only to a word that would go under `TextFit.LEAST`.
+- **Held / asked is `ShardParts.HeldOfAsked`, in both places** (the user, 2027-01-01: "some things are on top of anothers"): a
+  count in two colours is pieces side by side, and the slash's ink was drawn over the digit before it, in the game as in
+  rur. The slash is a piece of its own with `SLASH_GAP` (3) on each side: pieces of lettering side by side need more
+  than their ink between them. `HeldOfAskedWidth` is the room it takes (the market's was a guess, 98 for a 9.9K/9.9K of 114).
+- **A plate is its own meter**: it fills in its type's colour with how much is in, edged brighter once it is full, so what
+  is missing is a gap seen before any number is read. The edge is a frame over the plate: a stroke on the plate itself
+  is hidden by its baked rim.
 - **A refusal flashes only what is short, and in white**: the house's refusal pink is Magic's own colour, and a pink flash on
   a pink cell said nothing. The Gems flash pink only when it is the Gems.
-- **The shards land on the Gems' landings** (the same schedule, one tick for both), climbing in pitch, out of their own cells
-  while the cell runs down: cost and gain are one picture. The star then lands harder (`IsGrand`) and bursts into the
+- **The shards land on the Gems' landings** (the same schedule, one tick for both), climbing in pitch, out of their own plates
+  while the plate runs down: cost and gain are one picture. The star then lands harder (`IsGrand`) and bursts into the
   shards it was paid with.
 - **The crown is struck as the last star lights**, not as the press is made: the block reads MAX at the press (what a press
   buys), the celebration waits for the landing (what was bought).
@@ -807,6 +823,10 @@ answer): those are a playtest's.
   shows that day (`EquipmentController.ShowDay`).
 - **A gun only the daily rewards give** (`TGun.IsDailyPrize`) wears DAY n in pink with the gift box where the price
   would be; its cost block (`DetailParts.Cost`'s `Gift`) reads DAILY REWARD over FREE ON DAY n; its slab says DAY n.
+- **A class only a level gives** (`TClass.LevelPrize`: the Dragon at 250, 2026-12-31) says LEVEL n in pink where a class's price is, how far the player is over its slab
+  (`Classes`' `prizeLine`), and a press leads to LEVEL REWARDS. There it is **seen from the first level**: a plate at the road's foot
+  (`LevelRewardsController/Goal`) until its own row comes up, and that row's card is in its rarity's colour with its picture out over the card.
+  Claimed, it is revealed as a day's prize is (`weaponReveal`, Kind Class), over EQUIP or AWESOME!.
 
 ### The art behind a thing on show: Showcase (2026-11-23)
 
@@ -905,6 +925,10 @@ rule): `SPIN ODDS`, a panel right of the daily screen's, on show with the page w
 `LobbyController/Party` (init: the host's screen; Map, Mode, Picks, Queue, Board over each pad, Parts). Stories
 `tools/uimatt/Party`, `Queue`, `Board` (with `Scale` controls).
 
+- **ADD BOT** (2026-12-31, `PartyBotsController/Plates`, story `BotPlates`): a plate over each black body for the host; a bot's own says BOT and its class, with REMOVE at the pod's
+  foot, under the feet of who sits there and clear of START NOW and FRIEND BOOST (`REMOVE_LOWEST`, the page's px). **They hang from the pod's doorway, straight under its name**: off the seat, deep in the pod,
+  they stood 26 px aside on the inner pods and 77 on the outer ones (the user saw it). The gui is `DeviceSafeInsets`, as the camera's own viewport: with `None` a phone's notch
+  shifted them all. On a pad A on ADD BOT goes on to the next open place, so A, A, A fills the party. Pictures: `Assets/ui/party/preview/bots_plates_lined_up.jpg` (this screen, a phone, an iPad).
 - **A CanvasGroup only while it fades** (`Components.FadeGroup`): a group re-renders its whole texture on any change
   inside, so a panel left in one redraws 1500 x 1000 px on every hover. Content sits in a plain frame at rest.
 - **Render at the scales the game runs at** (0.833, 0.667): a bracket ending on its clipping window's edge lost a leg
@@ -1213,6 +1237,12 @@ A player wrote that brewing is confusing. A page of words over a screen somebody
   a gift, two to four presses, a sure good result.
 - **The "?" is `UI/HowTo`**, one part for every screen: a button as tall as the tabs, and a card of three pictures with a
   line each. It lands beside the tabs as GOOBER jumps into it, so its place is known from then on.
+- **A "?" never comes or goes in a cut** (the user, 2027-01-01: "appears and disappears in a snap"): one that stands on one
+  page or pick and not on the next takes its size from `UI/Presence` (ScreenMotion's curves), and is `Visible` while that
+  is over 0, never by the page's or the pick's own test. EQUIPMENT and COSMETICS have one each, each at its own place: one
+  moved between the two jumped 180 px. Benches: `Equipment.story` Turn, `Weapons.story` Special.
+- **A passive's picture on the classes screen stands still** (the same day): its thump, swing and ring as it landed were
+  taken out. The plate's way in stays.
 - **Say what the button does**: it read DRINK, but pressing it only equips the potion, so it says EQUIP and EQUIPPED, and
   the card says when it is drunk.
 - **A line stays until its voice has ended**: the last bubble left at 2 s under a 2.8 s clip. A hold is the clip's length
@@ -1477,7 +1507,7 @@ a time, once Roblox's dialog has closed and the lobby is not showing the last ru
 
 - **A bundle's words, its card and its receipt list the same things, one line each** (2026-12-16; `lune run
   tools/lune/bundles.luau "$PWD"` checks every class bundle's description against what it gives, and what a buyer, a
-  friend and a player holding part of it are paid). Wing Flight was folded into the Stone Wings on the card, and its
+  friend and a player holding part of it are paid). Gargoyle Flight was folded into the Stone Wings on the card, and its
   receipt line had an empty picture: a look with neither picture nor render is its place's mark.
 - **A purchase that could not be given has a receipt of its own** (2026-12-16; `Receipts.Undelivered`,
   `Shop.Undelivered`: Architecture.md, Persistence): GEMS FOR YOU!, what was bought as the card's name and picture, why in
@@ -7032,6 +7062,9 @@ Most of its rounds fixed one of these. Check each before showing a remake.
   paint and every layout.
 - **A scrollbar never pops**: its track unrolls out of its middle and rolls up before `Visible = false`; a list that
   grows eases the thumb's length.
+- **A list's bar reads its first row's way in, not only its panel's fade** (`Shown = shown() * firstDealt()`; the user,
+  2027-01-01): a panel that stays up while its tab's contents change never fades, so CLASSES' bar drew out on the first
+  open and stood there still on every way back from EQUIPMENT.
 - **Never compare two engine `Absolute*` sizes under a moving UIScale** (an open or close): they do not shrink
   together, so a short list "overflowed" mid-close and a bar flashed. Read both from the offsets you wrote. A
   ScrollingFrame left at the engine's default 100 x 100 until its first layout overflowed too: create it at 0 x 0.
@@ -7670,7 +7703,7 @@ does, ending on a pose that plays on. The same beats play in the SHOP theatre's 
    stage's frame (+Z the glass), every body in through a hatch, a negative `CasterId` (`Routes`), everything under the
    case's ~16 stud ceiling (a giant drawn smaller). A scene's `Class` picks its moves and effects set (`Show/init`'s
    `gameFx`, `show.luau`, the Director's `classMoves`). A bundle whose pass is not made yet (0 in `EGamePasses`) shows
-   only on the shop's bench (`Parts.IsShown`).
+   only on the shop's bench, in Studio and in the test copies (`Parts.IsShown`).
 2. **The moves** play the server's part as the kind's own preview harness does (`Assets/effects/<class>/preview_*.luau`:
    who is hit, what slides, what hunts what): copy that logic, never invent it. Effects find the show's bodies through
    their own callbacks, routed by each zombie's negative body id (`show.On`); a hook with no caster (sound, shake) is
@@ -8026,7 +8059,8 @@ mock's (`Locker/Bits.Layout`). Story of the built page: `tools/uimatt/Cosmetics.
 
 - **One rig, and the avatar slides**: a tab change never swaps the avatar; on COSMETICS the dressing room's camera
   eases so it stands at x 682 between the rail and the panel, turning to face the camera with the slide
-  (`dressingRoom.FaceYaw`, about 11 degrees) so it is never seen side on. A page tab's own panels lift off and drop in,
+  (`dressingRoom.FaceYaw`, about 11 degrees) so it is never seen side on. A new mount or wide movement is drawn on all three
+  tabs first (`Assets/ui/classes_screen/stage/film.sh`), and gets a view in `classAvatar`'s `VIEWS` if its rider is hidden or cut. A page tab's own panels lift off and drop in,
   each in a CanvasGroup no bigger than itself (`Parts.ModeShown`, `Parts.FadeGroup`).
 - **The bar under it** (`Locker/StageBar`): UNDO and REDO as 64 px square marks, RANDOM and RESET worded, FRONT a
   square mark always there and dim while the avatar faces front; 22 px apart in a group, 64 between groups (the user's

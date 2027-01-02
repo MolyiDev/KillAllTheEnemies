@@ -1,0 +1,50 @@
+import "../Types/Player.blink"
+import "../Types/EnemyInstanceId.blink"
+import "../Types/DataId.blink"
+import "../Types/Vec.blink"
+
+-- The bots of a party in its run (Game/Server/Services/BotsService), told by their number (1 to BotsCore.MOST).
+
+-- One of them: who (BotsCore.TBot), the gun it holds, and where its pod comes down.
+struct Bot {
+	UserId: f64,
+	Recruit: u8,
+	Name: string(..64),
+	Class: u8,
+	Gun: DataId.Type,
+	Pod: Vec.Type,
+	Yaw: f32,
+}
+
+-- To everybody as a run sets them down, and to who comes in: the bots, in their numbers' order, and the game seconds
+-- until their pods land (0: they are out already, where Moves says). None clears them.
+event Set {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (Bot[0..3], f32)
+}
+
+-- To everybody, ten times a second: where each stands, their feet, and the way each faces, a turn in 256.
+event Moves {
+	from: Server,
+	type: Unreliable,
+	call: SingleAsync,
+	data: (u8[0..3], Vec.Type[0..3], u8[0..3])
+}
+
+-- To everybody: a bot fires. (who, the body shot at, how many rounds)
+event Shots {
+	from: Server,
+	type: Unreliable,
+	call: SingleAsync,
+	data: (u8, EnemyInstanceId.Type, u8)
+}
+
+-- To everybody: a bot has bought its next gun. (who, the gun)
+event Armed {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, DataId.Type)
+}

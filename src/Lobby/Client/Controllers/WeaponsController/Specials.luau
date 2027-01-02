@@ -11,13 +11,16 @@ local AxeCore = require(ReplicatedStorage.GlobalShared.Core.AxeCore)
 local BoomboxCore = require(ReplicatedStorage.GlobalShared.Core.BoomboxCore)
 local DiceCore = require(ReplicatedStorage.GlobalShared.Core.DiceCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local DrumCore = require(ReplicatedStorage.GlobalShared.Core.DrumCore)
 local DebuffsCore = require(ReplicatedStorage.GlobalShared.Core.DebuffsCore)
 local EyeBookCore = require(ReplicatedStorage.GlobalShared.Core.EyeBookCore)
+local GiantHandsCore = require(ReplicatedStorage.GlobalShared.Core.GiantHandsCore)
 local GuitarCore = require(ReplicatedStorage.GlobalShared.Core.GuitarCore)
 local PassivesCore = require(ReplicatedStorage.GlobalShared.Core.PassivesCore)
 local FrogCore = require(ReplicatedStorage.GlobalShared.Core.FrogCore)
 local SharkCore = require(ReplicatedStorage.GlobalShared.Core.SharkCore)
 local SkullStaffCore = require(ReplicatedStorage.GlobalShared.Core.SkullStaffCore)
+local SlimeBlasterCore = require(ReplicatedStorage.GlobalShared.Core.SlimeBlasterCore)
 local BoulderCore = require(ReplicatedStorage.GlobalShared.Core.BoulderCore)
 local SpatulaCore = require(ReplicatedStorage.GlobalShared.Core.SpatulaCore)
 local TData = require(ReplicatedStorage.Types.TData)
@@ -58,6 +61,11 @@ local MELEE: { [string]: { string } } = table.freeze({
 		"Every sweep cuts the WHOLE front, and a monster left with little health is reaped at once.",
 		"Every sweep that reaps or hits a boss feeds the blade a soul.",
 		"When it is full, the next swing is the HARVEST: it cuts everything all around you.",
+	}),
+	DragonClaw = table.freeze({
+		"One claw on each hand: every swipe flies on as a wide claw of fire through the whole crowd.",
+		"A swipe from above is narrow and flies further, and a boss takes all three edges of each.",
+		"Every 6th swipe, both claws cut a burning X that flies out too, and a GIANT dragon's claw comes out of it and rakes across everybody in front of you.",
 	}),
 })
 
@@ -101,6 +109,18 @@ local function words(gun: TData.TGun): string?
 			"Every {nth} shot opens a HOLE that drags the whole crowd in and blows it apart.",
 			{ nth = ordinal(EyeBookCore.HoleEvery(gun)) }
 		)
+	elseif gun.Spell == "Blob" then
+		count += 1
+		lines[count] = Translate.F(
+			"Every shot is a slime that sticks to a monster: {full} of them and it swells up and POPS, hurting everybody around it.",
+			{ full = SlimeBlasterCore.Full(false) }
+		)
+		count += 1
+		lines[count] =
+			Translate.T("Every pop leaves a slime on the monsters around it, so they pop too, one after another.")
+		count += 1
+		lines[count] =
+			Translate.F("A boss takes {full} slimes, which all pop together.", { full = SlimeBlasterCore.Full(true) })
 	elseif gun.Spell == "Fireball" and gun.SplashRadius then
 		count += 1
 		lines[count] = Translate.T(
@@ -124,6 +144,25 @@ local function words(gun: TData.TGun): string?
 		lines[count] = Translate.F(
 			"Every {nth} strum is the PYRO: a wall of fire rolls out after the wave, jets bursting up all across it, scorching everything in front of you.",
 			{ nth = ordinal(PassivesCore.Every(GuitarCore.Tune.PYRO_EVERY, gun)) }
+		)
+	elseif gun.Spell == "Drum" then
+		count += 1
+		lines[count] =
+			Translate.T("Every hit lands on a ghost drum and sends out a wave that hits every monster in front of you.")
+		count += 1
+		lines[count] = Translate.F(
+			"Every {nth} hit is the SKULL DRUM: a huge wave all around you that hits {times} times as hard and blasts the crowd back.",
+			{ nth = ordinal(DrumCore.Every(gun)), times = DrumCore.Tune.SKULL }
+		)
+	elseif gun.Pair and gun.Pair.IsSplit then
+		count += 1
+		lines[count] = Translate.T(
+			"Each hand shoots its own monster: the right one the one you aim at, the left one the next closest."
+		)
+	elseif gun.Pair then
+		count += 1
+		lines[count] = Translate.T(
+			"Two streams of bullets that sweep across the crowd and close on your aim like scissors, over and over. Both stay on a boss."
 		)
 	elseif gun.Spell == "Crack" then
 		count += 1
@@ -220,6 +259,20 @@ local function words(gun: TData.TGun): string?
 		lines[count] = Translate.F(
 			"Every {nth} shot is a GIANT BULLFROG: huge and purple, its landings SLAM the ground and throw monsters into the air.",
 			{ nth = ordinal(FrogCore.BullEvery(gun)) }
+		)
+	elseif gun.Spell == "Hands" then
+		count += 1
+		lines[count] = Translate.T(
+			"You pull the strings of a GIANT: every shot, a huge stone hand bursts out of the floor under the monsters."
+		)
+		count += 1
+		lines[count] = Translate.T(
+			"One hand punches them into the air and SLAMS down flat. The next one GRABS everybody around it and crushes them."
+		)
+		count += 1
+		lines[count] = Translate.F(
+			"Every {nth} shot is the CLAP: two even bigger hands smash together with the whole crowd between them.",
+			{ nth = ordinal(GiantHandsCore.ClapEvery(gun)) }
 		)
 	elseif gun.Spell == "Skulls" then
 		local tune = SkullStaffCore.Tune

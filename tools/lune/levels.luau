@@ -487,5 +487,13 @@ profile.Gems = classByName.Witch.Price - 1
 handlers["Classes.Buy"](player, classByName.Witch.Id)
 check(#profile.OwnedClasses == 1 and levelsOf("Witch") == "1 1 1", "a class a Gem short was given")
 
+-- A level's prize is nobody's to buy, whatever they hold (tools/lune/levelprize.luau is how it is got).
+for level, class in AbilitiesCore.PrizeAtLevel do
+	profile = owning({ Human = { 6, 6, 6 } })
+	profile.Gems = 10 * class.Price
+	handlers["Classes.Buy"](player, class.Id)
+	check(#profile.OwnedClasses == 1 and profile.Gems == 10 * class.Price, `the {class.Name} (level {level}) was sold`)
+end
+
 print(`{checks} checks, {failures} failed`)
 if failures > 0 then process.exit(1) end

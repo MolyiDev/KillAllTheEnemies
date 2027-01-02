@@ -8,7 +8,8 @@
 -- OWNED), Upgrade (the Revolver raised to level 2), Spam (raised to 2, 3 and 4, pressed 0.15 s apart), Tier (tier 3 picked 0.2 s in), Refused (a purchase he cannot
 -- pay for), Show / Hide (the Revolver put on the back / taken off 0.2 s in), Close (the screen shut 1.7 s in, once
 -- everything has landed), Gold (the Revolver in the donors' gold, not owned), Skin / SkinOwned (tier 4, the Minigun with its gold on show, not owned /
--- owned and not yet held), Help (the ? open on the gun picked, the Lightning Staff by Default),
+-- owned and not yet held), Help (the ? open on the gun picked, the Lightning Staff by Default), Special (from
+-- the Revolver, two guns with a ? picked one after the other and the Revolver again, 0.9 s apart from 0.2 s in),
 -- ShardsRest (the Eye Book at level 4, whose next level asks for shards), Shards (its levels 4, 5 and 6 pressed 0.9 s
 -- apart, from level 3), ShardsShort / GemsShort (a press 0.2 s in with too few of one shard / too few Gems), Max (the
 -- top level), for `rur-native sequence`. The group-owned images 403 offline, so they are swapped for the local PNGs
@@ -18,6 +19,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
+local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local BakedLooks = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.BakedLooks)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local Showcase = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Showcase)
@@ -48,6 +50,9 @@ for index, image in Icons.PICTURE_PAGES do
 	SWAPS[image] = `file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures{index}.png`
 end
 local MOMENT_AT = 0.2
+-- Special's picks, and how long each is up.
+local SPECIAL_PICKS = table.freeze({ "LightningStaff", "EyeBook", "Revolver" })
+local SPECIAL_EVERY = 0.9
 local GEMS = 48250
 local FLIGHT = Screen.FLIGHT_SECONDS
 local CLOSE_AT = 1.7
@@ -94,6 +99,7 @@ return {
 			"PaintDone",
 			"PaintGold",
 			"Help",
+			"Special",
 			"ShardsRest",
 			"Shards",
 			"ShardsShort",
@@ -139,7 +145,7 @@ return {
 		Showcase.Looks.Weapons = if look == "Game" then Showcase.GAME_LOOKS.Weapons else look
 		-- No world here: the gun stands in its viewport on the stage.
 		armoury.IsUsed = false
-		local at = os.clock() + MOMENT_AT
+		local at = UiClock.Now() + MOMENT_AT
 		local levels = {
 			[EWeaponsIds.Glock19] = 2,
 			[EWeaponsIds.Revolver] = 1,
@@ -174,8 +180,8 @@ return {
 
 		local state = {
 			Scale = source(1),
-			Now = source(os.clock()),
-			StageClock = source(os.clock()),
+			Now = source(UiClock.Now()),
+			StageClock = source(UiClock.Now()),
 			IsOpen = source(true),
 			ToggledAt = source(if moment == "Enter" then at else -math.huge),
 			Tier = source(
@@ -210,7 +216,7 @@ return {
 			Energy = source({
 				[EShardsIds.Basic] = 1246,
 				[EShardsIds.Fast] = 21,
-				[EShardsIds.Explosive] = 888,
+				[EShardsIds.Explosive] = if moment == "ShardsShort" then 2 else 888,
 				[EShardsIds.Heavy] = 48,
 				[EShardsIds.Armored] = 148,
 				[EShardsIds.Magic] = if moment == "ShardsShort" then 23 else 162,
@@ -247,9 +253,17 @@ return {
 		-- The answer to SHOW or HIDE, written on the frame it comes, as the controller writes it.
 		local isAnswerDue = isShow or isHide
 		local answered = 0
+		local picked = 0
 		RunService.Heartbeat:Connect(function()
-			local now = os.clock()
+			local now = UiClock.Now()
 			state.Now(now)
+			if moment == "Special" and picked < #SPECIAL_PICKS and now >= at + picked * SPECIAL_EVERY then
+				picked += 1
+				vide.batch(function()
+					state.Selected(EWeaponsIds[SPECIAL_PICKS[picked]])
+					state.SelectedAt(now)
+				end)
+			end
 			state.StageClock(now)
 			if isAnswerDue and now >= at then
 				isAnswerDue = false

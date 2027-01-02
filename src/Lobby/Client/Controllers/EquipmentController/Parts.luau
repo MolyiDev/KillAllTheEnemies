@@ -421,6 +421,11 @@ function Parts.BundleOf(subject: any): ShopCore.TOffer?
 	return if offer and not Parts.IsOfferOver(offer.Name) then offer else nil
 end
 
+-- Whether `subject` comes only with a bundle not made on Roblox yet (ShopCore.IsHeldBack): listed for who has it alone.
+function Parts.IsHeldBack(subject: any): boolean
+	return ShopCore.IsHeldBack(Parts.BundleOf(subject))
+end
+
 -- Whether `look` (EquipmentCore.TLook) can be repainted here: it has colour slots and a paint map, or is an aura
 -- auraPaint knows.
 function Parts.CanPaint(look: EquipmentCore.TLook?): boolean

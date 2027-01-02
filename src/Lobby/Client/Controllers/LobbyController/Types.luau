@@ -13,6 +13,8 @@ export type TPadView = {
 	-- PadsCore.EPhase.
 	Phase: Source<number>,
 	Count: Source<number>,
+	-- The bots its host added (PartyBotsController): places taken, though a player who comes has one before them.
+	Bots: Source<number>,
 	MaxPlayers: Source<number>,
 	-- TMission.Id.
 	Mission: Source<number>,

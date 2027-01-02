@@ -521,7 +521,7 @@ local function updateWay(bar: Types.TBossBar, memory: TBossMemory, seen: TBossSe
 	end
 
 	-- The HUD's clock runs for what is timed on it alone: a segment struck, and the charge for a boss on its way. The fill
-	-- and the surge are written from here, so the way creeping up with time (RoundCore.GetWayShare) wakes nothing else:
+	-- and the surge are written from here, so the way creeping up wakes nothing else:
 	-- the clock kept running for it cost a phone over 1 ms a frame (2026-12-25).
 	local isLit = now < bar.FilledAt() + GESTURE_SECONDS or now < bar.FullAt() + RoundCore.BOSS_ARRIVE_SECONDS
 	if seen.DataId == 0 and isLit then return now + GESTURE_SECONDS end

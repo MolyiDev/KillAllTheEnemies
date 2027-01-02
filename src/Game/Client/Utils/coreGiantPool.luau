@@ -2,18 +2,19 @@
 -- riding the waves he makes while he stands in it, drawn shut over him as he goes under, lifted and lit from under where he circles below
 -- it, and frozen whole once he is dead. The lava itself is the map's (its lava is laid
 -- with the eruption); what flies and burns is coreGiantFx's. Nothing of it is solid and nothing here is written while a pool lies still.
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local creatureFx = require(script.Parent.creatureFx)
+local giantLens = require(script.Parent.giantLens)
 local springStep = require(script.Parent.Parent.Parent.GlobalClient.Utils.springStep)
 local thrownPieces = require(script.Parent.Parent.Parent.GlobalClient.Utils.thrownPieces)
-local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 
 local coreGiantPool = {}
 
 local UP = Vector3.yAxis
 
 local Tune = table.freeze({
+	-- In a scene no plate is thrown by the lens nearer than this.
+	LENS_CLEAR = 14,
 	-- The crust's plates: cut on a grid of CELL studs out of these sizes (in cells, the big ones first), THICK deep, their tops this far
 	-- over the lava. A share of them lies under it: the cracks its light is seen through, which close as it all freezes.
 	CELL = 2,
@@ -132,6 +133,7 @@ export type TPool = {
 	Bed: { Part },
 	BedStage: number,
 	BeatAt: number?,
+	Swell: { From: number, Seconds: number, Color: Color3 }?,
 	StillAt: number,
 	Circle: TCircle?,
 	-- How far its cracks are shut over him (0 to 1).
@@ -335,10 +337,18 @@ function coreGiantPool.Break(pool: TPool, at: Vector3, reach: number, size: numb
 		thrownPieces.Throw(
 			pieces(),
 			plate.Part,
-			plate.Part.Color,
+			-- Its own colour: one that glows as it goes would fly as a bare lit slab.
+			plate.Color,
 			plate.Part.Position + UP,
-			out * random:NextNumber(Tune.THROW_OUT.Min, Tune.THROW_OUT.Max)
-				+ UP * random:NextNumber(Tune.THROW_UP.Min, Tune.THROW_UP.Max) * (1.1 - 0.5 * far) * math.sqrt(size),
+			giantLens.Past(
+				plate.Part.Position,
+				out * random:NextNumber(Tune.THROW_OUT.Min, Tune.THROW_OUT.Max)
+					+ UP
+						* random:NextNumber(Tune.THROW_UP.Min, Tune.THROW_UP.Max)
+						* (1.1 - 0.5 * far)
+						* math.sqrt(size),
+				Tune.LENS_CLEAR
+			),
 			pool.At.Y
 		)
 	end
@@ -473,6 +483,12 @@ function coreGiantPool.Freeze(pool: TPool, seconds: number)
 end
 
 -- Frozen over, it glows once more from under, and goes out.
+-- One slow swell of `color` up through its cracks, over `seconds`: the last of him, far under it.
+function coreGiantPool.Swell(pool: TPool, seconds: number, color: Color3)
+	pool.Swell = { From = clock, Seconds = seconds, Color = color }
+	stir(pool, seconds + 0.2)
+end
+
 function coreGiantPool.Beat(pool: TPool)
 	pool.BeatAt = clock
 	stir(pool, Tune.BEAT + 0.2)
@@ -483,27 +499,37 @@ local function stepBed(pool: TPool, frozeAt: number)
 	local since = clock - frozeAt - pool.FreezeSeconds
 	if since < 0 then return end
 	local beatAt = pool.BeatAt
-	local glow = 0.6 * (1 - math.min(since / Tune.FREEZE, 1))
+	-- The last of the lava between them, dull already: brighter, it is a plate laid over it.
+	local glow = 0.2 * (1 - math.min(since / Tune.FREEZE, 1))
 	local through = 0
 	if beatAt then
 		local v = math.clamp((clock - beatAt) / Tune.BEAT, 0, 1)
 		glow = math.min(v / 0.12, 1) * (1 - v) ^ 1.5
 		through = glow
 	end
+	local swell = pool.Swell
+	local bed, lit, onPlates = BED, LIT, 0.85
+	if swell then
+		local v = math.clamp((clock - swell.From) / swell.Seconds, 0, 1)
+		glow = math.sin(math.pi * v ^ 0.8) ^ 1.6
+		through = glow
+		-- Through the cracks, and little on what lies between them.
+		bed, lit, onPlates = swell.Color, swell.Color, 0.4
+	end
 	local stage = math.round(glow * 16)
 	if stage == pool.BedStage then return end
 	local isFirst = pool.BedStage < 0
 	pool.BedStage = stage
 	for _, part in pool.Bed do
-		part.Color = DARK:Lerp(BED, stage / 16)
+		part.Color = DARK:Lerp(bed, stage / 16)
 		if isFirst then
 			part.CFrame += UP * 2
 		end
 	end
-	if not beatAt then return end
+	if not beatAt and not swell then return end
 	-- It shines up through them, most over where he lies.
 	for _, plate in pool.Plates do
-		plate.Part.Color = plate.Color:Lerp(LIT, 0.85 * through * math.max(1 - plate.Far * 1.15, 0))
+		plate.Part.Color = plate.Color:Lerp(lit, onPlates * through * math.max(1 - plate.Far * 1.15, 0))
 	end
 end
 
@@ -615,7 +641,7 @@ function coreGiantPool.Step(dt: number)
 			stepPool(pool, dt)
 		end
 	end
-	if flying then thrownPieces.Step(flying, TimeCore.TimeScale) end
+	if flying then thrownPieces.Step(flying, creatureFx.Pace()) end
 end
 
 return coreGiantPool

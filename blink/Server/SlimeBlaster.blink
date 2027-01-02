@@ -1,0 +1,45 @@
+import "../Types/CharacterInstanceId.blink"
+import "../Types/EnemyInstanceId.blink"
+import "../Types/Vec.blink"
+
+-- A body the pop of another threw a blob onto: how many are on it now, and in how many thousandths of a second this one is.
+struct SlimeFed {
+	Body: EnemyInstanceId.Type,
+	Load: u8,
+	After: u16
+}
+
+-- A blob leaves a Slime Blaster (SlimeBlasterCore), to everybody, its shooter too. (shooter, their shot's count, the body it
+-- is for (0: the spot), where it lands, and how many thousandths of a second after the press). In the lobby's range every
+-- body's id is its dummy's index.
+event Spat {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (CharacterInstanceId.Type, u16, EnemyInstanceId.Type, Vec.Type, u16)
+}
+
+-- It is on a body. (body, how many are on it now)
+event Stuck {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (EnemyInstanceId.Type, u8)
+}
+
+-- A body full of them pops, or one that died with some on it. (shooter, body, its feet, how far it reaches, how many were on
+-- it, how many pops down its chain it is, who got a blob of it)
+event Popped {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (CharacterInstanceId.Type, EnemyInstanceId.Type, Vec.Type, f32, u8, u8, SlimeFed[])
+}
+
+-- Nobody fed it for long: what is on it dries and drops off.
+event Dried {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: EnemyInstanceId.Type
+}

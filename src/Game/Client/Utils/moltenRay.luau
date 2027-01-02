@@ -1,28 +1,28 @@
--- The Molten Giant's ray as he fires it: all the light on its way drawn into his Heart in three steps, a dark breath, the ray out of his chest through the
--- crystals he stood in the floor (deepRay, deepPrism), the floor it leaves molten; and its way back when the first of them is broken before that: the
--- light runs home along its first leg and goes off in his own chest.
+-- The Molten Giant's ray as he fires it, in the breaker's beats (VFX.md 131): the light drawn into his Heart in three steps (deepCharge), a dark breath, one white
+-- frame and the ray out of his chest through the crystals he stood in the floor (deepRay, deepPrism), burning brightest where it lands (deepBurn), the floor
+-- thrown up as it runs and left molten under it; and its way back when the first of them is broken before that: the light runs home along its
+-- first leg and goes off in his own chest.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Workspace = game:GetService("Workspace")
 local TelegraphController = require(script.Parent.Parent.Controllers.TelegraphController)
 local GiantCore = require(ReplicatedStorage.Shared.Core.GiantCore)
 local ETelegraphs = require(ReplicatedStorage.Types.Enums.ETelegraphs)
+local coreBlocks = require(script.Parent.coreBlocks)
 local coreGiantCrack = require(script.Parent.coreGiantCrack)
 local coreGiantFx = require(script.Parent.coreGiantFx)
 local coreGiantGround = require(script.Parent.coreGiantGround)
 local creatureFx = require(script.Parent.creatureFx)
+local deepBurn = require(script.Parent.deepBurn)
+local deepCharge = require(script.Parent.deepCharge)
 local deepLayers = require(script.Parent.deepLayers)
 local deepPrism = require(script.Parent.deepPrism)
 local deepRay = require(script.Parent.deepRay)
 local deepShafts = require(script.Parent.deepShafts)
-local dinoFx = require(script.Parent.dinoFx)
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
 
 local moltenRay = {}
 
 local UP = Vector3.yAxis
 local FLAT = Vector3.new(1, 0, 1)
-local numbers = creatureFx.Numbers
-local COLORS = deepRay.COLORS
 
 local LIGHT = GiantCore.Molten.Light
 
@@ -35,27 +35,34 @@ local Tune = table.freeze({
 	LINKS = 4,
 	LAST = 1.2,
 	BREATH = 0.2,
-	-- How wide the light is drawn in from, how long it takes, and how much of it a second at the last step.
-	DRAWN_FROM = 26,
-	DRAWN_IN = 0.34,
-	DRAWN_RATE = 110,
-	CRACKLE = table.freeze({ 0.26, 0.16, 0.09 }),
+	-- The floor thrown up as it runs: a block of it off each side every so many studs, this big.
+	KICK_EVERY = 5.5,
+	KICK = NumberRange.new(0.9, 1.9),
+	-- Where it ends, a piece of it so many of the times it is told.
+	CHIPS = 0.45,
 	-- The floor under it, molten while it burns and this long after: this wide.
 	MOLTEN_WIDE = 4.6,
 	MOLTEN_HOLD = 0.3,
 	-- A leg that begins this near his middle comes out of his Heart; one that begins or ends this near a crystal turns in it; else it ends so high.
 	HIS = 3,
 	ITS = 4,
-	ENDS = 5,
-	SHAKE = 1.3,
+	ENDS = 0.8,
+	SHAKE = 1.6,
 	LIGHT = 0.8,
 	LIGHT_RANGE = 46,
 	-- His pool's own light while he holds his breath, and what is left of it as he draws in.
 	DIM = 0.25,
 	-- Turned back on him: the light is home in HOME seconds and stands for STANDS (his Stagger's Hit and Burst); then it goes off in him.
 	HOME = 0.1,
-	BEFORE = 9,
 	STANDS = 0.15,
+	-- His Ray's own: the crystal breaks, the light leaves it this much later, runs home (deepRay.RUN) and goes off in him as it gets there.
+	LEAVES = 0.05,
+	-- And till then it swells to so much of a whole charge, and flickers by so much.
+	OVERFULL = 1.35,
+	FLICKERS = 0.3,
+	-- What he bursts with: so many shines all round him, for so long.
+	SHINES = 8,
+	SHINE_SECONDS = 1.15,
 })
 
 type TPhase = "Idle" | "Charging" | "Firing"
@@ -80,12 +87,16 @@ local chains: { TChain } = {}
 local home = deepRay.New()
 local phase: TPhase = "Idle"
 local order: TOrder? = nil
-local since, crackleAt, step = 0, 0, 0
+local since, step = 0, 0
 local homeFor = 0
 -- Whether it only links them (no light leaves him but to the first), and where the one that holds them all stood last.
 local isLinks = false
+-- How much of its light he has drawn in, and that still filling him with its crystal gone.
+type TStrain = { To: Vector3, Share: number, Left: number, All: number }
+local drawn = 0
+local strain: TStrain? = nil
 local weakAt: Vector3? = nil
-local drawn: { Part: BasePart, In: ParticleEmitter }? = nil
+local random = Random.new()
 
 local function spotAt(from: TOrder, at: Vector3): TSpot
 	if ((at - from.At) * FLAT).Magnitude < Tune.HIS then return { IsHeart = true, Id = nil, Last = from.At } end
@@ -140,31 +151,6 @@ local function lay(from: TOrder, one: TChain): { Vector3 }?
 	return one.Points
 end
 
-local function drawing(): { Part: BasePart, In: ParticleEmitter }
-	local made = drawn
-	if made then return made end
-	local part = dinoFx.HiddenPart("MoltenDraw", Vector3.one * Tune.DRAWN_FROM)
-	local pull = creatureFx.NewEmitter("Drawn", creatureFx.SPRITES.BLOCK, part)
-	pull.Shape = Enum.ParticleEmitterShape.Sphere
-	pull.ShapeStyle = Enum.ParticleEmitterShapeStyle.Surface
-	pull.ShapeInOut = Enum.ParticleEmitterShapeInOut.Inward
-	pull.SpreadAngle = Vector2.zero
-	pull.Orientation = Enum.ParticleOrientation.VelocityParallel
-	pull.Squash = numbers({ 0, -1, 1, -3 })
-	pull.Lifetime = NumberRange.new(Tune.DRAWN_IN)
-	pull.Speed = NumberRange.new(Tune.DRAWN_FROM / 2 / Tune.DRAWN_IN * 0.95)
-	pull.Size = numbers({ 0, 0.4, 0.4, 1.5, 1, 0.7 })
-	pull.Transparency = numbers({ 0, 0.5, 0.3, 0, 1, 0 })
-	pull.Color = ColorSequence.new(COLORS.Hue, COLORS.Pale)
-	pull.LightEmission = 0.6
-	pull.Brightness = 1.4
-	pull.ZOffset = 2
-	part.Parent = Workspace.Terrain
-	made = { Part = part, In = pull }
-	drawn = made
-	return made
-end
-
 local function eachCrystal(run: (id: any) -> ())
 	for _, one in chains do
 		if not one.IsOn then continue end
@@ -187,7 +173,28 @@ end
 
 local function leaveMolten(from: Vector3, to: Vector3, middle: Vector3, burns: number)
 	local start, isFloor, along, long = burning(from, to, middle)
-	if long < 4 or not isFloor then return end
+	if long < 4 then return end
+	-- The floor's own blocks off both its banks.
+	local side = along:Cross(UP)
+	for out = Tune.KICK_EVERY / 2, long, Tune.KICK_EVERY do
+		for hand = -1, 1, 2 do
+			if coreBlocks.Room() == 0 then break end
+			local at = start + along * (out + random:NextNumber(-1.5, 1.5)) + side * hand * LIGHT.Width / 2
+			local cell = coreBlocks.Read(at)
+			local size = random:NextNumber(Tune.KICK.Min, Tune.KICK.Max)
+			local block = if cell then coreBlocks.Take(cell, Vector3.new(size * 1.2, size * 0.8, size)) else nil
+			if not block then continue end
+			coreBlocks.Place(block, block.Rest)
+			coreBlocks.Throw(
+				block,
+				side * hand * random:NextNumber(9, 24)
+					+ UP * random:NextNumber(20, 42)
+					+ along * random:NextNumber(-4, 12),
+				random:NextNumber(4, 11)
+			)
+		end
+	end
+	if not isFloor then return end
 	-- Until the server's own lies there.
 	coreGiantCrack.Open(start, along, long, Tune.MOLTEN_WIDE, 0.3, burns + Tune.MOLTEN_HOLD - 0.3)
 end
@@ -209,7 +216,8 @@ local function warn(from: TOrder)
 			from.Charge,
 			0,
 			true,
-			false
+			false,
+			true
 		)
 	end
 end
@@ -223,8 +231,9 @@ end
 
 local function letGo()
 	unwarn()
+	strain = nil
 	phase = "Idle"
-	if drawn then drawn.In.Enabled = false end
+	deepBurn.Out()
 	eachCrystal(function(id)
 		deepPrism.Glow(id, false)
 		deepPrism.Ray(id, false)
@@ -235,8 +244,21 @@ local function letGo()
 	if order then coreGiantFx.PoolLight(1) end
 end
 
-local function breaksOn(at: Vector3, along: Vector3)
-	deepLayers.Throw(at, UP - along * 0.8, { { "Crackle", 1 }, { "Streaks", 2 }, { "Pixels", 3 } })
+-- Where it lands it digs: pieces of the floor fly off, on from it and to its sides.
+local function chip(at: Vector3, along: Vector3)
+	if random:NextNumber() > Tune.CHIPS * fxBudget.Share() then return end
+	local flat = (along * FLAT).Unit
+	local side = flat:Cross(UP) * random:NextNumber(-1, 1)
+	local cell = coreBlocks.Read(at + side * LIGHT.Width / 2)
+	local size = random:NextNumber(Tune.KICK.Min, Tune.KICK.Max)
+	local block = if cell then coreBlocks.Take(cell, Vector3.new(size * 1.2, size * 0.8, size)) else nil
+	if not block then return end
+	coreBlocks.Place(block, block.Rest)
+	coreBlocks.Throw(
+		block,
+		side * 26 + flat * random:NextNumber(-8, 20) + UP * random:NextNumber(24, 46),
+		random:NextNumber(4, 11)
+	)
 end
 
 local function fire(from: TOrder)
@@ -254,12 +276,14 @@ local function fire(from: TOrder)
 		-- The others leave crystals the light has come to by the first.
 		if index == 1 then
 			local heart, ahead = way[1], (way[2] - way[1]).Unit
+			-- White is for where it lands: off his chest it is small.
 			deepLayers.Throw(
 				heart,
 				ahead,
-				{ { "Star", 1 }, { "Heart", 1 }, { "Halo", 1 }, { "Streaks", 12 }, { "Pixels", 12 } }
+				{ { "Heart", 1 }, { "Bars", 5 }, { "DarkBars", 3 }, { "Streaks", 9 }, { "PixelsShade", 6 } }
 			)
-			coreGiantFx.Flash(heart + ahead * 4, Tune.LIGHT, Tune.LIGHT_RANGE, 0.5, true)
+			deepCharge.Fire(CFrame.lookAt(heart, way[2]))
+			coreGiantFx.Flash(heart + ahead * 6, Tune.LIGHT, Tune.LIGHT_RANGE, 0.5, true)
 			creatureFx.Shake(heart, Tune.SHAKE, 140)
 		end
 		deepRay.Fire(one.Ray, function(point: number, at: Vector3, along: Vector3)
@@ -267,18 +291,21 @@ local function fire(from: TOrder)
 			local spot = one.Spots[point]
 			if spot and spot.Id then
 				deepPrism.Ray(spot.Id, true)
-				creatureFx.Shake(at, 0.6, 60)
-			else
-				deepLayers.Throw(at, -along, { { "Heart", 1 }, { "Halo", 1 }, { "Streaks", 10 }, { "Pixels", 12 } })
+				deepBurn.At(spot, at - along * 2, -along, 0.6)
 			end
-		end, breaksOn)
+			deepLayers.Strike(at, UP * 0.5 - along, if point == #one.Points then 1 else 0.7)
+			creatureFx.Shake(at, 0.8, 70)
+		end, function(at: Vector3, along: Vector3)
+			deepBurn.At(one, at, -along, 1)
+			chip(at, along)
+		end)
 	end
 end
 
 -- It is told: its line on the floor from now, and it burns in `from.Charge` seconds.
 function moltenRay.Charge(from: TOrder)
 	moltenRay.Clear()
-	order, step, crackleAt = from, 0, 0
+	order, step = from, 0
 	local used = chain(from)
 	local first = chains[1]
 	if used == 0 or not first.IsOn then return end
@@ -294,9 +321,10 @@ function moltenRay.Charge(from: TOrder)
 			letGo()
 			return
 		end
-		deepRay.Draw(one.Ray, way, math.max(runs, 0.01), { Before = one.Before })
+		deepRay.Draw(one.Ray, way, math.max(runs, 0.01), { Before = one.Before, Around = from.At, Inner = LIGHT.Inner })
 	end
 	if from.Charge > 0 then warn(from) end
+	if runs > 0 and not isLinks then deepCharge.Begin(from.Legs[1].From, from.Legs[1].To) end
 	if runs <= 0 then
 		-- He came late: it is lit.
 		fire(from)
@@ -307,17 +335,36 @@ function moltenRay.Charge(from: TOrder)
 	end
 end
 
+-- A ray of his is on its way out or not yet, and hangs on a crystal: broken now, its light is home in so many seconds. Nil: nothing of it
+-- would come back.
+function moltenRay.HomeIn(): number?
+	local from = order
+	if not from or not (phase == "Charging" or phase == "Firing" and since < deepRay.RUN) then return nil end
+	local hangsOn = if isLinks then weakAt ~= nil else chains[1].Spots[2] ~= nil
+	return if hangsOn and from.Heart() then Tune.LEAVES + deepRay.RUN else nil
+end
+
 -- The crystal it hangs on is broken while he charges (the first, or the weak one of all he linked). `spots` are places on him that go off after his chest
 -- (his shoulders, his jaw), `out` the way he looks.
 function moltenRay.Backfire(spots: { () -> Vector3? }, out: Vector3)
 	local from = order
-	if phase ~= "Charging" or not from then
+	local homeIn = moltenRay.HomeIn()
+	if phase ~= "Charging" and not homeIn or not from then
 		moltenRay.Cut()
 		return
 	end
+	local goesOff = homeIn or Tune.HOME + Tune.STANDS
 	local heart, first = from.Heart(), chains[1].Spots[2]
 	local middle = if isLinks then weakAt else first and first.Last
 	letGo()
+	-- What he has drawn in is in him still, and goes on filling him till that gets there.
+	strain = if homeIn
+			and heart
+			and middle
+			and step > 0
+		then { To = middle, Share = drawn, Left = homeIn, All = homeIn }
+		else nil
+	if not strain then deepCharge.Clear() end
 	for _, one in chains do
 		deepRay.Clear(one.Ray)
 	end
@@ -328,35 +375,41 @@ function moltenRay.Backfire(spots: { () -> Vector3? }, out: Vector3)
 	if middle then
 		-- All of it runs home.
 		deepRay.Draw(home, { middle, heart }, 1)
-		homeFor = Tune.HOME + Tune.STANDS
-		deepRay.Fire(home)
+		homeFor = goesOff
+		if homeIn then
+			creatureFx.Later(Tune.LEAVES, function()
+				if homeFor > 0 then deepRay.Fire(home) end
+			end)
+		else
+			deepRay.Fire(home)
+		end
 	end
-	creatureFx.Later(Tune.HOME + Tune.STANDS, function()
+	creatureFx.Later(goesOff, function()
+		deepCharge.Clear()
 		local at = chest() or heart
-		-- White, then out of him every way there is: his chest, his back, up past his jaw.
-		deepLayers.Throw(at, out, { { "Star", 1 }, { "Streaks", 30 }, { "Pixels", 30 }, { "Chips", 14 } })
-		-- And for as long as it takes to see, all of him in it: before him, or he would hide it.
-		deepLayers.Throw(at + out * Tune.BEFORE, out, { { "Whole", 1 }, { "Flare", 1 } })
-		coreGiantFx.Flash(at + out * 20 + UP * 6, Tune.LIGHT, 60, 0.28)
-		deepShafts.Out(chest, (out + UP * 0.5).Unit, 1.25, 8, 0.75)
+		-- One white frame, then his own shines out of him every way there is.
+		deepLayers.Strike(at + out * 3, out, 1.8)
+		deepLayers.Throw(at + out * 3, out, { { "Whole", 1 }, { "Blast", 1 }, { "Chips", 10 } })
+		deepShafts.Out(chest, out, 1.45, Tune.SHINES, Tune.SHINE_SECONDS)
 		coreGiantFx.Burst(at, out, 1.4)
-		coreGiantFx.Flash(at + out * 6, Tune.LIGHT, 60, 0.7, true)
+		coreGiantFx.Flash(at + out * 8, Tune.LIGHT, 60, 0.7, true)
 		creatureFx.Shake(at, 2.4, 160)
 	end)
 	-- It is still in him: one place after another gives way.
 	for index, spot in spots do
-		creatureFx.Later(Tune.HOME + Tune.STANDS + 0.16 + index * 0.15, function()
+		creatureFx.Later(goesOff + 0.16 + index * 0.15, function()
 			local at = spot()
 			if not at then return end
 			local way = (at - (chest() or heart)).Unit + UP * 0.3
-			deepLayers.Throw(at, way, { { "Star", 1 }, { "Heart", 1 }, { "Streaks", 9 }, { "Pixels", 12 } })
+			deepLayers.Strike(at, way, 0.7)
+			deepShafts.Out(spot, way.Unit, 0.7, 3, 0.5)
 			coreGiantFx.Shatter(at, way, 0.7)
 			coreGiantFx.Shed({ at }, 1.2)
 			creatureFx.Shake(at, 0.9, 120)
 		end)
 	end
 	-- What is left of it comes down over all of them.
-	creatureFx.Later(Tune.HOME + Tune.STANDS + 0.25, function()
+	creatureFx.Later(goesOff + 0.25, function()
 		local at = chest() or heart
 		deepLayers.Throw(at + UP * 8, UP, { { "Rain", 46 } })
 	end)
@@ -370,6 +423,7 @@ function moltenRay.Clear()
 		deepRay.Clear(one.Ray)
 	end
 	deepRay.Clear(home)
+	deepCharge.Clear()
 	deepShafts.Clear()
 end
 
@@ -378,6 +432,7 @@ function moltenRay.Cut()
 	if phase == "Idle" then return end
 	local wasFiring = phase == "Firing"
 	letGo()
+	deepCharge.Clear()
 	order = nil
 	for _, one in chains do
 		if wasFiring then
@@ -388,40 +443,56 @@ function moltenRay.Cut()
 	end
 end
 
-local function stepCharge(from: TOrder)
-	local heart = from.Heart()
-	if not heart then return end
-	-- Seconds into it, and how long it draws in: it all ends a breath before the light runs out.
+-- What the charge is told this frame: nil while there is none.
+local function stepCharge(from: TOrder): deepCharge.TStep?
+	local way = chains[1].Points
+	local heart, first = from.Heart(), way[2]
+	if not heart or not first then return nil end
+	-- Seconds into it, and how long it draws in: it all ends a breath before the light runs out. One that only links his crystals draws in the last of it.
 	local all = from.Charge - deepRay.RUN
-	local draws, gone = all - Tune.BREATH, all + since
-	if gone >= draws then
-		if drawn and drawn.In.Enabled then
-			-- The last of it is in, and there is no light left anywhere.
-			drawn.In.Enabled = false
-			deepLayers.Throw(heart, UP, { { "Gather", 1 } })
-			coreGiantFx.PoolLight(Tune.DIM)
-		end
-		return
-	end
+	if isLinks then all = Tune.LAST end
+	local gone = all + since
+	if gone < 0 then return nil end
+	if isLinks and step == 0 then deepCharge.Begin(from.Legs[1].From, from.Legs[1].To) end
+	local draws = math.max(all - Tune.BREATH, 0.1)
 	local now = math.clamp(math.floor(gone / draws * Tune.STEPS) + 1, 1, Tune.STEPS)
-	local pull = drawing()
-	pull.Part.CFrame = CFrame.new(heart)
 	if now ~= step then
 		step = now
-		pull.In.Rate = Tune.DRAWN_RATE * now / Tune.STEPS * fxBudget.Share()
-		pull.In.Enabled = true
-		deepLayers.Throw(heart, UP, { { "Glint", 1 }, { "Gather", 1 }, { "Pixels", 3 * now } })
-		coreGiantFx.Flash(heart + UP, 0.25 * now, 24 + 6 * now, 0.5, true)
+		coreGiantFx.Flash(heart + UP, 0.2 * now, 24 + 6 * now, 0.5, true)
 		creatureFx.Shake(heart, 0.2 * now, 90)
+		if now == Tune.STEPS then coreGiantFx.PoolLight(Tune.DIM) end
 	end
-	if since < crackleAt then return end
-	crackleAt = since + Tune.CRACKLE[now]
-	deepLayers.Throw(heart, UP, { { if now == 1 then "Glint" else "Crackle", 1 } })
+	drawn = math.clamp(gone / draws, 0, 1)
+	-- Level from him to where it goes: down a slope its frames would lie on their backs.
+	return {
+		Aim = CFrame.lookAt(heart, first),
+		Share = drawn,
+		Level = now,
+		Hush = math.clamp((gone - draws) / Tune.BREATH, 0, 1),
+	}
+end
+
+-- Its crystal gone, the ball in his chest swells and flickers till his light is back.
+local function stepStrain(from: TOrder, of: TStrain, dt: number): deepCharge.TStep?
+	of.Left -= dt
+	local heart = from.Heart()
+	if of.Left <= 0 or not heart then
+		strain = nil
+		return nil
+	end
+	local gone = 1 - of.Left / of.All
+	return {
+		Aim = CFrame.lookAt(heart, of.To),
+		Share = (of.Share + (Tune.OVERFULL - of.Share) * gone) * (1 - Tune.FLICKERS * math.abs(math.sin(gone * 9))),
+		Level = step,
+		Hush = 0,
+	}
 end
 
 -- Once a frame, `dt` of the enemies' time; after his body is posed.
 function moltenRay.Step(dt: number)
 	local from = order
+	local charging: deepCharge.TStep? = nil
 	if dt > 0 and from then
 		if homeFor > 0 then
 			homeFor -= dt
@@ -435,9 +506,11 @@ function moltenRay.Step(dt: number)
 			end
 			if phase == "Charging" then
 				weakAt = deepPrism.WeakAt() or weakAt
-				-- Linked, he has given it all away: there is nothing to draw in till the last of it.
-				if not isLinks or since > -Tune.LAST then stepCharge(from) end
-				if since >= 0 then fire(from) end
+				if since >= 0 then
+					fire(from)
+				else
+					charging = stepCharge(from)
+				end
 			elseif since >= from.Burns + deepRay.RUN then
 				for _, one in chains do
 					if one.IsOn then deepRay.Cut(one.Ray) end
@@ -447,6 +520,8 @@ function moltenRay.Step(dt: number)
 			end
 		end
 	end
+	if not charging and strain and from then charging = stepStrain(from, strain, dt) end
+	deepCharge.Tell(charging)
 	for _, one in chains do
 		deepRay.Step(one.Ray, dt)
 	end

@@ -12,6 +12,7 @@ local Workspace = game:GetService("Workspace")
 local EnemiesController = require(script.Parent.Parent.Controllers.EnemiesController)
 local characterFrame = require(script.Parent.characterFrame)
 local clawFx = require(script.Parent.clawFx)
+local burstHost = require(script.Parent.Parent.Parent.GlobalClient.Utils.burstHost)
 local creatureFx = require(script.Parent.creatureFx)
 local redQueenSounds = require(script.Parent.redQueenSounds)
 local spiderLegs = require(script.Parent.spiderLegs)
@@ -255,7 +256,7 @@ local thrower = 0
 
 local function newThrower()
 	local numbers, ramp = creatureFx.Numbers, creatureFx.Ramp
-	local host = creatureFx.NewHost("RedQueenHaul")
+	local host = burstHost.New("RedQueenHaul")
 	local layers: { [string]: ParticleEmitter } = {}
 	local function layer(name: string, texture: string, spread: number): ParticleEmitter
 		local emitter = creatureFx.NewEmitter(name, texture, host)
@@ -316,11 +317,14 @@ local function throwAt(at: Vector3, way: Vector3?, color: Color3?): { [string]: 
 	end
 	thrower = thrower % Tune.COPIES + 1
 	local it = throwers[thrower]
-	it.At.WorldCFrame = if way
-			and way.Magnitude > 1e-3
-			and math.abs(way.Unit.Y) < 0.999
-		then CFrame.lookAt(at, at + way) * CFrame.Angles(-math.pi / 2, 0, 0)
-		else CFrame.new(at)
+	burstHost.Place(
+		it.At,
+		if way
+				and way.Magnitude > 1e-3
+				and math.abs(way.Unit.Y) < 0.999
+			then CFrame.lookAt(at, at + way) * CFrame.Angles(-math.pi / 2, 0, 0)
+			else CFrame.new(at)
+	)
 	if color and it.Tinted ~= color then
 		it.Tinted = color
 		it.Layers.Dust.Color = creatureFx.Ramp(color:Lerp(EARTH, 0.4), color:Lerp(EARTH, 0.4):Lerp(BLACK, 0.3))

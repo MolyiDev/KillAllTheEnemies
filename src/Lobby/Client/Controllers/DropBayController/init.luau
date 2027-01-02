@@ -114,6 +114,8 @@ local DropBayController = {}
 
 local bays: { TBay } = {}
 local roots: { [Model]: BasePart } = {}
+-- The names of those in it that are no player's (AddBody).
+local names: { [Model]: string } = {}
 -- The bodies sat in a pod, held in the pose the server plays on them (BodyPoseController.Hold), and the set found this
 -- frame.
 local heldBodies: { [Model]: true } = {}
@@ -199,7 +201,7 @@ local function findMembers(bay: TBay)
 			if offset.X * offset.X + offset.Z * offset.Z > nearSquared or math.abs(offset.Y) > 4 then continue end
 			spot.Body, spot.Root = model, root
 			local player = Players:GetPlayerFromCharacter(model)
-			spot.Name = if player then player.DisplayName else ""
+			spot.Name = if player then player.DisplayName else names[model] or ""
 			break
 		end
 	end
@@ -527,6 +529,17 @@ local function step(dt: number)
 		end
 	end
 	holdSitters()
+end
+
+-- A party's bot sits in a pod (PartyBotsController): its door, plate and fall are a member's, until dropped.
+function DropBayController.AddBody(model: Model, root: BasePart, name: string)
+	roots[model] = root
+	names[model] = name
+end
+
+function DropBayController.DropBody(model: Model)
+	roots[model] = nil
+	names[model] = nil
 end
 
 DropBayController.OnCharacterAdded = function(character: TCharacter.TCharacter)

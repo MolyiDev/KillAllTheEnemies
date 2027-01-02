@@ -669,7 +669,7 @@ function Queue.Build(state: Types.TLobbyState, actions: Types.TLobbyActions, bac
 		if not pad then return end
 		local current = {
 			Phase = pad.Phase(),
-			Count = pad.Count(),
+			Count = pad.Count() + pad.Bots(),
 			MaxPlayers = pad.MaxPlayers(),
 			Mission = pad.Mission(),
 			Difficulty = pad.Difficulty(),

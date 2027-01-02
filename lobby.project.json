@@ -177,6 +177,22 @@
                 "$className": "Folder",
                 "$ignoreUnknownInstances": true
             },
+            // The burst templates: the folder is Rojo's, what is in it is Studio's, but the kits of the classes after the
+            // Gargoyle, which are files: change the generator beside each, never the place.
+            "Effects": {
+                "$className": "Folder",
+                "$ignoreUnknownInstances": true,
+                "SlimeFx": { "$path": "Assets/effects/slime/slime_effects.rbxmx" },
+                "SlimeBlasterFx": { "$path": "Assets/effects/slimeblaster/slimeblaster_effects.rbxmx" },
+                "TwinSmgsFx": { "$path": "Assets/effects/pairs/served/TwinSmgsFx.rbxmx" },
+                "TwinMinigunsFx": { "$path": "Assets/effects/pairs/served/TwinMinigunsFx.rbxmx" },
+                "DrumFx": { "$path": "Assets/effects/pairs/served/DrumFx.rbxmx" },
+                "GiantSlimeFx": { "$path": "Assets/effects/giantslime/giantslime_effects.rbxmx" },
+                "DragonFireFx": { "$path": "Assets/effects/dragonfire/dragonfire_effects.rbxmx" },
+                "DragonClawFx": { "$path": "Assets/effects/dragonclaw/dragonclaw_effects.rbxmx" },
+                "DragonFormFx": { "$path": "Assets/effects/dragonform/dragonform_effects.rbxmx" },
+                "GiantHandsFx": { "$path": "Assets/effects/gianthands/gianthands_effects.rbxmx" }
+            },
             "Packages": {
                 "$path": "Packages"
             },
@@ -230,6 +246,9 @@
                 "Bog": {
                     "$path": "Assets/models/Abilities/bog_models.rbxm"
                 },
+                // The Slime's and the Dragon's models (Assets/models/Abilities/Slime and Dragon). Rojo's too.
+                "Slime": { "$path": "Assets/models/Abilities/slime_models.rbxmx" },
+                "Dragon": { "$path": "Assets/models/Abilities/dragon_models.rbxmx" },
                 // The black market's cocoons: their silk, the see-through body under it and the drop at its tip, a mesh
                 // each (tools/lobby/web_models.py's cocoon, web_upload.py, cocoon_models.luau). Rojo's too.
                 "Cocoon": {

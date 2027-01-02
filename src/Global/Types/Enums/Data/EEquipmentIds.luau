@@ -21,4 +21,5 @@ return table.freeze({
 	CrystalHeart = 24,
 	EggSac = 25,
 	WarHorn = 26,
+	DragonHoard = 27,
 })

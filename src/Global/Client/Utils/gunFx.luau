@@ -31,6 +31,7 @@ local motorParts = require(script.Parent.Parent.Parent.GlobalClient.Utils.motorP
 local thrownPieces = require(script.Parent.Parent.Parent.GlobalClient.Utils.thrownPieces)
 local EnemyImpacts = require(script.Parent.Parent.Parent.GlobalClient.Utils.enemyImpacts)
 local blasts = require(script.Parent.blasts)
+local burstHost = require(script.Parent.burstHost)
 local fxBudget = require(script.Parent.fxBudget)
 local fxLater = require(script.Parent.fxLater)
 local TData = require(ReplicatedStorage.Types.TData)
@@ -281,6 +282,64 @@ local LOOKS: { [string]: TLook } = {
 		},
 		Hit = { Core = ONE, Frame = ONE, Pixels = NumberRange.new(4, 5), Shade = NumberRange.new(1, 2) },
 	},
+	TwinSmgsFx = {
+		Damage = 16,
+		Light = Color3.fromRGB(255, 196, 228),
+		Speed = 420,
+		TrailEvery = 2,
+		SpinAxis = Vector3.zAxis,
+		SpinSpeed = 0,
+		Port = Vector3.new(0.1, 0.15, 1.7),
+		Muzzle = {
+			Bloom = ONE,
+			Core = ONE,
+			RingA = ONE,
+			RingB = ONE,
+			RingC = ONE,
+			Pixels = NumberRange.new(4, 5),
+			Shade = NumberRange.new(1, 2),
+			Puffs = NumberRange.new(1, 2),
+		},
+		Impact = {
+			Wash = ONE,
+			Core = ONE,
+			Frame = ONE,
+			Echo = ONE,
+			Pixels = NumberRange.new(6, 8),
+			Chips = NumberRange.new(2, 3),
+			Puffs = NumberRange.new(2, 3),
+		},
+		Hit = { Core = ONE, Frame = ONE, Pixels = NumberRange.new(4, 5), Shade = NumberRange.new(1, 2) },
+	},
+	TwinMinigunsFx = {
+		Damage = 90,
+		Light = Color3.fromRGB(255, 150, 40),
+		Speed = 420,
+		TrailEvery = 2,
+		SpinAxis = Vector3.zAxis,
+		SpinSpeed = 0,
+		Port = Vector3.new(0.1, 0.15, 1.7),
+		Muzzle = {
+			Bloom = ONE,
+			Core = ONE,
+			RingA = ONE,
+			RingB = ONE,
+			RingC = ONE,
+			Pixels = NumberRange.new(4, 5),
+			Shade = NumberRange.new(1, 2),
+			Puffs = NumberRange.new(1, 2),
+		},
+		Impact = {
+			Wash = ONE,
+			Core = ONE,
+			Frame = ONE,
+			Echo = ONE,
+			Pixels = NumberRange.new(6, 8),
+			Chips = NumberRange.new(2, 3),
+			Puffs = NumberRange.new(2, 3),
+		},
+		Hit = { Core = ONE, Frame = ONE, Pixels = NumberRange.new(4, 5), Shade = NumberRange.new(1, 2) },
+	},
 	-- A line through the crowd, violet: gates left hanging along its line, the widest landing.
 	SniperFx = {
 		-- The starting sniper's when the kit was made (160): the Heavy Sniper's 240 is 1.14 times it, the Sniper's 95
@@ -348,41 +407,6 @@ local LOOKS: { [string]: TLook } = {
 			Puffs = NumberRange.new(0, 1),
 		},
 		Hit = { Core = ONE, Pixels = NumberRange.new(2, 2), Shade = NumberRange.new(0, 1) },
-	},
-	-- The Multi Pistol's, black powder: its lock's priming flashes and spits sparks, then three barrels go off in a
-	-- flat fan of embers and a white cloud that hangs over the gun; each lead ball's embers cool to ash.
-	MultiPistolFx = {
-		Damage = 10,
-		Light = Color3.fromRGB(255, 118, 36),
-		Speed = 230,
-		SpeedJitter = 0.06,
-		TrailEvery = 1.4,
-		SpinAxis = Vector3.zAxis,
-		SpinSpeed = 0,
-		LightScale = 1.5,
-		Debris = NumberRange.new(2, 3),
-		Muzzle = {
-			Bloom = ONE,
-			Core = ONE,
-			RingA = ONE,
-			Fan = NumberRange.new(14, 18),
-			Embers = NumberRange.new(6, 9),
-			Pixels = NumberRange.new(6, 8),
-			Shade = NumberRange.new(2, 3),
-			Puffs = NumberRange.new(5, 7),
-			PanCore = ONE,
-			PanSparks = NumberRange.new(5, 7),
-			PanPuffs = NumberRange.new(1, 2),
-		},
-		Impact = {
-			Wash = ONE,
-			Core = ONE,
-			Frame = ONE,
-			Pixels = NumberRange.new(4, 6),
-			Chips = NumberRange.new(2, 3),
-			Puffs = NumberRange.new(2, 3),
-		},
-		Hit = { Core = ONE, Frame = ONE, Pixels = NumberRange.new(4, 5), Shade = NumberRange.new(1, 2) },
 	},
 	-- The Rocket Launcher's: a back blast out of the exhaust, the gun's own rocket flying on a flame with fire and smoke
 	-- behind it, spinning as a real one does, and a blast where it ends with a ring on the floor out to its reach.
@@ -1212,8 +1236,10 @@ local function ejectCasing(muzzle: Attachment, rig: TMuzzleRig)
 	local position = frame * rig.Port
 	if thrownPieces.Allowed(casings, 1, distanceFromCamera(position)) == 0 then return end
 
-	local velocity = frame:VectorToWorldSpace(Tune.CASING_DIRECTION)
-		* random:NextNumber(Tune.CASING_SPEED_MIN, Tune.CASING_SPEED_MAX)
+	local out = Tune.CASING_DIRECTION
+	-- A left hand's gun throws it to the left.
+	if rig.Port.X < 0 then out = Vector3.new(-out.X, out.Y, out.Z) end
+	local velocity = frame:VectorToWorldSpace(out) * random:NextNumber(Tune.CASING_SPEED_MIN, Tune.CASING_SPEED_MAX)
 	thrownPieces.Throw(casings, template, nil, position, velocity, thrownPieces.FloorUnder(position, gunFx.FloorParams))
 end
 
@@ -1285,7 +1311,7 @@ local function newBurst(pool: TBurstPool, kit: TKit): TBurst
 		end
 	end
 
-	copy.Parent = Workspace.Terrain
+	burstHost.Adopt(copy)
 	return burst
 end
 
@@ -1347,7 +1373,7 @@ local function burstAlong(pool: TBurstPool?, kit: TKit, at: Vector3, unit: Vecto
 
 	burstsThisFrame += 1
 	local burst = takeBurst(pool, kit)
-	burst.Attachment.CFrame = facing(at, unit)
+	burstHost.Place(burst.Attachment, facing(at, unit))
 	emit(burst.Emitters, burst.Least, burst.Most, burst.Chances)
 end
 
@@ -1380,7 +1406,7 @@ local function landBlast(kit: TKit, at: Vector3, wall: RaycastResult?, floorPara
 
 	burstsThisFrame += 1
 	local blast = takeBurst(kit.Blast :: TBurstPool, kit)
-	blast.Attachment.CFrame = CFrame.new(at)
+	burstHost.Place(blast.Attachment, CFrame.new(at))
 	emit(blast.Emitters, blast.Least, blast.Most, blast.Chances)
 	local light = blast.Light
 	if light and distance <= Tune.BLAST_LIGHT_NEAR then
@@ -1398,7 +1424,7 @@ local function landBlast(kit: TKit, at: Vector3, wall: RaycastResult?, floorPara
 	if not floor or not ground then return end
 	local surface = surfaceColor(floor)
 	local burst = takeBurst(ground, kit)
-	burst.Attachment.CFrame = facing(floor.Position, floor.Normal)
+	burstHost.Place(burst.Attachment, facing(floor.Position, floor.Normal))
 	tintBurst(burst, surface)
 	emit(burst.Emitters, burst.Least, burst.Most, burst.Chances)
 
@@ -1456,7 +1482,7 @@ local function land(flight: TFlight, now: number)
 
 	burstsThisFrame += 1
 	local burst = takeBurst(pool, kit)
-	burst.Attachment.CFrame = facing(at, out)
+	burstHost.Place(burst.Attachment, facing(at, out))
 	-- Read here, not when fired: only a burst that draws needs the wall's colour.
 	local surface = if wall then surfaceColor(wall) else nil
 	if surface then tintBurst(burst, surface) end
@@ -1758,7 +1784,7 @@ local function bounceLob(flight: TFlight, kit: TKit, path: GunsCore.TLobPath, no
 
 	burstsThisFrame += 1
 	local burst = takeBurst(pool, kit)
-	burst.Attachment.CFrame = facing(at, surface.Normal)
+	burstHost.Place(burst.Attachment, facing(at, surface.Normal))
 	local color = surfaceColor(surface)
 	tintBurst(burst, color)
 	emit(burst.Emitters, burst.Least, burst.Most, burst.Chances)

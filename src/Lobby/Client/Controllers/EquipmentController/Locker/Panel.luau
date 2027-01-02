@@ -3,7 +3,8 @@
 -- much of it is owned, its slots centred (each a picture of what it wears, + when empty; the picked one's brackets
 -- closed), ITEMS | COLORS | ADJUST under them where the section has anything to paint or move, then the tab's content
 -- (Items, Colors, Adjust, Emotes, Outfits, Titles) and its foot. A look going on in a slot falls into its tile, which
--- flashes and rings; taken off, it is flicked up and a + stamps in; RANDOM's roll flickers every tile through what is owned.
+-- flashes and rings; taken off, it is flicked up and a + stamps in (in MOVEMENT, WALK's mark falls in);
+-- RANDOM's roll flickers every tile through what is owned.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -85,6 +86,8 @@ local function slotTile(
 ): TextButton
 	local slot = section.Slots[index]
 	local count = #section.Slots
+	-- Its empty slot is WALK, drawn as the player's mark instead of a +.
+	local isMovement = section.Key == "Movement"
 	local worn = derive(function(): number
 		return state.Dress().Slots[slot] or 0
 	end)
@@ -92,13 +95,16 @@ local function slotTile(
 	local shown = function(): number
 		return flicker() or worn()
 	end
-	-- What was last worn, held while its picture is flicked away.
-	local held = vide.source(worn())
+	-- What the last change took off, drawn while it is flicked away: 0 when the slot was empty before it too.
+	local gone = vide.source(0)
+	local was = worn()
+	local seen: Types.TChange? = nil
 	vide.effect(function()
-		local id = worn()
-		vide.untrack(function()
-			if id ~= 0 then held(id) end
-		end)
+		local last, id = state.Changed(), worn()
+		-- Told apart by the change itself: this may run twice for one, its dress coming second.
+		if last ~= seen then gone(was) end
+		seen = last
+		was = id
 	end)
 	local change = derive(function(): Types.TChange?
 		local last = state.Changed()
@@ -106,19 +112,28 @@ local function slotTile(
 		if last.Kind == "Whole" or last.Slot == slot then return last end
 		return nil
 	end)
-	-- 0 to 1 as a look falls in; 1 otherwise.
-	local dropped = derive(function(): number
-		local last = change()
-		if not last or (last.Kind ~= "On" and last.Kind ~= "Whole") or worn() == 0 then return 1 end
-		return Progress(state.Now(), last.At, Timing.DROP)
-	end)
 	-- 0 to 1 as it is flicked out; 1 once gone, 0 while one is in.
 	local lifted = derive(function(): number
 		if worn() ~= 0 or flicker() then return 0 end
 		local last = change()
-		if not last or (last.Kind ~= "Off" and last.Kind ~= "Whole") then return 1 end
+		if not last or gone() == 0 then return 1 end
 		return Progress(state.Now(), last.At, Timing.LIFT)
 	end)
+	-- 0 to 1 as a look falls in, or WALK's mark once what was worn is flicked out; 1 otherwise.
+	local dropped = derive(function(): number
+		local last = change()
+		if not last then return 1 end
+		local isWorn = worn() ~= 0
+		if not isWorn and (not isMovement or lifted() < 1) then return 1 end
+		if last.Kind ~= "Whole" and last.Kind ~= (if isWorn then "On" else "Off") then return 1 end
+		local wait = if isWorn or gone() == 0 then 0 else Timing.LIFT
+		return Progress(state.Now(), last.At, Timing.DROP, wait)
+	end)
+	-- How far out the picture drawn is: WALK's mark, drawn once the look is gone, stands at rest.
+	local leaving = function(): number
+		local out = lifted()
+		return if isMovement and out >= 1 then 0 else out
+	end
 	local flash = derive(function(): number
 		local last = change()
 		-- A colour still being dragged flashes nothing until it is let go.
@@ -149,7 +164,7 @@ local function slotTile(
 		Title = function(): string
 			local look = LOOKS[shown()]
 			if look then return string.upper(look.Name) end
-			return if section.Key == "Movement" then "WALK" else "EMPTY"
+			return if isMovement then "WALK" else "EMPTY"
 		end,
 		Lit = function(): number
 			return if shown() ~= 0 then 1 else 0
@@ -175,7 +190,7 @@ local function slotTile(
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				Position = function()
 					local fall = Timing.DROP_FROM * (1 - dropped()) ^ 2
-					local rise = Timing.LIFT_TO * Motion.Out(lifted())
+					local rise = Timing.LIFT_TO * Motion.Out(leaving())
 					return UDim2.new(0.5, 0, 0.5, -math.round(fall + rise))
 				end,
 				Size = UDim2.fromOffset(Layout.SLOT_PICTURE, Layout.SLOT_PICTURE),
@@ -184,13 +199,13 @@ local function slotTile(
 				create("UIScale")({
 					Scale = function()
 						local grown = 1 + Timing.DROP_SCALE * (1 - Motion.Decelerate(dropped()))
-						return grown * (1 - 0.4 * lifted())
+						return grown * (1 - 0.4 * leaving())
 					end,
 				}),
 				Bits.Picture(
 					function()
 						local current = shown()
-						return if current ~= 0 then current elseif lifted() < 1 then held() else 0
+						return if current ~= 0 then current elseif lifted() < 1 then gone() else 0
 					end,
 					Layout.SLOT_PICTURE,
 					function(lookId: number)
@@ -198,7 +213,7 @@ local function slotTile(
 					end,
 					nil,
 					function()
-						return Motion.Out(lifted())
+						return Motion.Out(leaving())
 					end,
 					section.None
 				),
@@ -215,7 +230,7 @@ local function slotTile(
 				TextColor3 = Palette.Lavender,
 				TextTransparency = 0.2,
 				Visible = function()
-					return shown() == 0 and lifted() >= 0.6 and section.Key ~= "Movement"
+					return shown() == 0 and lifted() >= 0.6 and not isMovement
 				end,
 			}),
 		}),

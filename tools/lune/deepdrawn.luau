@@ -189,7 +189,7 @@ H.StubService("Players", {
 		return {}
 	end,
 })
-H.Stub(SERVICES .. "BossIntroService", { OnArriving = arriving })
+H.Stub(SERVICES .. "BossIntroService", { OnArriving = arriving, OnScene = signal() })
 H.Stub(SERVICES .. "CharacterService", nothing())
 H.Stub(SERVICES .. "CutsceneService", {
 	IsPlaying = function()
@@ -328,6 +328,15 @@ local function topOver(parts: { any }, x: number, z: number): number?
 	end
 	return best
 end
+-- Whether a drawn top over (x, z) leans: it shakes and tips as it is told to go under.
+local function isLeaning(parts: { any }, x: number, z: number): boolean
+	for _, part in parts do
+		local size, off = part.Size, part.CFrame:PointToObjectSpace(Vector3.new(x, part.CFrame.Y, z))
+		if math.abs(off.X) > size.X / 2 or math.abs(off.Z) > size.Z / 2 then continue end
+		if part.CFrame.UpVector.Y < 0.99999 then return true end
+	end
+	return false
+end
 local function drawn(): ({ any }, { any })
 	local tops, lava = {}, {}
 	for _, part in (world:FindFirstChild("CoreLava") :: any):GetChildren() do
@@ -353,7 +362,9 @@ local function look(when: string): (number, number)
 		local rest = at.Y + slab.Size.Y / 2
 		local top = topOver(tops, at.X, at.Z)
 		local over = topOver(lava, at.X, at.Z)
-		local isDrawn = top ~= nil and math.abs(top - rest) < 0.3 and (not over or over < top)
+		-- (One that leans, 4 degrees at most and a little over, has its middle off by as much: only that one is let be further.)
+		local most = if isLeaning(tops, at.X, at.Z) then 0.9 else 0.3
+		local isDrawn = top ~= nil and math.abs(top - rest) < most and (not over or over < top)
 		if solid[slab] then
 			standing += 1
 			check(

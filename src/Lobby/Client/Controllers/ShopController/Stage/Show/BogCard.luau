@@ -39,6 +39,7 @@ local COPIED = table.freeze({
 	"toadHop",
 	"toadRideFx",
 	"hiddenBodies",
+	"wornLooks",
 	"bodyFit",
 })
 -- The modules the moves are handed (BogMoves' show.Fx).

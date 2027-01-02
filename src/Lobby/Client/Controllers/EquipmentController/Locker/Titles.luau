@@ -616,6 +616,7 @@ function Titles.Build(
 	end
 
 	local top = Look.ROWS_TOP - Look.CARD_TOP
+	local firstDealt = Bits.Dealt(state, 0)
 	local holder, window = Scrollbar.Window({
 		Name = "TitleRows",
 		Width = Layout.PANEL_SIZE.X,
@@ -626,8 +627,9 @@ function Titles.Build(
 		Canvas = function(): number
 			return Look.CARD_TOP + math.max(#shown() - 1, 0) * Look.STEP + Look.ROW.Y + Scrollbar.Room.UNDER
 		end,
+		-- Drawn out once the first row has landed, each time the page or the section comes up.
 		Shown = function(): number
-			return if isOn() then 1 else 0
+			return if isOn() then firstDealt() else 0
 		end,
 	}, rows)
 	-- Which rows stand in the window, in design px (CanvasPosition is in screen px).

@@ -437,6 +437,8 @@ RangeTricksService.OnStart = function()
 			end
 			if #knocked > 0 then RangeService.StrikeSome(wearer.InstanceId, knocked, 0, true) end
 		end,
+		-- The dummies stand on their spots, and so small a shove knocks none flat.
+		Jolt = function() end,
 	})
 
 	RangeService.OnDummyKilled:Connect(function(feet: Vector3, instanceId: number)
@@ -444,6 +446,8 @@ RangeTricksService.OnStart = function()
 		local model = if entity then World:get(entity, Components.Model) else nil
 		local killer = if model then Players:GetPlayerFromCharacter(model) else nil
 		EquipmentTricksService.Killed(feet, killer)
+		-- The range makes no Gold: every kill counts as one that paid, never a jackpot.
+		if killer then EquipmentTricksService.Paid(killer, feet, false) end
 	end)
 
 	RunService.Heartbeat:Connect(function(dt: number)

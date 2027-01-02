@@ -23,18 +23,17 @@
 -- STALL="Iron Skin:Common" drinks those at the first boss's rest and again at every rest after (a free potion a visit from
 -- the trader's stall, the same one each time: the most a recipe can give), on top of POTIONS; STALL_LIFESTEAL=0.8 gives
 -- that much health a kill in place of the recipe's.
--- A boss comes as its way fills (RoundCore.GetWayShare: the bodies of the 20 waves since the last, or time), in the wave
--- it fills in; an upgrade pod every 5 waves' kills or UpgradesCore.POD_EVERY_SECONDS of waves, whichever first. Both
--- read the run's clock, so how fast the player is matters: PACE=0.5 plays each wave's fighting in half the model's
+-- A boss comes on every 20th wave, and a player behind the pace has smaller waves on the way (WayCore, played by
+-- deepway.luau); an upgrade pod every 5 waves' kills or UpgradesCore.POD_EVERY_SECONDS of waves, whichever first. Both read
+-- the run's clock, so how fast the player is matters: PACE=0.5 plays each wave's fighting in half the model's
 -- seconds (a quick human: the user reached the first boss in 0.4 of the model's time on 2026-12-11), PACE=1.5 in half
 -- as many again (one taking their time). SKIP=1 skips every wave as soon as it may (auto-skip): a wave takes its
 -- fighting or the skip's 5 s (10 s from wave 6) or its spawning, with its countdown, whichever is longer. The clock is that real time.
 -- MAP=FossilDig plays another map's bosses and mix (Baseplate: both bosses).
--- TIME=0 brings nothing by time: every boss on its kills alone (every 20 waves), the pod every 5 waves and the events
--- every 2 or 3, as before 2026-12-17. It is the class grid's measure (Balance.md section 15): a slower class meeting its
+-- TIME=0 brings nothing by time: every wave whole and none begun early, the pod every 5 waves and the events every 2 or 3. It is the class grid's measure (Balance.md section 15): a slower class meeting its
 -- bosses, pods and events sooner would hide what it is slower by.
 -- DEEP=1 (with MAP=SpiderCave or FossilDig) plays the run after wave 20 as DeepCore has it for who stays (deepway.luau): the
--- bosses on waves 20, 40, 60, 80 and 100, smaller waves for a slow player, tougher ones after each stay.
+-- giants from wave 40 on, tougher waves after each stay.
 -- TREASURE=1 kills every treasure body (EventsService: from wave 4 every 2 or 3 waves, never a boss wave, a Gem Zombie
 -- one in four from its IntroRound), each paying its pot (RoundCore.GetTreasurePot) at its odds' average: the party
 -- shares the damage evenly, so each player is paid one player's worth.
@@ -67,7 +66,7 @@ local IS_SKIP = process.env.SKIP == "1"
 local IS_TIMED = process.env.TIME ~= "0"
 -- How long an event runs (with its end's show) and the least time from its end to the next's start
 -- (EventsService.EVENT_GAP_SECONDS), and the waves' seconds that bring one anyway (EVERY_SECONDS).
-local EVENT_SECONDS, EVENT_GAP_SECONDS, EVENT_EVERY_SECONDS = 40, 45, 60
+local EVENT_SECONDS, EVENT_GAP_SECONDS, EVENT_EVERY_SECONDS = 32, 45, 60
 -- EventsService's schedule, its gaps taken in turn (2, 3, 2, ...) for their average; and its Gem share.
 local TREASURE_FIRST, TREASURE_GAPS, TREASURE_GEM_CHANCE = 4, { 2, 3 }, 0.25
 -- The share of each wave's Gold a class's abilities may spend (SHARE=0.3 in the environment) while a gun step is left to
@@ -212,10 +211,8 @@ local shards: { [string]: number } = {}
 local shardRows = {}
 local SHARD_EVERY = 20
 local bossRows = {}
--- The way to the next boss (RoundService): which boss, the round it starts after, the bodies it takes, its kills and
--- seconds; the wave its boss came in (0: none yet).
-local wayNumber, wayStart, wayKills, waySeconds = 1, 0, 0, 0
-local wayNeeded = RoundCore.GetWayNeeded(0, PLAYERS)
+-- The way to the next boss (RoundService): which boss, its kills and seconds.
+local wayNumber, wayKills, waySeconds = 1, 0, 0
 -- The cards picked so far, those owed by the last wave (picked as the next opens, after its boss if one came: no pod
 -- comes under a boss), and the waves' kills and seconds since hands were last owed (UpgradesService).
 local cards, owedCards, wavesSincePod, podSeconds = 0, 0, 0, 0
@@ -268,48 +265,26 @@ for round = 1, LAST_WAVE do
 	bodyHealth *= moreHealth
 	-- The wave in real seconds: its countdown, then its fighting at the player's pace; skipping, the two at once.
 	local fightSeconds = waveSeconds * PACE
-	local countdown = RoundCore.PREPARE_SECONDS
+	local countdown = Deep.Countdown(RoundCore.PREPARE_SECONDS)
 	if IS_SKIP then
 		-- The skip also waits for the wave to finish spawning (RoundService.canSkip), the cap never reached here.
 		local spawning = count / RoundCore.SPAWNS_PER_SECOND
-		local cadence = countdown + math.max(RoundCore.GetSkipAfterSeconds(round), spawning)
+		local cadence = RoundCore.PREPARE_SECONDS + math.max(RoundCore.GetSkipAfterSeconds(round), spawning)
 		countdown = math.max(cadence - fightSeconds, 0)
 	end
 	local took = countdown + fightSeconds
 
-	-- Whether the way fills in this wave, and the boss comes in it: when (its seconds on the way) and on how many kills.
-	-- The wave's kills come evenly through its fighting, after its countdown.
+	-- How many kills and seconds the way has at `share` of this wave, whose kills come evenly through its fighting, after its
+	-- countdown.
 	local function wayAt(share: number): (number, number)
 		local fought = math.clamp((took * share - countdown) / math.max(fightSeconds, 1e-6), 0, 1)
 		return wayKills + count * fought, waySeconds + took * share
 	end
-	local function isFullAt(share: number): boolean
-		local kills, at = wayAt(share)
-		return RoundCore.GetWayShare(kills, wayNeeded, if IS_TIMED then at else 0, wayNumber) >= 1
-	end
-	local isBossRound, filledAt, filledKills = false, 0, 0
-	Deep.Took(round, fightSeconds, Deep.IsOn and Deep.IsBossWave(round, wayNumber))
-	if Deep.IsOn then
-		-- In the middle of his own wave.
-		if Deep.IsBossWave(round, wayNumber) then
-			isBossRound = true
-			filledKills, filledAt = wayAt((countdown + fightSeconds / 2) / took)
-		else
-			wayKills += count
-			waySeconds += took
-		end
-	elseif isFullAt(1) then
-		isBossRound = true
-		local low, high = 0, 1
-		for _ = 1, 30 do
-			local mid = (low + high) / 2
-			if isFullAt(mid) then
-				high = mid
-			else
-				low = mid
-			end
-		end
-		filledKills, filledAt = wayAt(high)
+	-- The boss comes as his own wave opens.
+	local isBossRound, filledAt, filledKills = Deep.IsBossWave(round, wayNumber), 0, 0
+	Deep.Took(round, fightSeconds, isBossRound)
+	if isBossRound then
+		filledKills, filledAt = wayAt(countdown / took)
 	else
 		wayKills += count
 		waySeconds += took
@@ -405,8 +380,7 @@ for round = 1, LAST_WAVE do
 	end
 	local number = wayNumber
 	wayNumber += 1
-	wayStart, wayKills, waySeconds = round, 0, 0
-	wayNeeded = RoundCore.GetWayNeeded(wayStart, PLAYERS)
+	wayKills, waySeconds = 0, 0
 	local boss = RoundCore.GetBoss(number, MAP, DataCore.Enemies.ById)
 	if not boss then
 		keepShards()

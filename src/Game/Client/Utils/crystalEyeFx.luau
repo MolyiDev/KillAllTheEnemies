@@ -6,6 +6,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 -- Up through PlayerScripts (this module runs there), the copies that run (see HudController).
+local burstHost = require(script.Parent.Parent.Parent.GlobalClient.Utils.burstHost)
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
 local creatureFx = require(script.Parent.creatureFx)
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
@@ -243,7 +244,7 @@ local function newRig(): TRig
 	light.Parent = host
 	host.Parent = Workspace.Terrain
 
-	local finish = attachment("EyeBeamEnd", Workspace.Terrain)
+	local finish = burstHost.New("EyeBeamEnd")
 	-- A block of light under the beam's end, so it is never a cut ribbon.
 	local heart = creatureFx.NewEmitter("Heart", SPRITES.SOFT, finish)
 	heart.Rate = 26
@@ -284,7 +285,7 @@ local function newRig(): TRig
 end
 
 local function newWake(): TWake
-	local at = attachment("EyeWake", Workspace.Terrain)
+	local at = burstHost.New("EyeWake")
 	-- What the beam lifts off the floor as it passes: fire out of the cut, rock dust to both sides, chips of the floor.
 	local fire = creatureFx.NewEmitter("WakeFire", SPRITES.BLOCK, at)
 	fire.EmissionDirection = Enum.NormalId.Top
@@ -325,7 +326,7 @@ local function wake(at: Vector3, fire: number, dust: number, chips: number)
 		wakes[wakeNext] = found
 	end
 	wakeNext = wakeNext % WAKES + 1
-	found.At.WorldCFrame = CFrame.new(at)
+	burstHost.Place(found.At, CFrame.new(at))
 	-- Never with 0: a burst this small is always given one.
 	if fire > 0 then fxBudget.Emit(found.Fire, fire, at) end
 	if dust > 0 then fxBudget.Emit(found.Dust, dust, at) end
@@ -675,9 +676,12 @@ local function burn(beam: TBeam, pupil: Vector3)
 		+ Tune.THROB.Y * math.sin(clock * 2 * math.pi * Tune.THROB_HZ.Y)
 	drawRibbons(beam, pupil, finish, punch + throb, 0)
 	rig.Host.CFrame = CFrame.new(pupil)
-	rig.End.WorldCFrame = if beam.IsWall and rake >= 1
-		then CFrame.lookAt(finish, finish - beam.Way) * CFrame.Angles(-math.pi / 2, 0, 0)
-		else CFrame.new(finish + UP * 0.15)
+	burstHost.Place(
+		rig.End,
+		if beam.IsWall and rake >= 1
+			then CFrame.lookAt(finish, finish - beam.Way) * CFrame.Angles(-math.pi / 2, 0, 0)
+			else CFrame.new(finish + UP * 0.15)
+	)
 
 	if clock >= beam.CrackleAt then
 		beam.CrackleAt = clock + Tune.CRACKLE_EVERY

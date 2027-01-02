@@ -288,6 +288,16 @@ local function load()
 			return true
 		end,
 	})
+	-- The weapons the client knows it has: what the server last told it.
+	local levels: { [number]: number } = {}
+	H.Stub("ServerScriptService/Server/Services/LoadoutService", {
+		Sync = function(player)
+			table.clear(levels)
+			for name, level in DatabaseService.Get(player).Loadout.Owned do
+				levels[H.require(GLOBAL .. "LoadoutCore").ByName[name].Id] = level
+			end
+		end,
+	})
 	for _, name in { "OrdersService", "AchievementsBoardService" } do
 		H.Replace(`ServerScriptService/Server/Services/{name}`, `{LOBBY}/Server/Services/{name}.luau`)
 	end
@@ -327,6 +337,24 @@ local function load()
 		H.Replace(`StarterPlayer/StarterPlayerScripts/Client/Utils/{name}`, `{LOBBY}/Client/Utils/{name}.luau`)
 	end
 	H.Stub("ReplicatedStorage/Packages/vide", vide)
+	H.Stub(CONTROLLERS .. "WeaponsController", {
+		Levels = function()
+			return levels
+		end,
+	})
+	H.Stub("StarterPlayer/StarterPlayerScripts/Client/Utils/lobbyGuide", {
+		IsHeld = function()
+			return false
+		end,
+	})
+	-- A weapon revealed is answered at once.
+	H.Stub("StarterPlayer/StarterPlayerScripts/Client/Utils/weaponReveal", {
+		Warm = noop,
+		Play = function(_, _, onEnd)
+			onEnd()
+			return noop
+		end,
+	})
 	H.Stub(CLIENT .. "NetworkMeta", { Server = network("Server", true), Client = network("Client", false) })
 	H.Stub("ReplicatedStorage/Types/NetworkMetaTypes", {})
 	for _, name in { "Scrollbar", "Theme", "Kept", "Motion" } do

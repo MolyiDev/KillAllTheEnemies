@@ -10,6 +10,7 @@
 -- holder's space), AimRadius, AimTall.
 local glovesBody = require(script.Parent.glovesBody)
 local recoilSpring = require(script.Parent.recoilSpring)
+local stepSwing = require(script.Parent.stepSwing)
 
 local glovesMotion = {}
 
@@ -58,6 +59,9 @@ local Tune = {
 	-- Standing to walking and back: from what speed, and in how long.
 	WALKS_AT = 1.5,
 	WALK_SECONDS = 0.22,
+	-- The gloves' dip with the steps: the camera's own step (0.4 radians a stud), or it beats against the view.
+	STEP = 0.4,
+	STEPS_RATE = 10,
 	-- The chest and arms turn to who is hit by at most this (radians).
 	AIM_TURN = 0.55,
 	-- The glove's length and the arm's end to the plate its coil stands on (the model's).
@@ -222,6 +226,8 @@ function glovesMotion.New(spec: any): any
 		AimTall = nil,
 		Look = 0,
 		Walked = 0,
+		-- How wide they swing with the steps (stepSwing).
+		Steps = 1,
 		-- The turn to who is hit, and first person's slip.
 		Turn = 0,
 		Lean = 0,
@@ -515,6 +521,7 @@ function glovesMotion.Step(state: any, dt: number, isClose: boolean, speed: numb
 	state.Walked += math.abs(speed or 0) * dt
 	-- Eased, both ways: a step begun or ended never changes the stance in a frame.
 	local walk = if math.abs(speed or 0) > Tune.WALKS_AT then 1 else 0
+	state.Steps += (stepSwing(speed or 0, state.IsCarried) - state.Steps) * (1 - math.exp(-Tune.STEPS_RATE * dt))
 	state.WalkLinear += math.clamp(walk - state.WalkLinear, -dt / Tune.WALK_SECONDS, dt / Tune.WALK_SECONDS)
 	state.Walk = state.WalkLinear * state.WalkLinear * (3 - 2 * state.WalkLinear)
 	local right: TArm, left: TArm = state.Right, state.Left
@@ -556,7 +563,8 @@ function glovesMotion.Step(state: any, dt: number, isClose: boolean, speed: numb
 		local beat = clock * 2 * math.pi / glovesBody.BOUNCE_SECONDS
 		local bob = Vector3.new(
 			math.sin(beat * 0.5) * 0.02 * (1 - pace),
-			math.cos(beat - index * 0.5) * 0.035 * (1 - pace) + math.sin(state.Walked * 0.55 + side * 1.4) * 0.05 * pace,
+			math.cos(beat - index * 0.5) * 0.035 * (1 - pace)
+				+ math.sin(state.Walked * Tune.STEP + side * 1.4) * 0.05 * pace * state.Steps,
 			math.sin(beat * 0.5 + side * 1.2) * 0.03 * (1 - pace)
 		) * quiet
 		local fist = mirrored(arm.Fist, side) + bob + state.Slip

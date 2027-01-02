@@ -14,9 +14,12 @@ local coreLava = require(script.Parent.Parent.Parent.Utils.coreLava)
 local deepPrism = require(script.Parent.Parent.Parent.Utils.deepPrism)
 local giantSounds = require(script.Parent.Parent.Parent.Utils.giantSounds)
 local shatteredBeats = require(script.Parent.Parent.Parent.Utils.shatteredBeats)
+local shatteredBody = require(script.Parent.Parent.Parent.Utils.shatteredBody)
 local redQueenHaul = require(script.Parent.Parent.Parent.Utils.redQueenHaul)
+local shatteredCore = require(script.Parent.Parent.Parent.Utils.shatteredCore)
 local shatteredShow = require(script.Parent.Parent.Parent.Utils.shatteredShow)
 local shatteredTorn = require(script.Parent.Parent.Parent.Utils.shatteredTorn)
+local DeepCore = require(ReplicatedStorage.Shared.Core.DeepCore)
 local GiantCore = require(ReplicatedStorage.Shared.Core.GiantCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
@@ -44,6 +47,10 @@ local SIDES: { TSide } = table.freeze({ LEFT, RIGHT })
 local HUNT = GiantCore.Shattered.Hunt
 local LOCK = GiantCore.Shattered.Lock
 local PULL = GiantCore.Shattered.Pull
+-- Told to hang while he pulls everything in, up to here a hand is held out with the rest of him; later it is the blow already.
+local COLLAPSE_JOINS = 4
+-- What a hand is in while it is at nothing.
+local AT_HOME: { [string]: boolean } = table.freeze({ HandIdle = true, HandUp = true, HandHurt = true })
 local PRISM = GiantCore.Molten.Prism
 
 local Tune = table.freeze({
@@ -57,10 +64,20 @@ local Tune = table.freeze({
 	CHEST = 20,
 	-- A slab that stands lands within this of where it was aimed.
 	SLAB_NEAR = 6,
+	-- How hard one of his slabs broken in the air goes through him, studs a second.
+	SLAB_SHOCK = 80,
 	-- What is left of the prism as its body's state has it, for its cracks.
 	PRISM_CRACKED = 0.6,
 	PRISM_BREAKING = 0.3,
+	-- Two hands sent after somebody together go through the floor this many seconds apart.
+	APART = 0.32,
 })
+
+-- Seconds from his beginning to call the lava up till it takes the platforms, and for the last of the floor (shatteredGestures' Flood, FloodLast).
+local FLOOD_LANDS, FLOOD_LAST_LANDS = 1.6, 2.84
+-- He roars over it so long after the last one's blow (shatteredShow.Flood).
+local FLOOD_ROARS_AFTER = 0.76
+local SLAB_CLIPS: { [string]: boolean } = table.freeze({ Rip = true, RipHold = true, RipDrop = true })
 
 -- The holes in the maps' roofs, for the sky after The Core's end.
 local ROOFS: { [string]: GiantEnd.TRoof } = table.freeze({
@@ -74,11 +91,15 @@ local ground: () -> CFrame = function()
 	return CFrame.identity
 end
 local slabs = 3
+-- Which of them hang over him still, turning: they are heard till the last has gone.
+local hanging: { [number]: boolean } = {}
 local pull: { Till: number, Reach: number, Speed: number }? = nil
 -- The enemies' clock the Lock's warning lands at.
 local lockLandsAt = 0
 -- He is gone with no kill told of yet: nothing of his stays past this frame.
 local isGone = false
+-- The flood he has called up already.
+local flooded = 0
 -- The bodies that are his, by what they are: a hand's id by side, and the crack each shows; the prism; a standing slab's number.
 local handIds: { [string]: number } = {}
 local cracks: { [string]: number } = {}
@@ -98,16 +119,27 @@ local function sideOf(index: number): (TSide, number)
 	return if index > GiantCore.HAND_RIGHT_CLIP then RIGHT else LEFT, index % GiantCore.HAND_RIGHT_CLIP
 end
 
+-- What a hand sent after somebody right behind the other has still to be told: it goes under APART after it, and all it is told till its wake runs waits as
+-- long. (The fist, and any other word, comes when it is told: what strikes is the server's.)
+type TWaits = { Late: number, Tells: { { At: number, Run: () -> () } } }
+local waits: { [string]: TWaits } = {}
+-- The enemies' clock each hand was last sent after somebody at.
+local huntedAt: { [string]: number } = {}
+
 -- Both at once, from his Root's place, as his body begins a clip that has them in it.
 local function both(name: string)
+	table.clear(waits)
 	for _, side in SIDES do
 		GiantHands.Play(side, name)
 		shatteredShow.Play(side, name)
+		shatteredBody.Play(side, name)
 	end
 end
 
-local function onHandClip(index: number, to: Vector3, yaw: number, since: number)
-	local side, number = sideOf(index)
+-- When he began to pull everything in (EnemyClock); long ago while he does not.
+local collapseAt = -math.huge
+
+local function tellHand(side: TSide, number: number, to: Vector3, yaw: number, since: number)
 	local name = GiantCore.HandClips[number]
 	if not name then return end
 	local radius = HUNT.Radius
@@ -115,10 +147,78 @@ local function onHandClip(index: number, to: Vector3, yaw: number, since: number
 		name, radius = "HuntFist", HUNT.SmallRadius
 	end
 	local place = CFrame.new(to) * CFrame.Angles(0, yaw, 0)
+	-- Mended as he began to pull: it goes out to his side with him, not home first.
+	local pulling = TimeCore.EnemyClock - collapseAt
+	if name == "HandIdle" and pulling < COLLAPSE_JOINS then
+		GiantHands.Play(side, "CollapseHands", pulling)
+		return
+	end
 	GiantHands.Play(side, name, since, place)
 	shatteredShow.Play(side, name, { Mark = place, Radius = radius, Count = slabs }, 1, since)
+	shatteredBody.Play(side, name, since, place)
 	-- A clap is both hands' and one sound: the left one's.
 	giantSounds.Hand(side, if name == "Clap" and side == RIGHT then "" else name, since, to)
+end
+
+local function onHandClip(index: number, to: Vector3, yaw: number, since: number)
+	local side, number = sideOf(index)
+	local name = GiantCore.HandClips[number]
+	local now = TimeCore.EnemyClock
+	local waiting = waits[side]
+	if name == "HuntIn" and since <= 0 then
+		local late = Tune.APART - (now - (huntedAt[if side == LEFT then RIGHT else LEFT] or -math.huge))
+		waiting = if late > 0 and late <= Tune.APART then { Late = late, Tells = {} } else nil
+		waits[side] = waiting
+		huntedAt[side] = now + if waiting then late else 0
+	end
+	if waiting and since <= 0 and (name == "HuntIn" or name == "Wake") then
+		table.insert(waiting.Tells, {
+			At = now + waiting.Late,
+			Run = function()
+				tellHand(side, number, to, yaw, 0)
+			end,
+		})
+		return
+	end
+	waits[side] = nil
+	tellHand(side, number, to, yaw, since)
+end
+
+local function stepWaits()
+	for _, waiting in waits do
+		local tell = waiting.Tells[1]
+		if not tell or TimeCore.EnemyClock < tell.At then continue end
+		table.remove(waiting.Tells, 1)
+		tell.Run()
+	end
+end
+
+-- Where this client's own player stands: nil with no body, or down.
+local function playerAt(): Vector3?
+	local character = getCharacterEntityFromPlayer(Players.LocalPlayer)
+	if not character or (World:get(character, Components.CurrentHealth) or 0) <= 0 then return nil end
+	local body = World:get(character, Components.HumanoidRootPart)
+	return if body then body.Position else nil
+end
+
+-- Whoever stands nearest to `at`, followed from then on: nil where nobody does.
+local function preyNear(at: Vector3): (() -> Vector3?)?
+	local best: any, nearest = nil, math.huge
+	for _, player in Players:GetPlayers() do
+		local character = getCharacterEntityFromPlayer(player)
+		if not character or (World:get(character, Components.CurrentHealth) or 0) <= 0 then continue end
+		local body = World:get(character, Components.HumanoidRootPart)
+		local far = if body then ((body.Position - at) * FLAT).Magnitude else math.huge
+		if far < nearest then
+			best, nearest = character, far
+		end
+	end
+	if not best then return nil end
+	return function()
+		if not World:contains(best) or (World:get(best, Components.CurrentHealth) or 0) <= 0 then return nil end
+		local body = World:get(best, Components.HumanoidRootPart)
+		return if body then body.Position else nil
+	end
 end
 
 -- ============================== The pull ==============================
@@ -154,10 +254,13 @@ local function warnLock(at: Vector3, seconds: number)
 	local now = TimeCore.EnemyClock
 	if now < lockLandsAt or seconds <= 0 then return end
 	lockLandsAt = now + seconds
-	TelegraphController.Show(Tune.LOCK_WARNING, ETelegraphs.Circle, at, 0, LOCK.Reach, 0, seconds, 0, true, false)
+	TelegraphController.Show(Tune.LOCK_WARNING, ETelegraphs.Circle, at, 0, LOCK.Reach, 0, seconds, 0, true, false, true)
 end
 
 -- Its gaps are told, one along `yaw` and one opposite: what strikes is what lies between them.
+-- The second of the two gaps' warnings, shown by the next Step.
+local lockOther: (() -> ())? = nil
+
 local function warnGaps(at: Vector3, yaw: number, seconds: number)
 	if seconds <= 0 then return end
 	local landsAt = TimeCore.EnemyClock + seconds
@@ -165,11 +268,26 @@ local function warnGaps(at: Vector3, yaw: number, seconds: number)
 	local function show(id: number, middle: number)
 		local left = landsAt - TimeCore.EnemyClock
 		if lockLandsAt ~= landsAt or left <= 0 then return end
-		TelegraphController.Show(id, ETelegraphs.Cone, at, middle, LOCK.Reach, Tune.LOCK_CONE, left, 0, true, false)
+		TelegraphController.Show(
+			id,
+			ETelegraphs.Cone,
+			at,
+			middle,
+			LOCK.Reach,
+			Tune.LOCK_CONE,
+			left,
+			0,
+			true,
+			false,
+			true
+		)
 	end
 	show(Tune.LOCK_WARNING, yaw + math.pi * 0.5)
-	-- Each is hundreds of pieces over broken ground: never both in one frame. Broken off meanwhile, it does not come.
-	task.delay(0, show, Tune.LOCK_OTHER, yaw + math.pi * 1.5)
+	-- Each is hundreds of pieces over broken ground: never both in one frame (a task.delay of 0 runs in this same one).
+	-- Broken off meanwhile, it does not come.
+	lockOther = function()
+		show(Tune.LOCK_OTHER, yaw + math.pi * 1.5)
+	end
 end
 
 local function endLockWarning()
@@ -195,8 +313,12 @@ local function onHandState(side: TSide, state: number)
 	if crack <= was then return end
 	local palm = GiantHands.Bone(side, "Palm")
 	if palm then giantSounds.At(`HandCracks{crack}`, palm.Position, 0) end
-	if GiantHands.ClipOf(side) ~= "HandIdle" then return end
+	local clip = GiantHands.ClipOf(side)
+	-- (Held out for a Collapse it is heard, and goes on with it.)
+	if clip == "CollapseHands" then giantSounds.Hand(side, "HandHurt", 0) end
+	if clip ~= "HandIdle" then return end
 	GiantHands.Play(side, "HandHurt")
+	shatteredBody.Play(side, "HandHurt")
 	giantSounds.Hand(side, "HandHurt", 0)
 end
 
@@ -246,14 +368,28 @@ local function stepBodies()
 	end
 end
 
+-- Slab `number` hangs over him no more.
+local function letSlab(number: number)
+	if not hanging[number] then return end
+	hanging[number] = nil
+	if next(hanging) then return end
+	for _, side in SIDES do
+		if SLAB_CLIPS[GiantHands.ClipOf(side) or ""] then giantSounds.LetGo(side) end
+	end
+end
+
 -- Slab `number` is broken, wherever it is by now.
 local function breakSlab(number: number)
+	letSlab(number)
 	for _, call in landings[number] or {} do
 		giantSounds.Drop(call)
 	end
 	landings[number] = nil
 	local at = shatteredTorn.Place(number)
-	if at then giantSounds.At("SlabBreaks", at.Position, 0) end
+	if at then
+		giantSounds.At("SlabBreaks", at.Position, 0)
+		shatteredBody.Shock(at.Position, Tune.SLAB_SHOCK)
+	end
 	shatteredShow.SlabGone(number)
 end
 
@@ -266,9 +402,11 @@ end)
 EnemiesController.OnEnemyKilled:Connect(function(instanceId: number)
 	if instanceId == prismId then
 		prismId = 0
-		local palm = GiantHands.Bone(LEFT, "Palm")
+		-- (Either hand may hold it.)
+		local side = if GiantHands.ClipOf(RIGHT) == "RayHold" then RIGHT else LEFT
+		local palm = GiantHands.Bone(side, "Palm")
 		if palm then giantSounds.At("PrismBreaks", palm.Position, 0) end
-		giantSounds.LetGo(LEFT)
+		giantSounds.LetGo(side)
 		shatteredShow.PrismGone()
 		return
 	end
@@ -289,16 +427,39 @@ local function stepSlip(id: number, root: Vector3)
 	giantSounds.At("PieceSlips", root + UP * Tune.CHEST, shatteredBeats.CoreIdle.Yank - at)
 end
 
+-- The lava that takes the floor is his doing: he calls each level up himself, and it goes under on his blow. Lying bare he cannot.
+local function stepFlood(root: Vector3)
+	local level, seconds = coreLava.Flooding()
+	if not level or level == flooded then return end
+	local isLast = level > DeepCore.FLOODS
+	local lands = if isLast then FLOOD_LAST_LANDS else FLOOD_LANDS
+	if seconds > lands then return end
+	flooded = level
+	if shatteredCore.IsBare() then return end
+	shatteredBody.Flood(isLast, lands - seconds)
+	shatteredShow.Flood(isLast, lands, lands - seconds)
+	giantSounds.Call(if isLast then "LastPulls" else "FloodPulls", root, seconds)
+	-- (The last one's blow is the lava's own cue, LavaClimbs.)
+	if not isLast then
+		giantSounds.Call("FloodBlow", root, seconds)
+		return
+	end
+	giantSounds.Call("FloodRoar", root + UP * Tune.CHEST, seconds + FLOOD_ROARS_AFTER)
+end
+
 -- ============================== The two kinds ==============================
 
 local function reset()
+	table.clear(waits)
 	slabs, pull, isGone = 3, nil, false
+	flooded = 0
 	prismId, prismState = 0, 0
 	table.clear(handIds)
 	table.clear(cracks)
 	table.clear(slabIds)
 	table.clear(drops)
 	table.clear(landings)
+	table.clear(hanging)
 	busyTill, idledAt = 0, 0
 	endLockWarning()
 end
@@ -306,7 +467,7 @@ end
 local function takeHands()
 	GiantHands.Own(isCore, ground, function(side: TSide)
 		shatteredShow.Dive(side)
-	end)
+	end, shatteredBody.Pose)
 end
 
 local hasPrisms = false
@@ -315,23 +476,7 @@ local hasPrisms = false
 local function makePrisms()
 	if hasPrisms then return end
 	hasPrisms = true
-	local models = ReplicatedStorage.Models:FindFirstChild("CoreGiant")
-	local whole = if models then models:FindFirstChild("PrismWhole") else nil
-	if not models or not whole or not whole:IsA("BasePart") then return end
-	local pieces: { BasePart } = {}
-	for _, stone in models:GetChildren() do
-		local name = stone.Name
-		if not stone:IsA("BasePart") or string.sub(name, 1, 5) ~= "Prism" then continue end
-		if name ~= "PrismWhole" and name ~= "PrismCracked" and name ~= "PrismBlazing" then
-			table.insert(pieces, stone)
-		end
-	end
-	deepPrism.Make({
-		Whole = whole,
-		Cracked = models:FindFirstChild("PrismCracked") :: BasePart?,
-		Blazing = models:FindFirstChild("PrismBlazing") :: BasePart?,
-		Pieces = pieces,
-	})
+	deepPrism.Make(ReplicatedStorage.Models:FindFirstChild("CoreGiant"))
 end
 
 local function newKind(name: string, core: boolean): GiantTypes.TKind
@@ -351,11 +496,17 @@ local function newKind(name: string, core: boolean): GiantTypes.TKind
 		isCore, pool, ground = core, at, host.Ground
 		reset()
 		takeHands()
+		shatteredBody.SetHost({
+			Ground = host.Ground,
+			Hand = GiantHands.Bone,
+			Prey = preyNear,
+		}, core)
 		shatteredShow.SetHost({
 			Bone = host.Bone,
 			Hand = function(side: string, bone: string): CFrame?
 				return GiantHands.Bone(side :: TSide, bone)
 			end,
+			Player = playerAt,
 			Ground = host.Ground,
 			OnLook = function(part: string, isLit: boolean)
 				host.OnLook(part, isLit)
@@ -368,12 +519,15 @@ local function newKind(name: string, core: boolean): GiantTypes.TKind
 
 	function kind.Play(clip: string, pace: number?, order: any?)
 		if clip == "Rise" then
+			shatteredBody.Free(false)
 			both(if core then "CoreRiseHands" else "RiseHands")
 			shatteredShow.Play("Body", if core then "CoreRise" else "Rise")
 			return
 		elseif clip == "Death" then
 			isGone = false
 			pull = nil
+			-- (The Core's begins on a cut.)
+			shatteredBody.Free(false, core)
 			endLockWarning()
 			shatteredShow.BreakOff()
 			both(if core then "EndHands" else "DeathHands")
@@ -382,15 +536,27 @@ local function newKind(name: string, core: boolean): GiantTypes.TKind
 			return
 		end
 		shatteredShow.Play("Body", clip, order, pace)
+		shatteredBody.Whole(clip)
+		-- He holds his hands out himself for it: no word of theirs comes from the server.
+		local isPulling = clip == "Collapse" or clip == "CoreCollapse"
+		collapseAt = if isPulling then TimeCore.EnemyClock else -math.huge
+		if isPulling then
+			for _, side in SIDES do
+				if AT_HOME[GiantHands.ClipOf(side) or ""] then GiantHands.Play(side, "CollapseHands") end
+			end
+		end
 		local beats = (shatteredBeats :: { [string]: any })[clip]
 		busyTill = if beats then TimeCore.EnemyClock + beats.Length / (pace or 1) else 0
 	end
 
 	-- A hand's bone by its side ("PalmL"), and the strip it tears out: with a tide up nothing is torn, his claws come up on platforms.
-	function kind.Where(_: TGiant, where: string): (Vector3 | false)?
+	-- (Drag: where they go through a platform instead. Middle: all of him, for what a hand's clip says of his body.)
+	function kind.Where(giant: TGiant, where: string): (Vector3 | false)?
 		local what = string.sub(where, 1, 4)
+		if what == "Midd" then return giant.Root + UP * Tune.CHEST end
+		if what == "Drag" and not DeepController.Platforms() then return false end
 		if what == "Torn" and DeepController.Platforms() then return false end
-		if what ~= "Palm" and what ~= "Torn" then return nil end
+		if what ~= "Palm" and what ~= "Torn" and what ~= "Drag" then return nil end
 		local palm = GiantHands.Bone((if string.sub(where, 5) == "R" then RIGHT else LEFT) :: TSide, "Palm")
 		return if palm then palm.Position else false
 	end
@@ -402,17 +568,26 @@ local function newKind(name: string, core: boolean): GiantTypes.TKind
 	function kind.Stand()
 		shatteredShow.Stand()
 		both("HandIdle")
+		shatteredBody.Free(true)
 	end
 
 	function kind.Step(dt: number)
+		local other = lockOther
+		if other then
+			lockOther = nil
+			other()
+		end
 		if isGone then
 			-- Taken away and not killed: his hands go with him.
 			isGone = false
 			reset()
 			GiantHands.Clear()
+			shatteredBody.Clear()
 			shatteredShow.Clear()
 		end
+		stepWaits()
 		GiantHands.Step(dt)
+		shatteredBody.Step(dt)
 		local scale = TimeCore.TimeScale * TimeCore.EnemyTimeScale
 		-- An entrance runs while the match is held.
 		shatteredShow.Step(dt, if scale > 0 or dt <= 0 then scale else 1)
@@ -424,6 +599,7 @@ local function newKind(name: string, core: boolean): GiantTypes.TKind
 		reset()
 		if core then GiantEnd.Stop() end
 		GiantHands.Clear()
+		shatteredBody.Clear()
 		shatteredShow.Clear()
 		coreGiantShow.Clear()
 		local lying = pool
@@ -474,6 +650,7 @@ local function newKind(name: string, core: boolean): GiantTypes.TKind
 			local place = CFrame.new(to) * CFrame.Angles(0, value, 0)
 			GiantHands.Carry(side, place, tempo)
 			shatteredShow.HandCarry(side, place)
+			shatteredBody.Carry(place)
 		elseif move == EBossMoves.PullIn then
 			pull = { Till = TimeCore.EnemyClock + value, Reach = index, Speed = tempo }
 		elseif move == EBossMoves.GapRing then
@@ -481,12 +658,17 @@ local function newKind(name: string, core: boolean): GiantTypes.TKind
 			shatteredShow.GapRing(value, tempo)
 		elseif move == EBossMoves.SlabsOver then
 			slabs = index
+			for number = 1, index do
+				hanging[number] = true
+			end
 		elseif move == EBossMoves.SlabGone then
 			breakSlab(index)
 		elseif move == EBossMoves.GiantThrow then
 			local number = index % GiantCore.SLAB_STANDS
 			local stands = index > GiantCore.SLAB_STANDS
 			drops[number] = nil
+			letSlab(number)
+			shatteredBody.LookAt(to, value)
 			if stands then drops[number] = to end
 			shatteredShow.Slab(number, to, value, if stands then GiantCore.Core.Slab.Seconds else nil)
 			landings[number] = { giantSounds.At("SlabFalls", to, value), giantSounds.At("SlabLands", to, value) }
@@ -501,13 +683,23 @@ local function newKind(name: string, core: boolean): GiantTypes.TKind
 		elseif move == EBossMoves.BreakOff then
 			pull = nil
 			endLockWarning()
+			collapseAt = -math.huge
+			table.clear(waits)
 			shatteredShow.BreakOff()
+			shatteredBody.BreakOff()
+			for _, side in SIDES do
+				if GiantHands.ClipOf(side) == "CollapseHands" then GiantHands.Play(side, "HandIdle") end
+			end
 		end
 	end
 
 	function kind.StepBody(_: TApi, boss: TBoss, giant: TGiant, dt: number)
+		shatteredBody.SetModel(giant.Model)
 		stepBodies()
-		if core then stepSlip(boss.InstanceId, giant.Root) end
+		if core then
+			stepSlip(boss.InstanceId, giant.Root)
+			stepFlood(giant.Root)
+		end
 		stepPull(giant.Root, dt)
 	end
 

@@ -1,0 +1,38 @@
+import "../Types/CharacterInstanceId.blink"
+import "../Types/Vec.blink"
+
+-- A Dragon caster leaps, to everybody (they drew their own as they pressed). (caster, the flat way it leaps, seconds from
+-- now until the dragon goes)
+event Leapt {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (CharacterInstanceId.Type, Vec.Type, f32)
+}
+
+-- How a dragon stands and what it is asked, 10 times a second to everybody but its caster: whoever hears of one they are
+-- not drawing (they came in late) draws it from here on. (caster, the way it faces, the way its player looks, how far up
+-- they look, the way the stick points: DragonFormCore's Pack; its flags)
+event Moved {
+	from: Server,
+	type: Unreliable,
+	call: SingleAsync,
+	data: (CharacterInstanceId.Type, i16, i16, i8, u8, u8)
+}
+
+-- It came down on the crowd. (caster, where on the floor, the blow's reach)
+event Landed {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (CharacterInstanceId.Type, Vec.Type, f32)
+}
+
+-- The dragon goes and the player is back. (caster, whether at once: down, taken by a scene, a new run; else the way back
+-- is played)
+event Ended {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (CharacterInstanceId.Type, boolean)
+}

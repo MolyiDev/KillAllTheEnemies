@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Plays a real controller in a Studio's playtest, through Studio's own Controller Emulator: the game hears Gamepad input,
-A, B and the d-pad included (user_keyboard_input refuses those, and its other pad keys count as a keyboard's), and the
-Studio's window need not be in front, but it must not be minimised (`xprop -id <window> WM_STATE`: Iconic hears no key). From the repo root, with a playtest running:
+A, B and the d-pad included (user_keyboard_input refuses those, and its other pad keys count as a keyboard's). The
+Studio's window need not be in front; on a hidden desktop (`xprop -id <window> WM_STATE`: Iconic) it heard every key on
+2026-12-31 and none on 2026-12-27, so try one press first. From the repo root, with a playtest running:
 
     python3 tools/studio_pad.py lobby|game|afk R1 R1 A 2.5 B     (buttons in turn; a number waits that many seconds)
     python3 tools/studio_pad.py lobby LSup:600 X:1400 Select     (KEY:ms holds it; LS / RS up, down, left, right: the sticks)

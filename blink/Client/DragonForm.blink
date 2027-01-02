@@ -1,0 +1,26 @@
+import "../Types/Vec.blink"
+
+-- How the player's own dragon stands and what they ask of it, 10 times a second. (the way it faces, the way they look, how
+-- far up, the way the stick points: DragonFormCore's Pack; the flags)
+event Moved {
+	from: Client,
+	type: Unreliable,
+	call: SingleAsync,
+	data: (i16, i16, i8, u8, u8)
+}
+
+-- Its hands came down on the floor, out of the flight. (where)
+event Landed {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: Vec.Type
+}
+
+-- A scene took the player: the dragon goes at once. (always true)
+event Left {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: boolean
+}

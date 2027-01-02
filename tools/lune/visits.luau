@@ -69,6 +69,7 @@ for round = 1, 400 do
 		VisitsCore.Add(stay, line * 60, string.rep("W", 200))
 	end
 	stay.LoadSeconds = 99999
+	stay.VisitAt, stay.PlayedBefore = at, 9_999_999
 	for wave = 1, 300 do
 		stay.Fps = VisitsCore.AddFps(stay.Fps, wave, 999)
 	end

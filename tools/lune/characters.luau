@@ -11,7 +11,9 @@ if process.args[2] then H.Replace("ReplicatedStorage/GlobalShared/Modding/Charac
 
 local failed = 0
 local function check(isRight: any, what: string)
-	if not isRight then failed += 1 end
+	if not isRight then
+		failed += 1
+	end
 	print(`  {if isRight then "ok  " else "FAIL"} {what}`)
 end
 

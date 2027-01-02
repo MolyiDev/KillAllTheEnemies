@@ -19,6 +19,7 @@ local AchievementsCore = require(ReplicatedStorage.GlobalShared.Core.Achievement
 local TitlesCore = require(ReplicatedStorage.GlobalShared.Core.TitlesCore)
 local Card = require(script.Parent.Parent.OrdersController.Card)
 local OrderParts = require(script.Parent.Parent.OrdersController.Parts)
+local Finals = require(script.Parent.Finals)
 local Parts = require(script.Parent.Parts)
 local Types = require(script.Parent.Types)
 
@@ -142,6 +143,15 @@ local function motionOf(state: Types.TAchievementsState): Card.TCardMotion
 	return {
 		Order = derive(function(): Card.TWords?
 			local current = entry()
+			-- Its missions stand where the tip and the bar do.
+			if current.Name == TitlesCore.FINAL then
+				return {
+					Title = current.Title,
+					Description = current.Description,
+					Note = "",
+					Picture = current.Picture,
+				}
+			end
 			if not isSecret() then return current end
 			return {
 				Title = "???",
@@ -424,6 +434,9 @@ function Feature.Build(
 				Hand = hand,
 				Picture = medal,
 				IsStamped = false,
+				HasBar = function(): boolean
+					return entry().Name ~= TitlesCore.FINAL
+				end,
 				Mark = function(order: number, picture: GuiObject)
 					actions.MarkPrize("Card", order, picture)
 				end,
@@ -442,6 +455,11 @@ function Feature.Build(
 							return Components.TagPair(pair, tagPlace)
 						end,
 					}),
+					vide.show(function(): boolean
+						return entry().Name == TitlesCore.FINAL
+					end, function()
+						return Finals.Build(state)
+					end),
 					-- The title it gives, as the head tag draws it. It stands: nothing here keeps a clock running.
 					vide.switch(function(): string
 						return entry().GivesTitle or ""

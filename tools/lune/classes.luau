@@ -23,6 +23,7 @@
 -- (an ability's field at the level asked, the pod's limit and feeding prices, or a field of BogCore.LEVELS a level:
 -- `Pod.Damage=1/1.1/1.2/1.3`); `*=` scales the level's own value.
 --   local Classes = require("./classes")(H);  Classes.New("Gargoyle", level, "normal")
+-- The Slime and the Dragon are slimedragon.luau's.
 local process = require("@lune/process")
 
 local DT = 0.05
@@ -75,6 +76,7 @@ return function(H)
 	local DebuffsCore = H.require("ReplicatedStorage/GlobalShared/Core/DebuffsCore")
 	local RoundCore = H.require("ReplicatedStorage/Shared/Core/RoundCore")
 	local healthUpgrades = H.require("ReplicatedStorage/Shared/Utils/healthUpgrades")
+	local Kits = require("./slimedragon")(H, TUNES)
 
 	local WardTune = GargoyleCore.Ward
 	local Heart = GargoyleCore.Heart
@@ -198,6 +200,7 @@ return function(H)
 		function self.Begin(ctx)
 			local crowd, gun = ctx.Crowd, ctx.Gun
 			local baseShot = gun.Damage
+			local baseKnockback = gun.Knockback
 			local _, damageScale = RoundCore.GetScales(self.Round)
 			local health, lastHurtAt, lastNow = self.MaxHealth, -math.huge, 0
 			local maxHealth = self.MaxHealth
@@ -1478,10 +1481,46 @@ return function(H)
 				if ultOut and now >= guardUntil + 1 + 313 / 60 then ultOut = false end
 			end
 
+			------------------------------------------------------------------ Slime, Dragon
+			local kit = nil
+			if className == "Slime" or className == "Dragon" then
+				kit = Kits.New(className, {
+					Crowd = crowd,
+					Abilities = abilities,
+					Skill = skill,
+					Random = random,
+					Later = later,
+					Deal = deal,
+					CanCast = canCast,
+					Pay = pay,
+					AimSpot = aimSpot,
+					BestSpot = bestSpot,
+					PickBody = pickBody,
+					Count = count,
+					Near = bodiesNear,
+					NearestOf = nearestOf,
+					ShoveOff = ctx.ShoveOff,
+					Empower = function(untilAt, slot, cooldown)
+						empowerUntil, empowerSlot, empowerCooldown = untilAt, slot, cooldown
+					end,
+					-- `share` more health, kept until it is called again (0: their own).
+					AddHealth = function(share)
+						local more = math.floor(self.MaxHealth * share)
+						local before = maxHealth - self.MaxHealth
+						maxHealth = self.MaxHealth + more
+						health = math.max(health + more - before, 1)
+					end,
+					EndUltimate = function()
+						ultOut = false
+					end,
+				})
+			end
+
 			------------------------------------------------------------------ Ultimates
 			local function castUltimate(now)
 				local ult = abilities[3]
 				local kind = ult.Kind
+				if kit and not kit.Ultimate(now) then return false end
 				if kind == "OrbitalCannon" then
 					local x, z, n = aimSpot(ult.Range, ult.Radius)
 					if not x or n < LEAST * 2 then return false end
@@ -1603,6 +1642,7 @@ return function(H)
 			function wave.Hit(_body, _now) end
 
 			function wave.Kill(body, now)
+				if kit then kit.Kill(body, now) end
 				if not ultOut and class and charge < abilities[3].ChargeKills then
 					charging[if isAbilityBlow then "Ability" else "Gun"] += 1
 					local worth = RoundCore.GetUltimateCharge(self.Round, isAbilityBlow)
@@ -1618,6 +1658,10 @@ return function(H)
 			end
 
 			function wave.Hurt(landed, now)
+				if kit then
+					landed = kit.Blow(landed, now)
+					if landed <= 0 then return 0 end
+				end
 				if now < giantUntil then
 					landed *= abilities[3].BlowsTaken
 				end
@@ -1655,6 +1699,11 @@ return function(H)
 
 				-- Gun damage in a giant's hands.
 				gun.Damage = baseShot * (if now < giantUntil then multiplier(now) / (1 + self.DamageBonus) else 1)
+				-- A dragon holds no gun (never 0: a shot's share of it is divided by it).
+				if kit then
+					gun.Damage = if kit.IsArmed() then baseShot else 1e-9
+					gun.Knockback = if kit.IsArmed() then baseKnockback else nil
+				end
 
 				for index = #events, 1, -1 do
 					local event = events[index]
@@ -1741,6 +1790,8 @@ return function(H)
 					stepLich(now)
 				elseif className == "Mandrake" then
 					stepBog(now)
+				elseif kit then
+					kit.Step(now)
 				end
 
 				if not ultOut and charge >= abilities[3].ChargeKills then

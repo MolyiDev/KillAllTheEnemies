@@ -13,6 +13,7 @@ local Theme = require(script.Parent.Theme)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
+local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
 local ShardsCore = require(ReplicatedStorage.GlobalShared.Core.ShardsCore)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
@@ -149,13 +150,22 @@ function PrizeParts.TitleOf(prize: TPrize, isShort: boolean?): string
 	return PrizeParts.WordsOf(prize)
 end
 
--- The picture a prize is drawn with: its kind's, but an aura's own (it has no model to know it by), an emote's and a
--- type of shards'.
+-- The picture a prize is drawn with: its kind's, but an aura's own (it has no model to know it by), a weapon's, an
+-- emote's, a class's and a type of shards'.
 function PrizeParts.PictureOf(prize: TPrize): string
 	if prize.Kind == "Emote" then
 		for _, emote in DataCore.Emotes.Every do
 			if emote.Name == prize.Name then return emote.Icon end
 		end
+	end
+	if prize.Kind == "Class" then
+		local class = DataCore.Classes.ById[prize.ClassId or 0]
+		if class then return class.Icon end
+	end
+	if prize.Kind == "Gun" then
+		local gun = LoadoutCore.ByName[prize.Name or ""]
+		-- Taken to fill its box (rendered/guns/even.py): its own render is mostly margin at a row's size.
+		if gun then return (EIcons :: { [string]: string })[`{gun.Icon}Even`] or gun.Icon end
 	end
 	if prize.Kind == "Shards" then return ShardsCore.ByName[prize.Name :: string].Icon end
 	local look = if prize.Kind == "Cosmetic" then EquipmentCore.LookByName[prize.Name or ""] else nil

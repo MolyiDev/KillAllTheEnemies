@@ -195,6 +195,7 @@ H.Stub("ReplicatedStorage/Shared/Core/EnemiesCore", {
 
 local MapsCore = H.require("ReplicatedStorage/GlobalShared/Core/MapsCore")
 local RoundCore = H.require("ReplicatedStorage/Shared/Core/RoundCore")
+local WayCore = H.require("ReplicatedStorage/Shared/Core/WayCore")
 local RoundService = H.require(SERVER .. "Services/RoundService")
 local MAP = MapsCore.LIST[1].Name
 
@@ -229,7 +230,7 @@ local function remove(body: any, isKilled: boolean)
 	EnemiesService.OnEnemyRemoving:Fire(body, isKilled)
 end
 
--- A run on `difficulty` brought to boss wave `round`, its bodies killed and its boss up.
+-- A run on `difficulty` brought to boss wave `round`, its bodies out and its boss up.
 local function bossUp(difficulty: string, round: number)
 	arrived = nil
 	table.clear(bodies)
@@ -238,11 +239,8 @@ local function bossUp(difficulty: string, round: number)
 	RoundService.RecordKey = MapsCore.RecordKey(MAP, #players)
 	RoundService.JumpTo(round)
 	run(RoundCore.PREPARE_SECONDS + 15)
-	check(#bodies == RoundCore.GetCount(round, #players), `{difficulty} {round}: {#bodies} bodies came`)
-	for _, body in bodies do
-		remove(body, true)
-	end
-	run(RoundCore.BOSS_ARRIVE_SECONDS + 1)
+	local due = RoundCore.GetCount(round, #players) * WayCore.BOSS_WAVE_SHARE
+	check(math.abs(#bodies - due) <= 1, `{difficulty} {round}: {#bodies} bodies came`)
 	check(arrived ~= nil, `{difficulty} {round}: no boss came`)
 end
 
@@ -252,8 +250,7 @@ check(opens(ace) == "Normal", `a new player opens {opens(ace)}`)
 
 bossUp("Normal", every)
 check(opens(ace) == "Normal", "reaching the first boss opened Hard")
--- What a mission's goal asks before it brings the pods (MissionsService): they wait for a first boss still to fall.
-check(not RoundService.IsPastBoss(), "the first boss, up, counts as gone")
+check(RoundService.BossesBeaten() == 0, "the first boss, up, counts as gone")
 -- The run is lost: its bodies are taken out, then it stops (MatchService).
 remove(arrived, false)
 check(opens(ace) == "Normal", "a lost run opened Hard")
@@ -264,7 +261,7 @@ local friend = newPlayer()
 RoundService.OnPlayerConnected(friend)
 remove(arrived, true)
 check(opens(ace) == "Normal Hard", `the first boss on Normal opens {opens(ace)}`)
-check(RoundService.IsPastBoss(), "the first boss, killed, is not gone")
+check(RoundService.BossesBeaten() > 0, "the first boss, killed, is not gone")
 check(opens(friend) == "Normal Hard", `and for who came in late, {opens(friend)}`)
 run(1)
 local first = news()

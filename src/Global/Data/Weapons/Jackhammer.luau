@@ -12,6 +12,7 @@ local data: TData.TGun = {
 	Rarity = "Epic",
 	Tier = 4,
 	Price = 17500,
+	Achievement = "DemolitionCrew",
 	IsBlackMarket = true,
 	Kinds = { "Melee" },
 	-- One pound, on everything on the broken patch (MeleeRules/Jackhammer); every 8th breaks through for twice that.

@@ -55,6 +55,16 @@ local BURSTS = table.freeze({
 	Cheer = { Ring = 1, Motes = 10 },
 })
 
+-- How the room looks at what stands on the disc: `Far` times as far off as at an avatar on foot, its feet at the same
+-- height of the page; the body and the disc turned `Turn` degrees round from facing the lens (its head to the
+-- page's right, below 0 to its left); the camera `Aside` studs to the page's right, to stand in the middle something
+-- longer than it is wide; its feet `Up` px of the page higher, for paws that stand nearer the lens than the feet; and
+-- what takes the hand over it at the least (`Grab`, px of the page, up from the feet).
+export type TView = { Far: number, Turn: number, Aside: number, Up: number, Grab: Vector2 }
+
+-- An avatar on foot's: facing the lens, as far off as frames it.
+local PLAIN_VIEW: TView = table.freeze({ Far = 1, Turn = 0, Aside = 0, Up = 0, Grab = Vector2.zero })
+
 -- A copy on the disc (Stand): its idle, and what it is drawn as (another key steps on in a puff).
 type TStanding = { Copy: Model, Idle: AnimationTrack?, Key: string }
 type TFall = { At: number, Height: number, Seconds: number, IsBig: boolean, HasLanded: boolean }
@@ -81,6 +91,9 @@ end
 local feetY, bodyPx = 830, 380
 -- Where across the page the avatar stands (px of the 1920 page): eased from one place to the next.
 local centerFrom, centerTo, centerAt = Tune.CENTER_X, Tune.CENTER_X, -math.huge
+
+-- The view of what stands on the disc (SetView), eased as the centre is.
+local viewFrom, viewTo, viewAt = PLAIN_VIEW, PLAIN_VIEW, -math.huge
 
 local yawDeg = 0
 local fall: TFall = { At = math.huge, Height = 0, Seconds = 1, IsBig = true, HasLanded = true }
@@ -119,6 +132,10 @@ function dressingRoom.Turn(degrees: number)
 	disc.CFrame = CFrame.new(discRest.Position) * CFrame.Angles(0, math.rad(degrees), 0) * discRest.Rotation
 end
 
+local function isTaken(): boolean
+	return room ~= nil and showRoom.IsTaken(room)
+end
+
 local function centerNow(): number
 	local into = Motion.Out(Motion.Progress(UiClock.Now(), centerAt, Tune.CENTER_EASE))
 	return centerFrom + (centerTo - centerFrom) * into
@@ -139,13 +156,35 @@ function dressingRoom.Center(): number
 	return centerNow()
 end
 
--- How far the body turns to face the lens (degrees about up, added to the turntable's) while it stands off the page's
--- middle: the camera slid aside sees it from its side, so it turns toward the camera as it slides over, as far as the
--- camera is off it.
+local function viewNow(): TView
+	local into = Motion.Out(Motion.Progress(UiClock.Now(), viewAt, Tune.CENTER_EASE))
+	if into >= 1 then return viewTo end
+	return {
+		Far = viewFrom.Far + (viewTo.Far - viewFrom.Far) * into,
+		Turn = viewFrom.Turn + (viewTo.Turn - viewFrom.Turn) * into,
+		Aside = viewFrom.Aside + (viewTo.Aside - viewFrom.Aside) * into,
+		Up = viewFrom.Up + (viewTo.Up - viewFrom.Up) * into,
+		Grab = viewTo.Grab,
+	}
+end
+
+-- What stands on the disc is looked at in `view` (nil: an avatar on foot's), the camera and the body easing over to it.
+-- The first of a visit is there from the start: nobody sees the room yet.
+function dressingRoom.SetView(view: TView?)
+	local wanted = view or PLAIN_VIEW
+	if wanted == viewTo then return end
+	viewFrom = viewNow()
+	viewTo = wanted
+	viewAt = if isTaken() then UiClock.Now() else -math.huge
+end
+
+-- How far the body at rest is turned from the spot (degrees about up, added to the turntable's): to face the lens while
+-- it stands off the page's middle (the camera slid aside sees it from its side, so it turns toward the camera as it
+-- slides over, as far as the camera is off it), and on from there to its view's diagonal.
 function dressingRoom.FaceYaw(): number
 	local camera = Workspace.CurrentCamera
 	local focal = camera.ViewportSize.Y / 2 / math.tan(math.rad(Tune.FOV / 2))
-	return math.deg(math.atan((centerNow() - Tune.CENTER_X) * pageScale() / focal)) * Tune.FACE_SIGN
+	return math.deg(math.atan((centerNow() - Tune.CENTER_X) * pageScale() / focal)) * Tune.FACE_SIGN + viewNow().Turn
 end
 
 -- The accent the room is lit in: the shown thing's rarity. A change eases in with a flash.
@@ -156,10 +195,6 @@ end
 
 local function burst(name: string)
 	if room then showRoom.Burst(room, name, BURSTS[name]) end
-end
-
-local function isTaken(): boolean
-	return room ~= nil and showRoom.IsTaken(room)
 end
 
 -- Another class or look stepped onto the disc: it hops on in a puff. Nothing while the avatar is still dropping in.
@@ -262,7 +297,8 @@ local function build(): showRoom.TRoom?
 end
 
 -- Where the camera rests: the body framed as the page's stage stands it (`feetY` and `bodyPx` px of the 1080 page,
--- fitted to the window by `pageScale`, its middle at the center across it), looking down on it by PITCH.
+-- fitted to the window by `pageScale`, its middle at the center across it), looking down on it by PITCH, and as much
+-- further off and higher up the page as its view says.
 local function rest(): CFrame
 	local camera = Workspace.CurrentCamera
 	local origin = if room then room.Origin else CFrame.identity
@@ -271,10 +307,11 @@ local function rest(): CFrame
 	local pitch = math.rad(Tune.PITCH)
 	local below = math.atan((feetY - 540) * scale / focal) + pitch
 	local above = math.atan((feetY - bodyPx - 540) * scale / focal) + pitch
-	local distance = Tune.BODY_STUDS / (math.tan(below) - math.tan(above))
-	local height = distance * math.tan(below)
+	local view = viewNow()
+	local distance = Tune.BODY_STUDS / (math.tan(below) - math.tan(above)) * view.Far
+	local height = distance * math.tan(math.atan((feetY - view.Up - 540) * scale / focal) + pitch)
 	-- Across: the camera slides the other way, so the body sits that many px off the middle at its distance.
-	local across = -(centerNow() - Tune.CENTER_X) * scale / focal * distance
+	local across = -(centerNow() - Tune.CENTER_X) * scale / focal * distance + view.Aside
 	local eye =
 		origin:PointToWorldSpace(origin:PointToObjectSpace(spot.Position) + Vector3.new(across, height, distance))
 

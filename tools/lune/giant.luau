@@ -167,11 +167,11 @@ H.Stub("ServerScriptService/GlobalServer/Network", {
 		end,
 	}),
 })
-H.Stub("ReplicatedStorage/GlobalShared/Utils/sightCast", function(from: any, way: any): (any, number)
+H.Stub("ReplicatedStorage/GlobalShared/Utils/sightCast", function(_: any, way: any): (any, number)
 	local far = vector.magnitude(way)
 	if told.IsBlind then return nil, 0 end
-	local seen = if told.CastPosts then told.CastPosts(from, way, far) else nil
-	return if seen then {} else nil, seen or far
+	-- (It goes through what is unseen, and the server's boxes for the islands' posts are.)
+	return nil, far
 end)
 H.Os = setmetatable({
 	clock = function(): number
@@ -381,6 +381,28 @@ function EnemiesService.CountOf(): number
 end
 function EnemiesService.AmbushDamage() end
 -- What a blow takes, as EnemiesService.Damage has it: never past a phase still to come, twice as much on a bare Heart.
+-- Whether whoever stands at `feet` can hit the hand of his at `hand` past what a gun hits of the rest of him: a ray at five places of
+-- it at three heights, as WeaponService casts one, from their eyes on a platform 2 over his floor.
+local GunsCore = H.require("ReplicatedStorage/GlobalShared/Core/GunsCore")
+local bodies = GunsCore.NewBodies()
+local function hasHandInSight(boss: any, feet: vector, hand: vector, piece: any): boolean
+	local yaw = math.rad(told.Giant.Facing)
+	table.clear(bodies.X)
+	bodies.Count = 0
+	GunsCore.AddPieces(bodies, Vector3.new(hand.x, 0, hand.z), Vector3.zAxis, { piece })
+	local pieces = EnemyWorld:get(boss, Components.AimPieces) or EnemyWorld:get(boss, Components.Data).AimPieces
+	GunsCore.AddPieces(bodies, Vector3.zero, Vector3.new(math.sin(yaw), 0, math.cos(yaw)), pieces)
+	local eyes = Vector3.new(feet.x, if platforms then 6 else 4, feet.z)
+	local off = Vector3.new(hand.x - feet.x, 0, hand.z - feet.z).Unit
+	for _, aside in { 0, -3, 3, -5, 5 } do
+		for _, height in { 4.5, 7.5, 2 } do
+			local at = Vector3.new(hand.x + off.Z * aside, height, hand.z - off.X * aside)
+			if GunsCore.CastBodies(bodies, eyes, (at - eyes).Unit, 200, 0, -1) == 1 then return true end
+		end
+	end
+	return false
+end
+
 local function hurt(by: any, body: any, amount: number, isRaw: boolean?)
 	if not EnemyWorld:contains(body) then return end
 	if not isRaw and (EnemyWorld:has(body, Components.Immunity) or EnemyWorld:has(body, Tags.Submerged)) then return end
@@ -418,6 +440,12 @@ H.Stub(services .. "DefenseService", {
 	GetPosition = function() end,
 })
 H.Stub(services .. "TimeService", { SlowMotion = function() end })
+-- Nobody in their first runs: no free revive, and it would bring the saves in with it.
+H.Stub("ServerScriptService/Server/Utils/newcomers", {
+	HasChance = function(): boolean
+		return false
+	end,
+})
 local runs, turns = {}, {}
 local runAhead = H.require("ServerScriptService/Server/Utils/runAhead")
 H.Stub(services .. "EnemyMovementService", {
@@ -481,7 +509,20 @@ assert(data and data.Boss and (data.Boss.Giant or IS_COST), "no giant named " ..
 -- FIELD's: by a cell of a stud round him, the level that takes it (0 lava from the start, 9 never), and the posts of level 4.
 -- What no level takes is no floor: the map's walls, and what is past its edge.
 local WALL = 9
-local real: { From: { number }, Posts: { any }, Map: string }? = nil
+local real: { From: { number }, Map: string }? = nil
+local posts: { any } = {}
+local function readPosts(raw: any, pool: any)
+	for _, row in raw.Shade or {} do
+		local yaw = math.rad(row.yaw or 0)
+		table.insert(posts, {
+			At = vector.create(row.x - pool.x, 0, row.z - pool.z),
+			Way = vector.create(math.sin(yaw), 0, math.cos(yaw)),
+			Side = vector.create(math.cos(yaw), 0, -math.sin(yaw)),
+			Deep = row.thick / 2,
+			Wide = row.wide / 2,
+		})
+	end
+end
 local HALF = 170
 local function cellOf(x: number, z: number): number?
 	local cx, cz = math.floor(x + 0.5) + HALF, math.floor(z + 0.5) + HALF
@@ -515,19 +556,8 @@ if FIELD then
 	for _, row in raw.Flood or {} do
 		take(row, row.level)
 	end
-	local posts = {}
-	for _, row in raw.Shade or {} do
-		local yaw = math.rad(row.yaw or 0)
-		table.insert(posts, {
-			At = vector.create(row.x - pool.x, 0, row.z - pool.z),
-			Way = vector.create(math.sin(yaw), 0, math.cos(yaw)),
-			Side = vector.create(math.cos(yaw), 0, -math.sin(yaw)),
-			Deep = row.thick / 2,
-			Wide = row.wide / 2,
-			Tall = row.tall,
-		})
-	end
-	real = { From = from, Posts = posts, Map = raw.Map }
+	readPosts(raw, pool)
+	real = { From = from, Map = raw.Map }
 	-- The seconds its levels are told ahead are the field's own.
 	function DeepCore.Raw()
 		return raw, 4
@@ -558,8 +588,9 @@ local function levelNow(): number
 	return math.max(if TimeCore.EnemyClock >= flood.At then flood.Level else flood.Level - 1, 0)
 end
 local function isPost(at: vector, more: number): boolean
-	if not real or levelNow() < 4 then return false end
-	for _, post in real.Posts do
+	-- (They come up as level 4 is told.)
+	if #posts == 0 or flood.Level < 4 then return false end
+	for _, post in posts do
 		local off = at - post.At
 		if
 			math.abs(vector.dot(off, post.Way)) < post.Deep + more
@@ -570,15 +601,22 @@ local function isPost(at: vector, more: number): boolean
 	end
 	return false
 end
-told.CastPosts = function(from: any, way: any, far: number): number?
-	if not real or levelNow() < 4 or far < 0.01 then return nil end
-	local steps = math.ceil(far / 0.25)
+-- Whether a post hides `to` from `from`.
+local function isHidden(from: vector, to: vector): boolean
+	if #posts == 0 or flood.Level < 4 then return false end
+	local steps = math.ceil(vector.magnitude(to - from) / 0.25)
 	for step = 1, steps do
-		local at = vector.create(from.X, from.Y, from.Z) + vector.create(way.X, way.Y, way.Z) * (step / steps)
-		if at.y > 9 or not isPost(at, 0) then continue end
-		return far * step / steps
+		if isPost(from + (to - from) * (step / steps), 0) then return true end
 	end
-	return nil
+	return false
+end
+if platforms and data.Boss.Giant == "Core" then
+	local raw = DeepCore.Raw(platforms.Map, math.huge)
+	readPosts(raw, raw.Pools[1])
+	-- No floor of anybody's.
+	platforms.IsShut = function(at: vector): boolean
+		return isPost(at, 0.8)
+	end
 end
 local function isWet(at: vector): boolean
 	local now = TimeCore.EnemyClock
@@ -613,6 +651,7 @@ local ground = {
 			platforms.Level, platforms.LevelAt = level, TimeCore.EnemyClock + seconds
 		end
 		flood.Level, flood.At = level, TimeCore.EnemyClock + seconds
+		if told.PutOut then told.PutOut() end
 	end,
 	EndFlood = function()
 		flood.Level, flood.At = 0, math.huge
@@ -801,6 +840,11 @@ function told.Move(_, move: number, index: number, from: vector, to: vector, val
 	if move == EBossMoves.Attack then
 		clip = data.Attacks[index].AnimationName
 		tally.Used[clip] = (tally.Used[clip] or 0) + 1
+		if clip == "DrinkIn" then
+			told.DrinksAt = now
+		elseif clip == "Stagger" and told.DrinksAt then
+			told.DrankFor = (told.DrankFor or 0) + now - told.DrinksAt
+		end
 		if not QUIET[clip] then table.insert(moves, FAMILY[clip] or clip) end
 		local count = #moves
 		if not QUIET[clip] and count > 2 then
@@ -976,6 +1020,8 @@ function told.Move(_, move: number, index: number, from: vector, to: vector, val
 		told.HandWas = told.HandWas or {}
 		if name == "HuntIn" or name == "Wake" and told.HandWas[isRight] ~= "HuntIn" then table.insert(moves, "Hunt") end
 		told.HandWas[isRight] = name
+		-- A Hunt shot away under the floor is seen by nobody: the hand that broke is what came between.
+		if name == "HandBreak" then table.insert(moves, name) end
 		if name == "HuntFist" or name == "Clap" or name == "Cage" or name == "Rip" or name == "RipDrop" then
 			clip = name
 			if index < GiantCore.HAND_RIGHT_CLIP or name ~= "Clap" then
@@ -1060,6 +1106,7 @@ function told.Move(_, move: number, index: number, from: vector, to: vector, val
 					if out > core.Outer or GiantCore.IsBehind(from, vector.zero, GiantCore.BODY_RADIUS, at) then
 						return nil
 					end
+					if isHidden(from, at) then return nil end
 					local sweep = if index > 2 then core.Half else core.Sweep
 					local half = math.deg(math.asin(math.min(3 / math.max(out, 3), 1)))
 					local ahead = sense * math.deg(math.atan2(at.x - from.x, at.z - from.z) - value) % 360
@@ -1070,9 +1117,9 @@ function told.Move(_, move: number, index: number, from: vector, to: vector, val
 				-- Into the quarter it leaves, near the hand.
 				Goal = function(at: vector): vector?
 					local best, far = nil, math.huge
-					if real and flood.Level >= 4 then
+					if #posts > 0 and flood.Level >= 4 then
 						-- Behind the nearest post, off the prism.
-						for _, post in real.Posts do
+						for _, post in posts do
 							local away = vector.magnitude(post.At - at)
 							if away < far then
 								local off = post.At - from
@@ -1285,11 +1332,11 @@ local function measureOn(mark: TMark, feet: vector, now: number, pull: any?)
 				return if comes then math.max(comes - now - starts - left, 0) else nil
 			end,
 			function(at)
-				return told.IsLava(at, 0, true) or isSolidAt(at)
+				return told.IsLava(at, 0, true, STARTS) or isSolidAt(at)
 			end,
 			pull,
 			function(at)
-				return not told.IsLava(at, 0)
+				return not told.IsLava(at, 0, false, STARTS)
 			end
 		)
 		if way then
@@ -1427,7 +1474,29 @@ local function wrongWay(player: any): { number }
 	) or {}
 end
 
+-- A post that comes up where somebody stands puts them out by its nearest side.
+local function putOut(player: any)
+	if not isPost(player.Feet, 0) then return end
+	for _, post in posts do
+		local off = (player.Feet - post.At) * vector.create(1, 0, 1)
+		local along, aside = vector.dot(off, post.Way), vector.dot(off, post.Side)
+		local deep, wide = post.Deep - math.abs(along), post.Wide - math.abs(aside)
+		if deep <= 0 or wide <= 0 then continue end
+		local way = if deep < wide then post.Way * math.sign(along + 1e-6) else post.Side * math.sign(aside + 1e-6)
+		player.Feet += way * (math.min(deep, wide) + 0.9)
+		player.Path = nil
+		return
+	end
+end
+
+told.PutOut = function()
+	for _, player in players do
+		putOut(player)
+	end
+end
+
 local function stepOnPlatforms(player: any, now: number)
+	putOut(player)
 	local pace = PACES[HOW]
 	local skill = SKILLS[HOW]
 	local out = math.max(vector.magnitude(player.Feet), 0.1)
@@ -1812,13 +1881,15 @@ end
 
 told.Parts = parts
 -- `isDeep`: only what is too wide to jump over, no strip.
-told.IsLava = function(at: vector, past: number?, isDeep: boolean?): boolean
+-- `out`: what goes dark within so many seconds is none.
+told.IsLava = function(at: vector, past: number?, isDeep: boolean?, out: number?): boolean
 	local more = past or 0.5
 	local giant = told.Giant
 	if not giant then return false end
 	local ring = giant.Lava.Ring
 	if ring and vector.magnitude(at) < ring.Reach + 2 * more then return true end
 	for _, patch in giant.Lava.Patches do
+		if out and patch.Until - TimeCore.EnemyClock <= out then continue end
 		local offset = at - patch.At
 		if patch.To then
 			if isDeep then continue end
@@ -1893,6 +1964,7 @@ local function step(boss: any, dps: number)
 	for _, player in players do
 		-- What of his is hit apart from him first: it is what the fight asks for.
 		local target, nearest = boss, math.huge
+		local isBlind = false
 		for body, position, enemy in parts do
 			if not enemy.IsProp then continue end
 			if enemy.Name == "Slab" then continue end
@@ -1910,6 +1982,11 @@ local function step(boss: any, dps: number)
 				end
 				if TimeCore.EnemyClock < player.Lit[body] then continue end
 			end
+			-- A hand on the edge is shot by who can see it past him.
+			if enemy.Name == "Giant's Grip" and not hasHandInSight(boss, player.Feet, position, enemy.AimPieces[1]) then
+				isBlind = true
+				continue
+			end
 			local far = vector.magnitude(position - player.Feet)
 			-- His hands, the weaker first: both are to be down at once.
 			if enemy.Name == "Giant's Hand" then far = 200 + EnemyWorld:get(body, Components.CurrentHealth) / 1e6 end
@@ -1917,11 +1994,21 @@ local function step(boss: any, dps: number)
 				target, nearest = body, far
 			end
 		end
+		if isBlind and target == boss then told.Blocked = (told.Blocked or 0) + DT end
 		local fire = if TimeCore.EnemyClock < player.OutUntil then skill.Running else skill.Fire
 		if player.IsCrowded then fire = 0 end
 		hurt(player.Entity, target, dps * fire * DT)
 		if not EnemyWorld:contains(boss) then return end
 	end
+end
+
+local quiet = { Now = 0, Sum = 0, Longest = 0, In = "" }
+local function isQuiet(now: number): boolean
+	if told.Pull and told.Pull.Till > now then return false end
+	for _, mark in marks do
+		if mark.EndsAt > now then return false end
+	end
+	return true
 end
 
 local function fight(
@@ -1951,6 +2038,7 @@ local function fight(
 	end
 	local _, boss = EnemiesService.Spawn(data.Id, vector.zero, RoundCore.GetBossHealthScale(WAVE, count), damageScale)
 	local from = TimeCore.EnemyClock
+	quiet.Now = 0
 	told.From = from
 	told.Did = {}
 	local last: { [any]: { Landed: number, Laid: number } } = {}
@@ -1958,6 +2046,19 @@ local function fight(
 		if onStep and onStep(TimeCore.EnemyClock - from, boss) then break end
 		step(boss, dps)
 		local giant = told.Giant
+		-- With nothing of his on the floor there is nothing to dodge: how long in all, and at a stretch.
+		if isQuiet(TimeCore.EnemyClock) then
+			quiet.Now += DT
+			quiet.Sum += DT
+			if quiet.Now > quiet.Longest then
+				quiet.Longest, quiet.In = quiet.Now, clip
+			end
+		else
+			if WAITS and quiet.Now > WAITS then
+				print(string.format("  nothing to dodge for %.1f s until %.1f", quiet.Now, TimeCore.EnemyClock - from))
+			end
+			quiet.Now = 0
+		end
 		for _, watched in if giant then giant.Watch.List else {} do
 			local was = last[watched.Entity]
 			if was and watched.LandedAt > was.Landed then table.insert(tally.Landed, watched.LandedAt - was.Landed) end
@@ -2085,7 +2186,67 @@ if IS_COURSE then
 		local share = 100 * failed / tried
 		print(string.format("  %-16s %3.0f%%  %s", name, share, table.concat(line, "  ")))
 	end
-	process.exit(0)
+	-- The Core's light from each place his hand may stand at, each way round, whole and half, at every level of the flood: from every place
+	-- of every platform.
+	if data.Boss.Giant == "Core" then
+		local RaySpots = H.require("ServerScriptService/Server/Utils/coreGiant/RaySpots")
+		local Escape = H.require("ServerScriptService/Server/Utils/coreGiant/Escape")
+		local Posts = H.require("ServerScriptService/Server/Utils/coreGiant/Posts")
+		local ray = GiantCore.Core.Ray
+		print(
+			"his light, by the flood's level: places for his hand (each four ways: whole and half, left and right), how many of the ways he takes,"
+		)
+		print("and from how many places to stand one he takes, and one he does not, leaves under 0.45 s")
+		local here = { Root = vector.zero, Lava = { Patches = {} } }
+		for level = 0, DeepCore.FLOODS do
+			platforms.Level, platforms.LevelAt = level, -1
+			flood.Level, flood.At = level, -1
+			Posts.Stand(platforms.Map, vector.zero, level)
+			local spots = RaySpots.Of(platforms.Platforms(0), vector.zero)
+			local taken, badTaken, badLeft = 0, 0, 0
+			for _, spot in spots do
+				for way = 1, 4 do
+					local degrees = math.atan2(spot.x, spot.z)
+					told.Move(nil, EBossMoves.LightRound, way, spot, vector.zero, degrees, ray.Fire - ray.Shown)
+					local mark = marks[ownId]
+					marks[ownId] = nil
+					local isTaken = Escape.IsOutrunByAll(here, 0, function(at)
+						local comes = mark.Comes(at)
+						return if comes then comes - mark.ShownAt + ray.Shown else nil
+					end, ray.Shown)
+					if isTaken then
+						taken += 1
+					end
+					for _, cell in platforms.Cells do
+						if cell.At.x % 2 ~= 0 or cell.At.z % 2 ~= 0 then continue end
+						if
+							platforms.DryFor(cell.At.x, cell.At.z, 0) == 0
+							or isPost(cell.At, 0.8)
+							or not mark.Comes(cell.At)
+						then
+							continue
+						end
+						local found = platforms.Way(cell.At, 0, function(at)
+							local comes = mark.Comes(at)
+							return if comes then math.max(comes - mark.ShownAt - STARTS - SPARE, 0) else nil
+						end)
+						if found then continue end
+						if isTaken then
+							badTaken += 1
+						else
+							badLeft += 1
+						end
+					end
+				end
+			end
+			print(
+				`  level {level}: {#Escape.Cells(here, 0)} cells, {#spots} places, {taken} ways of {#spots * 4}; {badTaken} and {badLeft}`
+			)
+			check(taken > 0, `no way for his light at level {level}`)
+			check(badTaken == 0, `his light at level {level} leaves {badTaken} places to stand no way out`)
+		end
+	end
+	process.exit(if failures == 0 then 0 else 1)
 end
 
 if IS_CHECK then
@@ -2119,6 +2280,9 @@ if IS_CHECK then
 			return tally
 		end,
 		IsOnPlatforms = platforms ~= nil,
+		-- (Kinds/Shattered's CAGELESS.)
+		IsCageless = platforms ~= nil and platforms.Map == "SpiderCave" and data.Boss.Giant == "Core",
+		Dps = DPS,
 		Walls = function(): number
 			return wallsUp
 		end,
@@ -2217,6 +2381,17 @@ print(`{NAME}, wave {WAVE}, {PLAYERS} {HOW}, {DPS} a second each, {FIGHTS} fight
 print(`  beaten with somebody standing all the way: {all.Beaten}`)
 print(string.format("  lasts %d:%02d on average", all.Seconds / FIGHTS // 60, all.Seconds / FIGHTS % 60))
 print("  did: " .. listed(all.Used))
+if data.Boss.Giant == "Crystal" then
+	print(
+		string.format(
+			"  Drinks broken off: %d of %d, after %.1f s; fire no hand was in sight of: %.1f s a player a Drink",
+			all.Used.Stagger or 0,
+			all.Used.DrinkIn or 0,
+			(told.DrankFor or 0) / math.max(all.Used.Stagger or 0, 1),
+			(told.Blocked or 0) / PLAYERS / math.max(all.Used.DrinkIn or 0, 1)
+		)
+	)
+end
 print("  hit by: " .. listed(all.Hits))
 if FIELD then
 	print("  lava's by the flood's level, 0 up: " .. table.concat(told.BurntOn, ", "))
@@ -2249,6 +2424,14 @@ if platforms then
 		)
 	)
 end
+print(
+	string.format(
+		"  nothing to dodge: %.0f%% of the fight, longest %.1f s (%s)",
+		100 * quiet.Sum / all.Seconds,
+		quiet.Longest,
+		quiet.In
+	)
+)
 print("  a blow where they stand: " .. stats(all.Landed))
 print("  one laid at them:        " .. stats(all.Laid))
 printSpare()

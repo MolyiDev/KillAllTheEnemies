@@ -75,6 +75,8 @@ export type TStep = {
 -- The ? itself: a tab's own plate. `at` is its middle, `grown` 0 to 1; `name`, its own on a screen with another ? ("Help").
 function HowTo.Button(onPress: () -> (), grown: () -> number, at: () -> Vector2, name: string?): TextButton
 	local hand = Hand.React("Operate")
+	-- Once a tick for both that read it, and only as it changes.
+	local size = derive(grown)
 	return Components.Button({
 		Name = name or "Help",
 		AnchorPoint = CENTRE,
@@ -85,7 +87,7 @@ function HowTo.Button(onPress: () -> (), grown: () -> number, at: () -> Vector2,
 		Size = UDim2.fromOffset(Layout.BUTTON.X, Layout.BUTTON.Y),
 		BackgroundTransparency = 1,
 		Visible = derive(function(): boolean
-			return grown() > 0
+			return size() > 0
 		end),
 		ZIndex = 5,
 		Activated = function()
@@ -95,7 +97,7 @@ function HowTo.Button(onPress: () -> (), grown: () -> number, at: () -> Vector2,
 		hand.Events,
 		create("UIScale")({
 			Scale = function()
-				return grown() * hand.Scale()
+				return size() * hand.Scale()
 			end,
 		}),
 		Components.DarkPlate({ Brackets = hand.Rise }, {

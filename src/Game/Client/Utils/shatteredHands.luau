@@ -2,6 +2,7 @@
 -- once and they drop, dead stone, and lie. Now and then a thread of it tries to take one up and fails; then it can, and pulls them together.
 local coreGiantFx = require(script.Parent.coreGiantFx)
 local coreGiantGround = require(script.Parent.coreGiantGround)
+local coreLava = require(script.Parent.coreLava)
 local creatureFx = require(script.Parent.creatureFx)
 local shatteredBinds = require(script.Parent.shatteredBinds)
 local shatteredBurst = require(script.Parent.shatteredBurst)
@@ -196,6 +197,10 @@ local function stepFalling(hand: THand, falling: { [string]: boolean })
 		if not bone then continue end
 		local spot = floor or bone.Position
 		local size = if name == "Palm" then 1 elseif name == "Cuff" then 0.7 else 0.35
+		creatureFx.Shake(spot, 0.6 + 1.6 * size, 80)
+		-- Into the lava: lavaTouch's to answer.
+		local _, isLava = coreLava.Under(spot.X, spot.Z)
+		if isLava then break end
 		shatteredBurst.Throw(spot + UP * 0.5, UP, {
 			{ "Grit", math.round(12 * size) },
 			{ "Dust", math.round(8 * size) },
@@ -203,7 +208,6 @@ local function stepFalling(hand: THand, falling: { [string]: boolean })
 			{ "Press", math.round(5 * size) },
 		})
 		shatteredFloor.Ripple(spot, 1.6 + 1.6 * size, 3 + 5 * size, 34, 0.8 + 1.4 * size)
-		creatureFx.Shake(spot, 0.6 + 1.6 * size, 80)
 		-- Two a frame at most: a layer's copies are taken in turn.
 		break
 	end

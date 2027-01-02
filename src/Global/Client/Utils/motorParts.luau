@@ -134,10 +134,10 @@ local function build(template: BasePart, holder: Model): TMover
 	}
 end
 
--- A part parked for another template than `kept` and `spared`, destroyed to make room. True when there was one.
-local function reclaim(pool: TPool, kept: BasePart?, spared: BasePart?): boolean
+-- A part parked for another template than `kept` and those `spared`, destroyed to make room. True when there was one.
+local function reclaim(pool: TPool, kept: BasePart?, spared: { BasePart }?): boolean
 	for template, free in pool.Free do
-		if template == kept or template == spared then continue end
+		if template == kept or (spared and table.find(spared, template)) then continue end
 		local mover = table.remove(free)
 		if not mover then continue end
 		(mover.Joint.Parent :: Instance):Destroy()
@@ -201,18 +201,19 @@ function motorParts.Warm(pool: TPool, template: BasePart, target: number, most: 
 end
 
 -- As Warm, until `count` copies of `template` itself are parked (or the pool is full, unless `isRebuilding`: then what is
--- parked for others is rebuilt as this): for one of several looks.
+-- parked for others is rebuilt as this, but for those `spared`): for one of several looks.
 function motorParts.WarmFree(
 	pool: TPool,
 	template: BasePart,
 	count: number,
 	most: number,
-	isRebuilding: boolean?
+	isRebuilding: boolean?,
+	spared: { BasePart }?
 ): boolean
 	for _ = 1, most do
 		local free = pool.Free[template]
 		local isFull = pool.Count >= pool.Limit
-		if (free and #free >= count) or (isFull and not (isRebuilding and reclaim(pool, template))) then
+		if (free and #free >= count) or (isFull and not (isRebuilding and reclaim(pool, template, spared))) then
 			enter(pool)
 			return true
 		end
@@ -255,8 +256,8 @@ end
 -- The whole of the pool made ready for `template`, `most` pieces a call: what it lacks is built, then what is parked for
 -- others is rebuilt as this. For a pool whose one user changes template (the Spider Queen's white thread after the red
 -- Queen's): Warm took its 900 red threads as built, and each sac rebuilt a hundred in its own frame, 38 ms for three.
--- True once all of it is. `spared`: a second template its user draws with too, whose copies (WarmFree) are left.
-function motorParts.WarmWhole(pool: TPool, template: BasePart, most: number, spared: BasePart?): boolean
+-- True once all of it is. `spared`: other templates its user draws with too, whose copies (WarmFree) are left.
+function motorParts.WarmWhole(pool: TPool, template: BasePart, most: number, spared: { BasePart }?): boolean
 	for _ = 1, most do
 		if pool.Count >= pool.Limit and not reclaim(pool, template, spared) then
 			enter(pool)

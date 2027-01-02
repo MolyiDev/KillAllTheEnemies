@@ -50,7 +50,7 @@ local Tune = table.freeze({
 	-- The first wave it can come on.
 	FIRST_ROUND = 5,
 	-- How many mounds: BASE and PER_PLAYER more for each player, at most MOST; a chest under one a player.
-	MOUNDS_BASE = 3,
+	MOUNDS_BASE = 2,
 	MOUNDS_PER_PLAYER = 3,
 	MOUNDS_MOST = 21,
 	-- Where they rise: spread over the map, each the farthest from those already picked of up to CANDIDATES floors a
@@ -69,7 +69,7 @@ local Tune = table.freeze({
 	-- One rises every RISE_EVERY game seconds, so a hunt builds up instead of landing all at once.
 	RISE_EVERY = 0.4,
 	-- Game seconds from the first mound to the end of the hunt (the user, 2026-12-11: 90 was too long).
-	LIFE_SECONDS = 60,
+	LIFE_SECONDS = 45,
 	-- A mound is dug in this many steps of its health, the last one its kill.
 	STEPS = 4,
 	-- Its chest is told to clients from this step on (shown, its light on): half dug, never at the first blow-off (the

@@ -22,6 +22,7 @@ local jecs = require(ReplicatedStorage.Packages.jecs)
 local Network = require(ServerScriptService.GlobalServer.Network)
 local AOIService = require(script.Parent.AOIService)
 local CharacterService = require(script.Parent.CharacterService)
+local Form = require(ServerScriptService.GlobalServer.Services.AbilityService.Form)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
 local EconomyService = require(script.Parent.EconomyService)
 local EnemiesService = require(script.Parent.EnemiesService)
@@ -33,6 +34,7 @@ local passives = require(script.Parent.Parent.Utils.passives)
 local BoulderCore = require(ReplicatedStorage.GlobalShared.Core.BoulderCore)
 local CrossbowCore = require(ReplicatedStorage.GlobalShared.Core.CrossbowCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local DrumCore = require(ReplicatedStorage.GlobalShared.Core.DrumCore)
 local FlaskCore = require(ReplicatedStorage.GlobalShared.Core.FlaskCore)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
@@ -55,14 +57,17 @@ local TData = require(ReplicatedStorage.Types.TData)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 local Beat = require(script.Spells.Beat)
+local Blob = require(script.Spells.Blob)
 local Boulder = require(script.Spells.Boulder)
 local Chop = require(script.Spells.Chop)
 local Crack = require(script.Spells.Crack)
 local Dice = require(script.Spells.Dice)
+local Drum = require(script.Spells.Drum)
 local Eye = require(script.Spells.Eye)
 local Fireball = require(script.Spells.Fireball)
 local Flask = require(script.Spells.Flask)
 local Frog = require(script.Spells.Frog)
+local Hands = require(script.Spells.Hands)
 local Harpoon = require(script.Spells.Harpoon)
 local Shark = require(script.Spells.Shark)
 local Skulls = require(script.Spells.Skulls)
@@ -81,14 +86,17 @@ local GunsTune = GunsCore.Tune
 -- The code behind each TGunSpell: a new spell is a module in Spells/ and its line here.
 local SPELLS: { [TData.TGunSpell]: Types.TSpell } = table.freeze({
 	Beat = Beat,
+	Blob = Blob,
 	Boulder = Boulder,
 	Chop = Chop,
 	Crack = Crack,
 	Dice = Dice,
+	Drum = Drum,
 	Eye = Eye,
 	Fireball = Fireball,
 	Flask = Flask,
 	Frog = Frog,
+	Hands = Hands,
 	Harpoon = Harpoon,
 	Shark = Shark,
 	Skulls = Skulls,
@@ -198,6 +206,8 @@ type TArmed = {
 	ShotAt: number,
 	Interval: number,
 	IsPressSpent: boolean,
+	-- When the Drum Sticks' next skull may be dealt at the soonest (DrumCore.Settle).
+	SkullDueAt: number,
 	-- A loan run dry: still in the hands, firing nothing (Empty).
 	IsEmpty: boolean?,
 }
@@ -306,6 +316,7 @@ local function equip(player: Player, characterEntity: jecs.Entity<any>, gun: TDa
 		ShotAt = 0,
 		Interval = 0,
 		IsPressSpent = false,
+		SkullDueAt = 0,
 	}
 	ServerNetworkWeapons.Equipped.Fire(player, gun.Id, steps[player] or 1)
 	return true
@@ -1250,6 +1261,8 @@ ClientNetworkWeapons.Fire.On(function(player: Player, aimPoint: Vector3, isFocus
 	local entry = armed[player]
 	if not entry or entry.IsEmpty or TimeCore.IsPaused then return end
 	if not isRealPoint(aimPoint) then return end
+	-- A dragon holds no gun.
+	if Form.Is(player) then return end
 	local characterEntity = entry.CharacterEntity
 	if not World:contains(characterEntity) or not World:has(characterEntity, Tags.Alive) then return end
 	if (World:get(characterEntity, Components.CurrentHealth) or 0) <= 0 then return end
@@ -1266,7 +1279,7 @@ ClientNetworkWeapons.Fire.On(function(player: Player, aimPoint: Vector3, isFocus
 		and entry.ShotCount > 0
 		and not entry.IsPressSpent
 		and BoulderCore.Judge(now - entry.ShotAt, entry.Interval, tune.SNAP_SECONDS, tune.JUDGE_PAD) == "Timed"
-	if not isTimed and now < entry.NextShotAt then
+	if not isTimed and now < entry.NextShotAt and not DrumCore.IsSkullDue(entry, entry.Gun, isFocused, now) then
 		if isBoulder then entry.IsPressSpent = true end
 		return
 	end
@@ -1299,6 +1312,11 @@ ClientNetworkWeapons.Fire.On(function(player: Player, aimPoint: Vector3, isFocus
 	local record = FlaskCore.ShotRecord(entry.Gun, entry.ShotCount, instanceId or 0)
 	local gun = passives.Shape(player, record, levelScaleOf(player, entry.Gun))
 	local spell = gun.Spell
+	-- The Drum Sticks rest a beat after the skull.
+	if spell == "Drum" then
+		entry.Interval = DrumCore.Take(entry, gun, isFocused, now, entry.Interval, Tune.RATE_TOLERANCE)
+		entry.NextShotAt = now + entry.Interval * Tune.RATE_TOLERANCE
+	end
 	local magnet, magnetPoint = nil, nil
 	if not spell then
 		magnet, magnetPoint = magnetAt(origin, aimPoint, gun.Range)

@@ -10,6 +10,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local Curve = require(script.Parent.Curve)
+local EyeLine = require(script.Parent.Parent.Parent.Utils.storyScene.EyeLine)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local fxBudget = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fxBudget)
 local trexFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.trexFx)
@@ -92,11 +93,7 @@ local Tune = table.freeze({
 	GLINT_HEART = 0.55,
 	GLINT_PIXELS = 0.34,
 	GLINT_COUNT = 9,
-	-- The line of light, laid level across the picture this far before the lens (nothing of him stands before it): over
-	-- so long, stepped thinner this often (a second); with the heave again, this much of it.
-	LINE_NEAR = 2.5,
-	LINE_SECONDS = 0.3,
-	LINE_STEPS = 24,
+	-- With the heave again, this much of the line of light.
 	LINE_SURGE = 0.6,
 	-- The last heave: how much bigger the ember burns.
 	SURGE = 0.3,
@@ -125,16 +122,6 @@ local PANES: { TPane } = table.freeze({
 	},
 })
 
--- The line's steps, each a flat piece over the last: how long and how thick (studs, as at the ember), and its tone.
-local LINE = table.freeze({
-	{ Long = 60, Thick = 0.1, Color = GREEN },
-	{ Long = 15, Thick = 0.24, Color = GREEN },
-	{ Long = 9, Thick = 0.24, Color = HOT },
-	{ Long = 4, Thick = 0.48, Color = HOT },
-	-- Across it, the glint's own upright.
-	{ Long = 0.5, Thick = 2.6, Color = HOT },
-})
-
 type TPixel = { Part: Part, Offset: CFrame, Size: Vector3, IsHeart: boolean, Share: number }
 type TEye = {
 	-- Its side of the skull: 1 its +X, -1 the other.
@@ -149,7 +136,7 @@ type TEye = {
 	Corner: Part,
 	Shed: ParticleEmitter?,
 	Glints: { ParticleEmitter },
-	Line: { Part },
+	Line: EyeLine.TLine,
 	Owed: number,
 	BurntAt: number,
 	IsLit: boolean,
@@ -289,12 +276,6 @@ function EyeFire.New(skull: CFrame, lens: Vector3, isSilent: boolean?): TEyeFire
 			table.insert(glints, heart)
 			table.insert(glints, pixels)
 		end
-		local line = {}
-		for k, step in LINE do
-			local piece = newPart("Line", folder)
-			piece.Material, piece.Color = Enum.Material.Neon, step.Color
-			line[k] = piece
-		end
 		local light = Instance.new("PointLight")
 		light.Color = LIGHT
 		light.Range = Tune.RANGE
@@ -312,7 +293,7 @@ function EyeFire.New(skull: CFrame, lens: Vector3, isSilent: boolean?): TEyeFire
 			Corner = corner,
 			Shed = newShed(corner),
 			Glints = glints,
-			Line = line,
+			Line = EyeLine.New(folder, GREEN, HOT),
 			Owed = 0,
 			BurntAt = -math.huge,
 			IsLit = false,
@@ -413,23 +394,6 @@ local function burn(eye: TEye, skull: CFrame, clock: number, age: number, surge:
 	end
 end
 
--- The line of light through the heart at `heart`, `left` of it (1 whole, 0 gone), level with the picture `lens` takes.
-local function draw(eye: TEye, heart: Vector3, lens: CFrame, left: number)
-	left = math.ceil(left * Tune.LINE_SECONDS * Tune.LINE_STEPS) / (Tune.LINE_SECONDS * Tune.LINE_STEPS)
-	local to = heart - lens.Position
-	local near = math.min(Tune.LINE_NEAR / to.Magnitude, 1)
-	local at = CFrame.fromMatrix(lens.Position + to * near, lens.RightVector, lens.UpVector)
-	for k, piece in eye.Line do
-		local step = LINE[k]
-		-- The short thick steps go first, the long thin one last.
-		local size = math.clamp(left * #LINE - (k - 1) * 0.8, 0, 1)
-		piece.Transparency = if size > 0 then 0 else 1
-		if size <= 0 then continue end
-		piece.Size = Vector3.new(step.Long * near * (0.5 + 0.5 * size), step.Thick * near * size, 0.01)
-		piece.CFrame = at * CFrame.new(0, 0, 0.012 * k)
-	end
-end
-
 -- A frame of it on the skull at `skull`, seen by `lens`; `surge` (0 to 1) how far into its last heave it is.
 function EyeFire.Step(fire: TEyeFire, dt: number, skull: CFrame, lens: CFrame, surge: number)
 	fire.Clock += dt
@@ -453,7 +417,7 @@ function EyeFire.Step(fire: TEyeFire, dt: number, skull: CFrame, lens: CFrame, s
 			end
 			if i == 1 and not fire.IsSilent then SoundsCore.PlayFlatNamed("Station.Photo", "EyeCatches") end
 		end
-		draw(eye, heart, lens, math.max(1 - age / Tune.LINE_SECONDS, Tune.LINE_SURGE * surge * surge))
+		EyeLine.Draw(eye.Line, heart, lens, math.max(1 - age / EyeLine.SECONDS, Tune.LINE_SURGE * surge * surge), 1, 0)
 		local flicker = math.sin(t * 9.3 + i * 2) * 0.6 + math.sin(t * 15.1 + i) * 0.4
 		eye.Light.Brightness = Tune.LIGHT
 			+ Tune.FLICKER_LIGHT * flicker

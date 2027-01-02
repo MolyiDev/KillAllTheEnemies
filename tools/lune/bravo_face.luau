@@ -5,7 +5,7 @@ local process = require("@lune/process")
 local serde = require("@lune/serde")
 local H = require("./harness")(process.args[1])
 
-local Draw = H.require("StarterPlayer/StarterPlayerScripts/Client/Utils/bravoFace/Draw")
+local Draw = H.require("StarterPlayer/StarterPlayerScripts/GlobalClient/Utils/bravoFace/Draw")
 local cases = serde.decode("json", fs.readFile(process.args[1] .. "/Assets/models/Bravo/faces/work/parity.json"))
 
 local grid = table.create(Draw.N * Draw.N, 0)

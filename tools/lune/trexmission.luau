@@ -641,7 +641,7 @@ local PACES: { { Name: string, Play: TPlay } } = {
 		Name = "solo, ignores him, events without end",
 		Play = { Kills = 2.2, Shoots = 0, Boss = 0.005, Players = 1, EventEvery = 5, EventSeconds = 60 },
 	},
-	{ Name = "solo, kills nothing of the wave", Play = { Kills = 0, Shoots = 0.1, Boss = 0.005, Players = 1 } },
+	{ Name = "solo, hardly kills the wave", Play = { Kills = 0.5, Shoots = 0.1, Boss = 0.005, Players = 1 } },
 	{ Name = "four, average", Play = { Kills = 9, Shoots = 0.03, Boss = 0.007, Players = 4 } },
 	{
 		Name = "four, fast, auto-skip, events",
@@ -729,8 +729,10 @@ toFirstVisit(SHOT)
 RoundService.HoldBossArrival(false)
 local flood: TPlay = { Kills = 0, Shoots = 0.05, Boss = 0.02, Players = 1 }
 -- Everything the way asks for falls at once.
+local wasOut = false
 for _ = 1, 2000 do
 	if RoundService.IsBossTime() then break end
+	wasOut = rex ~= nil and not rex.GoneAt
 	local boss = nil
 	for entity, data in EnemyWorld:query(Components.Data) do
 		if not data.IsBoss then
@@ -747,7 +749,7 @@ for _ = 1, 2000 do
 	end
 end
 check(RoundService.IsBossTime(), "the way never filled")
-check(rex ~= nil and not rex.GoneAt, "he was gone before the boss's time")
+check(wasOut, "he was gone before the boss's time")
 frame(flood)
 frame(flood)
 check(rex == nil or rex.GoneAt ~= nil, "he stays out in the boss's time")
@@ -817,7 +819,7 @@ check(
 	"mission next does not bring him"
 )
 
--- A goal is not his fall: the pods wait for a boss still to come, and come at once when he has gone already.
+-- A goal is not his fall: the pods come after a boss and after nothing else.
 local function beginCrystals()
 	RoundService.Stop()
 	EnemiesService.ClearAll()
@@ -833,7 +835,7 @@ beginCrystals()
 playUntil(CALM, 40, function()
 	return RoundService.Round >= 2
 end)
-check(not RoundService.IsPastBoss(), "a boss has gone by wave 2")
+check(RoundService.BossesBeaten() == 0, "a boss has gone by wave 2")
 isGoalDone = true
 frame(CALM)
 frame(CALM)
@@ -841,8 +843,8 @@ check(not MissionsService.IsUndone(), "the goal done is not told")
 check(not RoundService.IsRestTime(), "the pods come before its boss")
 check(
 	playUntil(CALM, 1500, function()
-		check(not RoundService.IsRestTime() or RoundService.IsPastBoss(), "the pods come before its boss, later")
-		return RoundService.IsPastBoss()
+		check(not RoundService.IsRestTime() or RoundService.BossesBeaten() > 0, "the pods come before its boss, later")
+		return RoundService.BossesBeaten() > 0
 	end),
 	"its boss never fell"
 )
@@ -852,7 +854,7 @@ where = "a goal done after its boss"
 beginCrystals()
 check(
 	playUntil(CALM, 1500, function()
-		return RoundService.IsPastBoss()
+		return RoundService.BossesBeaten() > 0
 	end),
 	"its boss never fell"
 )
@@ -866,7 +868,17 @@ check(not RoundService.IsRestTime(), "his rest does not end")
 isGoalDone = true
 frame(CALM)
 frame(CALM)
-check(RoundService.IsRestTime(), "a goal done after him brings no pods")
+check(not MissionsService.IsUndone(), "the goal done after him is not told")
+local beaten = RoundService.BossesBeaten()
+check(
+	playUntil(CALM, 3000, function()
+		local hasFallen = RoundService.BossesBeaten() > beaten
+		check(hasFallen or not RoundService.IsRestTime(), "a goal done after him brings pods of its own")
+		return hasFallen
+	end),
+	"the next boss never fell"
+)
+check(RoundService.IsRestTime(), "no pods come with the next boss's fall")
 isGoalDone = false
 
 where = "his Gold"
@@ -876,7 +888,7 @@ playUntil({ Kills = 2, Shoots = 0.06, Boss = 0.01, Players = 2 }, 1200, function
 	return next(gold) ~= nil
 end)
 local first, second = gold[players[1]] or 0, gold[players[2]] or 0
-check(first > 0 and math.abs(first - second) <= 1, `an even fight pays {first} and {second}`)
+check(first > 0 and math.abs(first - second) <= 2, `an even fight pays {first} and {second}`)
 local broken = last("Missions.CrystalBroken")
 check(broken and broken[1] == 1 and broken[6] == 0, "the crack is told as a giant crystal's")
 

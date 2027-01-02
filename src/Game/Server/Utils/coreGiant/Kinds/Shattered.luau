@@ -28,8 +28,11 @@ local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local Blows = require(script.Parent.Parent.Blows)
 local Escape = require(script.Parent.Parent.Escape)
 local Lava = require(script.Parent.Parent.Lava)
+local Geysers = require(script.Parent.Parent.Geysers)
 local LightPlaces = require(script.Parent.Parent.LightPlaces)
 local Pick = require(script.Parent.Parent.Pick)
+local Posts = require(script.Parent.Parent.Posts)
+local RaySpots = require(script.Parent.Parent.RaySpots)
 local Types = require(script.Parent.Parent.Types)
 local Wall = require(script.Parent.Parent.Wall)
 local Watch = require(script.Parent.Parent.Watch)
@@ -123,12 +126,23 @@ local Tune = table.freeze({
 	ISLANDS_FROM = 180,
 	-- On an island a fist comes up with this much clear floor each way: no nearer to its post than whoever is at it can get off.
 	POST = 4.5,
-	POST_HIGH = 12,
 	-- Shares of his health: a hand (14 s of the median player's fire alone), one in a Lock, a finger, a slab, a prism.
 	HAND_HEALTH = 0.066,
 	-- On platforms a hand holds against a squad's fire so many times that long: his hands are what he strikes with.
 	HAND_HEADS = table.freeze({ 1, 1.4, 1.7, 2 }),
 	LOCK_HEALTH = 0.0142,
+	-- A hand is broken only once it has struck so many times since it came up, the second of them only once he has made so many moves
+	-- since both were last down, and one in a Lock only so far into it, its ring told. Until then what hits it counts on him and it
+	-- holds at this share of its health, about to go.
+	HAND_STRIKES = 1,
+	MOVES = 5,
+	LOCK_HOLDS = 5.6,
+	HELD_SHARE = 0.3,
+	-- His core bare, the hand that went first is mended so far in, and strikes while it is.
+	MENDS_FIRST = 1.35,
+	-- With nothing of his on the floor for so long, whatever his hands or his body are at, his lava comes up under so many of them.
+	BOILS_AFTER = 1,
+	BOILS = table.freeze({ 1, 2, 3, 3 }),
 	FINGER_HEALTH = 0.0072,
 	SLAB_HEALTH = 0.012,
 	PRISM_HEALTH = 0.0235,
@@ -159,12 +173,8 @@ local Tune = table.freeze({
 	CAGE_PAST = table.freeze({ 2, 5 }),
 	-- A strip that lies under platforms is left where it is: none may be nearer to it.
 	STRIP_CLEAR = 12,
-	-- The Core's hand stands in the lava there, this clear of every platform; places looked at this many degrees apart, and so many
-	-- of them gone into. What of the map stands is asked for (a ray each) once this little floor is left.
-	RAY_CLEAR = 5,
-	RAY_STEP = 15,
-	RAY_TRIES = 5,
-	RAY_POSTS = 220,
+	-- From so long into the fight on, one place a step.
+	RAY_ASKS = 40,
 	RAY_AGAIN = 1.5,
 })
 
@@ -206,6 +216,8 @@ type THand = {
 	-- What it has still to do is only done while this is as it was.
 	Turn: number,
 	BrokenAt: number?,
+	-- Blows it has landed since it came up.
+	Strikes: number,
 	-- What stands of its Cage.
 	Fingers: { [any]: Wall.TWall },
 	CageMark: TMark?,
@@ -216,7 +228,7 @@ type TSlab = { Health: number, IsUp: boolean }
 type TStanding = { Entity: any, At: vector, Wall: Wall.TWall, Until: number }
 type TPull = { From: number, Till: number, Speed: number, Reach: number }
 -- Stuck: who had no way to a gap as they were told (Escape); the ring leaves them alone.
-type TLock = { Slams: number, Gap: number?, Kept: { [number]: number }, Stuck: { [any]: boolean } }
+type TLock = { StartedAt: number, Slams: number, Gap: number?, Kept: { [number]: number }, Stuck: { [any]: boolean } }
 type TLight = {
 	Hand: THand,
 	At: vector,
@@ -257,6 +269,8 @@ type TState = {
 	-- Drops still to come of a strip's slabs, so nothing else is begun over them.
 	DropsUntil: number,
 	Level: number,
+	-- When something of his was last on the floor.
+	MarkedAt: number,
 	Forced: string?,
 }
 
@@ -280,6 +294,7 @@ end
 
 -- Each of his lines is answered by a Lock.
 Shattered.Lines = table.freeze({ 0.75, 0.5, 0.25 })
+Shattered.Between = 4
 Shattered.Heads = table.freeze({ 0.94, 1.35, 1.6, 2.35 })
 -- What a fist leaves on platforms. (The strips are the field's.)
 Shattered.Patches = 12
@@ -345,6 +360,9 @@ end
 
 -- ============================== His hands ==============================
 
+-- Seconds from a clip's order until the hand it takes down through the floor is drawn under it (GiantHands' dives, measured off their films).
+local GOES_UNDER = table.freeze({ Clap = 0.48, Cage = 0.35, RayHold = 0.5 })
+
 -- `hand` begins `clip` round `root` facing `degrees`, `into` seconds into it.
 local function clip(body: Types.TBody, hand: THand, name: string, root: vector, degrees: number, into: number?)
 	local number = table.find(GiantCore.HandClips, name) or 1
@@ -379,12 +397,34 @@ end
 local function standHand(body: Types.TBody, giant: Types.TGiant, hand: THand, share: number)
 	hand.Health = shareOf(body, Tune.HAND_HEALTH) * if Escape.IsOn() then Tune.HAND_HEADS[giant.Party] else 1
 	hand.BrokenAt = nil
+	hand.Strikes = 0
 	local entity = core.StandPart(body, EEnemiesIds.GiantHand, hand.At, hand.Health)
 	hand.Entity = entity
 	if not entity then return end
 	EnemyWorld:set(entity, Components.CurrentHealth, hand.Health * share)
 	standAt(hand, hand.At, hand.Yaw)
 	setHandState(hand)
+end
+
+-- Whether it can be broken yet.
+local function isHeld(giant: Types.TGiant, hand: THand, now: number): boolean
+	local state: TState = giant.State
+	local lock = state.Lock
+	if lock then return now < lock.StartedAt + Tune.LOCK_HOLDS end
+	if state.Hands[3 - hand.Side].BrokenAt and giant.Moves < Tune.MOVES then return true end
+	return hand.Strikes < Tune.HAND_STRIKES
+end
+
+local function holdHand(giant: Types.TGiant, hand: THand, now: number)
+	local entity = hand.Entity
+	if not entity or not EnemyWorld:contains(entity) then return end
+	local held = isHeld(giant, hand, now)
+	if held == EnemyWorld:has(entity, Components.HealthStop) then return end
+	if held then
+		EnemyWorld:set(entity, Components.HealthStop, 1)
+	else
+		EnemyWorld:remove(entity, Components.HealthStop)
+	end
 end
 
 -- `run` at `time`, unless the hand has been broken off what it was doing by then.
@@ -395,8 +435,24 @@ local function later(body: Types.TBody, hand: THand, time: number, run: () -> ()
 	end)
 end
 
+-- Sent down through the floor to come up at `at`: until it is drawn under (`goes` seconds, none where it is under already) it is shot where it hangs.
+local function standUnder(body: Types.TBody, hand: THand, now: number, goes: number, at: vector, degrees: number)
+	if goes <= 0 then
+		standAt(hand, at, degrees)
+		return
+	end
+	later(body, hand, now + goes, function()
+		standAt(hand, at, degrees)
+	end)
+end
+
 local function homeOf(giant: Types.TGiant, hand: THand): vector
 	return GiantCore.HandHome(giant.Root, math.rad(giant.Facing), hand.Side)
+end
+
+-- Out at his side while the slabs turn or he opens, or flung with one: shots are tested where it is drawn.
+local function standOut(giant: Types.TGiant, hand: THand, spot: Vector3)
+	standAt(hand, GiantCore.HandSpot(giant.Root, math.rad(giant.Facing), hand.Side, spot), giant.Facing)
 end
 
 -- It hangs beside him again, up through the floor (`isUp`) or over it.
@@ -543,21 +599,9 @@ local function isOpen(
 		local far = size + Tune.OUT
 		if tools.TraceLine(at, way, far + 2) < far then continue end
 		-- (The islands' posts are on no grid.)
-		if onIslands and sightCast((at + vector.create(0, 3, 0)) :: any, (way * far) :: any) then continue end
+		if onIslands and Posts.IsBetween(at, at + way * far) then continue end
 		local out = at + way * far
 		if not lent or lent.DryFor(out.x, out.z, out.y) >= needed then return true end
-	end
-
-	return false
-end
-
--- Whether something stands nearer to `at` than POST: an island's stone post, which is on no grid.
-local function isAtPost(at: vector): boolean
-	local over = at + vector.create(0, Tune.POST_HIGH, 0)
-	if sightCast(over :: any, vector.create(0, 1 - Tune.POST_HIGH, 0) :: any) then return true end
-	local eyes = at + vector.create(0, 3, 0)
-	for turn = 0, 315, 45 do
-		if sightCast(eyes :: any, (wayOf(turn) * Tune.POST) :: any) then return true end
 	end
 
 	return false
@@ -634,6 +678,7 @@ local function lay(
 		state.NextAt = math.max(state.NextAt, mark.LandsAt + restOf(giant, state))
 		-- His own blow on his own hand.
 		if hand then
+			hand.Strikes += 1
 			for _, other in state.Hands do
 				if bit32.band(mark.By, other.Side) ~= 0 or not other.Entity then continue end
 				if flat(other.At - mark.At) < mark.Size + Tune.HAND_WIDE then hurtOwn(other, Tune.OWN_BLOW) end
@@ -782,54 +827,6 @@ local function mend(body: Types.TBody, giant: Types.TGiant, hand: THand, now: nu
 	end)
 end
 
--- Both his hands are down: he falls onto the lava, his core bare, and they mend as he gets it covered.
-local function fall(body: Types.TBody, giant: Types.TGiant, now: number)
-	local state: TState = giant.State
-	local lock = state.Lock
-	if lock and lock.Gap then wasLaid(giant, ringed(giant)) end
-	endLock(giant)
-	state.Pull = nil
-	dropMarks(giant)
-	table.clear(state.Wakes)
-	loseSlabs(body, giant)
-	core.BreakOff(body, giant)
-	core.SetPhase(body, GiantCore.Phase.Open)
-	core.Play(body, giant, if state.IsCore then "CoreBare" else "Bare")
-	state.BodyUntil = now + BARE.Length
-	state.NextAt = math.max(state.NextAt, now + BARE.Length)
-	tools.Schedule(body, now + BARE.Open, function()
-		core.Bare(body, giant, now + BARE.Open, BARE.Shut - BARE.Open)
-	end)
-	tools.Schedule(body, now + BARE.Shut, function()
-		for _, hand in state.Hands do
-			mend(body, giant, hand, now + BARE.Shut, 1)
-		end
-	end)
-	tools.Schedule(body, now + BARE.Length, function()
-		core.SetPhase(body, GiantCore.Phase.Up)
-	end)
-end
-
-local function breakHand(body: Types.TBody, giant: Types.TGiant, hand: THand, now: number)
-	local state: TState = giant.State
-	if hand.BrokenAt then return end
-	stopHand(body, giant, hand)
-	hand.Entity = nil
-	hand.BrokenAt = now
-	freeAt(hand, math.huge)
-	local lies = onFloor(hand.At)
-	clip(body, hand, "HandBreak", lies, hand.Yaw)
-	hand.At = lies
-	local other = state.Hands[3 - hand.Side]
-	if other.BrokenAt then
-		fall(body, giant, now)
-		return
-	end
-	if now >= state.BodyUntil and not state.Lock then
-		core.Play(body, giant, if hand.Side == LEFT then "HurtL" else "HurtR")
-	end
-end
-
 -- ============================== The Hunt ==============================
 
 local function hunt(body: Types.TBody, giant: Types.TGiant, now: number, hand: THand, whom: TWatched)
@@ -856,8 +853,8 @@ end
 
 -- On platforms what comes through the floor or lands on it leaves a hole, and his lava wells up in it.
 local function wellUp(body: Types.TBody, giant: Types.TGiant, mark: TMark, most: number)
-	if not Escape.IsOn() then return end
 	local state: TState = giant.State
+	if not Escape.IsOn() or state.Light then return end
 	local whose = if state.IsCore then "Core" else "Shattered"
 	local wide = math.min(Tune.HOLE[whose], most)
 	-- Not where it could lie in the way out of another that is still to land.
@@ -868,12 +865,22 @@ local function wellUp(body: Types.TBody, giant: Types.TGiant, mark: TMark, most:
 	Lava.Lie(tools, body, giant.Lava, mark.At, nil, wide, Tune.HOLE_LASTS[whose])
 end
 
--- His lava comes up under others as a fist does under one: as many as GEYSERS, whoever has gone longest without a mark first.
-local function geysers(body: Types.TBody, giant: Types.TGiant, now: number, seconds: number)
-	if not Escape.IsOn() then return end
+-- How many of the others his lava comes up under, beside a blow at one.
+local function besides(giant: Types.TGiant): number
+	return Tune.GEYSERS[if giant.State.IsCore then "Core" else "Shattered"][Pick.Squad(giant)]
+end
+
+-- His lava comes up under `many` of them as a fist does under one, whoever has gone longest without a mark first.
+local function geysers(
+	body: Types.TBody,
+	giant: Types.TGiant,
+	now: number,
+	seconds: number,
+	many: number,
+	share: number?
+)
+	if many == 0 or not Escape.IsOn() then return end
 	local state: TState = giant.State
-	local many = Tune.GEYSERS[if state.IsCore then "Core" else "Shattered"][Pick.Squad(giant)]
-	if many == 0 then return end
 	local list = table.clone(giant.Watch.List)
 	table.sort(list, function(a, b)
 		return a.LaidAt < b.LaidAt
@@ -885,15 +892,89 @@ local function geysers(body: Types.TBody, giant: Types.TGiant, now: number, seco
 			isAtThem = isAtThem or mark.Whom[watched.Entity] == true
 		end
 		if isAtThem then continue end
-		local at = Watch.Ahead(tools, watched, now, seconds)
+		local ahead = Watch.Ahead(tools, watched, now, seconds)
 		local size = Tune.GEYSER_RADIUS
-		if not isOpen(giant, at, size, seconds, false) or not fits(giant, at, size, seconds, 0, watched, now) then
-			continue
+		for _, aside in Geysers.Places do
+			local at = ahead + aside
+			if
+				not isOpen(giant, at, size, seconds - Geysers.SPARES, false)
+				or not fits(giant, at, size, seconds, 0, watched, now)
+			then
+				continue
+			end
+			many -= 1
+			tools.FireMove(body, EBossMoves.GiantWell, 0, giant.Root, at, seconds, size)
+			local mark = circleAt(at, size, now, seconds, LAVA, watched)
+			lay(body, giant, now, mark, nil, { Share = share, Shared = graceful(state) })
+			break
 		end
-		many -= 1
-		tools.FireMove(body, EBossMoves.GiantWell, 0, giant.Root, at, seconds, size)
-		local mark = circleAt(at, size, now, seconds, LAVA, watched)
-		lay(body, giant, now, mark, nil, { Shared = graceful(state) })
+	end
+end
+
+-- He never leaves them with nothing to get out of for long (BOILS_AFTER).
+local function boil(body: Types.TBody, giant: Types.TGiant, now: number)
+	local state: TState = giant.State
+	if #state.Marks > 0 or state.Lock or state.Pull or state.Light then
+		state.MarkedAt = now
+		return
+	end
+	if now < state.MarkedAt + Tune.BOILS_AFTER then return end
+	state.MarkedAt = now
+	local many = Tune.BOILS[Pick.Squad(giant)]
+	geysers(body, giant, now, Geysers.WARNS, many, Blows.ShareOf(body) * Geysers.LESS)
+end
+
+-- Both his hands are down: he falls onto the lava, his core bare. One hand of his is back while it is, the other as he gets it covered.
+local function fall(body: Types.TBody, giant: Types.TGiant, now: number)
+	local state: TState = giant.State
+	local lock = state.Lock
+	if lock and lock.Gap then wasLaid(giant, ringed(giant)) end
+	endLock(giant)
+	state.Pull = nil
+	dropMarks(giant)
+	table.clear(state.Wakes)
+	loseSlabs(body, giant)
+	core.BreakOff(body, giant)
+	core.SetPhase(body, GiantCore.Phase.Open)
+	core.Play(body, giant, if state.IsCore then "CoreBare" else "Bare")
+	state.BodyUntil = now + BARE.Length
+	giant.Moves = 0
+	local first = state.Hands[LEFT]
+	if (state.Hands[RIGHT].BrokenAt or 0) < (first.BrokenAt or 0) then first = state.Hands[RIGHT] end
+	tools.Schedule(body, now + Tune.MENDS_FIRST, function()
+		mend(body, giant, first, now + Tune.MENDS_FIRST, 1)
+	end)
+	tools.Schedule(body, now + BARE.Open, function()
+		core.Bare(body, giant, now + BARE.Open, BARE.Shut - BARE.Open)
+	end)
+	tools.Schedule(body, now + BARE.Shut, function()
+		for _, hand in state.Hands do
+			if hand.BrokenAt then mend(body, giant, hand, now + BARE.Shut, 1) end
+		end
+	end)
+	tools.Schedule(body, now + BARE.Length, function()
+		core.SetPhase(body, GiantCore.Phase.Up)
+	end)
+end
+
+local function breakHand(body: Types.TBody, giant: Types.TGiant, hand: THand, now: number)
+	local state: TState = giant.State
+	if hand.BrokenAt then return end
+	stopHand(body, giant, hand)
+	hand.Entity = nil
+	hand.BrokenAt = now
+	freeAt(hand, math.huge)
+	-- (Where it is held up, over him or out at his side, no floor is near enough to be found.)
+	local lies = onFloor(vector.create(hand.At.x, giant.Root.y, hand.At.z))
+	clip(body, hand, "HandBreak", lies, hand.Yaw)
+	hand.At = lies
+	local other = state.Hands[3 - hand.Side]
+	if other.BrokenAt then
+		fall(body, giant, now)
+		return
+	end
+	if now >= state.BodyUntil and not state.Lock then
+		core.Play(body, giant, if hand.Side == LEFT then "HurtL" else "HurtR")
 	end
 end
 
@@ -908,7 +989,7 @@ local function fist(body: Types.TBody, giant: Types.TGiant, now: number, wake: T
 	lay(body, giant, now, mark, hand, { Shared = graceful(giant.State) }, function()
 		wellUp(body, giant, mark, size)
 	end)
-	geysers(body, giant, now, HUNT.Fist)
+	geysers(body, giant, now, HUNT.Fist, besides(giant))
 	if not isQuick then
 		later(body, hand, now + gone, function()
 			goHome(body, giant, hand, true)
@@ -982,7 +1063,7 @@ local function stepWakes(body: Types.TBody, giant: Types.TGiant, now: number, dt
 		end
 		standAt(wake.Hand, wake.At, wake.Hand.Yaw)
 		if not wake.Goal or far >= 2 and now < wake.Till then continue end
-		local isAt = not (isIslands and isAtPost(wake.At))
+		local isAt = not (isIslands and Posts.IsNear(wake.At, Tune.POST))
 		local isBig = isAt and isFistFair(giant, wake, size, now)
 		-- On a platform too small for the big one.
 		local isSmaller = isAt and not isBig and Escape.IsOn() and isFistFair(giant, wake, HUNT.SmallRadius, now)
@@ -1017,9 +1098,13 @@ local function clapBox(at: vector, degrees: number, now: number, seconds: number
 end
 
 -- Between his palms `at` a place, each this far from its middle along the box.
+local function palmAt(hand: THand, at: vector, degrees: number, apart: number): vector
+	return at + wayOf(degrees) * (if hand.Side == LEFT then apart else -apart)
+end
+
 local function standPalms(state: TState, at: vector, degrees: number, apart: number)
 	for _, hand in state.Hands do
-		standAt(hand, at + wayOf(degrees) * (if hand.Side == LEFT then apart else -apart), degrees - 90)
+		standAt(hand, palmAt(hand, at, degrees, apart), degrees - 90)
 	end
 end
 
@@ -1029,10 +1114,11 @@ local function clap(body: Types.TBody, giant: Types.TGiant, now: number, whom: T
 	local at = Watch.Ahead(tools, whom, now, CLAP.Meet1)
 	local degrees = Watch.Round(giant.Root, at)
 	for _, hand in state.Hands do
+		local goes = if hand.IsUnder then 0 else GOES_UNDER.Clap
 		clip(body, hand, "Clap", at, degrees)
 		freeAt(hand, now + CLAP.Meet2 + CLAP.Stays + 0.8)
+		standUnder(body, hand, now, goes, palmAt(hand, at, degrees + 90, CLAP.Long / 2), degrees)
 	end
-	standPalms(state, at, degrees + 90, CLAP.Long / 2)
 	local shared = graceful(state)
 	lay(body, giant, now, clapBox(at, degrees + 90, now, CLAP.Meet1, whom), first, { Shared = shared }, function()
 		standPalms(state, at, degrees + 90, 3)
@@ -1110,8 +1196,9 @@ local function cage(body: Types.TBody, giant: Types.TGiant, now: number, hand: T
 	local side = if hand.Side == LEFT then 1 else -1
 	-- Its open side away from him: the way out is never his pool.
 	local degrees = Watch.Off(cageWay(giant, at) - side * CAGE.Open, 0)
+	local goes = if hand.IsUnder then 0 else GOES_UNDER.Cage
 	clip(body, hand, "Cage", at, degrees)
-	standAt(hand, at, degrees)
+	standUnder(body, hand, now, goes, at, degrees)
 	freeAt(hand, now + CAGE.Gone)
 	local mark = circleAt(at, CAGE.Radius, now, CAGE.Shut, hand.Side, whom)
 	hand.CageMark = mark
@@ -1195,16 +1282,18 @@ local function standSlab(body: Types.TBody, giant: Types.TGiant, at: vector, now
 	})
 end
 
--- Where a slab at `whom` comes down, and whether that is lava already; nil with no room for it at all.
-local function slabSpot(giant: Types.TGiant, whom: TWatched, now: number): (vector?, boolean)
+-- Where a slab at `whom` comes down, and whether that is lava already; nil with no room for it at all. `isBusy`: they have a blow of his
+-- coming, as everybody has, and it only falls in the lava by them.
+local function slabSpot(giant: Types.TGiant, whom: TWatched, now: number, isBusy: boolean): (vector?, boolean)
 	local at = Watch.Ahead(tools, whom, now, RIP.Lead)
 	local function isGood(spot: vector): boolean
 		return isOpen(giant, spot, RIP.Radius, RIP.Lead, false)
 			and fits(giant, spot, RIP.Radius, RIP.Lead, 0, whom, now)
 	end
-	if isGood(at) then return at, false end
+	if not isBusy and isGood(at) then return at, false end
 	if not Escape.IsOn() then return nil, false end
-	for _, away in Tune.SLAB_ASIDE do
+	local aside: { number } = if isBusy then {} else Tune.SLAB_ASIDE :: any
+	for _, away in aside do
 		for turn = 0, 315, 45 do
 			local spot = at + wayOf(turn) * away
 			if isGood(spot) then return spot, false end
@@ -1229,10 +1318,16 @@ local function dropSlab(body: Types.TBody, giant: Types.TGiant, hand: THand, num
 	local state: TState = giant.State
 	local slab = state.Slabs[number]
 	if not slab or not slab.IsUp then return end
-	local whom = longestFree(giant)
+	local free = longestFree(giant)
+	local whom = free
+	if not whom and Escape.IsOn() then
+		for _, watched in giant.Watch.List do
+			if not whom or watched.LaidAt < whom.LaidAt then whom = watched end
+		end
+	end
 	local at, isInLava = nil :: vector?, false
 	if whom then
-		at, isInLava = slabSpot(giant, whom, now)
+		at, isInLava = slabSpot(giant, whom, now, free == nil)
 	end
 	if not whom or not at then
 		-- No room for it: it comes apart over him.
@@ -1243,6 +1338,13 @@ local function dropSlab(body: Types.TBody, giant: Types.TGiant, hand: THand, num
 	-- Once for all that leave him together.
 	if hand.Clip ~= "RipDrop" or hand.ClipAt < TimeCore.EnemyClock then
 		clip(body, hand, "RipDrop", giant.Root, giant.Facing)
+		later(body, hand, now + RIP.Flings, function()
+			standOut(giant, hand, RIP.Flung)
+		end)
+		later(body, hand, now + RIP.Holds, function()
+			-- (Gone home already after the last one.)
+			if hand.Clip == "RipDrop" then standOut(giant, hand, RIP.Held) end
+		end)
 	end
 	-- (On a platform it would close the way over it.)
 	local stands = state.IsCore and since(state, now) >= Tune.SLABS_STAND_FROM and not Escape.IsOn()
@@ -1250,12 +1352,12 @@ local function dropSlab(body: Types.TBody, giant: Types.TGiant, hand: THand, num
 	tools.FireMove(body, EBossMoves.GiantThrow, told, giant.Root, spot, RIP.Lead, RIP.Radius)
 	-- It has left him, and takes nothing more for him.
 	loseSlab(body, giant, number, false)
-	local mark = circleAt(spot, RIP.Radius, now, RIP.Lead, hand.Side, whom)
+	local mark = circleAt(spot, RIP.Radius, now, RIP.Lead, hand.Side, free)
 	lay(body, giant, now, mark, hand, { Share = RIP.Share }, function()
 		if stands then standSlab(body, giant, spot, now + RIP.Lead) end
 		if not isInLava then wellUp(body, giant, mark, RIP.Radius) end
 	end)
-	geysers(body, giant, now, RIP.Lead)
+	geysers(body, giant, now, RIP.Lead, besides(giant))
 end
 
 -- Strip `number`, wherever it lies: its slabs are what is thrown at anybody.
@@ -1308,8 +1410,7 @@ local function rip(body: Types.TBody, giant: Types.TGiant, now: number, hand: TH
 	end
 	later(body, hand, starts + RIP.Length, function()
 		clip(body, hand, "RipHold", giant.Root, giant.Facing)
-		-- Up over him, where the slabs turn.
-		standAt(hand, giant.Root + vector.create(0, 24, 0), giant.Facing)
+		standOut(giant, hand, RIP.Held)
 	end)
 	later(body, hand, last + RIP.Out, function()
 		loseSlabs(body, giant)
@@ -1367,9 +1468,25 @@ local function stepPull(giant: Types.TGiant, now: number, dt: number)
 	table.clear(one)
 end
 
+-- Seconds flood `level` is told before it is under: the map's own (the first takes its far corners), or DeepCore.FLOOD_WARNING.
+local function floodWarning(level: number): number
+	local mapName = arenaMap.Placed()
+	local raw = if mapName then DeepCore.Raw(mapName, math.huge) :: any else nil
+	local own = if raw then raw.FloodWarn else nil
+	return if own then own[level] or DeepCore.FLOOD_WARNING else DeepCore.FLOOD_WARNING
+end
+
+-- Whether the flood's next level is told before `seconds` from now: the floor counted on as a way out may be what it takes.
+local function isFloodTold(state: TState, now: number, seconds: number): boolean
+	local next = state.Level + 1
+	if not state.IsCore or next > DeepCore.FLOODS + 1 then return false end
+	return since(state, now) + seconds >= next * GiantCore.Core.FloodEvery - floodWarning(next)
+end
+
 -- How hard a Collapse may pull so that everybody still gets clear of it; nil when none of his pulls leaves them that.
 local function pullFor(giant: Types.TGiant, now: number): number?
 	if not Escape.IsOn() then return COLLAPSE.Speed end
+	if isFloodTold(giant.State, now, COLLAPSE.Length) then return nil end
 	for _, speed in Tune.PULLS do
 		local going = { From = COLLAPSE.PullFrom, Till = COLLAPSE.PullTo, Speed = speed }
 		if Escape.IsOutPulled(giant, now, COLLAPSE.Radius, COLLAPSE.Slam, going) then return speed end
@@ -1384,6 +1501,23 @@ local function holdFloor(seconds: number)
 	if lent and lent.Hold then lent.Hold(seconds) end
 end
 
+-- Both hands go out to his sides as he opens and come in with the blow, those that hang beside him then: one broken, or at something of its own, is left where it is.
+local function holdOut(body: Types.TBody, giant: Types.TGiant, now: number)
+	local state: TState = giant.State
+	for _, out in COLLAPSE.Out do
+		tools.Schedule(body, now + out.At, function()
+			for _, hand in state.Hands do
+				if hand.IsHome then standOut(giant, hand, out.Spot) end
+			end
+		end)
+	end
+	tools.Schedule(body, now + COLLAPSE.Home, function()
+		for _, hand in state.Hands do
+			if hand.IsHome then standAt(hand, homeOf(giant, hand), giant.Facing) end
+		end
+	end)
+end
+
 local function collapse(body: Types.TBody, giant: Types.TGiant, now: number)
 	local state: TState = giant.State
 	local speed = pullFor(giant, now)
@@ -1393,8 +1527,9 @@ local function collapse(body: Types.TBody, giant: Types.TGiant, now: number)
 	end
 	holdFloor(COLLAPSE.Length)
 	core.Play(body, giant, if state.IsCore then "CoreCollapse" else "Collapse")
-	Pick.Done(state.Line, "Collapse")
+	Pick.Done(giant, "Collapse")
 	state.BodyUntil = now + COLLAPSE.Length
+	holdOut(body, giant, now)
 	local isIslands = state.IsCore and since(state, now) >= Tune.ISLANDS_FROM
 	state.CollapseAt = now
 		+ if Escape.IsOn() then Tune.PLATFORM_COLLAPSE elseif isIslands then Tune.LATE_COLLAPSE else Tune.COLLAPSE_EVERY
@@ -1472,10 +1607,10 @@ function Shattered.Answer(body: Types.TBody, giant: Types.TGiant, now: number)
 			standHand(body, giant, hand, 1)
 		end
 		local locked = shareOf(body, Tune.LOCK_HEALTH)
-		if hand.Entity then EnemyWorld:set(hand.Entity, Components.CurrentHealth, locked) end
+		if hand.Entity then core.SetPartHealth(hand.Entity, locked) end
 		setHandState(hand)
 	end
-	state.Lock = { Slams = now + LOCK.Slam, Gap = nil, Kept = kept, Stuck = {} }
+	state.Lock = { StartedAt = now, Slams = now + LOCK.Slam, Gap = nil, Kept = kept, Stuck = {} }
 	holdFloor(LOCK.Length)
 	local _, lockPull = gapFor(giant, now)
 	state.BodyUntil = now + LOCK.Length
@@ -1525,7 +1660,7 @@ function Shattered.Answer(body: Types.TBody, giant: Types.TGiant, now: number)
 			if hand.BrokenAt then continue end
 			if hand.Entity and EnemyWorld:contains(hand.Entity) then
 				local share = lock.Kept[hand.Side] :: number
-				EnemyWorld:set(hand.Entity, Components.CurrentHealth, hand.Health * share)
+				core.SetPartHealth(hand.Entity, hand.Health * share)
 				setHandState(hand)
 			end
 			goHome(body, giant, hand, false)
@@ -1563,7 +1698,7 @@ local function offLine(point: vector, from: vector, way: vector, length: number)
 end
 
 -- When the light from `at`, its first line along `first`, comes to `feet`, in seconds from its start; nil where it never does.
-local function lightComes(giant: Types.TGiant, place: TLightPlace, feet: vector, hasPosts: boolean): number?
+local function lightComes(giant: Types.TGiant, place: TLightPlace, feet: vector): number?
 	local toPrism = (place.At - giant.Root) * FLAT
 	local far = vector.magnitude(toPrism)
 	local half = RAY.Width / 2
@@ -1575,50 +1710,70 @@ local function lightComes(giant: Types.TGiant, place: TLightPlace, feet: vector,
 	local ahead = (place.Sense * (degrees - place.First)) % 360
 	if ahead < wide or ahead > 360 - wide then return RAY.Fire end
 	if ahead > sweep + wide then return nil end
-	if hasPosts then
-		local eyes = feet + vector.create(0, 3, 0)
-		local from = vector.create(place.At.x, eyes.y, place.At.z)
-		local hit, seen = sightCast(from :: any, (eyes - from) :: any)
-		if hit and seen < vector.magnitude(eyes - from) - 1 then return nil end
-	end
+	if Posts.IsBetween(place.At, feet) then return nil end
 	return RAY.Fire + (RAY.Over - RAY.Fire) * math.max(ahead - wide, 0) / sweep
 end
 
--- On platforms: in the lava between them, where everybody can get out of its way or into some shade before it comes to them.
-local function lightOnPlatforms(giant: Types.TGiant, theirs: number, now: number): TLightPlace?
-	local cells = Escape.Cells(giant, now)
-	local places: { { Off: number, Place: TLightPlace } } = {}
-	for degrees = 0, 360 - Tune.RAY_STEP, Tune.RAY_STEP do
-		local at = giant.Root + wayOf(degrees) * RAY.Out
-		local isClear = true
-		for _, cell in cells do
-			isClear = isClear and flat(cell.At - at) >= Tune.RAY_CLEAR
-		end
-		if not isClear then continue end
-		-- Not right on them, and the light comes to them: from beside.
-		local off = math.abs(math.abs(Watch.Off(degrees, theirs)) - 40) + math.random() * 20
-		for _, isHalf in { false, true } do
-			local sense = if math.random() < 0.5 then 1 else -1
-			local place = { At = at, First = degrees, Sense = sense, IsHalf = isHalf }
-			-- All the way round before half.
-			table.insert(places, { Off = off + if isHalf then 90 else 0, Place = place })
+-- Whether a light begun now is out before the flood takes platforms, or tells of any: the way out of it is over those that stood as it
+-- was told.
+local function isBetweenFloods(state: TState, now: number): boolean
+	local at = since(state, now)
+	-- (The last one told is under this long into the fight.)
+	if state.Level > 0 and at < state.Level * GiantCore.Core.FloodEvery then return false end
+	return not isFloodTold(state, now, RAY.Over)
+end
+
+-- On platforms every place for his hand, each way round, whole and half: which of them leave a way out from every platform, for the set
+-- of platforms they were asked for. One is asked a step (askLights), so they are known before he wants one.
+type TAsked = { Place: TLightPlace, IsFair: boolean? }
+local asked: { TAsked } = {}
+local askedOf: any = nil
+local askedWith = -1
+
+local function askLights(giant: Types.TGiant, now: number)
+	local lent = field
+	local platforms = if lent and lent.Platforms then lent.Platforms() else nil
+	if not platforms or #platforms == 0 then return end
+	if platforms ~= askedOf or askedWith ~= Posts.Version then
+		asked, askedOf, askedWith = {}, platforms, Posts.Version
+		for _, at in RaySpots.Of(platforms, giant.Root) do
+			for _, isHalf in { false, true } do
+				for _, sense in { 1, -1 } do
+					local first = Watch.Round(giant.Root, at)
+					table.insert(asked, { Place = { At = at, First = first, Sense = sense, IsHalf = isHalf } })
+				end
+			end
 		end
 	end
-	table.sort(places, function(a, b)
-		return a.Off < b.Off
-	end)
-	for index = 1, math.min(#places, Tune.RAY_TRIES) do
-		local place = places[index].Place
-		if
-			Escape.IsOutrun(giant, now, function(at)
-				return lightComes(giant, place, at, #cells < Tune.RAY_POSTS)
-			end, RAY.Shown)
-		then
-			return place
+	for _, light in asked do
+		if light.IsFair ~= nil then continue end
+		light.IsFair = Escape.IsOutrunByAll(giant, now, function(at)
+			return lightComes(giant, light.Place, at)
+		end, RAY.Shown)
+		return
+	end
+end
+
+-- On platforms: in the lava between them, where everybody can get out of its way or into some shade before it comes to them, wherever
+-- they stand.
+local function lightOnPlatforms(giant: Types.TGiant, theirs: number, now: number): TLightPlace?
+	if not isBetweenFloods(giant.State, now) then return nil end
+	local best: TLightPlace? = nil
+	local least = math.huge
+	for _, light in asked do
+		if not light.IsFair then continue end
+		local place = light.Place
+		-- Not right on them, and the light comes to them: from beside. All the way round before half.
+		local off = math.abs(math.abs(Watch.Off(place.First, theirs)) - 40) + math.random() * 20
+		if place.IsHalf then
+			off += 90
+		end
+		if off < least then
+			best, least = place, off
 		end
 	end
 
-	return nil
+	return best
 end
 
 -- Where his hand may stand with the prism now, nearest to where `whom` will be; nil with nowhere. On the islands: in the lava
@@ -1679,12 +1834,18 @@ end
 local function turnLight(body: Types.TBody, giant: Types.TGiant, now: number, hand: THand, place: TLightPlace)
 	local state: TState = giant.State
 	local at, first, sense = place.At, place.First, place.Sense
+	if Escape.IsOn() then
+		-- The way out of it is over dry floor: his holes go dark before it is told, and nothing sinks.
+		Lava.CoolAll(tools, body, giant.Lava)
+		holdFloor(RAY.Length)
+	end
 	core.Play(body, giant, "CoreRay")
-	Pick.Done(state.Line, "Ray")
+	Pick.Done(giant, "Ray")
 	state.BodyUntil = now + RAY.Length
 	state.RayAt = now + if since(state, now) >= Tune.ISLANDS_FROM then Tune.LATE_RAY else Tune.RAY_EVERY
+	local goes = if hand.IsUnder then 0 else GOES_UNDER.RayHold
 	clip(body, hand, "RayHold", at, first)
-	standAt(hand, at, first)
+	standUnder(body, hand, now, goes, at, first)
 	freeAt(hand, now + RAY.Length)
 	local light: TLight = {
 		Hand = hand,
@@ -1754,6 +1915,7 @@ local function stepLight(body: Types.TBody, giant: Types.TGiant, light: TLight, 
 			end
 			if isShaded then continue end
 			-- What of the map stands in its way (an island's post, a rock): shade as well.
+			if Posts.IsBetween(light.At, feet) then continue end
 			local eyes = feet + vector.create(0, 3, 0)
 			local from = vector.create(light.At.x, eyes.y, light.At.z)
 			local hit, seen = sightCast(from :: any, (eyes - from) :: any)
@@ -1791,9 +1953,17 @@ function Shattered.Hurt(
 		if not state.Lock and taken > 0 then EnemiesService.Wound(inflictor, body.Entity, taken) end
 		if isKilled then
 			breakHand(body, giant, hand, now)
-		else
-			setHandState(hand)
+			return
 		end
+		local least = hand.Health * Tune.HELD_SHARE
+		if
+			not state.Lock
+			and EnemyWorld:has(struck, Components.HealthStop)
+			and (EnemyWorld:get(struck, Components.CurrentHealth) or 0) < least
+		then
+			core.SetPartHealth(struck, least)
+		end
+		setHandState(hand)
 		return
 	end
 	if not isKilled then return end
@@ -1906,7 +2076,7 @@ local function think(body: Types.TBody, giant: Types.TGiant, now: number)
 	local state: TState = giant.State
 	local list = giant.Watch.List
 	local squad = Pick.Squad(giant)
-	if state.Lock or giant.BareUntil > now or now < state.StartedAt + Tune.OPENS then return end
+	if state.Lock or now < state.StartedAt + Tune.OPENS then return end
 	local isAnyBusy = false
 	local mostOwed, secondOwed = -1, -1
 	for _, watched in list do
@@ -2025,7 +2195,7 @@ local function think(body: Types.TBody, giant: Types.TGiant, now: number)
 		turnLight(body, giant, now, hand, place)
 		return
 	end
-	Pick.Done(state.Line, name)
+	Pick.Done(giant, name)
 	sendTo(body, giant, now, hand, target)
 	if name == "Hunt" then
 		hunt(body, giant, now, hand, target)
@@ -2129,6 +2299,7 @@ local function newState(body: Types.TBody, giant: Types.TGiant, now: number, isC
 		RayAt = 0,
 		DropsUntil = 0,
 		Level = 0,
+		MarkedAt = now,
 		Forced = nil,
 	}
 	for side = LEFT, RIGHT do
@@ -2147,6 +2318,7 @@ local function newState(body: Types.TBody, giant: Types.TGiant, now: number, isC
 			FreeAt = now + Tune.OPENS,
 			Turn = 0,
 			BrokenAt = nil,
+			Strikes = 0,
 			Fingers = {},
 			CageMark = nil,
 		}
@@ -2164,16 +2336,9 @@ function Shattered.New(body: Types.TBody, giant: Types.TGiant, now: number): TSt
 	return newState(body, giant, now, body.Kit.Giant == "Core")
 end
 
--- Seconds flood `level` is told before it is under: the map's own (the first takes its far corners), or DeepCore.FLOOD_WARNING.
-local function floodWarning(level: number): number
-	local mapName = arenaMap.Placed()
-	local raw = if mapName then DeepCore.Raw(mapName, math.huge) :: any else nil
-	local own = if raw then raw.FloodWarn else nil
-	return if own then own[level] or DeepCore.FLOOD_WARNING else DeepCore.FLOOD_WARNING
-end
-
 -- The Core: the clock is the floor. A level is told floodWarning before it is under, the last takes all that is left.
-local function stepFlood(state: TState, now: number)
+local function stepFlood(giant: Types.TGiant, now: number)
+	local state: TState = giant.State
 	local lent = field
 	if not lent or state.Level > DeepCore.FLOODS then return end
 	local under = (state.Level + 1) * GiantCore.Core.FloodEvery
@@ -2181,6 +2346,7 @@ local function stepFlood(state: TState, now: number)
 	if since(state, now) < under - warning then return end
 	state.Level += 1
 	lent.Flood(state.Level, warning)
+	Posts.Stand(arenaMap.Placed(), giant.Root, state.Level)
 end
 
 function Shattered.Step(body: Types.TBody, giant: Types.TGiant, now: number)
@@ -2191,7 +2357,10 @@ function Shattered.Step(body: Types.TBody, giant: Types.TGiant, now: number)
 	stepWakes(body, giant, now, dt)
 	stepPull(giant, now, dt)
 	if state.Light then stepLight(body, giant, state.Light, now) end
-	if state.IsCore then stepFlood(state, now) end
+	if state.IsCore then
+		stepFlood(giant, now)
+		if since(state, now) >= Tune.RAY_ASKS then askLights(giant, now) end
+	end
 	onIslands = state.IsCore and since(state, now) >= Tune.ISLANDS_FROM
 	for index = #state.Standing, 1, -1 do
 		local slab = state.Standing[index]
@@ -2201,6 +2370,7 @@ function Shattered.Step(body: Types.TBody, giant: Types.TGiant, now: number)
 		core.TakePart(slab.Entity)
 	end
 	for _, hand in state.Hands do
+		holdHand(giant, hand, now)
 		if hand.IsHome and giant.Turning then
 			-- It hangs beside him: round with him as he turns.
 			hand.Root, hand.Yaw = homeOf(giant, hand), giant.Facing
@@ -2218,6 +2388,7 @@ function Shattered.Step(body: Types.TBody, giant: Types.TGiant, now: number)
 		return
 	end
 	think(body, giant, now)
+	boil(body, giant, now)
 end
 
 function Shattered.Tell(body: Types.TBody, giant: Types.TGiant, now: number, player: Player)
@@ -2254,6 +2425,7 @@ end
 
 function Shattered.Clear(_: Types.TBody, giant: Types.TGiant)
 	local state: TState = giant.State
+	Posts.Stand(nil, giant.Root, 0)
 	for _, hand in state.Hands do
 		hand.Turn += 1
 		takeFingers(hand)
@@ -2274,9 +2446,13 @@ function Shattered.Clear(_: Types.TBody, giant: Types.TGiant)
 	if light and light.Prism then core.TakePart(light.Prism) end
 end
 
--- The Core's: the same but for the lines in his health.
+-- The Core's: the same but for what answers a line in his health: his Collapse, as soon as the floor is clear for one.
 Shattered.Core = table.clone(Shattered) :: any
-Shattered.Core.Lines = table.freeze({})
-Shattered.Core.Heads = table.freeze({ 0.9, 1.42, 1.55, 2 })
+function Shattered.Core.Answer(_: Types.TBody, giant: Types.TGiant, now: number)
+	local state: TState = giant.State
+	giant.Lines += 1
+	state.CollapseAt = math.min(state.CollapseAt, now)
+end
+Shattered.Core.Heads = table.freeze({ 0.85, 1.17, 1.33, 1.54 })
 
 return Shattered

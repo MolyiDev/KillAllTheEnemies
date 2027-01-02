@@ -8,6 +8,7 @@ local Workspace = game:GetService("Workspace")
 local brokenFloor = require(script.Parent.Parent.Parent.GlobalClient.Utils.brokenFloor)
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
 local trexFx = require(script.Parent.Parent.Parent.GlobalClient.Utils.trexFx)
+local burstHost = require(script.Parent.Parent.Parent.GlobalClient.Utils.burstHost)
 local creatureFx = require(script.Parent.creatureFx)
 local dinoFx = require(script.Parent.dinoFx)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
@@ -396,7 +397,7 @@ end
 -- ============================== The breath ==============================
 
 local function buildPour(): Attachment
-	local host = creatureFx.NewHost("CrystalRexBreath")
+	local host = burstHost.New("CrystalRexBreath")
 	local function layer(name: string, texture: string): ParticleEmitter
 		local emitter = creatureFx.NewEmitter(name, texture, host)
 		emitter.EmissionDirection = Enum.NormalId.Front
@@ -466,7 +467,7 @@ local function stepPour()
 		crystalRexFx.StopPour()
 		return
 	end
-	host.WorldCFrame = CFrame.lookAt(at, at + way)
+	burstHost.Place(host, CFrame.lookAt(at, at + way))
 end
 
 -- The stream striking the floor at `at`: thinned to what the eye takes.

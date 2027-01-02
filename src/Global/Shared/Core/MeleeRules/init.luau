@@ -3,6 +3,7 @@
 -- (rangeSpecials), every client (SpecialMeleeController: which swing a shot is) and the balance tools run these same files.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local BoxingGloves = require(script.BoxingGloves)
+local DragonClaw = require(script.DragonClaw)
 local FryingPan = require(script.FryingPan)
 local Jackhammer = require(script.Jackhammer)
 local Katana = require(script.Katana)
@@ -25,6 +26,7 @@ export type TRule = {
 
 local RULES: { [string]: TRule } = table.freeze({
 	BoxingGloves = BoxingGloves,
+	DragonClaw = DragonClaw,
 	FryingPan = FryingPan,
 	Jackhammer = Jackhammer,
 	Katana = Katana,

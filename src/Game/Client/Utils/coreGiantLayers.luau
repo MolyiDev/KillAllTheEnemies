@@ -2,7 +2,6 @@
 -- houseFire) for his lava, and his violet, which is the living crystal's alone, born near white and ending dark; and the grey of his rock.
 -- Built in code, six copies taken in turn, so that several blows in one frame all draw (dinoFx.NewThrower).
 local houseFire = require(script.Parent.Parent.Parent.GlobalClient.Utils.houseFire)
-local coreGiantLava = require(script.Parent.coreGiantLava)
 local creatureFx = require(script.Parent.creatureFx)
 local dinoFx = require(script.Parent.dinoFx)
 
@@ -43,24 +42,42 @@ coreGiantLayers.Flicker = flicker
 
 -- What is the floor's own dust, and its colour (the rock's until Tint says).
 local dusty: { ParticleEmitter } = {}
-local dust: ColorSequence? = nil
+local ROCK_DUST = ramp(ROCK.Pale, ROCK.Full)
+local dust = ROCK_DUST
+local floors: ColorSequence? = nil
+local isShaded = false
 
 -- `emitter` throws the floor's dust, in its colour from now on.
 function coreGiantLayers.Dusty(emitter: ParticleEmitter)
-	emitter.Color = dust or ramp(ROCK.Pale, ROCK.Full)
+	emitter.Color = dust
 	table.insert(dusty, emitter)
+end
+
+local function colorAll(made: ColorSequence?)
+	dust = made or ROCK_DUST
+	for _, emitter in dusty do
+		emitter.Color = dust
+	end
+end
+
+-- Dust off a thing of `color`: a little paler than it.
+local function dustOf(color: Color3): ColorSequence
+	return ramp(color:Lerp(Color3.new(1, 1, 1), 0.28), color:Lerp(Color3.new(1, 1, 1), 0.08))
 end
 
 -- His dust in the colour of the floor it comes off.
 function coreGiantLayers.Tint(color: Color3)
-	local made = ramp(color:Lerp(Color3.new(1, 1, 1), 0.28), color:Lerp(Color3.new(1, 1, 1), 0.08))
-	dust = made
-	for _, emitter in dusty do
-		emitter.Color = made
-	end
+	floors = dustOf(color)
+	if not isShaded then colorAll(floors) end
 end
 
-coreGiantLayers.Throw = dinoFx.NewThrower("CoreGiantBurst", 6, function(layer)
+-- All his dust in `color` while a scene's light is up, whatever floor it comes off; nil: the floor's again.
+function coreGiantLayers.Shade(color: Color3?)
+	isShaded = color ~= nil
+	colorAll(if color then dustOf(color) else floors)
+end
+
+coreGiantLayers.Throw, coreGiantLayers.Warm = dinoFx.NewThrower("CoreGiantBurst", 6, function(layer)
 	-- A blow's heart, one of each light: gone in a blink, biggest on its first frame; and the glow that stays after it.
 	for name, color in
 		{ FireCore = ramp(Flame.Hot, Flame.Amber), VioletCore = ramp(VIOLET.Pale, VIOLET.Hue, VIOLET.Hue) }
@@ -138,18 +155,6 @@ coreGiantLayers.Throw = dinoFx.NewThrower("CoreGiantBurst", 6, function(layer)
 		emitter.LightEmission = 0
 	end)
 	-- A splash: small, quick, low.
-	-- One drop of what runs off him: upright, its string over it.
-	layer("Drop", coreGiantLava.DRIP, function(emitter)
-		emitter.SpreadAngle = Vector2.zero
-		emitter.Orientation = Enum.ParticleOrientation.FacingCameraWorldUp
-		emitter.Lifetime = NumberRange.new(0.6, 0.85)
-		emitter.Speed = NumberRange.new(0)
-		emitter.Acceleration = Vector3.new(0, -60, 0)
-		emitter.Size = numbers({ 0, 0.8, 0.25, 2.3, 0.8, 2, 1, 0.6 })
-		emitter.Color = coreGiantLava.COOLING
-		emitter.LightEmission = 0.15
-		emitter.Brightness = 1.15
-	end)
 	layer("Splash", SPRITES.BLOCK, function(emitter)
 		emitter.SpreadAngle = Vector2.new(52, 52)
 		emitter.Lifetime = NumberRange.new(0.4, 0.7)
@@ -192,7 +197,6 @@ coreGiantLayers.Throw = dinoFx.NewThrower("CoreGiantBurst", 6, function(layer)
 		emitter.Acceleration = Vector3.new(0, -4, 0)
 		emitter.Size = numbers({ 0, 1.8, 0.3, 4, 1, 5.6 })
 		emitter.Transparency = numbers({ 0, 0.3, 0.5, 0.55, 1, 1 })
-		emitter.Color = ramp(ROCK.Pale, ROCK.Full)
 		emitter.LightEmission = 0
 		coreGiantLayers.Dusty(emitter)
 	end)
@@ -352,6 +356,6 @@ coreGiantLayers.Throw = dinoFx.NewThrower("CoreGiantBurst", 6, function(layer)
 		emitter.Color = ramp(Flame.Orange, Flame.Red)
 		emitter.LightEmission = 1
 	end)
-end)
+end, 3)
 
 return coreGiantLayers

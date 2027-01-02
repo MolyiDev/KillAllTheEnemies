@@ -283,6 +283,10 @@ export type TStay = {
 	LoadSeconds: number?,
 	-- Their frame rate wave by wave, "1:58 2:55", a "/" between runs (VisitsCore.AddFps).
 	Fps: string?,
+	-- For a stay that goes on with a visit (VisitsCore.GoOn), nil in a visit's first: the At of that first one, and the
+	-- seconds played before this stay, the AFK world's left out.
+	VisitAt: number?,
+	PlayedBefore: number?,
 	End: string?,
 	Last: string?,
 }
@@ -383,6 +387,9 @@ export type TProfile = {
 	-- The friends whose first join by this player's invite paid them (InvitesService), by user id, oldest first. Nil
 	-- until the first.
 	InvitedFriends: { number }?,
+	-- The waves cleared together with each friend (BotsService), by their user id as text: who they play with the most, whom
+	-- ADD BOT brings first (botFriends). BotsCore.MOST_PLAYED_WITH of them at most. Nil until the first.
+	PlayedWith: { [string]: number }?,
 	-- The lobby's surprise gift (InvitesService): whether a friend's join by an invite from its toast has paid it, and
 	-- how many times its toast was turned down. Nil until either.
 	InviteGift: TInviteGift?,

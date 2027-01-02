@@ -2,12 +2,17 @@
 -- comes, the squad stands before him, what is left of the crowd breaks as the light bursts, the flood runs back, and only then is
 -- his wave over and the rest owed. What is seen of it is every client's own, on the same seconds. Beaten or not, the flood is
 -- given back here (his kind leaves it).
+--
+-- All of this is for a death with no scene (the story scenes switched off). With one (StoryScenesCore.GiantFall) the match has stood still for
+-- it, the flood has run back in it (Tide), and his kill comes after: what is left of the crowd breaks then, and nothing more pours in.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local BossIntroService = require(script.Parent.Parent.BossIntroService)
 local CharacterService = require(script.Parent.Parent.CharacterService)
 local EnemiesService = require(script.Parent.Parent.EnemiesService)
 local EnemyMovementService = require(script.Parent.Parent.EnemyMovementService)
 local RoundService = require(script.Parent.Parent.RoundService)
+local StoryScenesCore = require(ReplicatedStorage.Shared.Core.StoryScenesCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
@@ -60,6 +65,8 @@ local TheEnd = {}
 local ground: TGround = nil :: any
 local scene: TScene? = nil
 local shieldAt = 0
+-- The Core whose fall has been told in a scene, by its InstanceId.
+local fallenId: number? = nil
 
 function TheEnd.Bind(lent: TGround)
 	ground = lent
@@ -135,13 +142,27 @@ local function finish(one: TScene)
 	EnemyMovementService.IsHeld = false
 end
 
+BossIntroService.OnScene:Connect(function(sceneId: number, instanceId: number)
+	if StoryScenesCore.GiantFall(sceneId) == "Core" then fallenId = instanceId end
+end)
+
 -- Killed: his ending. Taken off by the console or a run reset: only the flood goes with him.
 EnemiesService.OnEnemyRemoving:Connect(function(entity: any, isKilled: boolean?)
 	local data = EnemyWorld:get(entity, Components.Data)
 	if not data or data.Id ~= EEnemiesIds.TheCore then return end
 	local at = EnemyWorld:get(entity, Components.Position)
+	local isTold = fallenId ~= nil and fallenId == EnemyWorld:get(entity, Components.InstanceId)
+	fallenId = nil
 	if not isKilled or not at or RoundService.State ~= RoundService.ERoundState.Fighting then
 		ground.EndFlood()
+		return
+	end
+	if isTold then
+		-- What his waves still owed is let go of.
+		RoundService.SetEnding(true)
+		RoundService.SetEnding(false)
+		ground.EndFlood()
+		EnemiesService.KillAll(nil, at)
 		return
 	end
 	begin(at, EnemyWorld:get(entity, Components.Yaw) or 0)

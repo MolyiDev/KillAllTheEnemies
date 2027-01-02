@@ -57,6 +57,10 @@ export type TField = {
 	Id: (body: TBody) -> number?,
 	IsLiving: (body: TBody) -> boolean,
 	IsBoss: (body: TBody) -> boolean,
+	-- Whether its type never walks (a crystal, a nest, a mound), whatever holds a walker still now; and whether nothing can
+	-- ever fling it (Fling), where one refused for now (in the air, climbing out of the floor) can be later.
+	IsFixed: (body: TBody) -> boolean,
+	IsGrounded: (body: TBody) -> boolean,
 	MaxHealth: (body: TBody) -> number,
 	-- The health it has left (its max where the place keeps none).
 	Health: (body: TBody) -> number,
@@ -64,13 +68,19 @@ export type TField = {
 	Velocity: (body: TBody) -> vector?,
 
 	-- One blow of `damage` on each of `bodies` from the character, scaled as its blows are and by Power; DamageOne is
-	-- one body's, unscaled (a share of a boss's own health).
-	Damage: (characterEntity: jecs.Entity<any>?, bodies: { TBody }, damage: number) -> (),
+	-- one body's, unscaled (a share of a boss's own health). `isTick`: a burn's, which staggers nothing.
+	Damage: (characterEntity: jecs.Entity<any>?, bodies: { TBody }, damage: number, isTick: boolean?) -> (),
 	DamageOne: (characterEntity: jecs.Entity<any>?, body: TBody, damage: number) -> (),
 	-- Thrown up at `speed` studs a second; shoved `studs` along `way`; slowed to `share` of its walk for `seconds`.
 	Toss: (bodies: { TBody }, speed: number) -> (),
 	Push: (bodies: { TBody }, way: Vector3, studs: number) -> (),
 	Slow: (bodies: { TBody }, share: number, seconds: number) -> (),
+	-- Flung up `height` studs to come down at `to` in `seconds`, starting nothing meanwhile; `onDown` told as it lands
+	-- (never of one gone by then). False for one too heavy for it, or in the air already. Falls.Fling is what deals the
+	-- fall. Reach: how far a body at `from` can be sent along `way` (a flat unit) with floor under it, up to `longest`; 0
+	-- where bodies are held to their spots (the range), which come down where they stood.
+	Fling: (body: TBody, to: vector, height: number, seconds: number, onDown: () -> ()) -> boolean,
+	Reach: (from: vector, way: Vector3, longest: number) -> number,
 	-- Carried toward `to` each step instead of walking (nil lets it go).
 	Carry: (body: TBody, to: vector?) -> (),
 	-- Its walk speed (nil for a body that has none of its own here), and set to `speed`.

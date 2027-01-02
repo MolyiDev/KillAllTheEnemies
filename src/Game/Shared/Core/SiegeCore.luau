@@ -26,11 +26,11 @@ SiegeCore.Tune = table.freeze({
 	-- monster walks in and nothing is hurt either way, so the squad has time to man the turrets before the crowd the
 	-- shockwave drew is on them (the user's, 2026-12-11). Its siege then runs SIEGE_SECONDS. Round 3 (the user's: at 23
 	-- "the gun is going out of it") made it 46, 23 studs past the muzzles (GUN_RADIUS + MUZZLE); it moved out with the
-	-- turrets. The waves wait out all of it, about 39 s from its warning to its end (56 before the user's 2026-12-17
+	-- turrets. The waves wait out all of it, about 33 s from its warning to its end (56 before the user's 2026-12-17
 	-- "takes too much to finish": the dome 8 s, the siege 45).
 	DOME_RADIUS = 56,
 	DOME_SECONDS = 6,
-	SIEGE_SECONDS = 30,
+	SIEGE_SECONDS = 24,
 	-- A slice: 360 / n + SHARED_DEG for n turrets, SHARED_DEG / 2 shared past each border.
 	SHARED_DEG = 45,
 	-- A shot is aimed at least this far from its turret's pivot (flat), any way round: past its muzzles (MUZZLE), where
@@ -43,7 +43,7 @@ SiegeCore.Tune = table.freeze({
 	-- The prize steps by souls (Gold, then the Wooden, Rare, Epic and Legendary chests: PlanEvents.md section 12), each
 	-- STEPS[i] souls or more, each step's chest CHESTS[i] (ReplicatedStorage.Models.Events; none for Gold) with a relic
 	-- of its odds (RelicsCore.CHEST_ODDS[i - 1]). Set from counts made in play: provisional.
-	STEPS = table.freeze({ 0, 12, 28, 50, 80 }),
+	STEPS = table.freeze({ 0, 10, 22, 40, 64 }),
 	STEP_NAMES = table.freeze({ "GOLD", "WOODEN", "RARE", "EPIC", "LEGENDARY" }),
 	CHESTS = table.freeze({ "", "WoodenChest", "RareChest", "EpicChest", "LegendaryChest" }),
 	-- Over: it shudders SHUDDER game seconds before it bursts (none when broken); each player's prize stands up

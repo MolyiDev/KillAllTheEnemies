@@ -24,7 +24,7 @@ local data: TData.TGun = {
 	Range = 200,
 	Pierce = 0,
 	HitRadius = 0.7,
-	SplashRadius = 6,
+	SplashRadius = 6.25,
 	Knockback = 2.5,
 	-- Slow enough to watch it go, its flames streaming back: a crowd 40 studs off in 0.33 s after its release.
 	ProjectileSpeed = 120,

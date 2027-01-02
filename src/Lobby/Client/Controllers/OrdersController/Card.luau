@@ -90,6 +90,8 @@ export type TFaceSpec = {
 	Mark: (nth: number, picture: GuiObject) -> (),
 	-- False for a card with nothing stamped on it once done: the stamp lies over the tip.
 	IsStamped: boolean?,
+	-- Whether its bar stands: false while something of the card's own (Children) counts in its place.
+	HasBar: (() -> boolean)?,
 	Children: { any }?,
 }
 
@@ -381,6 +383,7 @@ function Card.Face(spec: TFaceSpec): Frame
 			ZIndex = 4,
 		}, {
 			Position = UDim2.fromOffset(Layout.BAR_INSET, barY),
+			Visible = spec.HasBar,
 		}),
 		countLabel(now, motion, barY + SegmentBar.HEIGHT + Layout.COUNT_GAP),
 		-- The light across the card's face as its bar fills, and the hand's glint, inside the face as every sheen is.

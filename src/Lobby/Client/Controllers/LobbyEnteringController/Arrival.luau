@@ -66,6 +66,7 @@ local BAY_FLOOR = Enum.Material.Plastic
 local MOUNTED = table.freeze({
 	BroomRide = true,
 	ToadRide = true,
+	DragonRide = true,
 	GhostFox = true,
 	TurtleSurf = true,
 	SnakeBody = true,

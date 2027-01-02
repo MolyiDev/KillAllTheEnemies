@@ -350,8 +350,26 @@ local DIMMED = {
 	Atmosphere = { "Color", "Decay", "Glare" },
 } :: { [string]: { string } }
 
+-- With the sky (Light.Dim's `isSky`): the haze, black by then, thickens over it. Black haze is all that puts a day's sky out.
+local THICK = 10
+-- A scene has the place's light (Hold).
+local isHeld = false
+local clear: number? = nil
+
+-- While `isOn` a scene has the place's light: nothing of the map's writes it, and it is written anew after.
+function Light.Hold(isOn: boolean)
+	if isOn == isHeld then return end
+	if isOn then
+		Light.Dim(1)
+		Light.Blink(0)
+	end
+	isHeld = isOn
+	written = -1
+end
+
 -- All of it at `share` of itself; 1 puts it back.
-function Light.Dim(share: number)
+function Light.Dim(share: number, isSky: boolean?)
+	if isHeld then return end
 	local was = bright
 	if not was then
 		if share >= 1 then return end
@@ -365,7 +383,11 @@ function Light.Dim(share: number)
 			end
 		end
 		was, bright = now, now
+		local air = if isSky then targetOf("Atmosphere") else nil
+		clear = if air then (air :: any).Haze else nil
 	end
+	local haze, air = clear, targetOf("Atmosphere")
+	if haze and air then (air :: any).Haze = haze + (THICK - haze) * (1 - math.min(share, 1)) end
 	for name, props in was :: TLook do
 		local target = targetOf(name)
 		if not target then continue end
@@ -376,7 +398,9 @@ function Light.Dim(share: number)
 				else Color3.new():Lerp(value, share)
 		end
 	end
-	if share >= 1 then bright = nil end
+	if share >= 1 then
+		bright, clear = nil, nil
+	end
 end
 
 -- Over to the last stage's light in `seconds` from here: `isOut`, only what the lava and the crystal lit, and darker than it ends.
@@ -422,13 +446,13 @@ end
 
 -- The whole map that much brighter for an instant (0 puts it back): the lightning's.
 function Light.Blink(by: number)
-	if by == flashed then return end
+	if isHeld or by == flashed then return end
 	Lighting.ExposureCompensation += by - flashed
 	flashed = by
 end
 
 function Light.Step(clock: number)
-	if bright then return end
+	if bright or isHeld then return end
 	stepFlash(clock)
 	if not own or written >= 2 * STEPS then return end
 	local dark, over = sharesAt(clock)

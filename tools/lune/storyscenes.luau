@@ -579,9 +579,11 @@ local function down(player: any)
 end
 H.Stub(SERVICES .. "CharacterService", CharacterService)
 -- Nothing of what comes after wave 20: its ground and its giants have checks of their own (deepfloor.luau, giant.luau).
+-- How long the lava of a giant's fight still runs back, from his kill.
+local lavaFalls = 0
 H.Stub(SERVICES .. "DeepService", {
 	FallSeconds = function()
-		return 0
+		return lavaFalls
 	end,
 	Stay = function()
 		return false
@@ -630,6 +632,17 @@ local RestService = H.require(SERVICES .. "RestService")
 H.Rewrite[SERVICES .. "MatchService"] = function(source: string): string
 	return (string.gsub(source, "game:BindToClose%(", ";(function(_) end)("))
 end
+-- No bots in this party.
+H.Stub("ServerScriptService/Server/Services/BotsService", {
+	Count = function()
+		return 0
+	end,
+	Party = function()
+		return {}
+	end,
+	SetParty = function() end,
+	ResetRun = function() end,
+})
 local MatchService = H.require(SERVICES .. "MatchService")
 local FLOORS = { FossilDig = 22, SpiderCave = 2.4 }
 -- The runs from here on are on `mapName`.
@@ -650,6 +663,24 @@ for _, data in DataCore.Enemies.Every do
 	if kit.EndingScene == EStoryScenes.CrystalDeath then bossOf.Crystal = data end
 	if kit.EndingScene == EStoryScenes.QueenEnding then bossOf.Queen = data end
 	if kit.EndingScene == EStoryScenes.RedEnding then bossOf.Red = data end
+end
+
+-- The giants of the great pool, who fall in a scene on the maps it was made for.
+local giantOf: { [string]: any } = {}
+for _, data in DataCore.Enemies.Every do
+	local name = if data.Boss and data.Boss.EndingScene then StoryScenesCore.GiantFall(data.Boss.EndingScene) else nil
+	if name then giantOf[name] = data end
+end
+-- Everybody with an ending: { Name, Data, Map }.
+local fallers: { any } = {}
+for name, data in bossOf do
+	table.insert(fallers, { Name = name, Data = data, Map = mapOf[name] })
+end
+for name, data in giantOf do
+	for _, mapName in { "FossilDig", "SpiderCave" } do
+		if not StoryScenesCore.PlaysOn(data.Boss.EndingScene, mapName) then continue end
+		table.insert(fallers, { Name = `{name} giant on {mapName}`, Data = data, Map = mapName })
+	end
 end
 
 -- Told of every boss down that pays, and of every rest.
@@ -1191,7 +1222,8 @@ local POD_ROOM = 12
 local SCENE_FILES = "StarterPlayer/StarterPlayerScripts/Client/Utils/storyScene/"
 local Track = H.require(SCENE_FILES .. "Track")
 for name, id in EStoryScenes do
-	if id < EStoryScenes.QueenOpening then continue end
+	-- (A giant's fall is on his own body, with no data of the player's.)
+	if id < EStoryScenes.QueenOpening or StoryScenesCore.GiantFall(id) then continue end
 	where = `the data of {name}`
 	local data = H.require(`{SCENE_FILES}Scenes/{name}`)
 	local seconds = StoryScenesCore.Seconds(id)
@@ -1288,8 +1320,9 @@ local function paidOnce(what: string)
 	check(MatchService.State == MatchService.EMatchState.Running, `{what}: the run is over`)
 end
 
-for name, data in bossOf do
-	on(mapOf[name])
+for _, faller in fallers do
+	local name, data = faller.Name, faller.Data
+	on(faller.Map)
 	local seconds = StoryScenesCore.HeldSeconds(data.Boss.EndingScene)
 	newRun(`{name} falls`, 2)
 	startRun()
@@ -1368,9 +1401,17 @@ for name, data in bossOf do
 	startRun()
 	boss = toBoss(data)
 	EnemiesService.Spawn(DataCore.Enemies.All[1].Id, vector.create(20, 22, 20), 1, 1, 1)
+	local whole = EnemyWorld:get(boss, Components.CurrentHealth)
 	MatchService.Nuke(players[1])
 	run(4)
-	check(StoryScenesService.IsEnding() and died == 0, "the nuke went past his scene")
+	if data.Boss.Giant then
+		-- It only wounds a giant (GIANT_NUKE_SHARE).
+		local left = EnemyWorld:get(boss, Components.CurrentHealth)
+		check(not StoryScenesService.IsEnding() and left and left < whole, "a nuke does not wound him alone")
+		hit(players[1], boss, 1e7)
+	else
+		check(StoryScenesService.IsEnding() and died == 0, "the nuke went past his scene")
+	end
 	run(seconds + 1)
 	paidOnce("nuked")
 
@@ -1401,6 +1442,114 @@ for name, data in bossOf do
 	flush()
 	check(count("Missions.StoryScene") == 0 and died == 1, "killed in a stopped match, and it waits")
 	TimeCore.SetManualPause(false)
+end
+
+-- ============================== A giant's fall ==============================
+
+-- All four on both maps.
+check(#fallers == 4 + 8, `{#fallers} bosses and maps with an ending, not the missions' four and the giants' eight`)
+local BossIntroService = H.require(SERVICES .. "BossIntroService")
+local movedAt: number?, movedFor = nil, nil
+BossIntroService.OnScene:Connect(function(scene, instanceId)
+	movedAt, movedFor = #sent, instanceId
+	check(StoryScenesCore.NameOf(scene) ~= nil, "told of no scene")
+end)
+local hasPlayed: boolean? = nil
+EnemiesService.OnEnemyRemoving:Connect(function(entity, isKilled)
+	local data = EnemyWorld:get(entity, Components.Data)
+	if isKilled and data.IsBoss then hasPlayed = StoryScenesService.HasPlayed(data.Id) end
+end)
+for _, faller in fallers do
+	local data = faller.Data
+	if not data.Boss.Giant then continue end
+	on(faller.Map)
+	local id = data.Boss.EndingScene
+	local held = StoryScenesCore.HeldSeconds(id)
+	local _, fall = StoryScenesCore.GiantFall(id)
+	local comesDown = H.require("ReplicatedStorage/Shared/Utils/giantScenes").RealAt(fall, (fall :: any).Falls)
+
+	-- Nothing of his is waited for: a client that never says it is ready holds nobody up.
+	areFast = false
+	newRun(`{faller.Name}, nobody ready`, 2)
+	startRun()
+	local boss = toBoss(data)
+	local instanceId = EnemyWorld:get(boss, Components.InstanceId)
+	movedAt, hasPlayed, lavaFalls = nil, nil, 3
+	hit(players[1], boss, 1e7)
+	flush()
+	check(count("Missions.StoryGo") == 1, "his fall waits for a client")
+	check(movedFor == instanceId, "the lava is not told of him")
+	check(movedAt and sent[movedAt + 1].Name == "Missions.StoryScene", "a client is told before the platforms are")
+	run(held - 0.3)
+	check(died == 0 and TimeCore.TimeScale == 0, "the match goes on under his fall")
+	run(0.6)
+	paidOnce("nobody ready")
+	check(hasPlayed == true, "his rest is not told that he fell in a scene")
+	check(not StoryScenesService.HasPlayed(data.Id), "he is said to fall in one after it")
+	areFast = true
+
+	-- Skipped just begun, as he comes down, and close to its end; one of the two down all the while.
+	for _, when in { 0.2, comesDown, held - 1 } do
+		newRun(`{faller.Name}, skipped at {when}`, 2)
+		startRun()
+		boss = toBoss(data)
+		down(players[2])
+		hit(players[1], boss, 1e7)
+		run(when)
+		check(died == 0, "paid under his fall")
+		skip()
+		run(SKIP + 0.1)
+		paidOnce("skipped")
+		check(RoundService.State ~= ERoundState.Idle, "the run is over")
+		run(8)
+		paidOnce("skipped, later")
+	end
+
+	-- His rest: called once, and it opens as the lava is gone, not his death's length after it.
+	newRun(`{faller.Name}, his rest`, 1)
+	startRun()
+	boss = toBoss(data)
+	hit(players[1], boss, 1e7)
+	run(held + 0.2)
+	paidOnce("before his rest")
+	RoundService.OnRestStarted:Fire(RoundService.Round)
+	run(lavaFalls - 1)
+	check(count("Rest.Started") == 0, "his rest opens in the lava")
+	run(1.5)
+	check(count("Rest.Started") == 1, `{count("Rest.Started")} rests opened with the lava gone`)
+	RestService.Reset()
+
+	-- The scenes switched off, and a second of him in one run: he falls as he is killed.
+	local SwitchesCore = H.require("ReplicatedStorage/GlobalShared/Core/SwitchesCore")
+	local isSystemOn = SwitchesCore.IsSystemOn
+	SwitchesCore.IsSystemOn = function()
+		return false
+	end
+	newRun(`{faller.Name}, scenes off`, 1)
+	startRun()
+	boss = toBoss(data)
+	hasPlayed = nil
+	hit(players[1], boss, 1e7)
+	flush()
+	check(died == 1 and count("Missions.StoryScene") == 0, "switched off, he waits for a scene")
+	check(hasPlayed == false, "switched off, his rest is told of a scene")
+	SwitchesCore.IsSystemOn = isSystemOn
+
+	newRun(`{faller.Name}, a second of him`, 1)
+	startRun()
+	boss = toBoss(data)
+	hit(players[1], boss, 1e7)
+	run(held + 0.2)
+	local again = EnemiesService.Spawn(data.Id, vector.create(60, 22, 60), 1, 1, 1)
+	local second = bossUp()
+	check(again and second, "no second one")
+	EnemyWorld:remove(second, Components.Immunity)
+	hasPlayed = nil
+	hit(players[1], second, 1e7)
+	flush()
+	check(died == 2 and count("Missions.StoryScene") == 1, "a second of him has his scene again")
+	check(hasPlayed == false, "the second's rest is told of a scene")
+	lavaFalls = 0
 end
 
 on("FossilDig")

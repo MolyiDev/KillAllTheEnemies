@@ -1,5 +1,5 @@
--- A weapon, a piece of equipment or a cosmetic won for good on a lobby screen (a day of the daily rewards, the free
--- rewards' prize), revealed (UI/RevealScreen): out of its picture on its card, over the darkened screen, and back into
+-- A weapon, a piece of equipment, a cosmetic or a class won for good on a lobby screen (a day of the daily rewards, the
+-- free rewards' prize, a level's), revealed (UI/RevealScreen): out of its picture on its card, over the darkened screen, and back into
 -- it. One that is not on yet waits there for EQUIP or AWESOME! (TOptions.Choice).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -32,7 +32,7 @@ local DARK = 0.9
 -- Over every lobby screen, the level plate and the Gems counter, under the notices.
 local DISPLAY_ORDER = 10
 
--- What is revealed: a gun, or a day's top prize (DailyRewardsCore.TTop), whose Kind says which; none is a gun.
+-- What is revealed: a gun, a day's top prize (DailyRewardsCore.TTop) or a class, whose Kind says which; none is a gun.
 export type TWon = { Name: string, Rarity: TData.TRarity, Icon: string, Kind: string? }
 -- By Kind: the words over it and under it (Note under its buttons, Line with none), what it lands as, and the white
 -- twin's name after its picture's.
@@ -59,7 +59,16 @@ local KINDS: { [string]: TKindLook } = table.freeze({
 		Material = "Metal",
 		White = "Shape",
 	},
+	Class = {
+		Caption = Translate.Mark("NEW CLASS"),
+		Line = Translate.Mark("PLAY IT IN CLASSES"),
+		Note = Translate.Mark("CHANGE IT ANY TIME IN CHARACTER > CLASSES"),
+		Material = "Bone",
+		White = "White",
+	},
 })
+-- How big what has no card up leaves and lands, in design px.
+local NO_CARD_SIZE = 96
 
 local WORN = Translate.Mark("EQUIPPED")
 
@@ -92,15 +101,16 @@ function weaponReveal.Warm(gun: TWon)
 	Reveal.Warm({ picture, white or picture })
 end
 
--- What `gun` is revealed as out of `picture`, the box GunPicture.Gun drew it in on its card, `scale` px a design px.
-local function specOf(gun: TWon, picture: GuiObject, scale: number, options: TOptions): RevealScreen.TSpec
+-- What `gun` is revealed as out of `picture`, its card's: the box GunPicture.Gun drew it in, or the picture itself (nil:
+-- its card is not up). `scale` px a design px.
+local function specOf(gun: TWon, picture: GuiObject?, scale: number, options: TOptions): RevealScreen.TSpec
 	local look = lookOf(gun)
 	local choice = options.Choice
 	local shown, white = picturesOf(gun)
-	local render = picture:FindFirstChild("Render") :: GuiObject
-	local size = render.AbsoluteSize.X / scale
+	local render = if picture then (picture:FindFirstChild("Render") or picture) :: GuiObject else nil
+	local size = if render then render.AbsoluteSize.X / scale else NO_CARD_SIZE
 	local function cardAt(): Vector2?
-		return if render:IsDescendantOf(game) then render.AbsolutePosition + render.AbsoluteSize / 2 else nil
+		return if render and render:IsDescendantOf(game) then render.AbsolutePosition + render.AbsoluteSize / 2 else nil
 	end
 
 	return {
@@ -110,7 +120,7 @@ local function specOf(gun: TWon, picture: GuiObject, scale: number, options: TOp
 		Material = look.Material,
 		Picture = shown,
 		White = white,
-		Lean = render.Rotation,
+		Lean = if render then render.Rotation else 0,
 		Caption = look.Caption,
 		Name = Translate.T(string.upper(gun.Name)),
 		Lines = if choice
@@ -135,7 +145,7 @@ local function specOf(gun: TWon, picture: GuiObject, scale: number, options: TOp
 end
 
 -- Reveals `gun` out of `picture`; `onEnd` as it is back on its card. Returns what sends it back unanswered.
-function weaponReveal.Play(gun: TWon, picture: GuiObject, onEnd: () -> (), options: TOptions?): () -> ()
+function weaponReveal.Play(gun: TWon, picture: GuiObject?, onEnd: () -> (), options: TOptions?): () -> ()
 	local scale = Theme.FitScale(Workspace.CurrentCamera.ViewportSize.Y)
 	return RevealScreen.Play(specOf(gun, picture, scale, options or {}), DISPLAY_ORDER, onEnd)
 end

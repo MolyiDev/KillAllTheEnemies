@@ -7,6 +7,7 @@ local Workspace = game:GetService("Workspace")
 -- Up through PlayerScripts (this module runs there), the copies that run (see HudController).
 local CameraController = require(script.Parent.Parent.Parent.GlobalClient.Controllers.CameraController)
 local brokenFloor = require(script.Parent.Parent.Parent.GlobalClient.Utils.brokenFloor)
+local burstHost = require(script.Parent.Parent.Parent.GlobalClient.Utils.burstHost)
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
 local floorMap = require(script.Parent.Parent.Parent.GlobalClient.Utils.floorMap)
 local fxLater = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxLater)
@@ -180,9 +181,7 @@ local function newBurst(name: string, texture: string, parent: Instance): Partic
 end
 
 local function build(): Attachment
-	local made = Instance.new("Attachment")
-	made.Name = "CreatureBursts"
-	made.Parent = Workspace.Terrain
+	local made = burstHost.New("CreatureBursts")
 
 	-- The cave's rock heaved up: soft, heavy, no light of its own.
 	local dust = newBurst("Dust", SPRITES.PUFF, made)
@@ -396,9 +395,12 @@ function creatureFx.Burst(name: string, count: number, at: Vector3, direction: V
 	if count <= 0 then return end
 	local made = anchor or build()
 	anchor = made
-	made.WorldCFrame = if direction and direction.Magnitude > 1e-3
-		then CFrame.lookAt(at, at + direction) * CFrame.Angles(-math.pi / 2, 0, 0)
-		else CFrame.new(at)
+	burstHost.Place(
+		made,
+		if direction and direction.Magnitude > 1e-3
+			then CFrame.lookAt(at, at + direction) * CFrame.Angles(-math.pi / 2, 0, 0)
+			else CFrame.new(at)
+	)
 	fxBudget.Emit(if LIT[name] then litBurst(name, light or "Queen") else bursts[name], count, at)
 end
 
@@ -449,9 +451,9 @@ function creatureFx.Shake(at: Vector3, strength: number, felt: number?)
 end
 
 -- The floor under `at` (its colour and where), or the cave's rock with none.
-function creatureFx.FloorAt(at: Vector3): (Color3, Vector3?)
+function creatureFx.FloorAt(at: Vector3): (Color3, Vector3?, BasePart?)
 	local floor, _, part = floorMap.Under(at + Vector3.yAxis * 3, 12)
-	return if part then part.Color else C.ROCK, floor
+	return if part then part.Color else C.ROCK, floor, part
 end
 
 -- The pool every slab of the family's broken floor comes from, for brokenFloor's own calls.
@@ -527,12 +529,28 @@ function creatureFx.Warm(): boolean
 	return brokenFloor.Warm(creatureFx.Slabs(), rubbleTemplates(), Tune.MAX_SLABS, 1)
 end
 
+-- A giant's entrance is over a held match: what it sprays and throws runs on, or it hangs in the air until he has come.
+-- `pace`: how fast the entrance itself goes, held back where there is something to look at.
+local isEntrance, entrancePace = false, 1
+function creatureFx.SetEntrance(isOn: boolean, pace: number?)
+	isEntrance, entrancePace = isOn, pace or 1
+end
+
+function creatureFx.IsEntrance(): boolean
+	return isEntrance
+end
+
+-- How fast what is thrown goes: the match's pace.
+function creatureFx.Pace(): number
+	return if isEntrance then entrancePace else TimeCore.TimeScale
+end
+
 -- Once a frame: `dt` of enemy time, 0 while the match is held.
 function creatureFx.Step(dt: number)
 	clock += dt
 	fxLater.Step(calls, clock)
-	scaledEmitters.Set(particles, TimeCore.TimeScale * TimeCore.EnemyTimeScale)
-	if slabs then brokenFloor.Step(slabs, TimeCore.TimeScale) end
+	scaledEmitters.Set(particles, if isEntrance then entrancePace else TimeCore.TimeScale * TimeCore.EnemyTimeScale)
+	if slabs then brokenFloor.Step(slabs, creatureFx.Pace()) end
 end
 
 return creatureFx

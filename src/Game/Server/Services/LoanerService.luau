@@ -142,13 +142,9 @@ local function hadOf(player: Player): { [number]: true }
 	return list
 end
 
--- Whether `gun` would be new to `player` in this run.
+-- Whether `gun` may be drawn for `player` and would be new to them in this run.
 local function isNew(player: Player, gun: TData.TGun): boolean
-	return not hadOf(player)[gun.Id]
-		and not WeaponService.IsOwn(player, gun)
-		and gun.Enabled
-		and LoanerCore.IsLent(gun)
-		and SwitchesCore.IsOn("Weapons", gun.Name)
+	return not hadOf(player)[gun.Id] and not WeaponService.IsOwn(player, gun) and LoanerCore.IsDrawn(gun)
 end
 
 -- Whether another of the squad has `gun` coming, or in hand on loan.

@@ -15,6 +15,8 @@ local Tune = table.freeze({
 	ARC = 0.1,
 	-- It stops with this share of its length in the floor, leaning as it came by at least this much off upright.
 	SUNK = 0.34,
+	-- It leaves his hand pointing as he held it, and has come round to its way by then.
+	TURNS_IN = 0.14,
 	LEAN = 0.5,
 	-- Struck in, it rings: this many radians either way, this fast, gone in about this long.
 	RING = 0.09,
@@ -31,6 +33,8 @@ local state: TState = "Gone"
 local from, to = Vector3.zero, Vector3.zero
 local startedAt, seconds = 0, 1
 local rest = CFrame.identity
+-- The way its point showed as it left his hand.
+local heldWay: Vector3? = nil
 local landed: ((at: Vector3, way: Vector3) -> ())? = nil
 local clock = 0
 
@@ -79,9 +83,17 @@ function coreGiantSpear.Make(template: BasePart)
 	part = made
 end
 
--- Thrown from `start` at the floor at `at`, there in `flight` seconds; `onLand` is told where and which way it came.
-function coreGiantSpear.Throw(start: Vector3, at: Vector3, flight: number, onLand: (at: Vector3, way: Vector3) -> ())
+-- Thrown from `start` at the floor at `at`, there in `flight` seconds; `onLand` is told where and which way it came. `point`: where its
+-- point was as he let go of it.
+function coreGiantSpear.Throw(
+	start: Vector3,
+	at: Vector3,
+	flight: number,
+	onLand: (at: Vector3, way: Vector3) -> (),
+	point: Vector3?
+)
 	if not part then return end
+	heldWay = if point and (point - start).Magnitude > 0.1 then (point - start).Unit else nil
 	from, to = start, at
 	startedAt, seconds, landed = clock, flight, onLand
 	state = "Flying"
@@ -125,7 +137,13 @@ function coreGiantSpear.Step(dt: number)
 		local u = (clock - startedAt) / seconds
 		if u < 1 then
 			local at = placeAt(u)
-			made.CFrame = pointed(at, (placeAt(math.min(u + 0.02, 1.02)) - at).Unit)
+			local way = (placeAt(math.min(u + 0.02, 1.02)) - at).Unit
+			local held, round = heldWay, (clock - startedAt) / Tune.TURNS_IN
+			if held and round < 1 then
+				made.CFrame = pointed(at, held):Lerp(pointed(at, way), round * round * (3 - 2 * round))
+			else
+				made.CFrame = pointed(at, way)
+			end
 			return
 		end
 		local way = (to - placeAt(0.96)).Unit

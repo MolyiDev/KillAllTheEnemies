@@ -3,7 +3,8 @@
 -- moment it is finished, wherever that is (AchievementsService), until its player looks at the tab: nothing is pressed,
 -- the look itself gets them (Achievements.Seen, paid by the server from the save) and plays what happened since the
 -- last (Parts.Replay, Play), the Gems flying into the HUD's counter and the XP into the level plate (prizeFlights),
--- both held back from the HUD (HeldGems, HeldXp) only while they fly.
+-- both held back from the HUD (HeldGems, HeldXp) only while they fly. A weapon among them is then revealed out of its
+-- medal (weaponReveal), over EQUIP or AWESOME!.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -13,6 +14,7 @@ local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Netw
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Scrollbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Scrollbar)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
+local WeaponsController = require(script.Parent.WeaponsController)
 local AchievementsCore = require(ReplicatedStorage.GlobalShared.Core.AchievementsCore)
 local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
@@ -24,13 +26,17 @@ local Stage = require(script.Stage)
 local Types = require(script.Types)
 local Wall = require(script.Wall)
 local ESystems = require(ReplicatedStorage.Types.Enums.ESystems)
+local TData = require(ReplicatedStorage.Types.TData)
 local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
+local lobbyGuide = require(script.Parent.Parent.Utils.lobbyGuide)
 local heldPrizes = require(script.Parent.Parent.Utils.heldPrizes)
 local prizeFlights = require(script.Parent.Parent.Utils.prizeFlights)
+local weaponReveal = require(script.Parent.Parent.Utils.weaponReveal)
 
 local ServerNetworkAchievements = NetworkMeta.Server.Achievements
 local ClientNetworkAchievements = NetworkMeta.Client.Achievements
+local ClientNetworkLoadout = NetworkMeta.Client.Loadout
 local source = vide.source
 local LIST = AchievementsCore.LIST
 
@@ -59,6 +65,7 @@ local state: Types.TAchievementsState = {
 	Done = source({} :: { [number]: boolean }),
 	DoneAt = source({} :: { [number]: number }),
 	Progress = source(table.create(#LIST, 0)),
+	Finals = source({} :: { number }),
 	Shares = source({} :: { [number]: number }),
 	Picked = source(1),
 	PickedAt = source(-math.huge),
@@ -81,7 +88,7 @@ local waitingXp = source(0)
 local held = heldPrizes.New()
 local flights = prizeFlights.New(held, Tune.PAYOUTS)
 -- The State as the server last sent it.
-local told: { Done: { number }, DoneAt: { number }, Progress: { number }, Seen: { number } }? = nil
+local told: { Done: { number }, DoneAt: { number }, Progress: { number }, Seen: { number }, Finals: { number } }? = nil
 
 local scaleOf: () -> number = function(): number
 	return 1
@@ -95,6 +102,14 @@ local drop: () -> number = function(): number
 	return 0
 end
 local play: Play.TPlay
+-- The weapons this look gives a player who had none of them, by index, still to be revealed; whether one is out, what
+-- sends it home unanswered, and whether its buttons can be pressed.
+local won: { number } = {}
+local isRevealing = false
+local sendHome: (() -> ())? = nil
+local isAsking = source(false)
+-- When the one the tab was opened on is brought into view: once the wall is in.
+local focusAt = math.huge
 
 -- How many wait to be got, and the XP they will give. Reads a vide source, as every getter here.
 function AchievementsController.UnseenCount(): number
@@ -129,6 +144,16 @@ end
 
 function AchievementsController.IsLandingGems(): boolean
 	return flights.IsLandingGems()
+end
+
+-- Whether a weapon just won waits for EQUIP or AWESOME!. Reads a vide source.
+function AchievementsController.IsAsking(): boolean
+	return isAsking()
+end
+
+-- Sends it back to its medal, as AWESOME! does.
+function AchievementsController.Dismiss()
+	if sendHome then sendHome() end
 end
 
 -- Whether any prize is still in the air: the screen is drawn until it lands.
@@ -182,6 +207,11 @@ local function ask()
 		if not Parts.IsUnseen(state.Done(), seen, index) then continue end
 		held.Ask(index, { index }, PrizesCore.AmountOf(entry.Prizes, "Gems"), PrizesCore.AmountOf(entry.Prizes, "Xp"))
 		asked[index] = true
+		local gun = AchievementsCore.GunOf(entry)
+		if gun and not WeaponsController.Levels()[gun.Id] then
+			table.insert(won, index)
+			weaponReveal.Warm(gun)
+		end
 	end
 	for index, count in state.Progress() do
 		if seen[index] ~= count then
@@ -248,7 +278,7 @@ end
 -- Takes the server's last word once nothing plays, and plays what has finished since this look asked. What it asked for
 -- and was not given (the save took no write) waits for the next look.
 local function catchUp()
-	if play.IsPlaying() then return end
+	if play.IsPlaying() or isRevealing then return end
 	if seenTold then seen = seenTold end
 	seenTold = nil
 	countUnseen()
@@ -261,14 +291,54 @@ local function catchUp()
 	end
 end
 
+-- The wall brought to the medal at `index`.
+local function follow(index: number)
+	if not window or not window.Parent then return end
+	Scrollbar.Follow(window, Wall.SpanOf(index, drop()))
+end
+
+-- Reveals the weapons the look gave, one after another, then takes the server's last word. One the server has not given
+-- by now (its write failed) is not told.
+local function revealWon()
+	if not isShown then table.clear(won) end
+	-- The tab shut and opened again with one still on its way home: the new look's own end comes back here.
+	if isRevealing or play.IsPlaying() then return end
+	local index = table.remove(won, 1)
+	if not index then
+		catchUp()
+		return
+	end
+	local gun = AchievementsCore.GunOf(LIST[index]) :: TData.TGun
+	if not WeaponsController.Levels()[gun.Id] then
+		revealWon()
+		return
+	end
+
+	isRevealing = true
+	-- GOOBER's lesson takes every press but the one it asks for: no buttons then, and it goes back by itself.
+	local canAsk = not vide.untrack(lobbyGuide.IsHeld)
+	sendHome = weaponReveal.Play(gun, medals[index], function()
+		sendHome = nil
+		isRevealing = false
+		isAsking(false)
+		revealWon()
+	end, {
+		Choice = if canAsk
+			then {
+				Equip = function()
+					ClientNetworkLoadout.Equip.Fire(gun.Id, 0)
+				end,
+				OnAsking = isAsking,
+			}
+			else nil,
+	})
+end
+
 play = Play.New(state, {
 	Sound = function(cue: Play.TCue, index: number, step: number)
 		CUES[cue](index, step)
 	end,
-	Follow = function(index: number)
-		if not window or not window.Parent then return end
-		Scrollbar.Follow(window, Wall.SpanOf(index, drop()))
-	end,
+	Follow = follow,
 	Locate = locate,
 	Pay = function(index: number, order: number)
 		local prize = LIST[index].Prizes[order]
@@ -284,7 +354,7 @@ play = Play.New(state, {
 		nextPayout = nextPayout % Tune.PAYOUTS + 1
 	end,
 	Over = function()
-		catchUp()
+		revealWon()
 	end,
 })
 
@@ -315,8 +385,8 @@ local actions: Types.TAchievementsActions = {
 }
 
 -- The tab picked or left, or the screen under it opened or shut (OrdersController): `isOn` whether it is the one on
--- show on a screen that is up.
-function AchievementsController.SetShown(isOn: boolean, now: number)
+-- show on a screen that is up. `name`: the one to have on the card, brought into view; the nearest to done without it.
+function AchievementsController.SetShown(isOn: boolean, now: number, name: string?)
 	if isOn == isShown then return end
 	isShown = isOn
 	table.clear(asked)
@@ -325,6 +395,7 @@ function AchievementsController.SetShown(isOn: boolean, now: number)
 		stir(now + ScreenMotion.Timing.SETTLED)
 		-- What had not left yet is let through: it was paid as the look began.
 		play.Settle()
+		AchievementsController.Dismiss()
 		for index in LIST do
 			held.LetThrough(index)
 		end
@@ -334,7 +405,11 @@ function AchievementsController.SetShown(isOn: boolean, now: number)
 	vide.batch(function()
 		state.ShownAt(now)
 		state.PickedAt(-math.huge)
-		state.Picked(Parts.Nearest(state.Done(), state.Progress()))
+		local entry = if name then AchievementsCore.ByName[name] else nil
+		state.Picked(
+			if entry then AchievementsCore.IndexOf[entry.Id] else Parts.Nearest(state.Done(), state.Progress())
+		)
+		focusAt = if entry then now + Parts.Beat.ENTER else math.huge
 		startReplay(now)
 	end)
 end
@@ -371,6 +446,12 @@ AchievementsController.OnStart = function()
 	RunService.PreRender:Connect(frameLabel("AchievementsController", function()
 		local now = UiClock.Now()
 		if isShown then play.Step(now) end
+		-- Held until the look is over: even an empty one lasts as long as the tab takes to come in, and a staged one scrolls
+		-- the wall itself.
+		if isShown and now >= focusAt and not play.IsPlaying() then
+			focusAt = math.huge
+			follow(state.Picked())
+		end
 		flights.Step(now)
 	end))
 end
@@ -403,10 +484,11 @@ local function apply()
 		state.Done(isDone)
 		state.DoneAt(finishedAt)
 		state.Progress(wire.Progress)
+		state.Finals(wire.Finals)
 		if isOn then held.Settle(isWaiting) end
 		seenTold = table.clone(seenNow)
-		-- While a look plays, only the count: its end takes the rest.
-		if play.IsPlaying() then
+		-- While a look plays, or a weapon of it is out, only the count: its end takes the rest.
+		if play.IsPlaying() or isRevealing then
 			countUnseen()
 		else
 			catchUp()
@@ -415,8 +497,8 @@ local function apply()
 end
 
 ServerNetworkAchievements.State.On(
-	function(done: { number }, doneAt: { number }, progress: { number }, seenNow: { number })
-		told = { Done = done, DoneAt = doneAt, Progress = progress, Seen = seenNow }
+	function(done: { number }, doneAt: { number }, progress: { number }, seenNow: { number }, finals: { number })
+		told = { Done = done, DoneAt = doneAt, Progress = progress, Seen = seenNow, Finals = finals }
 		apply()
 	end
 )

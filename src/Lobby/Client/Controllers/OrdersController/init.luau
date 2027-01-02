@@ -353,7 +353,8 @@ local function boardToShow(): number
 	return if AchievementsController.UnseenCount() > 0 then Parts.ACHIEVEMENTS else board
 end
 
-function OrdersController.Open()
+-- `achievement`: the Name of one to open on, in the ACHIEVEMENTS tab, whatever else has news.
+function OrdersController.Open(achievement: string?)
 	if state.IsOpen() then return end
 	local now = UiClock.Now()
 	vide.batch(function()
@@ -361,10 +362,10 @@ function OrdersController.Open()
 		state.ToggledAt(now)
 		state.OpenedAt(now)
 		state.Replays({})
-		state.Board(boardToShow())
+		state.Board(if achievement then Parts.ACHIEVEMENTS else boardToShow())
 		state.SecondsLeft(secondsLeftOf(state.Board()))
 		AchievementsController.SetOpen(true, now)
-		AchievementsController.SetShown(state.Board() == Parts.ACHIEVEMENTS, now)
+		AchievementsController.SetShown(state.Board() == Parts.ACHIEVEMENTS, now, achievement)
 		startReplay(state.Board(), now)
 	end)
 	table.clear(shownCounts)
@@ -478,7 +479,11 @@ OrdersController.OnStart = function()
 	GamepadController.Screen({
 		IsOpen = OrdersController.IsOpen,
 		Close = OrdersController.Close,
-		Bench = { Open = OrdersController.Open },
+		Bench = {
+			Open = function()
+				OrdersController.Open()
+			end,
+		},
 		First = GamepadController.FirstIn("Orders", { "Order1", "Achievement1", "Exit" }),
 		-- The cards under the selection go with their tab: it lands on the new one's first.
 		Refocus = function(): number
@@ -493,6 +498,18 @@ OrdersController.OnStart = function()
 		Root = GamepadController.RootOf("Orders"),
 		Gui = "Orders",
 		Tabs = { First = "Tab1", Last = "Tab3" },
+	})
+	-- Over it, a weapon won waiting for its answer: A on AWESOME!, EQUIP on its left, B as AWESOME!. LB / RB turn nothing
+	-- here, or they took the selection back to the screen under it.
+	local function stay() end
+	GamepadController.Screen({
+		Name = "AchievementPrize",
+		IsOpen = AchievementsController.IsAsking,
+		Close = AchievementsController.Dismiss,
+		First = GamepadController.FirstIn("Reveal", { "Continue" }),
+		Prev = stay,
+		Next = stay,
+		Root = GamepadController.RootOf("Reveal"),
 	})
 	Kept.Mount(function()
 		-- Drawn only while it is up, still leaving, or its prizes are still in the air: shut, it costs nothing.

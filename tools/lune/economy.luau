@@ -498,8 +498,11 @@ for tier = 1, LoadoutCore.TIERS do
 			gemsLevels += levels
 			continue
 		end
-		local isSold = not gun.Bundle and not gun.IsPlus and not gun.IsDailyPrize and not gun.IsFreeReward
-		if not isSold or gun.IsBlackMarket then continue end
+		-- One an achievement gives costs nothing to get, and its levels what any other's do.
+		if gun.Achievement and not gun.IsBlackMarket then
+			gemsLevels += levels
+		end
+		if not LoadoutCore.IsForGems(gun) then continue end
 		if gun.Rarity == "Uncommon" then
 			uncommons += gun.Price
 		end
@@ -515,7 +518,7 @@ end
 milestone("every Uncommon weapon", uncommons)
 local classes = 0
 for _, class in AbilitiesCore.ClassesByRarity do
-	if not class.Price then continue end
+	if not AbilitiesCore.GemsPrice(class) then continue end
 	classes += class.Price
 	milestone(`class {class.Name} ({class.Rarity})`, class.Price)
 end

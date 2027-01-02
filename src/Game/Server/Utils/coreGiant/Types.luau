@@ -63,6 +63,8 @@ export type TGiant = {
 	-- How many of his health lines are answered, and the one he is held at now (nil: none).
 	Lines: number,
 	StopAt: number,
+	-- The moves he has made since a line of his was last answered, or both his hands last went down.
+	Moves: number,
 	-- Until when his Heart is bare; 0 when it is not.
 	BareUntil: number,
 	State: any,
@@ -81,6 +83,8 @@ export type TKind = {
 	Force: (body: TBody, giant: TGiant, now: number, name: string) -> boolean,
 	-- The health shares he is held at, and the move that answers one.
 	Lines: { number },
+	-- Moves he makes at least between one line's answer and the next: whoever breaks his health fast gets his fight all the same.
+	Between: number,
 	-- What a blow of his takes of a player's whole health, where it is not GiantCore.BLOW.
 	Blow: number?,
 	-- How many times the health a squad of so many brings any boss (WaveHealthCore.Party) he has against 1 to 4 of them; nil: as it is.
@@ -121,6 +125,7 @@ export type TTools = {
 export type TCore = {
 	StandPart: (body: TBody, dataId: number, at: vector, health: number) -> (any, number?),
 	TakePart: (entity: any) -> (),
+	SetPartHealth: (entity: any, health: number) -> (),
 	SetPhase: (body: TBody, phase: number) -> (),
 	Play: (body: TBody, giant: TGiant, name: string, to: vector?) -> (),
 	Face: (body: TBody, giant: TGiant, degrees: number) -> (),

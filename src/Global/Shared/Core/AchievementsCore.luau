@@ -11,6 +11,8 @@
 -- Saved by Name (TProfile.Achievements, AchievementsSeen; EBadges and tools/badges/catalog.json use it too): changing
 -- a Name renames it in every save. Id is the wire's, never reused.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
+local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
 local TitlesCore = require(ReplicatedStorage.GlobalShared.Core.TitlesCore)
 local EFeats = require(ReplicatedStorage.Types.Enums.EFeats)
@@ -40,7 +42,7 @@ export type TAchievement = {
 
 local AchievementsCore = {}
 
--- What each rarity pays. The whole list comes to 341,050 Gems (Balance.md section 17, where a change is
+-- What each rarity pays. The whole list comes to 369,900 Gems, 416,900 with the giants (Balance.md section 17, where a change is
 -- argued).
 local XP: { [TData.TRarity]: number } = table.freeze({
 	Common = 10,
@@ -71,6 +73,17 @@ type TSpec = {
 	Emote: string?,
 }
 
+-- The weapon each gives, by the achievement's Name: the weapon says so itself (TGun.Achievement).
+local givenGuns: { [string]: TData.TGun } = {}
+for _, tier in LoadoutCore.ByTier do
+	for _, gun in tier do
+		local name = gun.Achievement
+		if not name then continue end
+		assert(not givenGuns[name], `AchievementsCore: {name} gives two weapons`)
+		givenGuns[name] = gun
+	end
+end
+
 local function achievement(spec: TSpec): TAchievement
 	local title = if spec.GivesTitle then TitlesCore.ByName[spec.GivesTitle] else nil
 	assert(title or spec.Goal, `AchievementsCore: {spec.Name} has no goal`)
@@ -78,9 +91,13 @@ local function achievement(spec: TSpec): TAchievement
 	-- A title's is frozen already.
 	local goal = if title then title.Goal else table.freeze(spec.Goal :: TitlesCore.TGoal)
 	assert(goal.KeptBy == nil or goal.KeptBy == spec.Name, `AchievementsCore: {spec.Name}'s goal is kept by another`)
-	local prizes = { PrizesCore.Gems(spec.Gems), PrizesCore.Xp(spec.Xp or XP[spec.Rarity]) }
+	local prizes = { PrizesCore.Xp(spec.Xp or XP[spec.Rarity]) }
+	if spec.Gems > 0 then table.insert(prizes, 1, PrizesCore.Gems(spec.Gems)) end
 	if spec.Cosmetic then table.insert(prizes, PrizesCore.Cosmetic(spec.Cosmetic)) end
 	if spec.Emote then table.insert(prizes, PrizesCore.Emote(spec.Emote)) end
+	-- Whoever has it already is paid its price.
+	local gun = givenGuns[spec.Name]
+	if gun then table.insert(prizes, PrizesCore.Gun(gun.Name)) end
 
 	return table.freeze({
 		Id = spec.Id,
@@ -99,7 +116,7 @@ local function achievement(spec: TSpec): TAchievement
 end
 
 -- In the order the wall shows them: the easiest first, by rarity. Ids are the wire's: append, never reuse.
-AchievementsCore.LIST = table.freeze({
+local list = {
 	-- COMMON: a first evening.
 	achievement({
 		Id = 1,
@@ -111,6 +128,19 @@ AchievementsCore.LIST = table.freeze({
 		Rarity = "Common",
 		Gems = 100,
 		Goal = { Kind = "Kills", Target = 100 },
+	}),
+	-- The weapons achievements give (TGun.Achievement) come in their tier's order, the plainer before the better, for
+	-- everybody: so each one's goal holds the goal of the one before it (more kills; a boss that is a boss).
+	achievement({
+		Id = 55,
+		Name = "Exterminator",
+		Title = "EXTERMINATOR",
+		Description = "Kill 1,000 monsters",
+		Note = "Time for something sharp.",
+		Picture = EIcons.WeaponKnightSwordEven,
+		Rarity = "Common",
+		Gems = 150,
+		GivesTitle = "Exterminator",
 	}),
 	achievement({
 		Id = 2,
@@ -239,6 +269,17 @@ AchievementsCore.LIST = table.freeze({
 		GivesTitle = "Diehard",
 	}),
 	achievement({
+		Id = 56,
+		Name = "CrowdControl",
+		Title = "CROWD CONTROL",
+		Description = "Kill 5,000 monsters",
+		Note = "It always comes back to your hand.",
+		Picture = EIcons.WeaponYoYoEven,
+		Rarity = "Uncommon",
+		Gems = 200,
+		Goal = { Kind = "Kills", Target = 5000 },
+	}),
+	achievement({
 		Id = 10,
 		Name = "HordeBreaker",
 		Title = "HORDE BREAKER",
@@ -248,6 +289,17 @@ AchievementsCore.LIST = table.freeze({
 		Rarity = "Uncommon",
 		Gems = 300,
 		GivesTitle = "Horde Breaker",
+	}),
+	achievement({
+		Id = 57,
+		Name = "HeavyHitter",
+		Title = "HEAVY HITTER",
+		Description = "Defeat a boss",
+		Note = "The bigger they are, the harder you hit.",
+		Picture = EIcons.WeaponMaceEven,
+		Rarity = "Uncommon",
+		Gems = 300,
+		Goal = { Kind = "Bosses", Target = 1 },
 	}),
 	achievement({
 		Id = 11,
@@ -306,6 +358,17 @@ AchievementsCore.LIST = table.freeze({
 		Gems = 250,
 		Goal = { Kind = "Page", Of = "Passives", KeptBy = "PoweredUp" },
 	}),
+	achievement({
+		Id = 63,
+		Name = "JustBorrowingIt",
+		Title = "JUST BORROWING IT",
+		Description = "Kill 100 monsters with GOOBER's loaned weapons",
+		Note = "You were going to give it back.",
+		Picture = EIcons.GooberPortrait,
+		Rarity = "Uncommon",
+		Gems = 300,
+		Goal = { Kind = "Feat", Of = EFeats.LoanKills, Target = 100 },
+	}),
 	-- RARE: the first weeks.
 	achievement({
 		Id = 13,
@@ -317,6 +380,17 @@ AchievementsCore.LIST = table.freeze({
 		Rarity = "Rare",
 		Gems = 400,
 		Goal = { Kind = "Boss", Of = "Spider Queen", Target = 1 },
+	}),
+	achievement({
+		Id = 58,
+		Name = "Checkmate",
+		Title = "CHECKMATE",
+		Description = "Defeat the Red Queen",
+		Note = "Two queens down. She never saw the pan.",
+		Picture = EIcons.RedQueen,
+		Rarity = "Rare",
+		Gems = 400,
+		Goal = { Kind = "Boss", Of = "Red Queen", Target = 1 },
 	}),
 	-- The T-Rex has two: this one gets away, and the Crystal one's death is EXTINCT.
 	achievement({
@@ -379,12 +453,12 @@ AchievementsCore.LIST = table.freeze({
 		Id = 18,
 		Name = "Strike",
 		Title = "STRIKE!",
-		Description = "Lead the Boulder over 100 monsters",
+		Description = "Lead the Boulder over 80 monsters",
 		Note = "You were the bait. Good bait.",
 		Picture = EIcons.Boulder,
 		Rarity = "Rare",
 		Gems = 300,
-		Goal = { Kind = "Feat", Of = EFeats.Bowled, Target = 100 },
+		Goal = { Kind = "Feat", Of = EFeats.Bowled, Target = 80 },
 		Hint = "Run. Let it follow you.",
 	}),
 	achievement({
@@ -421,6 +495,17 @@ AchievementsCore.LIST = table.freeze({
 		GivesTitle = "Relic Hunter",
 	}),
 	achievement({
+		Id = 59,
+		Name = "MowedDown",
+		Title = "MOWED DOWN",
+		Description = "Kill 25,000 monsters",
+		Note = "The grass was never the problem.",
+		Picture = EIcons.WeaponLawnMowerEven,
+		Rarity = "Rare",
+		Gems = 1000,
+		Goal = { Kind = "Kills", Target = 25000 },
+	}),
+	achievement({
 		Id = 44,
 		Name = "MonsterExpert",
 		Title = "MONSTER EXPERT",
@@ -442,6 +527,17 @@ AchievementsCore.LIST = table.freeze({
 		Rarity = "Epic",
 		Gems = 1000,
 		Goal = { Kind = "Boss", Of = "Crystal T-Rex", Target = 1 },
+	}),
+	achievement({
+		Id = 60,
+		Name = "DemolitionCrew",
+		Title = "DEMOLITION CREW",
+		Description = "Kill 60,000 monsters",
+		Note = "Loud. Very loud. Worth it.",
+		Picture = EIcons.WeaponJackhammerEven,
+		Rarity = "Epic",
+		Gems = 2000,
+		Goal = { Kind = "Kills", Target = 60000 },
 	}),
 	achievement({
 		Id = 20,
@@ -556,6 +652,71 @@ AchievementsCore.LIST = table.freeze({
 		Goal = { Kind = "Feat", Of = EFeats.WaveTogether, Target = 20 },
 		Emote = "Copy Me",
 	}),
+	achievement({
+		Id = 64,
+		Name = "CaseClosed",
+		Title = "CASE CLOSED",
+		Description = "Finish every mission",
+		Note = "Beat its boss too, or it is still open.",
+		Picture = EIcons.MonsterBook,
+		Rarity = "Epic",
+		Gems = 2000,
+		Goal = { Kind = "Story", KeptBy = "CaseClosed" },
+	}),
+	achievement({
+		Id = 65,
+		Name = "NoGunsAllowed",
+		Title = "NO GUNS ALLOWED",
+		Note = "Your own weapons. GOOBER's loans are forgiven.",
+		Picture = EIcons.MeleeDamage,
+		Rarity = "Epic",
+		Gems = 1500,
+		GivesTitle = "Berserker",
+	}),
+	achievement({
+		Id = 66,
+		Name = "PerfectAttendance",
+		Title = "PERFECT ATTENDANCE",
+		Note = "Same time tomorrow?",
+		Picture = EIcons.DailyPack28,
+		Rarity = "Epic",
+		Gems = 0,
+		GivesTitle = "Perfect Attendance",
+	}),
+	-- The giants past wave 20, in the order they come (TitlesCore.DEEP_ONLY).
+	achievement({
+		Id = 67,
+		Name = "GlassJaw",
+		Title = "GLASS JAW",
+		Description = "Defeat the Crystal Giant",
+		Note = "Stay past the pod. Wave 40.",
+		Picture = EIcons.CrystalGiant,
+		Rarity = "Epic",
+		Gems = 1000,
+		Goal = { Kind = "Boss", Of = "Crystal Giant", Target = 1 },
+	}),
+	achievement({
+		Id = 68,
+		Name = "CoolDown",
+		Title = "COOL DOWN",
+		Description = "Defeat the Molten Giant",
+		Note = "Wave 60. Bring water.",
+		Picture = EIcons.MoltenGiant,
+		Rarity = "Epic",
+		Gems = 2000,
+		Goal = { Kind = "Boss", Of = "Molten Giant", Target = 1 },
+	}),
+	achievement({
+		Id = 69,
+		Name = "PickUpThePieces",
+		Title = "PICK UP THE PIECES",
+		Description = "Defeat the Shattered Giant",
+		Note = "Wave 80. Count his hands.",
+		Picture = EIcons.ShatteredGiant,
+		Rarity = "Epic",
+		Gems = 4000,
+		Goal = { Kind = "Boss", Of = "Shattered Giant", Target = 1 },
+	}),
 	-- The whole index (IndexCore.WHOLE), and the look nobody can get another way.
 	achievement({
 		Id = 25,
@@ -596,13 +757,25 @@ AchievementsCore.LIST = table.freeze({
 		Id = 28,
 		Name = "Shapeshifter",
 		Title = "SHAPESHIFTER",
-		Description = "Own every class",
+		Description = "Own every class but the Dragon",
 		Note = "Who are you today?",
 		Picture = EIcons.ClassLich,
 		Rarity = "Legendary",
 		Gems = 7500,
 		Xp = 300,
 		Goal = { Kind = "Classes" },
+	}),
+	achievement({
+		Id = 61,
+		Name = "ArmedToTheTeeth",
+		Title = "ARMED TO THE TEETH",
+		Description = "Own every weapon that Gems buy or an achievement gives",
+		Note = "Two hands. Two miniguns.",
+		Picture = EIcons.WeaponTwinMinigunsEven,
+		Rarity = "Legendary",
+		Gems = 2500,
+		Xp = 300,
+		Goal = { Kind = "Armory", Of = "ArmedToTheTeeth", KeptBy = "ArmedToTheTeeth" },
 	}),
 	achievement({
 		Id = 42,
@@ -612,7 +785,8 @@ AchievementsCore.LIST = table.freeze({
 		Note = "The Queen knows your name now.",
 		Picture = EIcons.WeaponEyeBook,
 		Rarity = "Legendary",
-		Gems = 10000,
+		-- A tenth of what they cost, as the classes' pays.
+		Gems = 19000,
 		Xp = 300,
 		Goal = { Kind = "MarketGuns" },
 	}),
@@ -627,6 +801,18 @@ AchievementsCore.LIST = table.freeze({
 		Gems = 5000,
 		Xp = 300,
 		Goal = { Kind = "Feat", Of = EFeats.FastBosses, Target = 1 },
+	}),
+	achievement({
+		Id = 70,
+		Name = "DapGod",
+		Title = "DAPPED INTO ORBIT",
+		Note = "One in a thousand. They felt it on the moon.",
+		Picture = EIcons.DapMega,
+		Rarity = "Legendary",
+		Gems = 5000,
+		Xp = 300,
+		GivesTitle = "Dap God",
+		Hint = "Dap a friend in a match. Then hope.",
 	}),
 	achievement({
 		Id = 31,
@@ -651,6 +837,17 @@ AchievementsCore.LIST = table.freeze({
 		Xp = 500,
 		GivesTitle = "Lone Wolf",
 		IsHardest = true,
+	}),
+	achievement({
+		Id = 71,
+		Name = "Hardcore",
+		Title = "HARDCORE",
+		Note = "Nothing comes after him.",
+		Picture = EIcons.EnemyTheCore,
+		Rarity = "Mythic",
+		Gems = 10000,
+		Xp = 800,
+		GivesTitle = "Hardcore",
 	}),
 	achievement({
 		Id = 29,
@@ -714,6 +911,20 @@ AchievementsCore.LIST = table.freeze({
 		GivesTitle = "Impossible",
 		IsHardest = true,
 	}),
+	-- Every mission that has him, the ones still to come too (MissionsCore.FINALS), each win from wave 1. Its card shows
+	-- which are left (AchievementsController/Finals).
+	achievement({
+		Id = 62,
+		Name = "FinalBoss",
+		Title = "FINAL BOSS",
+		Note = "No Robux items. It ends here. Again and again.",
+		Picture = EIcons.TheCore,
+		Rarity = "Mythic",
+		Gems = 30000,
+		Xp = 1500,
+		GivesTitle = "Final Boss",
+		IsHardest = true,
+	}),
 	achievement({
 		Id = 36,
 		Name = "HundredPercent",
@@ -726,12 +937,19 @@ AchievementsCore.LIST = table.freeze({
 		GivesTitle = "100%",
 		IsHardest = true,
 	}),
-} :: { TAchievement })
-AchievementsCore.COUNT = #AchievementsCore.LIST
+} :: { TAchievement }
 assert(
-	TitlesCore.ByName["100%"].Goal.Target == AchievementsCore.COUNT - 1,
+	TitlesCore.ByName["100%"].Goal.Target == #list - 1,
 	"AchievementsCore: the 100% title asks for every other achievement: write their number in TitlesCore"
 )
+-- The giants are nowhere the waves past 20 are not (MapsCore.HasDeep), and neither is what asks for them.
+if not MapsCore.HasDeep() then
+	for index = #list, 1, -1 do
+		if TitlesCore.DEEP_ONLY[list[index].Name] then table.remove(list, index) end
+	end
+end
+AchievementsCore.LIST = table.freeze(list)
+AchievementsCore.COUNT = #AchievementsCore.LIST
 
 AchievementsCore.ById = {} :: { [number]: TAchievement }
 AchievementsCore.ByName = {} :: { [string]: TAchievement }
@@ -743,6 +961,11 @@ for index, entry in AchievementsCore.LIST do
 	AchievementsCore.ById[entry.Id] = entry
 	AchievementsCore.ByName[entry.Name] = entry
 	AchievementsCore.IndexOf[entry.Id] = index
+end
+for name in givenGuns do
+	-- One of the giants' is in no list where they are not (above), and its weapon is held back there (ShopCore.IsGunHeldBack).
+	local isWaiting = TitlesCore.DEEP_ONLY[name] and not MapsCore.HasDeep()
+	assert(AchievementsCore.ByName[name] or isWaiting, `AchievementsCore: a weapon is given by {name}, which is none`)
 end
 table.freeze(AchievementsCore.ById)
 table.freeze(AchievementsCore.ByName)
@@ -798,6 +1021,7 @@ function AchievementsCore.CountsOf(profile: TProfile.TProfile): { [string]: numb
 	for key, record in profile.Records do
 		counts[AchievementsCore.RECORD .. key] = record.HighestReached
 	end
+	if profile.Daily then counts.Daily = profile.Daily.Day end
 
 	return counts
 end
@@ -883,6 +1107,9 @@ function AchievementsCore.Clean(profile: TProfile.TProfile): TProfile.TProfile
 	end
 	clean.Passives = passives
 
+	local daily = profile.Daily
+	if daily then clean.Daily = { Day = left("Daily", daily.Day), LastDay = daily.LastDay } end
+
 	local records = {}
 	for name, record in profile.Records do
 		local key = AchievementsCore.RECORD .. name
@@ -956,6 +1183,11 @@ function AchievementsCore.ReadyOf(profile: TProfile.TProfile): { TAchievement }
 	end
 
 	return ready
+end
+
+-- The weapon `entry` gives, nil for most.
+function AchievementsCore.GunOf(entry: TAchievement): TData.TGun?
+	return givenGuns[entry.Name]
 end
 
 -- The Gems every achievement pays in all.

@@ -4,6 +4,10 @@
 -- one crowd cannot top its tier on it. Every gun is taken as the game hands it over: PassivesCore.Shape (the areas' growth
 -- for the spaced crowd) at a loadout level.
 --   local Score = require("./score")(H, Crowd)
+local roblox = require("@lune/roblox")
+
+local Vector3 = roblox.Vector3
+
 return function(H, Crowd)
 	local DataCore = H.require("ReplicatedStorage/GlobalShared/Core/DataCore")
 	local LoadoutCore = H.require("ReplicatedStorage/GlobalShared/Core/LoadoutCore")
@@ -12,12 +16,15 @@ return function(H, Crowd)
 	local SpatulaCore = H.require("ReplicatedStorage/GlobalShared/Core/SpatulaCore")
 	local FlaskCore = H.require("ReplicatedStorage/GlobalShared/Core/FlaskCore")
 	local BoomboxCore = H.require("ReplicatedStorage/GlobalShared/Core/BoomboxCore")
+	local DrumCore = H.require("ReplicatedStorage/GlobalShared/Core/DrumCore")
 	local GuitarCore = H.require("ReplicatedStorage/GlobalShared/Core/GuitarCore")
 	local DiceCore = H.require("ReplicatedStorage/GlobalShared/Core/DiceCore")
 	local AxeCore = H.require("ReplicatedStorage/GlobalShared/Core/AxeCore")
 	local HarpoonCore = H.require("ReplicatedStorage/GlobalShared/Core/HarpoonCore")
 	local SharkCore = H.require("ReplicatedStorage/GlobalShared/Core/SharkCore")
 	local FrogCore = H.require("ReplicatedStorage/GlobalShared/Core/FrogCore")
+	local BlasterCore = H.require("ReplicatedStorage/GlobalShared/Core/SlimeBlasterCore")
+	local HandsCore = H.require("ReplicatedStorage/GlobalShared/Core/GiantHandsCore")
 	local SkullStaffCore = H.require("ReplicatedStorage/GlobalShared/Core/SkullStaffCore")
 	local BoulderCore = H.require("ReplicatedStorage/GlobalShared/Core/BoulderCore")
 	local EnemiesCore = H.require("ReplicatedStorage/Shared/Core/EnemiesCore")
@@ -129,6 +136,12 @@ return function(H, Crowd)
 			local blows = (every - 1 + BoomboxCore.Tune.DROP_DAMAGE) / every
 			return gun.Damage * blows / gun.FireInterval * Crowd.CritFactor(gun) * BoomboxCore.Tune.BOSS_SCALE
 		end
+		-- A bar on a boss in its waves: every stroke lands, then the beat of rest.
+		if gun.Spell == "Drum" then
+			local every = DrumCore.Every(gun)
+			local blows = (every - 1 + DrumCore.Tune.SKULL) / (every + DrumCore.Tune.REST)
+			return gun.Damage * blows / gun.FireInterval * Crowd.CritFactor(gun) * DrumCore.Tune.BOSS_SCALE
+		end
 		-- A strum on a boss in its cone: every wave lands, and the pyro's fire burns it once.
 		if gun.Spell == "Strum" then
 			local every = GuitarCore.Tune.PYRO_EVERY
@@ -220,6 +233,68 @@ return function(H, Crowd)
 			local every = FrogCore.BullEvery(gun)
 			local landings = tune.HOPS * ((every - 1) + tune.BULL_DAMAGE) / every
 			return gun.Damage * landings * tune.BOSS_SCALE / gun.FireInterval * Crowd.CritFactor(gun)
+		end
+		-- Every hand comes up before the boss it is aimed at (GiantHandsCore.AimAt), in his own shape, turned every way, near and
+		-- far: the plan's blows that reach him, each second's once.
+		if gun.Spell == "Hands" then
+			local every = HandsCore.ClapEvery(gun)
+			local total, tries = 0, 0
+			for _, enemyData in bossBodies do
+				local shape = EnemiesCore.AimShape(enemyData)
+				local pieces = enemyData.AimPieces or { { Ahead = 0, Bottom = 0, Height = shape.y, Radius = shape.z } }
+				for _, distance in BOSS_DISTANCES do
+					for turn = 0, 11 do
+						local yaw = turn * math.pi / 6
+						local bodies = { Count = #pieces, X = {}, Z = {}, FloorY = {}, Radius = {} }
+						local aimed = { IsKept = true, Mass = {} }
+						for index, piece in pieces do
+							local left = piece.Left or 0
+							bodies.X[index] = math.sin(yaw) * piece.Ahead + math.cos(yaw) * left
+							bodies.Z[index] = -distance + math.cos(yaw) * piece.Ahead - math.sin(yaw) * left
+							bodies.FloorY[index], bodies.Radius[index] = piece.Bottom, piece.Radius
+							aimed.Mass[index] = index
+						end
+						local aim = Vector3.new(0, 4, -distance)
+						for count = 1, every do
+							tries += 1
+							local played = Crowd.HandsCount(gun, count)
+							local at = HandsCore.AimAt(gun, played, Vector3.new(0, 4.5, 0), aim, nil, bodies, aimed)
+							local way = Vector3.new(at.X, 0, at.Z)
+							local struckAt = {}
+							for _, blow in HandsCore.Plan(gun, played, way, way.Unit).Blows do
+								if struckAt[blow.At] then continue end
+								for index, piece in pieces do
+									local y = bodies.FloorY[index]
+									if
+										not HandsCore.InBlow(
+											blow,
+											bodies.X[index],
+											y,
+											bodies.Z[index],
+											piece.Radius,
+											piece.Height
+										)
+									then
+										continue
+									end
+									struckAt[blow.At] = true
+									total += blow.Share
+									break
+								end
+							end
+						end
+					end
+				end
+			end
+			return gun.Damage * total / tries * HandsCore.Tune.BOSS_SCALE / gun.FireInterval * Crowd.CritFactor(gun)
+		end
+		-- Every blob sticks to the boss, and each time it is full of them they go together (the ones spat while it trembles
+		-- are lost in it).
+		if gun.Spell == "Blob" then
+			local full = BlasterCore.Full(true)
+			local _, pop = BlasterCore.Pop(gun, full, 0, true)
+			local lost = BlasterCore.Trembles(true) / gun.FireInterval
+			return ((full + lost) * gun.Damage + pop) / ((full + lost) * gun.FireInterval) * Crowd.CritFactor(gun)
 		end
 		-- Every skull bites the boss once and burns out (the boss alone in reach), the Death's Head chomps it once and its
 		-- swarm bites it once a skull: each bite BOSS_SCALE of one.

@@ -3333,7 +3333,7 @@ healing things (the potion, the broom's charm, the Cauldron), not for what she w
 Stone wings (the user picked wings and sent six pictures: folded and spread demon wings, a thumb's claw on the wrist,
 long clawed fingers, a scalloped torn hem). `Assets/models/Equipment/blocky/make_wings.py` on section 36's kit at its
 pixel, as the Minotaur's horns and tail and the Lich's crown are, in the statue's stone, slate and pale stone (section
-57) with the class's amber in one cut stone a wrist. Worn as the Stone Wings (Wing Flight, the Gargoyle bundle's), moved
+57) with the class's amber in one cut stone a wrist. Worn as the Stone Wings (Gargoyle Flight, the Gargoyle bundle's), moved
 by `EquipmentWearController/Wings` (Animations.md 46).
 
 ```sh
@@ -9808,7 +9808,7 @@ weights, `look.py` says how its parts meet). Asked for by the user: "you cannot 
 
 ## 146. The Dragon class: a set worn on the back and the whole beast, one skin (2026-12-30 and 31, in renders: the user "Good"; the head picked of three; not uploaded, not seen in Studio)
 
-Worn: `Equipment/blocky/make_dragon_{wings,tail,chest}.py` (1,672, 635 and 479 triangles; all three together: `dragon_set_preview.py`). The beast: `Assets/models/Abilities/Dragon` (`dragon.py`, `head.py`; 4,492 and 1,002 triangles, 47 bones).
+Worn: `Equipment/blocky/make_dragon_{wings,tail,chest}.py` (1,876, 651 and 631 triangles; all three together: `dragon_set_preview.py`). The beast: `Assets/models/Abilities/Dragon` (`dragon.py`, `head.py`; 4,492 and 1,002 triangles, 47 bones).
 The brief for its makers: `Abilities/SLIME_DRAGON_BRIEF.md`; its colours in one file, `dragon_look.py`. Clips: Animations.md once they are passed, and `Assets/references/dragon/MOTION.md`.
 
 - **Leather in two sheets parts at the elbow** ("The wings cosmetic disconnect a little", the one thing sent back). The arm's skin and the sail each ended in a free point, and through the beat they slid apart by 4.3 pixels, with the
@@ -9822,10 +9822,32 @@ The brief for its makers: `Abilities/SLIME_DRAGON_BRIEF.md`; its colours in one 
 - A scar over three tiles read as a broken texture, and was mirrored: left out.
 - `check.py` "through ... out of its far side" on one side only of a mirrored pair is a false reading: compare the two pieces' corners first.
 - ror adds a glassy shine to big flats; a white RoughnessMap takes it off there. Not taken: to be judged in Studio.
+- **Its pixels laid again (2026-12-31, the user on the young one's throat: "some of the pixels don't connect correctly"; both beasts, uploaded, not seen in Studio).** `connected.py` had said 4% before and says 3 to 4% after: only the eye found these. Before and now: `preview/round2/`, `ride/preview/round2/`.
+  - **Light dealt by distance to the fire (`p.fire < 3.6`) comes out as shards** along every edge that is not a row. The light is on the WALL of a plate alone, and the wall is one strip whose rows are counted from its lip (`dragonkit.lay_wall`): a pixel of orange along the whole lip, amber down to the bed. The bed runs in whole columns from its middle line, its steps of heat are whole rows, and where nothing lies over its bank the border is a strip of mesh of its own a pixel wide (`BANK`).
+  - **What pokes through is mended in the mesh, never painted over**: the bed's inner edge came up through the plates, the hide through a plate where the body goes from eight sides to twelve (that plate has both sets of corners now, `over_hide` lifts the rest by up to .11 of a stud), and hide seen under a lip (a plate's root goes further in under the one before).
+  - **A great scale's slanted foot is a row**: each half of its picture leans (`lay_tile`), so rim, growth line and root are one chevron. A horn's lit ridge runs along an edge that is a column (`align`), or it is steps.
+  - **A model made from another by moving its corners is laid AFTER they are moved** (`dragonkit.measured`, `ride/body.py`, `ride/face.py`): the young one wore the big one's grid squashed to two thirds down its neck and half down its snout. Fewer pixels hold fewer marks: a small horn has one stained row, a web of five pixels no vein.
+  - **An eye that stands out is ONE grid seen square on, over its cap and its side** (`ride/face.py` `lay_eye`; the user sent back a cap with a strip of its own round it: the slit jumped where they met and the bands ended). Only its dark border is not drawn on that grid: it is a ring of mesh, because stepped in pixels down the steep side it was pulled into points. The slit is an odd number of columns about the middle one (three, one at its ends) and each catch of light lies whole on the cap, off its creases.
+  - **Nothing of a head comes up through its eye** (2026-12-31, the user: "these little triangles that enter inside the eye look bad"). The dome's steep side crossed the skull's corner, the old socket and two brow scales, and two faceted sides that cross cut a ragged line whatever is painted on them.
+    So they do not cross (`ride/face.py`, `LIDS`, `under`, `EDGE`): what lies under the eye is moved under it, the front edges of the two great scales run along the border's own sides and lie on it as a lid, and the border covers what was left. Asked before a showing: draw the eye square on, each piece in a colour of its own; nothing but the eye inside its border.
+  - **Seen through, and what it was (`seethrough.py`: the young one 0.79% -> 0, the big one 0.005% -> 0, at rest, close, and in every pose).** A skin warped by its pieces' names comes apart: a corner two pieces share has ONE place (`face.py` welds them), and no dark box behind hides that. A back that shows can be a piece folded over itself in a sharp bend (its throat's first plate: left out). Roots of points and scales that lie on something get an underside (`dragonkit.shut`), then `dragon.py lean` leaves out what no view of any pose meets: it looks as a camera does now, because rays asked from seven places on a face had left out hide that shows through the gaps between the scales.
+  - **`Dragon.bbmodel` has no head, so its neck reads open: judge `DragonWhole.bbmodel`** (`game/bbmodel.py`, the four meshes the game wears).
+  - **A look cloned off a model keeps that model's TEXTURE PACK**, which is what the live game draws: the fire looks of the change wore the plain hide's (`make_dragonform_effects.luau`, `pictures/packs.json` now).
+  - **Judge the paint with the sun's shadow off**: a horn's shadow on the neck was hunted for three rounds as a fault of the grid.
+- **The worn pieces laid again the same day** (`Equipment/blocky/preview/round2/pixels_before_now.png`; old ones in `versions/round1/`; joints, names and sizes the same):
+  - **A sail is one grid and a border**: the middle of a field on ONE grid along its own finger, shared by all its pieces, and strips one to three pixels deep along hem, tears and fingers, mitred where two meet (`make_dragon_wings.py` `bordered`, `painted_sheet`; needs `python-pyclipper`). A grid a ray, which it had, turned the light into a heap of shards.
+  - **A notch between two scales stands where the two keels' own scale puts it**, not on a whole number: rounded, every row beside it bent (the tail).
+  - **A thin hide that ends in the open needs its thickness closed** (the chest's collar), or the bed behind shows as splinters.
+- **No face seen through (2026-12-31; `tools/models/seethrough.py`: 0 on all the worn pieces, the slimes, the Blaster and the Claw, at rest and in their poses).** A model at 0 at rest is not at 0: the Claw's fist showed thirty times what its rest did, the chest's breath and arms away twice. What it was, each with its cure:
+  - **A four-cornered face hollow at a corner** (the wing's arm skin, on the left only): Blockbench and the FBX cut it by a diagonal of their own and half of it looks away. `bbfile.halved` cuts it from the hollow corner for every worn piece.
+  - **A side that folds over** (the blades' scales, whose point runs on past their lip): two triangles from the point, wound as their neighbours are; "away from the middle" winds one of them wrong.
+  - **A border corner laid on the sheet's plane where the edge hangs lower** (sails 2 and 3): it goes on the edge itself.
+  - **A scale open at its root, a plate at its back, a hide at its side, a horn at its foot**: shut, in the darkest tone. `unseen`'s sample of lines misses the narrow ways in: the picture check decides what stays, not it.
+  - **A mark a hair over the skin** (cheek, shine, eye): its edge goes down into the skin all round (`rim`).
 
 ## 147. The Slime class: CUTE is a face's proportions, and one baby at every size (2026-12-30 and 31, in renders: the user "Perfect, they look awesome"; not uploaded, not seen in Studio)
 
-`Assets/models/Abilities/Slime` (the Slimeling 184 triangles, the Ball 176, the Split 180, the Bounce Pad 694 with 18 bones, the Giant 1,375 with 30) and the hat (`Equipment/blocky/make_slime_hat.py`, 287). The look in words and colours:
+`Assets/models/Abilities/Slime` (the Slimeling 224 triangles, the Ball 200, the Split 244, the Bounce Pad 694 with 18 bones, the Giant 1,429 with 30) and the hat (`Equipment/blocky/make_slime_hat.py`, 393). The look in words and colours:
 `slime_look.py`. The three designs it was picked from: `Slime/cute/`. The first class, finished and refused: `Slime/versions/class_1/`.
 
 - **The first class passed every check and was sent back whole: "I think I would want to see something more cute".** It had a heavy lid, slit eyes high on the face, a wide smug grin and lips: a villain. The brief had asked for "sure of itself,
@@ -9840,5 +9862,85 @@ The brief for its makers: `Abilities/SLIME_DRAGON_BRIEF.md`; its colours in one 
 - **What grows out of a soft body is the body drawn up**: the curl stood on the crown like a pumpkin's stem and on the pad like a horn, until its foot used the body's own corners.
 - **Jelly needs soft normals**: a worn piece asks for them with `soft` in attach.json (`Equipment/soft_normals.py`; every other piece's file stays the same byte for byte).
 - **A face on a thing players stand on goes on its front**: on the raised back the dome and the crowd hid it. A squint and an "aaah" are bones that sink what a pose does not show; a blink is a second picture on the same map, no part.
+- **A tone that ends on a side that narrows gets a ring of its own there** (the hat's drips, the Split's neck, the Blaster's shoulder, 2026-12-31): the side is two triangles, and a line inside it bends at their diagonal. A shine on such a side is laid on its own flat, clear of both edges.
+- **A piece of a face with an open back goes into the body deeper than any pose pushes it out** (the pad's cheeks and eyes, which stood up to 0.74 of a unit, 0.19 studs, off it when pressed): measured over every pose and half way between two.
 - **Things swallowed are in their own colours**: seen through 0.42 of jelly they were pale ghosts, through 0.62 they read; four at most.
+- **What lies on a skin that bends is laid on that skin each frame** (2026-12-31, the user: "sometimes the back of its eyes are visible"). Its eyes rode the crown's bone and the skin under them hung on the cheeks', the mouth's and the sides': over ten filmed rides
+  they stood up to 1.4 studs off it or lay 1.5 in it, and an open back showed as a hole. Now `giantSlimeFace` works out the mesh's own corners under each eye from the bones (`slimePoses.Skin`, written by `giantslime_skin.py`), lays the eye square on them and bends its
+  two edges after them. Four parts to it: the skin's way is half the body's own (a fold turned an eye over); a turned face is looked for where its skin has gone; the lower edge stays over the mouth; the whole middle twists, never the face alone.
+  `Slime/seat/run.sh` is the measure (real rides logged from the film's stage, run again through any code, each back looked for with rays from 67 cameras).
+- **Anything seen through a clear body is closed, and its back is the tone of the jelly behind it.** A dark back came through the far wall as two marks that blinked over the crowd each time the mouth opened. A flat blush is a sheet with two sides that
+  hangs on the very corners it lies on, 0.7 of it in one piece (by its corners alone an open mouth drew it out to a spade).
+- **The coin in it is the monsters' own** (`Events/WoodenChest/export`: the mesh and the pixels of `ReplicatedStorage.Models.Coin`), read from there, never drawn again by a kit's painter that looks like it.
+- **A fan over a flat that sags in lies over itself** and flickers from its other side (the mouth's end, seen from behind): close it with strips from lip to lip.
 
+## 148. The Dragon Claw: a beast's own hand worn over an arm, fingers that move, every light in one part (2026-12-31: in the game, played once in Studio; the user has not judged it yet)
+
+`Assets/models/GunSources/DragonClaw/`: `claw.py` (shape, poses, pictures; its commands at its foot), `claw_paint.py`, `clawkit.py` over the Dragon's `dragonkit.py`, `DragonClaw.allow`, `HANDOFF.md` (parts and pivots), `game/` (`export.py`,
+`upload.py`, `make.py local|served`, `slots.py`), `icon.py`, `preview/`. 1,529 triangles in 12 rigid parts (Hand, Fire, four fingers and a thumb, a talon each), a map of 256 x 252 at 20 pixels a stud. How it is swung and what it throws: VFX.md 151.
+
+- **A creature's thing on a player is that creature's own part, grown**: of three outlines (a raptor's foot, a guard of plates, the Dragon's foot) the Dragon's own was taken: its ramps, its talon (a waist before the point, a ridge, a stained root),
+  its broad plates under. Beside the big one's hand at one scale it reads as the same animal. It has scales lapping to the elbow and three spurs because the big hand alone, cut at the wrist, was a glove.
+- **Fingers that touch have no web to show**: each is narrowed along its first part and swells at the joint; the leather then stands between them.
+- **A joint is baked about its own pivot, in its pivot's axes** (right = the hinge, look = the finger's way), so a pose is one angle a joint. Poses are looked at from four sides, the fist from under too: talons go through a palm there first.
+- **All that glows is one part** (`Fire`: the seams and the palm). One surface has the glow map, one write heats it, and it is left out of `GunSlots`' `Parts`: a painted part is given a surface with no glow (`lookPaint`, `EmissiveMask = nil`).
+- **A mesh has its piece's name** (`Finger1/Finger1`), never `Mesh`: the STYLE PASS finds a part by its own name, and only the Hand would have been painted.
+- **Red goes a step deeper than on the beast**: under the place's light the Dragon's crimson came out fire-engine red beside its own fire, and the fire no longer led. Judged in ror under the place's Lighting, never in the ray pictures alone.
+- **An edge between two bands lies on a pixel's EDGE, never on its middle** (`k < 1`, not `k < 1.5`): on the middle, rounding chose pixel by pixel and every talon's root had a notch. No check saw it; the eye did.
+- **The end of a row under a third of a pixel wide takes its neighbour's tone** (`whole`), or a ring stops short of the corner in a thread of another colour. Along rows only: along columns it broke the talons' rings.
+- **What hangs past the cuff is closed from below**: the last row of scales was open there, and in third person a player's camera is behind the elbow.
+- **A picture from under needs the model off ror's floor**: standing at 0 the floor hid the fingers, which looked like faces wound the wrong way.
+- **Held at rest it is raised, back of the hand to the camera**: hanging, all that is seen from behind is the dark end of a cuff.
+- **Its map is full at 256** (a painted gun's most): the faces that shut the scales below and at their roots are two pixels each (`shut` in `lay_scale`).
+- What is not 0: `bent.py` finds 97 of 648 flats (talons that narrow by up to three pixels; the passed Dragon has 477 of 1,911).
+
+**A pair since 2026-12-31** (round 2; the first look in `versions/round1/`): 24 parts, 3,058 triangles, the same map.
+
+- **A scale is laid from its foot**: the rim, the growth line and the dark root are counted in rows from its slanted end, not from the map's top, and its walls are one strip round the corner. `connected.py`: ragged 265 pixels to 128. Before and now: `preview/round2/pixels_before_now.png`.
+- **The left one is worked out, never made** (`game/pair.py`): each piece mirrored across its own hinge, so its joint stays a true turn and one pose serves both hands (`up` as it is, `out` the other way); the Hand and the Fire, which have no joint, across the thumb's side. Winding turned round, the same UVs.
+- **How the two lie at rest is how every picture, pad, capsule and back shows them** (`PAIR`), and **the whole must be longer than it is wide**: `GunsCore.FindAxes` takes the unseen frame's longest side for the front. Side by side they were wider, and the tool turned the right palm a quarter
+  round while its fingers, placed by their own marks, stood right: only a close look at the hold showed it.
+- `Hand` alone is no piece of the tool (`GunsCore.PIECES`): it is the tool's own body, on the Handle.
+
+## 149. The Slime Blaster: a live slime that IS the gun, see-through in the hand (2026-12-31: in the game, played once in Studio's range by Claude; the user has not judged it yet)
+
+`Assets/models/GunSources/SlimeBlaster/`: `slimeblaster.py` (the gun, 1,281 triangles in 11 parts), `slimeblobs.py` (the shot and the three it becomes on a body: 96, 93, 129, 129), `slimegun.py` (the kit), `HANDOFF.md` (pivots, sizes, the pose table the code follows),
+`send.py` (`mend`, `up`, `packs`, `build`). Served as `Guns/Mythic/SlimeBlaster.rbxm` and `SlimeBlobs.rbxm`. What it does with them: VFX.md 150. Pictures: `preview/`, the three outlines in `preview/designs.png` (picked by Claude, at the user's word).
+
+- **The mouth is the muzzle, the tail the back of the gun, the next shots float inside.** In first person its back is all the holder sees, so two of the little ones look back at them, and the seat is round: the whole slime can turn in its cup (Peek).
+- **One see-through draw**: the skin alone is see-through (`Jelly`, 0.4). Its far wall, the foot and the drips are solid and painted as seen THROUGH it, so nothing see-through lies behind anything see-through, and drawn solid it still looks right.
+- **No eye's back is seen through it**: the far wall is a whole ring looked at from inside, so it hides what lies on the skin of the far side. The shut eyes are hidden in the `.bbmodel` (`write(hidden=)`): drawn over the open ones they cut the glints.
+- **The slime's parts take one stretch about one seat** (the cup). An eye scaled by itself sank into the skin; a tail that turns goes on down inside the crown (`Root`), or it opens a hole.
+- **A gun taller than long is held lying on its back**: `GunsCore.FindAxes` takes the biggest part's longest side for the barrel. The unseen part is made longer than the gun is tall, `Length` in its data is that part's, and it is named `Unframed`, or
+  every picture of the gun is drawn small round an empty box. Only the game's own hold code showed the first (`hold.sh`), only the icon beside others the second.
+- **Its picture points right as every gun's does**, turned far enough to the viewer for both eyes (`PictureView` -116): at -130 the second eye was a sliver.
+- **Pale tones are picked under the place's light**: a mint that was right in the ray pictures came out white in ror, and the blob about to pop lost its shape (`light.py`).
+- **A strip of whole tones may stand upright on the map**: laid as its true trapezium, its slanted side ran past into the next row and `margins.py` said BLEEDS. `bent.py` then counts those flats (51 of 223 on the blobs), and nothing shows, for a row is one tone from end to end.
+- What it fires keeps its own colours: the little ones are slot 0 of the paint map, `SlimeBlobs` is in `gold_names.py`'s `SHOTS`. Its gold (2027-01-01, `Gold/README.md`): the slime gold, its face, blush and little ones as they are, the grip onyx.
+
+## 150. The pairs: a weapon in each hand (Twin Pistols, Twin SMGs, Twin Miniguns, Drum Sticks) and the ghost drum kit (2026-12-31, previews: shown to the user, no word yet)
+
+`Assets/models/GunRemakes/{TwinPistols,TwinSmgs,TwinMiniguns,DrumSticks,GhostDrums}`, brief and what was sent back `GunSources/PackRemade/PAIRS.md`, both hands drawn by `GunSources/PackRemade/pair_hand.py` (`<Name>/pair.json`: the grip, the hold in both views, the pieces at the shot). Sheets: `GunSources/PackRemade/preview/pairs/`.
+
+| | Triangles, one / the pair | Pieces that move |
+| --- | --- | --- |
+| Twin Pistols | 647 / 1,294 | Slide, Hammer, Trigger; the left has a colour map of its own |
+| Twin SMGs | 772 / 1,544 | Bolt, Magazine |
+| Twin Miniguns | 1,172 / 2,344 | Barrels and Core together, Drum |
+| Drum Sticks | 506, 698 with every ring lit | Ring1 to Ring4 |
+| Ghost drum kit | 2,216 for all eight | a Head or Cymbal each; `kit.json` has each place |
+
+- **Only the right one is built**; the left is its mirror, so ports and drums are outward on both hands.
+- **What is seen of a pair is its back, its top and its inner side**: nothing tall on top, no stock, the best paint there. A pistol's hammer at half over the photo's size hid the whole slide from the eye.
+- **What a weapon calls down and the weapon are one cloth**: the sticks, made without seeing the drums, were a club with a gem on it; with the kit's flames, hoops and steel they belonged at once. The second maker is shown the first one's result.
+- **Fire is whole pixels in rings that share one grid**, never triangles of two tones (the Twin Miniguns' back read as a cut gem).
+- **A claw is judged from where it is seen**: three quarter it was a claw, from ahead a stud. From ahead its outline is a long triangle with a waist.
+- **A slot in a two pixel screw is a striped flag**: a small screw is one plain head.
+
+## 151. The Giant Hands: a boss's heart, his hand and an arm cut in two (2027-01-01, in the game)
+
+Sources and every step in order: `Assets/models/GunSources/GiantHands/NOTES.md`. What holds for the next one:
+- **A player's arm in another material is ONE chamfered box broken by planes**, never stones laid one by one: it still reads as the player's blocky arm (the user sent back loose boulders, and a hand on it: "he has 2 that controls").
+- A seam between slabs is geometry; painted across a slant it comes out as teeth. Two straight bars on a palm read as a cross.
+- A thing seen in gold is gold whole: what the weapon throws or raises (`GiantHand`) has its gold too, beside the held pieces (`gold/make_stone.py`), in `GoldGuns` under the plain one's name.
+- Its golds are kept as four files in `GiantHands/gold/`, outside `Gold/gold_guns.rbxm`: a `GoldGuns` built anew from that file alone needs them put back with `put.py <place> ... --allow`.

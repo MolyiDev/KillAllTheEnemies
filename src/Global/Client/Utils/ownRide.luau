@@ -55,6 +55,18 @@ local OWN: { [string]: TOwn } = {
 		Ducks = { Lure = { Move = Vector3.new(0, -0.7, 0), Turn = Vector3.new(-12, 0, -24) } },
 		Out = {},
 	},
+	-- As high as a horse: its back is brought down under the eye, neck and head laid low ahead (dragonBody/Mount's DUCK).
+	DragonRide = {
+		Move = Vector3.new(0, -1.75, 0.1),
+		Turn = NONE,
+		Steady = 0.82,
+		SteadyAlong = 0.8,
+		Legs = NONE,
+		LegsTurn = NONE,
+		Spread = 0,
+		Ducks = {},
+		Out = {},
+	},
 	-- Stood facing ahead on the back half of its shell, leaning back: side on, the front leg's flat top hid the shell and the gun.
 	TurtleSurf = {
 		Move = Vector3.new(-0.3, -0.05, -1.35),

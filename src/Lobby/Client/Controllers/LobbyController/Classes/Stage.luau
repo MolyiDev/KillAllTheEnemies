@@ -75,6 +75,26 @@ local function wearsFor(class: TData.TClass): (EquipmentCore.TLook) -> boolean
 	end
 end
 
+-- A mount that covers its rider, and what is shown here in its place: this page is about the class, so it is seen flying on
+-- its own wings. The equipment pages show what is worn.
+local RIDE_SHOWN_AS = table.freeze({
+	["Dragon Ride"] = "Dragon Flight",
+})
+
+-- `dress` as this page shows it: itself, or a copy with its mount changed (RIDE_SHOWN_AS), and whether it is one.
+local function shownOf(dress: EquipmentCore.TDress): (EquipmentCore.TDress, boolean)
+	local worn = EquipmentCore.LookById[dress.Slots.Movement or 0]
+	local instead = if worn then EquipmentCore.LookByName[RIDE_SHOWN_AS[worn.Name] or ""] else nil
+	if not instead then return dress, false end
+	local shown = EquipmentCore.CloneDress(dress)
+	EquipmentCore.TakeOff(shown, "Movement")
+	if EquipmentController.Owns(instead) then
+		EquipmentCore.PutOn(shown, instead, "Movement", EquipmentController.Owns)
+	end
+	EquipmentController.FillSaved(shown)
+	return shown, true
+end
+
 -- A class rarity's colour, word, and whether its tag is lettered in ink (Theme's).
 Stage.RARITIES = Theme.Rarities
 
@@ -94,7 +114,7 @@ function Stage.Build(
 		return Stage.RARITIES[classOf().Rarity]
 	end)
 	-- The class on show's avatar. On the class worn it is the equipment page's own (WornCopy), so changing tabs never
-	-- changes it; on another class a copy of its own in what is worn now as a change to that class would leave it
+	-- changes it (but for a mount this page takes off: shownOf); on another class a copy of its own in what is worn now as a change to that class would leave it
 	-- (EquipmentCore.ChangeClass, through wearsFor; in its saved colours: EquipmentController.FillSaved), made again as
 	-- the class, the look or the avatar change, destroyed as it is replaced and once the screen is no longer drawn: a
 	-- gliding or seated one is posed every frame (BodyPoseController, rideFx), and the screen takes a fresh avatar each
@@ -102,6 +122,8 @@ function Stage.Build(
 	local avatar = source(nil :: Model?)
 	-- What it wears: the worn dress, or another class's preview of it (its aura is the stage's to wear).
 	local dressed = source(nil :: EquipmentCore.TDress?)
+	-- Whether its mount is shown as something else (shownOf): another body than the equipment pages', so it steps on in a puff.
+	local isRideOff = source(false)
 	-- Whether the avatar is this stage's own, to destroy (never the equipment page's).
 	local isOwn = false
 	vide.effect(function()
@@ -114,16 +136,22 @@ function Stage.Build(
 			local old, wasOwn = avatar(), isOwn
 			local copy = nil
 			isOwn = false
-			dressed(dress)
-			if base and worn and worn.Class == class.Id then
+			local isWorn = worn ~= nil and worn.Class == class.Id
+			local shownDress = if dress then dress else EquipmentCore.EmptyDress()
+			if not isWorn then
+				shownDress = EquipmentCore.CloneDress(shownDress)
+				EquipmentCore.ChangeClass(shownDress, wornClass, class, wearsFor(class))
+				EquipmentController.FillSaved(shownDress)
+			end
+			local isChanged
+			shownDress, isChanged = shownOf(shownDress)
+			isRideOff(isChanged)
+			dressed(if dress or not isWorn then shownDress else nil)
+			if base and worn and isWorn and not isChanged then
 				copy = worn.Copy
 			elseif base then
 				copy = classAvatar.Dress(base, class)
-				local shownDress = if dress then EquipmentCore.CloneDress(dress) else EquipmentCore.EmptyDress()
-				EquipmentCore.ChangeClass(shownDress, wornClass, class, wearsFor(class))
-				EquipmentController.FillSaved(shownDress)
 				classAvatar.PutOn(copy, shownDress)
-				dressed(shownDress)
 				isOwn = true
 			end
 			avatar(copy)
@@ -146,6 +174,7 @@ function Stage.Build(
 		},
 		HasFloorRing = isRings,
 		Hover = classAvatar.HoverOf,
+		View = classAvatar.ViewOf,
 		Accent = function(): Color3
 			return rarity().Accent
 		end,
@@ -153,7 +182,7 @@ function Stage.Build(
 			return classAvatar.AuraOf(dressed())
 		end,
 		Key = function(): string
-			return tostring(classOf().Id)
+			return tostring(classOf().Id) .. (if isRideOff() then "Fly" else "")
 		end,
 	})
 	local grown = function(): number

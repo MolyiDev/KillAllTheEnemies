@@ -19,6 +19,10 @@ TimeCore.GRAVITY = Workspace.Gravity
 -- The movement update's step. 10 Hz is what the position packets are sized for; the client interpolates between them
 -- (RENDER_DT).
 TimeCore.FIXED_DT = 1 / 10
+-- How far one of those steps takes the crowd: its walk, its falls, its knockback and its wind-ups. Under the step's own
+-- length on purpose: the step once ran 9.1 times a second and not 10, and every speed and blow was tuned as that played
+-- (performance/bench/LOOP.md, 2026-12-31).
+TimeCore.CROWD_DT = 0.091
 -- Exponential follow rate of the client's rendered CFrame toward the latest packet, ~250 ms time constant.
 TimeCore.RENDER_DT = 4
 

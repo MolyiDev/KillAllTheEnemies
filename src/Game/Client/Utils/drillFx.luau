@@ -6,6 +6,7 @@
 -- code from the house sprites, no place instance. One kit a drill (New), in its size and its ore's colours: the Gem
 -- Drill's is gemDrillFx, the mission's megaDrillShow's.
 local Workspace = game:GetService("Workspace")
+local burstHost = require(script.Parent.Parent.Parent.GlobalClient.Utils.burstHost)
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
 local houseFire = require(script.Parent.Parent.Parent.GlobalClient.Utils.houseFire)
 local scaledEmitters = require(script.Parent.Parent.Parent.GlobalClient.Utils.scaledEmitters)
@@ -617,9 +618,7 @@ function drillFx.New(spec: TSpec)
 	end
 
 	local function newKit(): TKit
-		local anchor = Instance.new("Attachment")
-		anchor.Name = `{spec.Name}Bursts`
-		anchor.Parent = Workspace.Terrain
+		local anchor = burstHost.New(`{spec.Name}Bursts`)
 		return { Anchor = anchor, Bursts = {} }
 	end
 
@@ -647,7 +646,7 @@ function drillFx.New(spec: TSpec)
 			emitter = build[name](made.Anchor)
 			made.Bursts[name] = emitter
 		end
-		made.Anchor.WorldCFrame = CFrame.new(at)
+		burstHost.Place(made.Anchor, CFrame.new(at))
 		fxBudget.Emit(emitter, math.max(math.round(count), 1), at)
 	end
 

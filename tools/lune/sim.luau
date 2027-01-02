@@ -638,11 +638,15 @@ tick.Watched = nil
 local reached, tookOut, tookBoss = 0, 0, false
 for _, body in takers do
 	local at = EnemyWorld:get(body, Components.Position)
-	if vector.magnitude((at - lureAt) * vector.create(1, 0, 1)) > 33 then tookOut += 1 end
+	if vector.magnitude((at - lureAt) * vector.create(1, 0, 1)) > 33 then
+		tookOut += 1
+	end
 	tookBoss = tookBoss or body == bossEntity
 end
 for _, at in EnemyWorld:query(Components.Position) do
-	if vector.magnitude((at - lureAt) * vector.create(1, 0, 1)) <= 32 then reached += 1 end
+	if vector.magnitude((at - lureAt) * vector.create(1, 0, 1)) <= 32 then
+		reached += 1
+	end
 end
 print(string.format("a decoy's takers: %d of the %d bodies in its reach", #takers, reached))
 assert(#takers > 0 and tookOut == 0 and not tookBoss, "a decoy's takers are the crowd in its reach alone")

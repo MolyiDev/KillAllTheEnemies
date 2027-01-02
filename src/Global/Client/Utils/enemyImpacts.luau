@@ -14,6 +14,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local thrownPieces = require(script.Parent.Parent.Parent.GlobalClient.Utils.thrownPieces)
+local burstHost = require(script.Parent.burstHost)
 local heldFx = require(script.Parent.heldFx)
 local TData = require(ReplicatedStorage.Types.TData)
 local fxBudget = require(script.Parent.fxBudget)
@@ -111,6 +112,8 @@ local Tune = table.freeze({
 	SPIT_SIDE = NumberRange.new(4, 5.5),
 	-- An overkill's flash is its own picture: the body's bricks and its big one fly out this long after it.
 	WHOLE_PIECES_SECONDS = 0.045,
+	-- A burnt body's bricks (Charred) are this much of the way to the char.
+	CHARRED = 0.82,
 	-- An overkill's big brick (TEnemyPieces.Hero its colour), off the body at FROM of its height, so the eye has one
 	-- piece to follow. UP studs a second, UP_FAR more by FAR studs from the eye (over the crowd's heads; NEAR it stays
 	-- under the top of the view), in HERO_GRAVITY of the bricks' fall, a little AWAY from the blow and ACROSS the
@@ -288,8 +291,7 @@ local TIERS: { [string]: TTier } = table.freeze({
 	}),
 })
 
--- One copy of a template under Workspace.Terrain (where an attachment's CFrame is its world CFrame, so there is no
--- host part to move): its emitters in the pool's layer order, and what each was last sized and coloured for.
+-- One copy of a template on a speck of its own, moved by burstHost.Place alone: its emitters in the pool's layer order, and what each was last sized and coloured for.
 type TBurst = {
 	Attachment: Attachment,
 	Emitters: { ParticleEmitter },
@@ -355,6 +357,8 @@ type TLaterPieces = {
 	-- Whether the big brick flies with them, and the body's rig, whose look may have one of its own.
 	HasBig: boolean,
 	ModelName: string?,
+	-- What its bricks are burnt to (EnemyImpacts.Charred as it broke).
+	Charred: Color3?,
 }
 
 -- A body killed a moment ago, for whatever eats it (EquipmentTricksController's Bite). At is its middle.
@@ -401,6 +405,8 @@ local cameraPosition = Vector3.zero
 local kit: TKit? = nil
 local hasWarned = false
 local looks: { [number]: TBodyLook } = {}
+-- The same, burnt.
+local charredLooks: { [number]: TBodyLook } = {}
 -- Each material's tones, made the first time a body of it is struck.
 local tonesByMaterial: { [string]: TTones } = {}
 -- What a big brick knocks off its floor (Tune.HERO_KNOCK): copies of the hit's voxel, taken in turn, so two in one
@@ -430,6 +436,9 @@ end
 -- Asked as a killing blow would throw the bricks of the body at `at` (Tune.KEPT_PIECES of them, and an overkill's big
 -- one): true leaves them for whoever asks for the body (TakeKilled) and throws them later (Crunch).
 EnemyImpacts.KeepsBricks = nil :: ((at: Vector3) -> boolean)?
+-- What the bricks of a body breaking now are burnt to, set round its fall by whoever draws it (a dragon's fire: blasts.
+-- BrickOf); nil for their own colours.
+EnemyImpacts.Charred = nil :: Color3?
 
 -- The last body killed within `reach` of `at` (across the floor) in the last `seconds`, forgotten as it is taken; nil
 -- when there is none.
@@ -638,6 +647,20 @@ local function lookOf(enemyData: TData.TEnemy, height: number): TBodyLook
 	return look
 end
 
+-- `look`, enemy type `id`'s, with its bricks burnt nearly to `charred`: a breath of its own colours left in each.
+local function burntLook(id: number, look: TBodyLook, charred: Color3): TBodyLook
+	local known = charredLooks[id]
+	if known then return known end
+	local bricks = table.create(#look.Bricks)
+	for index, color in look.Bricks do
+		bricks[index] = color:Lerp(charred, Tune.CHARRED - (index % 3) * 0.07)
+	end
+	local burnt = table.clone(look)
+	burnt.Bricks, burnt.Hero, burnt.LookHeroes = bricks, look.Hero:Lerp(charred, Tune.CHARRED), nil
+	charredLooks[id] = burnt
+	return burnt
+end
+
 -- A boss's look for a bullet of `damage`: its light grows with the shot, never with the body.
 local function bossLookOf(enemyData: TData.TEnemy, damage: number): TBodyLook
 	local share = (damage / Tune.BOSS_REFERENCE_DAMAGE) ^ Tune.BOSS_DAMAGE_EXPONENT
@@ -680,7 +703,7 @@ local function newBurst(pool: TBurstPool): TBurst
 		Tones = nil,
 		Scale = 1,
 	}
-	attachment.Parent = Workspace.Terrain
+	burstHost.Adopt(attachment)
 	return burst
 end
 
@@ -710,7 +733,7 @@ local function fire(pool: TBurstPool, look: TBodyLook, frame: CFrame)
 		pool.Slots[slot] = burst
 	end
 
-	burst.Attachment.CFrame = frame
+	burstHost.Place(burst.Attachment, frame)
 	local emitters = burst.Emitters
 	if burst.Scale ~= look.Scale then
 		burst.Scale = look.Scale
@@ -822,6 +845,8 @@ local function burstOn(
 	if distance > Tune.BURST_RANGE * fxBudget.Scale() then return end
 
 	local look = lookOf(enemyData, aim.y)
+	local charred = EnemyImpacts.Charred
+	if charred then look = burntLook(enemyData.Id, look, charred) end
 	local away = awayFrom(from, chest)
 	-- A body going whole bursts from its middle, its ring flat like the floor's studs. A blow bursts on the side it
 	-- came from and fountains up and back that way, where whoever dealt it sees it instead of the body's back.
@@ -851,6 +876,7 @@ local function burstOn(
 		Count = count,
 		HasBig = tier.IsWhole and killedBody ~= nil,
 		ModelName = if killedBody then killedBody.ModelName else nil,
+		Charred = charred,
 	}
 	if killedBody and isKept then
 		local kept = table.clone(later)
@@ -875,12 +901,10 @@ local function knockOf(found: TKit, look: TBodyLook): ((at: Vector3) -> ())?
 		local pool = found.Pools.Hit
 		local pattern = if pool then emitterNamed(pool.Template, "Pixels") else nil
 		if not pattern then return nil end
-		local at = Instance.new("Attachment")
-		at.Name = "BrickKnock"
+		local at = burstHost.New("BrickKnock")
 		local voxel = pattern:Clone()
 		heldFx.Add(voxel)
 		voxel.Parent = at
-		at.Parent = Workspace.Terrain
 		knock = { At = at, Voxel = voxel }
 		knocks[nextKnock] = knock
 	end
@@ -888,7 +912,7 @@ local function knockOf(found: TKit, look: TBodyLook): ((at: Vector3) -> ())?
 
 	knock.Voxel.Color = look.Tones.Sparks
 	return function(at: Vector3)
-		knock.At.WorldPosition = at
+		burstHost.PlaceAt(knock.At, at)
 		fxBudget.Emit(knock.Voxel, Tune.HERO_KNOCK, at)
 	end
 end
@@ -1074,6 +1098,7 @@ local function throwLater(later: TLaterPieces)
 	local found = kitOf()
 	if not found then return end
 	local look = lookOf(later.Data, later.Aim.y)
+	if later.Charred then look = burntLook(later.Data.Id, look, later.Charred) end
 	throwPieces(later.Tier, found, look, later.Frame, later.Chest, later.Aim, later.From, later.Count)
 	if later.HasBig then throwHero(found, look, later) end
 end

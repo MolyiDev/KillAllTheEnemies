@@ -1,5 +1,6 @@
 -- The pieces that move on a body (a piece's handles with a Pivot: the Rex Legs' tail bones, the Rex Skull's lower jaw,
--- and the class marks' own: the bull's tail, the Gargoyle's tail, the crown, the wings, the spitter shoulders, each its module's):
+-- and the class marks' own: the bull's tail, the Gargoyle's tail, the crown, the wings, the spitter shoulders, the
+-- Dragon's wings, tail and chest, the Slime Hat, each its module's):
 -- each bone and the jaw a spring toward where the body's motion puts it. The tail sways slowly standing and with the
 -- gait walking, keeps its heading a moment as the body turns, lifts as it falls and is slammed down by a landing; a
 -- trick (EquipmentTricksController, through EquipmentWearController.Jolt) whips it, lashes it or opens the jaw (the
@@ -14,10 +15,15 @@ local Brood = require(script.Parent.Brood)
 local BullTail = require(script.Parent.BullTail)
 local Crown = require(script.Parent.Crown)
 local CrystalHeart = require(script.Parent.CrystalHeart)
+local DragonChest = require(script.Parent.DragonChest)
+local DragonHoard = require(script.Parent.DragonHoard)
+local DragonTail = require(script.Parent.DragonTail)
+local DragonWings = require(script.Parent.DragonWings)
 local EggSac = require(script.Parent.EggSac)
 local GargoyleTail = require(script.Parent.GargoyleTail)
 local MiniGoober = require(script.Parent.MiniGoober)
 local Phylactery = require(script.Parent.Phylactery)
+local SlimeHat = require(script.Parent.SlimeHat)
 local Spitters = require(script.Parent.Spitters)
 local Trophies = require(script.Parent.Trophies)
 local WarHorn = require(script.Parent.WarHorn)
@@ -128,6 +134,8 @@ export type TRig = {
 	Eggs: EggSac.TRig?,
 	-- The War Horn (WarHorn), nil for none.
 	Horn: WarHorn.TRig?,
+	-- Dragon's Hoard (DragonHoard), nil for none.
+	Hoard: DragonHoard.TRig?,
 	-- The Minotaur's tail (BullTail), nil for none.
 	Bull: BullTail.TRig?,
 	-- The Gargoyle's tail (GargoyleTail), nil for none.
@@ -138,6 +146,11 @@ export type TRig = {
 	Wings: Wings.TRig?,
 	-- The Mandrake's spitter shoulders (Spitters), nil for none.
 	Spitters: Spitters.TRig?,
+	-- The Dragon's wings, tail and chest, and the Slime Hat; nil for none.
+	DragonWings: DragonWings.TRig?,
+	DragonTail: DragonTail.TRig?,
+	DragonChest: DragonChest.TRig?,
+	Slime: SlimeHat.TRig?,
 	SwayPhase: number,
 	BreathePhase: number,
 	Walk: number,
@@ -180,9 +193,10 @@ end
 
 -- The moving parts among `parts` (one piece's), or nil when it has none.
 function Joints.Rig(parts: { equipmentPieces.TPiece }): TRig?
-	-- The bull's and the Gargoyle's tails name their pieces Tail1 to Tail<n> too: each is its own.
+	-- The bull's, the Gargoyle's and the Dragon's tails name their pieces Tail1 to Tail<n> too: each is its own.
 	local bull = BullTail.Rig(parts)
 	local gargoyle = GargoyleTail.Rig(parts)
+	local dragonTail = DragonTail.Rig(parts)
 	local tail: { [number]: TLink } = {}
 	local count = 0
 	local jaw: TLink? = nil
@@ -196,6 +210,7 @@ function Joints.Rig(parts: { equipmentPieces.TPiece }): TRig?
 		end
 		local index = if not bull
 				and not gargoyle
+				and not dragonTail
 				and string.sub(name, 1, #TAIL_PREFIX) == TAIL_PREFIX
 			then tonumber(string.sub(name, #TAIL_PREFIX + 1))
 			else nil
@@ -211,9 +226,14 @@ function Joints.Rig(parts: { equipmentPieces.TPiece }): TRig?
 	local heart = CrystalHeart.Rig(parts)
 	local eggs = EggSac.Rig(parts)
 	local horn = WarHorn.Rig(parts)
+	local hoard = DragonHoard.Rig(parts)
 	local crown = Crown.Rig(parts)
-	local wings = Wings.Rig(parts)
+	-- The Dragon's sides and fingers are called as the Gargoyle's.
+	local dragonWings = DragonWings.Rig(parts)
+	local wings = if dragonWings then nil else Wings.Rig(parts)
 	local spitters = Spitters.Rig(parts)
+	local dragonChest = DragonChest.Rig(parts)
+	local slime = SlimeHat.Rig(parts)
 	if
 		count == 0
 		and not jaw
@@ -225,11 +245,16 @@ function Joints.Rig(parts: { equipmentPieces.TPiece }): TRig?
 		and not heart
 		and not eggs
 		and not horn
+		and not hoard
 		and not bull
 		and not gargoyle
 		and not crown
 		and not wings
 		and not spitters
+		and not dragonWings
+		and not dragonTail
+		and not dragonChest
+		and not slime
 	then
 		return nil
 	end
@@ -257,11 +282,16 @@ function Joints.Rig(parts: { equipmentPieces.TPiece }): TRig?
 		Heart = heart,
 		Eggs = eggs,
 		Horn = horn,
+		Hoard = hoard,
 		Bull = bull,
 		Gargoyle = gargoyle,
 		Crown = crown,
 		Wings = wings,
 		Spitters = spitters,
+		DragonWings = dragonWings,
+		DragonTail = dragonTail,
+		DragonChest = dragonChest,
+		Slime = slime,
 		SwayPhase = math.random() * math.pi * 2,
 		BreathePhase = math.random() * math.pi * 2,
 		Walk = 0,
@@ -284,6 +314,16 @@ function Joints.Jolt(rig: TRig, jolt: TJolt, now: number, seconds: number?)
 	if gargoyle then GargoyleTail.Jolt(gargoyle, jolt, now, seconds) end
 	local wings = rig.Wings
 	if wings then Wings.Jolt(wings, jolt, now, seconds) end
+	local dragonWings = rig.DragonWings
+	if dragonWings then
+		if jolt == "Roar" then
+			DragonWings.Cue(dragonWings, "Open", now, seconds or 1)
+		elseif jolt == "ShieldBurst" then
+			DragonWings.Flinch(dragonWings, now, 1)
+		end
+	end
+	local slime = rig.Slime
+	if slime then SlimeHat.Mood(slime, if jolt == "Roar" then "Gulp" else "Squish", now) end
 	if jolt == "Roar" then
 		rig.RoarFrom = now
 		rig.RoarSeconds = seconds or 1
@@ -319,6 +359,10 @@ function Joints.Lash(rig: TRig, now: number, from: Vector3?)
 	if wings then Wings.Lash(wings, now) end
 	local spitters = rig.Spitters
 	if spitters then Spitters.Lash(spitters, now, from) end
+	local dragonTail = rig.DragonTail
+	if dragonTail then DragonTail.Quiet(dragonTail, now) end
+	local slime = rig.Slime
+	if slime then SlimeHat.Lash(slime, now) end
 end
 
 -- Its wearer took a blow worth `share` of their health: the tails flinch, the crown is knocked aside.
@@ -333,6 +377,12 @@ function Joints.Flinch(rig: TRig, now: number, share: number)
 	if wings then Wings.Flinch(wings, now, share) end
 	local spitters = rig.Spitters
 	if spitters then Spitters.Flinch(spitters, now, share) end
+	local dragonWings = rig.DragonWings
+	if dragonWings then DragonWings.Flinch(dragonWings, now, share) end
+	local dragonTail = rig.DragonTail
+	if dragonTail then DragonTail.Quiet(dragonTail, now) end
+	local slime = rig.Slime
+	if slime then SlimeHat.Flinch(slime, now, share) end
 end
 
 -- The piece is taken off or its body is gone: what rides its parts goes with it.
@@ -345,6 +395,10 @@ function Joints.Drop(rig: TRig)
 	if wings then Wings.Drop(wings) end
 	local spitters = rig.Spitters
 	if spitters then Spitters.Drop(spitters) end
+	local dragonChest = rig.DragonChest
+	if dragonChest then DragonChest.Drop(dragonChest) end
+	local slime = rig.Slime
+	if slime then SlimeHat.Drop(slime) end
 end
 
 -- `angle` as shown: itself near rest, easing toward `high` above 0 or `-low` below it (both given as positive
@@ -491,6 +545,8 @@ function Joints.Step(rig: TRig, dt: number, now: number, root: BasePart, beat: W
 	if eggs then EggSac.Step(eggs, dt, now) end
 	local horn = rig.Horn
 	if horn then WarHorn.Step(horn, root, dt, now) end
+	local hoard = rig.Hoard
+	if hoard then DragonHoard.Step(hoard, dt, now) end
 	local bull = rig.Bull
 	if bull then BullTail.Step(bull, dt, now, root) end
 	local gargoyle = rig.Gargoyle
@@ -501,6 +557,14 @@ function Joints.Step(rig: TRig, dt: number, now: number, root: BasePart, beat: W
 	if wings then Wings.Step(wings, dt, now, root, beat, flying or 0) end
 	local spitters = rig.Spitters
 	if spitters then Spitters.Step(spitters, dt, now, root) end
+	local dragonWings = rig.DragonWings
+	if dragonWings then DragonWings.Step(dragonWings, dt, now, root, beat, flying or 0) end
+	local dragonTail = rig.DragonTail
+	if dragonTail then DragonTail.Step(dragonTail, dt, now, root, beat, flying or 0) end
+	local dragonChest = rig.DragonChest
+	if dragonChest then DragonChest.Step(dragonChest, dt, now, root) end
+	local slime = rig.Slime
+	if slime then SlimeHat.Step(slime, dt, now, root) end
 	rig.IsFresh = false
 end
 

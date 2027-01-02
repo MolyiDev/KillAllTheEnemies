@@ -20,6 +20,7 @@ local DamageNumbersController =
 	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.DamageNumbersController)
 local PromptController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.PromptController)
 local CoinsController = require(script.Parent.CoinsController)
+local CutsceneController = require(script.Parent.CutsceneController)
 local EdgeMarkController = require(script.Parent.EdgeMarkController)
 local MatchController = require(script.Parent.MatchController)
 local chestBeam = require(script.Parent.Parent.Utils.chestBeam)
@@ -612,7 +613,8 @@ local function stepTag(chest: TShown, root: BasePart?)
 			tag.Seconds.Hide()
 		end
 	end
-	local isEnabled = tag.Main.IsDrawn() or tag.Seconds.IsDrawn()
+	-- Never in a scene's picture: a boss may come with the last one's chest still shut.
+	local isEnabled = not CutsceneController.IsPlaying() and (tag.Main.IsDrawn() or tag.Seconds.IsDrawn())
 	if isEnabled == tag.IsEnabled then return end
 	tag.IsEnabled = isEnabled
 	tag.Gui.Enabled = isEnabled
@@ -623,7 +625,7 @@ end
 local function isAtRest(chest: TShown, clock: number, root: BasePart?): boolean
 	local isWaiting = chest.IsRaised and not chest.Opener and not chest.IsGone and not chest.IsWarned
 	local away = if root then root.Position - chest.Feet else nil
-	local isReached = away ~= nil and away:Dot(away) <= ChestsCore.REACH * ChestsCore.REACH
+	local isReached = away ~= nil and away:Dot(away) <= Layout.REACH * Layout.REACH
 	if not isWaiting or isReached then chest.StirredAt = clock end
 	return clock - math.max(chest.StirredAt, chest.NudgeFrom) > Tune.REST_AFTER
 end

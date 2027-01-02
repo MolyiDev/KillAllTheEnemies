@@ -2,6 +2,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local EShardsIds = require(ReplicatedStorage.Types.Enums.Data.EShardsIds)
+local EStoryScenes = require(ReplicatedStorage.Types.Enums.EStoryScenes)
 local TData = require(ReplicatedStorage.Types.TData)
 
 -- Wave 80's boss for a squad that stays (PlanDeep.md section 2): a white-hot core with the pieces of a giant round it, whose two
@@ -48,9 +49,9 @@ local data: TData.TEnemy = {
 	-- The core and the pieces round it, his chest and the skull's halves; his hands are bodies of their own (GiantHand).
 	AimPieces = {
 		{ Ahead = 0, Bottom = 8, Height = 26, Radius = 9 },
-		{ Ahead = 2, Bottom = 30, Height = 13, Radius = 5 },
-		{ Left = 13, Ahead = 0, Bottom = 20, Height = 14, Radius = 4.5 },
-		{ Left = -13, Ahead = 0, Bottom = 20, Height = 14, Radius = 4.5 },
+		{ Ahead = 8, Bottom = 20, Height = 24, Radius = 8 },
+		{ Left = 17.5, Ahead = 0, Bottom = 20, Height = 14, Radius = 6 },
+		{ Left = -17.5, Ahead = 0, Bottom = 20, Height = 14, Radius = 6 },
 	},
 	Mass = 1000000,
 	-- Five minutes solo at wave 80 for the median player there (Balance.md, "The great pool's giants").
@@ -72,6 +73,8 @@ local data: TData.TEnemy = {
 		clip("Cage", 5.4),
 		clip("Clap", 4.9),
 		clip("Rip", 3.4),
+		-- Up out of his Bare into Lock (GiantClips).
+		clip("LockUp", 10.8),
 	},
 	IntroRound = 80,
 	SpawnWeight = 0,
@@ -110,10 +113,11 @@ local data: TData.TEnemy = {
 		ChargeSpeed = 1,
 		WalkSteps = {},
 		ChargeSteps = {},
-		DeathDown = 8.2,
-		DeathLength = 11,
+		DeathDown = 7.8,
+		DeathLength = 15,
+		EndingScene = EStoryScenes.ShatteredGiantFall,
 		-- His Rise: out of the pool he stands in.
-		Intro = { Length = 13, ShotsAhead = 0, IdleAt = 8, End = 13 },
+		Intro = { Length = 18.5, ShotsAhead = 0, IdleAt = 8, End = 18.5, Scene = "Shattered" },
 	},
 }
 

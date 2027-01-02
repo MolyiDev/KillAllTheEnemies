@@ -46,7 +46,7 @@
 --               No warning of its own. A ring with no two such gaps is not told and does not come.
 --   HammerLine  told at Hammer.Shown, one for each crack: `attack` 1 to 3 (1 and 2 cross under a player, the third is for three or
 --               more), from `from` at the pool's edge to `to`, breaking out value seconds from now, `tempo` wide, running at
---               Hammer.Speed. `attack` 0: where they cross, `to`, value seconds from now, `tempo` the well's radius. The warnings
+--               Hammer.Speed. `attack` 0: where the hammer's head comes down, `to`, value seconds from now, `tempo` its radius. The warnings
 --               are normal ones besides.
 --   HandClip    a hand of the Shattered Giant's or The Core's begins a clip: `attack` its number in GiantCore.HandClips, + 64 for
 --               the right hand (the left's clips are the authored ones, the right's their mirror). `to` is the clip's own root and
@@ -120,8 +120,8 @@ GiantCore.HAND_RIGHT = 16
 
 -- The Crystal Giant's beats (CoreGiant/moves/clips.json).
 GiantCore.Crystal = table.freeze({
-	Rise = table.freeze({ Length = 12 }),
-	Death = table.freeze({ Length = 11.2, Gone = 10.2 }),
+	Rise = table.freeze({ Length = 16.8 }),
+	Death = table.freeze({ Length = 12.6, Gone = 10.2 }),
 	-- Turn: where each clip lays its line. Lands to AtOnce at Hit, then the crack runs on to Far at Speed.
 	Slam = table.freeze({
 		Length = 4.4,
@@ -197,14 +197,22 @@ GiantCore.Crystal = table.freeze({
 		-- The palms at rest on the edge, in his frame.
 		HandLeft = Vector3.new(15.2, 0, 14.6),
 		HandRight = Vector3.new(-16.6, 0, 18),
+		-- What a gun hits of him with his mouth in the lava (standing, his data's AimPieces), off moves/v3's Drink: his back, his head and
+		-- his arms, no higher than they are, so his hands are hit over him and between. (His hands are the GiantGrips.)
+		Pieces = {
+			{ Ahead = -5.5, Bottom = 0, Height = 16, Radius = 9 },
+			{ Ahead = 5.5, Bottom = 0, Height = 11.5, Radius = 5 },
+			{ Left = 14, Ahead = 0, Bottom = 5, Height = 13.5, Radius = 5 },
+			{ Left = -14, Ahead = 0, Bottom = 5, Height = 13.5, Radius = 5 },
+		},
 	}),
 	Stagger = table.freeze({ Length = 5.6, Open = 0.95, Shut = 4.1 }),
 })
 
 -- The Molten Giant's (MoltenGiant/moves/clips.json).
 GiantCore.Molten = table.freeze({
-	Rise = table.freeze({ Length = 12.6 }),
-	Death = table.freeze({ Length = 12 }),
+	Rise = table.freeze({ Length = 20.8 }),
+	Death = table.freeze({ Length = 16 }),
 	Prisms = table.freeze({
 		Length = 3.4,
 		Snap = 0.95,
@@ -264,14 +272,21 @@ GiantCore.Molten = table.freeze({
 		Off = 30,
 		Past = 25,
 		Far = 105,
-		CrossRadius = 7,
 		LavaSeconds = 5,
 		DripAfter = 0.85,
 		DripRadius = 6,
 		DripShare = 0.35,
 		Turn = table.freeze({ Hammer = 0, HammerL = 36, HammerR = -36 }),
-		-- The hammer's head as it strikes, in his frame.
-		Head = Vector3.new(0, 4, 20),
+		-- Where each clip brings the middle of the hammer's head down, in his frame, and a circle as wide as it is (6.8 by 7.2 either
+		-- way of its middle; Assets/models/Bosses/MoltenGiant/moves/v6/hammer_at.py): it strikes and leaves its lava there.
+		Heads = table.freeze({
+			Hammer = Vector3.new(-5.1, 0, 26.8),
+			HammerL = Vector3.new(14.8, 0, 22.3),
+			HammerR = Vector3.new(-20, 0, 18.7),
+		}),
+		HeadRadius = 8,
+		-- His drips leave this high over it.
+		DripsFrom = 4,
 	}),
 	Overload = table.freeze({ InLength = 1.4, Seconds = 7, Fire = 0.5, End = 1.9, Length = 2.8 }),
 	Stagger = table.freeze({ Length = 5.6, Open = 1, Shut = 4.1 }),
@@ -279,8 +294,8 @@ GiantCore.Molten = table.freeze({
 
 -- The Shattered Giant's (ShatteredGiant/moves/clips.json), and what The Core shares with him.
 GiantCore.Shattered = table.freeze({
-	Rise = table.freeze({ Length = 13 }),
-	Death = table.freeze({ Length = 11 }),
+	Rise = table.freeze({ Length = 18.5 }),
+	Death = table.freeze({ Length = 15 }),
 	Send = table.freeze({ Length = 1.6 }),
 	Hurt = table.freeze({ Length = 1.5 }),
 	Hand = table.freeze({
@@ -354,6 +369,11 @@ GiantCore.Shattered = table.freeze({
 		Share = 0.3,
 		Out = 1,
 		Flick = 0.3,
+		-- Where a gun finds the hand (the left one's, his frame): held out to his side, and flung with a slab from Flings to Holds after it left (clips RipHold, RipDrop).
+		Held = Vector3.new(31, 17, 18),
+		Flung = Vector3.new(21, 13, 38),
+		Flings = 0.4,
+		Holds = 1.1,
 	}),
 	Collapse = table.freeze({
 		Length = 6.2,
@@ -363,6 +383,13 @@ GiantCore.Shattered = table.freeze({
 		Radius = 34,
 		Speed = 11,
 		Breaks = 20,
+		-- Where a gun finds a hand he holds out while he opens (the left one's, his frame, from so many seconds in), and when it is home again (clip CollapseHands).
+		Out = table.freeze({
+			table.freeze({ At = 0.6, Spot = Vector3.new(45, 12, 11) }),
+			table.freeze({ At = 2.2, Spot = Vector3.new(50, 14, 8.5) }),
+			table.freeze({ At = 3.5, Spot = Vector3.new(54.5, 15.5, 6) }),
+		}),
+		Home = 4.6,
 	}),
 	Lock = table.freeze({
 		Length = 10.8,
@@ -379,7 +406,7 @@ GiantCore.Shattered = table.freeze({
 	Bare = table.freeze({ Length = 6.6, Open = 0.75, Shut = 4.75 }),
 })
 GiantCore.Core = table.freeze({
-	Rise = table.freeze({ Length = 10 }),
+	Rise = table.freeze({ Length = 16.5 }),
 	End = table.freeze({ Length = 18, Quiet = 16 }),
 	-- A level of the flood is under every so many seconds.
 	FloodEvery = 45,
@@ -596,10 +623,14 @@ function GiantCore.Spot(root: vector, yaw: number, spot: Vector3): vector
 	return vector.create(root.x + spot.X * c + spot.Z * s, root.y + spot.Y, root.z - spot.X * s + spot.Z * c)
 end
 
+-- `spot` of the left hand's side, in the world, for the hand of `side` (1 the left, 2 the right).
+function GiantCore.HandSpot(root: vector, yaw: number, side: number, spot: Vector3): vector
+	return GiantCore.Spot(root, yaw, Vector3.new(if side == 1 then spot.X else -spot.X, spot.Y, spot.Z))
+end
+
 -- Where a hand hangs beside him: its clips' root while it is at home, `side` 1 the left, 2 the right.
 function GiantCore.HandHome(root: vector, yaw: number, side: number): vector
-	local home = GiantCore.Shattered.Hand.Home
-	return GiantCore.Spot(root, yaw, Vector3.new(if side == 1 then home.X else -home.X, home.Y, home.Z))
+	return GiantCore.HandSpot(root, yaw, side, GiantCore.Shattered.Hand.Home)
 end
 
 return table.freeze(GiantCore)

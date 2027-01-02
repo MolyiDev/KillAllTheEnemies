@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 local Network = require(ServerScriptService.GlobalServer.Network)
 local Field = require(script.Parent.Parent.Field)
+local Swallowed = require(script.Parent.Parent.Swallowed)
 local Pods = require(script.Parent.Parent.Pods)
 local AbilitiesCore = require(ReplicatedStorage.GlobalShared.Core.AbilitiesCore)
 local BogCore = require(ReplicatedStorage.GlobalShared.Core.BogCore)
@@ -85,6 +86,7 @@ function BigBite.Cast(caster: Types.TCaster, ability: TData.TAbility, aimPoint: 
 			bosses[#bosses + 1] = body
 			continue
 		end
+		if Swallowed.Is(body) then continue end
 		hooked[#hooked + 1] = body
 		distances[body] = (Vector3.new(at.x, center.Y, at.z) - center).Magnitude
 	end

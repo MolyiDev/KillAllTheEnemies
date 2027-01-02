@@ -232,6 +232,7 @@ function course.Load(path: string, pools: { [string]: any }): any
 		end
 		local function offer(index: number, time: number, by: number?)
 			if time > MOST or time >= (best[index] or math.huge) or time > left[cells[index].Slab] then return end
+			if self.IsShut and self.IsShut(cells[index].At) then return end
 			-- (Whoever stands in his lava as they set out gets out of it.)
 			if isShut and by and isShut(cells[index].At) and not isShut(cells[by].At) then return end
 			local struck = comes(index)
@@ -409,11 +410,10 @@ function course.BlowsAt(kind: string, core: any, at: vector): { TBlow }
 			Name = "Hammer",
 			Lands = lands,
 			IsIn = function(point)
-				return lines[1].IsIn(point)
-					or lines[2].IsIn(point)
-					or vector.magnitude(point - at) < molten.Hammer.CrossRadius
+				return lines[1].IsIn(point) or lines[2].IsIn(point)
 			end,
 		})
+		put(circle("Hammer's head", at, molten.Hammer.HeadRadius, lands))
 		put(circle("Drip", at, molten.Hammer.DripRadius, lands + molten.Hammer.DripAfter))
 	else
 		local his = core.Shattered

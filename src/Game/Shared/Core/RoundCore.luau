@@ -38,6 +38,17 @@ local GIANT_GEMS = table.freeze({
 	[EEnemiesIds.TheCore] = 1000,
 } :: { [number]: number })
 
+-- The waves made easy, for whoever is new to the game (the user's, 2027-01-01), to the first boss's and a little to the
+-- second's: the share their ordinary bodies have of the wave's health (WaveHealthCore), never a boss's, his summons' nor an
+-- event's target, and on Normal the share every blow takes, a boss's too. The wave after each boss is a step up by it.
+-- Easier still is a matter of Blows: at half the health a dear gun kills no faster than a cheap one (tools/lune/guns.luau).
+local EASED = table.freeze({
+	table.freeze({ Until = 20, Health = 0.7, Blows = 0.3 }),
+	table.freeze({ Until = 40, Health = 1, Blows = 0.5 }),
+})
+-- The first gun's waves keep their health: they are five to eight bodies.
+local EASED_HEALTH_FROM = 4
+
 local Tune = table.freeze({
 	-- Past OPENING_COUNTS.
 	BASE_COUNT = 6,
@@ -70,8 +81,7 @@ local Tune = table.freeze({
 	GEMS_GROW_POWER = 0.75,
 	GEMS_BOSS_BONUS = 0.03,
 	-- With a boss every BOSS_EVERY waves, a run pays about ROUND_GEMS + BOSS_ROUND_GEMS / BOSS_EVERY a wave to wave 20:
-	-- 10 (more a wave for a squad whose bosses come early, the same an hour: tools/lune/economy.luau). The boss's part
-	-- (BOSS_ROUND_GEMS - ROUND_GEMS) does not grow.
+	-- 10. The boss's part (BOSS_ROUND_GEMS - ROUND_GEMS) does not grow.
 	BOSS_ROUND_GEMS = 80,
 	-- XP is a percentage of a level (GDD 5: percentage-based XP).
 	ROUND_XP_PERCENT = 4,
@@ -112,34 +122,6 @@ RoundCore.BOSS_ARRIVE_SECONDS = 1.6
 RoundCore.JACKPOT_CHANCE = 0.02
 RoundCore.JACKPOT_GOLD = 5
 
--- The way to a boss fills from the kills on it and from time (Balance.md section 9, "The boss at any wave"): a squad
--- killing fast meets it once it has killed the bodies of the BOSS_EVERY waves after the last boss's, one taking its
--- time after WAY_GRACE_SECONDS of the way and its time's share of WAY_FILL_SECONDS more, as Survive a Million Monkeys
--- brought its first boss at wave 22 to a player skipping and at wave 14 to one who was not. Each way after the first
--- allows WAY_TIME_GROWTH times the one before's seconds: its waves are longer.
-RoundCore.WAY_GRACE_SECONDS = 330
-RoundCore.WAY_FILL_SECONDS = 120
-RoundCore.WAY_TIME_GROWTH = 1.5
-
--- The bodies the way that starts after `startRound` takes: the BOSS_EVERY waves after it, at `sizeOf` (a wave already
--- opened, at the party it opened for; nil: counted for `playerCount`).
-function RoundCore.GetWayNeeded(startRound: number, playerCount: number, sizeOf: { [number]: number }?): number
-	local needed = 0
-	for round = startRound + 1, startRound + RoundCore.BOSS_EVERY do
-		needed += (if sizeOf then sizeOf[round] else nil) or RoundCore.GetCount(round, playerCount)
-	end
-
-	return needed
-end
-
--- How full the way to boss `bossNumber` of the run is (1 or more: its boss comes) after `kills` of the `needed` and
--- `seconds` of game time on it.
-function RoundCore.GetWayShare(kills: number, needed: number, seconds: number, bossNumber: number): number
-	local scale = RoundCore.WAY_TIME_GROWTH ^ (math.max(bossNumber, 1) - 1)
-	local timed = math.max(seconds - RoundCore.WAY_GRACE_SECONDS * scale, 0) / (RoundCore.WAY_FILL_SECONDS * scale)
-	return (if needed > 0 then kills / needed else 1) + timed
-end
-
 -- Seconds `round` must run before everyone's vote can skip it (no boss up); the next opens beside it (GDD 21). The
 -- opening waves can be skipped the moment they start, so a party that wants a fast start waits out only the
 -- countdown.
@@ -160,6 +142,13 @@ function RoundCore.GetCount(round: number, playerCount: number): number
 	return math.floor(solo * RoundCore.GetSquadScale(playerCount) + 0.5)
 end
 
+local function easedAt(round: number): { Until: number, Health: number, Blows: number }?
+	for _, eased in EASED do
+		if round <= eased.Until then return eased end
+	end
+	return nil
+end
+
 -- (health, damage, speed) multipliers for a body spawned in `round`. A boss also scales with the party, since it
 -- is the one body everyone shoots at.
 function RoundCore.GetScales(round: number): (number, number, number)
@@ -167,7 +156,14 @@ function RoundCore.GetScales(round: number): (number, number, number)
 	local speed = math.min(1 + Tune.SPEED_PER_ROUND * step, Tune.MAX_SPEED_SCALE)
 	local opening = math.min(step / (Tune.OPENING_SPEED_ROUND - 1), 1)
 	speed *= Tune.OPENING_SPEED + (1 - Tune.OPENING_SPEED) * opening
-	return WaveHealthCore.Of(round), 1 + Tune.DAMAGE_PER_ROUND * step, speed
+	local eased = if round >= EASED_HEALTH_FROM then easedAt(round) else nil
+	return WaveHealthCore.Of(round) * (if eased then eased.Health else 1), 1 + Tune.DAMAGE_PER_ROUND * step, speed
+end
+
+-- What is left of a blow on a player in `round`, of 1: a harder difficulty's blows are never softened.
+function RoundCore.GetBlowShare(round: number, difficulty: string): number
+	local eased = if difficulty == MapsCore.DIFFICULTIES[1] then easedAt(round) else nil
+	return if eased then eased.Blows else 1
 end
 
 -- What an ability's damage is times in `round`. A gun keeps up with the waves by its steps; an ability has none, so its

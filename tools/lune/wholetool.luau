@@ -52,7 +52,9 @@ local wholeTool = H.require(UTILS .. "wholeTool")
 
 local failed = 0
 local function check(isRight: any, what: string)
-	if not isRight then failed += 1 end
+	if not isRight then
+		failed += 1
+	end
 	print(`  {if isRight then "ok  " else "FAIL"} {what}`)
 end
 
@@ -71,7 +73,10 @@ local function newTool(name: string): (any, any)
 end
 
 local tool, handle = newTool(GUN.Name)
-check(not isNumber(gunGrips(GUN, handle, tool).Right.Y), "measured with its Handle alone, the grips are no number (the fault)")
+check(
+	not isNumber(gunGrips(GUN, handle, tool).Right.Y),
+	"measured with its Handle alone, the grips are no number (the fault)"
+)
 check(wholeTool(tool) == nil, "with its Handle alone it is not taken")
 local model = Instance.new("Model")
 model.Name = "Model"

@@ -17,8 +17,8 @@ The globe is the lobby's own in ror, the screen the game's own UI parts in rur.
 2. **The waves go on as now**, auto-skip included. The mission is done on the map in the middle of them, in stages that
    each come on a later wave. Today's events stay as optional extras between the stages.
 3. **The pods come with the boss's fall** and the shop (the user's, 2026-12-24): `RestService`'s rest, EXTRACT at the pod's door, a full
-   pod lifts off. The goal done before him brings none (NOW DEFEAT THE BOSS!): the mission's story ends as he falls. Done after him, they
-   come right then, since the next boss is 20 waves off. His rest comes with the goal undone too (2026-12-20), and going home then leaves
+   pod lifts off. The goal done brings none, before him or after (NOW DEFEAT THE BOSS!): the next boss's rest takes
+   the prize home (the user's, 2027-01-01; until then one done after him brought a rest of its own, on any wave). His rest comes with the goal undone too (2026-12-20), and going home then leaves
    the mission's prize behind. Until 2026-12-24 the goal done brought pods of its own, before the boss.
 4. **Extract or stay.** Staying is today's survival: pods again after each boss, each boss beaten adding its
    `EXTRACT_BONUS_PER_BOSS` (20%).

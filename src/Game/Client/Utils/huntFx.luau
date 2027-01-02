@@ -5,6 +5,7 @@
 -- dud of grey dirt and its reach's edge in gold), and the sparkle over a mound still to dig. Built in code from the
 -- house sprites, no place instance: `Assets/effects/hunt` films it through this module.
 local Workspace = game:GetService("Workspace")
+local burstHost = require(script.Parent.Parent.Parent.GlobalClient.Utils.burstHost)
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
 local houseFire = require(script.Parent.Parent.Parent.GlobalClient.Utils.houseFire)
 local reachFx = require(script.Parent.reachFx)
@@ -350,9 +351,7 @@ end
 local function kitOf(): TKit
 	local found = kit
 	if found then return found end
-	local anchor = Instance.new("Attachment")
-	anchor.Name = "HuntBursts"
-	anchor.Parent = Workspace.Terrain
+	local anchor = burstHost.New("HuntBursts")
 	local bursts: { [string]: ParticleEmitter } = {}
 	buildDirt(anchor, bursts)
 	buildGold(anchor, bursts)
@@ -365,7 +364,7 @@ local function emit(name: string, count: number, at: Vector3)
 	local made = kitOf()
 	local emitter = made.Bursts[name]
 	if not emitter or count <= 0 then return end
-	made.Anchor.WorldPosition = at
+	burstHost.PlaceAt(made.Anchor, at)
 	fxBudget.Emit(emitter, count, at)
 end
 

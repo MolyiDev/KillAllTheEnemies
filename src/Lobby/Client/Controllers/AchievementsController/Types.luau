@@ -42,6 +42,8 @@ export type TAchievementsState = {
 	-- By Id: the ones finished. By index: how far each has got.
 	Done: Source<{ [number]: boolean }>,
 	Progress: Source<{ number }>,
+	-- FINAL BOSS's wins, 1 or 0, in MissionsCore.FinalsOf's order.
+	Finals: Source<{ number }>,
 	-- By Id, when each finished one was (an os.time(); 0 for one the console gave).
 	DoneAt: Source<{ [number]: number }>,
 	-- By index, how many players have each one's badge, in thousandths; empty until the server knows.

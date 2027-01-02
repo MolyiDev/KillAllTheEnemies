@@ -60,12 +60,16 @@ ShardsCore.GUN_KINDS = table.freeze({
 	["UZI"] = { EShardsIds.Basic, EShardsIds.Fast },
 	["Revolver"] = { EShardsIds.Basic, EShardsIds.Heavy },
 	["Knight Sword"] = { EShardsIds.Heavy, EShardsIds.Fast },
-	["Multi Pistol"] = { EShardsIds.Fast, EShardsIds.Explosive },
+	["Twin Pistols"] = { EShardsIds.Fast, EShardsIds.Basic },
+	["Twin SMGs"] = { EShardsIds.Fast, EShardsIds.Explosive },
+	["Twin Miniguns"] = { EShardsIds.Fast, EShardsIds.Heavy },
+	["Drum Sticks"] = { EShardsIds.Magic, EShardsIds.Heavy },
 	["Fireball"] = { EShardsIds.Explosive, EShardsIds.Magic },
 	["Hand Crossbow"] = { EShardsIds.Fast, EShardsIds.Armored },
 	["Spatula"] = { EShardsIds.Heavy, EShardsIds.Basic },
 	["Flare Gun"] = { EShardsIds.Explosive, EShardsIds.Fast },
 	["Potion Flask"] = { EShardsIds.Magic, EShardsIds.Basic },
+	["Slime Blaster"] = { EShardsIds.Magic, EShardsIds.Basic },
 	["SMG"] = { EShardsIds.Fast, EShardsIds.Basic },
 	["Mace"] = { EShardsIds.Heavy, EShardsIds.Basic },
 	["Pump Shotgun"] = { EShardsIds.Heavy, EShardsIds.Armored },
@@ -97,8 +101,10 @@ ShardsCore.GUN_KINDS = table.freeze({
 	["Harpoon Gun"] = { EShardsIds.Heavy, EShardsIds.Armored },
 	["Laser Cannon"] = { EShardsIds.Explosive, EShardsIds.Armored },
 	["Eye Book"] = { EShardsIds.Magic, EShardsIds.Basic },
+	["Giant Hands"] = { EShardsIds.Heavy, EShardsIds.Magic },
 	["Double Axe"] = { EShardsIds.Heavy, EShardsIds.Basic },
 	["Skull Staff"] = { EShardsIds.Magic, EShardsIds.Basic },
+	["Dragon Claw"] = { EShardsIds.Heavy, EShardsIds.Basic },
 	["Shark Launcher"] = { EShardsIds.Fast, EShardsIds.Basic },
 } :: { [string]: { number } })
 -- The one type each class's abilities ask for. The free class has none.
@@ -108,6 +114,8 @@ ShardsCore.CLASS_KINDS = table.freeze({
 	["Gargoyle"] = { EShardsIds.Armored },
 	["Minotaur"] = { EShardsIds.Heavy },
 	["Lich"] = { EShardsIds.Magic },
+	["Slime"] = { EShardsIds.Basic },
+	["Dragon"] = { EShardsIds.Explosive },
 } :: { [string]: { number } })
 
 local function round(amount: number): number

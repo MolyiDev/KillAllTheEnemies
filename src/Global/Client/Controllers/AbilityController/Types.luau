@@ -21,6 +21,9 @@ export type TKind = {
 	-- True on the frame the kind wants the local player's slot pressed for them (the Ghost Axe at full size, coming
 	-- down by itself along their aim): AbilityController presses it.
 	Wants: (() -> boolean)?,
+	-- The local player's class has an ability of this kind now: what a cast would wait on (its words on the screen) is
+	-- built here, before a fight. Called each time they take such a class.
+	Ready: (() -> ())?,
 	-- Each frame, on the match's clock: its time and the game seconds since the last.
 	Step: ((now: number, dt: number) -> ())?,
 	-- The local character is going: whatever of its own is out goes with it.

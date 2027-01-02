@@ -11,6 +11,7 @@ local AdminService = require(ServerScriptService.GlobalServer.Services.AdminServ
 local SaveCommandsService = require(ServerScriptService.GlobalServer.Services.SaveCommandsService)
 local BossIntroService = require(script.Parent.BossIntroService)
 local BossService = require(script.Parent.BossService)
+local BotsService = require(script.Parent.BotsService)
 local CharacterService = require(script.Parent.CharacterService)
 local ChestsService = require(script.Parent.ChestsService)
 local CutsceneService = require(script.Parent.CutsceneService)
@@ -42,6 +43,7 @@ local navDebug = require(script.Parent.Parent.Utils.navDebug)
 local newcomers = require(script.Parent.Parent.Utils.newcomers)
 local passives = require(script.Parent.Parent.Utils.passives)
 local relicsHeld = require(script.Parent.Parent.Utils.relicsHeld)
+local botFriends = require(ServerScriptService.GlobalServer.Utils.botFriends)
 local commandContext = require(ServerScriptService.GlobalServer.Utils.commandContext)
 local commandTargets = require(ServerScriptService.GlobalServer.Utils.commandTargets)
 local runCheats = require(ServerScriptService.GlobalServer.Utils.runCheats)
@@ -58,6 +60,7 @@ local StallCore = require(ReplicatedStorage.Shared.Core.StallCore)
 local TutorialCore = require(ReplicatedStorage.Shared.Core.TutorialCore)
 local bravoHug = require(ReplicatedStorage.Shared.Utils.bravoHug)
 local OrdersCore = require(ReplicatedStorage.GlobalShared.Core.OrdersCore)
+local BotsCore = require(ReplicatedStorage.GlobalShared.Core.BotsCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
@@ -746,6 +749,43 @@ local function registerLoaner()
 			commandContext.Log(
 				if sent then "normal" else "error",
 				if sent then `The {sent.Name} is on its way down.` else `None came: {why or "no room."}`
+			)
+		end,
+	})
+end
+
+-- Bots for the run going on (BotsService), as the lobby's ADD BOT draws them: the runner's friends, then the recruits.
+local function registerBots()
+	Conch.register("bots", {
+		permissions = { PERMISSION_DEV },
+		description = "The party's bots: `bots 3` brings three down now (the friends you play with the most, or recruits with none left), in place of any there are; `bots 0` sends them away. `bots 3 bravo` brings Bravo's own.",
+		arguments = function()
+			return args.number("count", `How many (0 to {BotsCore.MOST}).`), args.optional(args.literal("bravo"))
+		end,
+		callback = function(count: number, bravo: string?)
+			local player = commandContext.Player()
+			if not player then return end
+			if RoundService.State == RoundService.ERoundState.Idle then
+				commandContext.Log("error", "No run is on.")
+				return
+			end
+			botFriends.FetchAsync(player)
+			-- The run may be over by now, or they gone.
+			if RoundService.State == RoundService.ERoundState.Idle or not player.Parent then return end
+			local mission = MissionsService.ChosenName()
+			local bots: { BotsCore.TBot } = {}
+			for index = 1, math.clamp(math.floor(count), 0, BotsCore.MOST) do
+				bots[index] = botFriends.Draw(player, bots, mission, bravo ~= nil) :: BotsCore.TBot
+			end
+			BotsService.SetParty(bots)
+			BotsService.Land()
+			if BotsService.Count() < #bots then
+				commandContext.Log("error", "Bots are switched off (the switch Systems, Bots).")
+				return
+			end
+			commandContext.Log(
+				"normal",
+				if #bots > 0 then `{commandContext.Count(#bots, "bot")} on the way down.` else "No bots."
 			)
 		end,
 	})
@@ -1643,6 +1683,7 @@ CommandsService.OnStart = function()
 	registerSiege()
 	registerChest()
 	registerPad()
+	registerBots()
 	registerLoaner()
 	registerShop()
 	registerUlt()

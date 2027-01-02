@@ -255,9 +255,11 @@ function mowerMotion.Step(state: TState, dt: number, _isClose: boolean, speed: n
 	state.Walk += (math.clamp(speed / Tune.FULL_WALK, -1, 1) - state.Walk) * (1 - math.exp(-9 * dt))
 	-- The caller's speed is the one along their way: what goes sideways is read off their root (state.Root, the caller's).
 	local root, side = state.Root, 0
-	if root and dt > 0 then
+	-- The frame's own seconds: the root goes on through a blow's stop, which holds `dt` back.
+	local frameDt = state.FrameDt or dt
+	if root and frameDt > 0 then
 		local was = state.Was
-		if was then side = (root.Position - was):Dot(root.RightVector) / dt / Tune.FULL_WALK end
+		if was then side = (root.Position - was):Dot(root.RightVector) / frameDt / Tune.FULL_WALK end
 		state.Was = root.Position
 	end
 	state.Side += (math.clamp(side, -1, 1) - state.Side) * (1 - math.exp(-9 * dt))

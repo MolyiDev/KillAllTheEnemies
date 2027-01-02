@@ -20,6 +20,7 @@ local warmAssets = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local MapCrystalsCore = require(ReplicatedStorage.Shared.Core.MapCrystalsCore)
+local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
 
 local ServerNetworkMapCrystals = NetworkMeta.Server.MapCrystals
 
@@ -67,6 +68,10 @@ local rising: { number } = {}
 -- What the living crystal has left each of its light, once it has drunk (Blue): one not put up yet is put up so.
 local left: { [number]: number } = {}
 local isRead = false
+-- This player's body has come, and it comes after the whole map: the map's parts reach a client over several frames, and read
+-- from the first of them it had no crystals, for the whole run (92 of 147 joins of the phone's).
+local isMapWhole = false
+local hasAskedForRoof = false
 local arena: Instance?
 local hums: { THum } = {}
 local nextHumAt = 0
@@ -110,14 +115,19 @@ local function stepRising()
 	end
 end
 
+-- What a rock roof is drilled in through, fetched as soon as the roof is seen: the loading screen waits for it
+-- (MatchController's isOpeningIn).
+local function askForRoof()
+	if not bore.HasRoof() then return end
+	hasAskedForRoof = true
+	warmAssets.Place("Cave")
+	warmAssets.Place("RockRoof")
+end
+
 local function readMap()
 	local map = Workspace:FindFirstChild("Arena")
 	if not map then return end
 	isRead, arena = true, map
-	if bore.HasRoof() then
-		warmAssets.Place("Cave")
-		warmAssets.Place("RockRoof")
-	end
 	spots = MapCrystalsCore.Read(map)
 	for _, spot in spots do
 		table.insert(waiting, spot)
@@ -193,7 +203,10 @@ local function step()
 	local real = os.clock()
 	local dt = math.min(real - lastFrameAt, 1 / 15)
 	lastFrameAt = real
-	if not isRead then readMap() end
+	if not isRead then
+		if not hasAskedForRoof then askForRoof() end
+		if isMapWhole then readMap() end
+	end
 	if next(spots) == nil then return end
 
 	if #waiting > 0 then
@@ -256,6 +269,10 @@ end
 function MapCrystalsController.Unblue()
 	table.clear(left)
 end
+
+MapCrystalsController.OnSelfCharacterAdded = function()
+	isMapWhole = true
+end :: TCharacterEvents.OnCharacterAdded
 
 MapCrystalsController.OnStart = function()
 	RunService.PreRender:Connect(frameLabel("MapCrystalsController", step))

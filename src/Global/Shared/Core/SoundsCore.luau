@@ -33,7 +33,8 @@ local BUS_BY_FOLDER: { [string]: string } = {
 -- What is heard first (Sounds.md section 8, "What is heard first"): every world cue is Focus (a moment: a shot, a
 -- blow, an event, a boss) or Crowd (a stream the fight makes many of a second: coins, Gems, hits, kills, the crowd's
 -- own cries, casings, debris, steps, a squadmate hurt), and Crowd ducks while Focus plays. These top folders are all
--- Crowd, and so is all of Enemies but its Attacks (a threat's blow) and an ability's hits (a folder ending in Hit).
+-- Crowd, and so is all of Enemies but its Attacks (a threat's blow), and an ability's hits (a folder ending in Hit) and
+-- streams (CROWD_ABILITIES).
 local CROWD_FOLDERS: { [string]: true } = {
 	Coin = true,
 	Gem = true,
@@ -57,6 +58,18 @@ local CROWD_EVENTS: { [string]: true } = {
 	CrusherButtonHit = true,
 	MapCrystalGrow = true,
 	MapCrystalHum = true,
+}
+-- An ability's streams (Sounds.Abilities.<name>), many a second out of one cast: the Slime's thrown monsters coming down,
+-- what its giant swallows and digests, its little ones.
+local CROWD_ABILITIES: { [string]: true } = {
+	BouncePadCatch = true,
+	BouncePadSplat1 = true,
+	BouncePadSplat2 = true,
+	BouncePadSplat3 = true,
+	GiantSlimeGulp = true,
+	GiantSlimeDigest = true,
+	GiantSlimeLittleHop = true,
+	GiantSlimeLittlePop = true,
 }
 -- An enemy's own moves that ask the player for an answer, or pay them for one: Focus among the crowd's cries, so a held
 -- trigger's bed ducks under them and a phone's few Crowd voices never drop one. By type, then cue.
@@ -176,7 +189,9 @@ local function busFor(sound: Sound, path: string, top: Instance, second: Instanc
 		return if focused and cue and focused[cue] then ESoundGroups.Focus else ESoundGroups.Crowd
 	end
 	if sound.Looped then return ESoundGroups.Beds end
-	if top.Name == "Abilities" and string.sub(secondName, -3) == "Hit" then return ESoundGroups.Crowd end
+	if top.Name == "Abilities" and (CROWD_ABILITIES[secondName] or string.sub(secondName, -3) == "Hit") then
+		return ESoundGroups.Crowd
+	end
 
 	return ESoundGroups.Focus
 end

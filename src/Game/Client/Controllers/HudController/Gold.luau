@@ -162,7 +162,17 @@ local Life = table.freeze({
 	ROLL_RATE = 10,
 })
 
+-- On low graphics the counter stands still under pouring Gold: its slab and count keep one size (a label is drawn anew at
+-- each), its digits change in place and no light runs across; the coin still swells. 3 ms of a phone's frame in a fight
+-- (performance/bench/LOOP.md, 2026-12-31).
+local isStill = source(false)
+
 local Gold = {}
+
+-- Told by HudController, as the graphics change.
+function Gold.SetLow(isLow: boolean)
+	isStill(isLow)
+end
 
 -- How far it is from its full size at the screen's edge (0) to the slim strip over the abilities (1).
 local slimmed = source(0)
@@ -580,6 +590,7 @@ local function digitSlot(
 	end)
 
 	local rolled = derive(function(): number
+		if isStill() then return 1 end
 		return Motion.Decelerate(Motion.Progress(wallet.Clock(), changedAt(), ROLL_SECONDS))
 	end)
 	-- The window holds a digit's ink round it and its block under it; one rolling goes all the way out of it.
@@ -820,10 +831,13 @@ function Gold.Build(state: Types.THudState): Frame
 			Size = size,
 			create("UIScale")({
 				Scale = function()
+					if isStill() then return 1 end
 					return (1 + Feed.SWELL * fed() + Strike.PUNCH * punched()) * (1 - Life.DIP * squeezed())
 				end,
 			}),
-			band(wallet.Light, fed),
+			band(wallet.Light, function(): number
+				return if isStill() then 0 else fed()
+			end),
 			Components.Sheen(sheen, 3, Layout.WIDTH / Layout.HEIGHT),
 			wash("Flash", Palette.White, function()
 				return 1 - Strike.FLASH * struck()
@@ -857,6 +871,7 @@ function Gold.Build(state: Types.THudState): Frame
 				twinkle(glinted),
 			}),
 			digits(state, function()
+				if isStill() then return 1 end
 				return 1 + Feed.COUNT_SWELL * fed() + Strike.PUNCH * punched()
 			end),
 		}),

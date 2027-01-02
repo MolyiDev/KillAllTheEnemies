@@ -165,7 +165,7 @@ local function grant(
 	local refund = 0
 	-- Bought during its free trial: the trial is settled, with no question at its end.
 	freeTrials.End(profile, offer.Name, true)
-	if offer.GamePassId ~= 0 then
+	if ShopCore.IsKept(offer) then
 		if ShopCore.HasPass(profile, offer.Name) then
 			refund = ShopCore.RobuxToGems(offer.Robux)
 			profile.Gems += refund
@@ -286,7 +286,7 @@ function ShopService.GivePasses(player: Player): number
 	DatabaseService.Update(player, function(profile)
 		local contents = {}
 		for _, offer in ShopCore.OFFERS do
-			if offer.GamePassId == 0 or ShopCore.HasPass(profile, offer.Name) then continue end
+			if not ShopCore.IsKept(offer) or ShopCore.HasPass(profile, offer.Name) then continue end
 			freeTrials.End(profile, offer.Name, true)
 			profile.Entitlements[offer.Name] = true
 			given += 1
@@ -326,7 +326,7 @@ local function keepBundles(player: Player)
 	local owned = EquipmentCore.SaveOf(profile.Equipment).CosmeticsOwned or {}
 	local missing = {}
 	for _, offer in ShopCore.OFFERS do
-		if offer.GamePassId == 0 or not ShopCore.HasPass(profile, offer.Name) then continue end
+		if not ShopCore.IsKept(offer) or not ShopCore.HasPass(profile, offer.Name) then continue end
 		for _, content in offer.Contents do
 			if content.Kind == "Cosmetic" and not owned[content.Name :: string] then
 				table.insert(missing, content.Name :: string)

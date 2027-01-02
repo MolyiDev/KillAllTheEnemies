@@ -209,7 +209,8 @@ local function throwClear(read: coreField.TField, seconds: number)
 end
 
 -- Whoever is over this ground's own lava (a platform of the tide is about to go from under them) is thrown to dry floor.
-local function throwDry(roots: { [BasePart]: Player }, seconds: number)
+-- With no `seconds` they are stood there at once.
+local function throwDry(roots: { [BasePart]: Player }, seconds: number?)
 	local read = field
 	if not read then return end
 	local taken: { Vector3 } = {}
@@ -220,6 +221,10 @@ local function throwDry(roots: { [BasePart]: Player }, seconds: number)
 		local to = Lava.Dry(read, at - Vector3.yAxis * Tune.ROOT_HEIGHT, taken, Tune.APART)
 		if not to then continue end
 		table.insert(taken, to)
+		if not seconds then
+			standOn(root, to)
+			continue
+		end
 		CharacterService.Shield(characterEntity, seconds + 0.5)
 		ServerNetworkDeep.Told.Fire(player, EDeepActs.Throw, 0, to, seconds)
 	end
@@ -503,10 +508,10 @@ function DeepService.OutFor(characterEntity: jecs.Entity<any>): number
 	return Tide.OutFor(characterEntity)
 end
 
--- How long after his last hit the lava of giant `dataId`'s fight has run back to where it was: 0 with no tide on.
+-- How long from his kill the lava of giant `dataId`'s fight still runs back to where it was: less where it fell in the scene of his
+-- death, 0 with no tide on.
 function DeepService.FallSeconds(dataId: number): number
-	local number = DeepCore.NumberOf(dataId)
-	return if number and Tide.IsOn() then coreTide.Length(coreTide.EPhases.Fall, number) else 0
+	return if DeepCore.IsGiant(dataId) then Tide.FallLeft() else 0
 end
 
 -- ============================== Each step
@@ -669,6 +674,8 @@ Tide.Bind({
 		return if isComing then 0 else DeepService.Stage
 	end,
 	ThrowDry = throwDry,
+	StandDry = throwDry,
+	EndFlood = DeepService.EndFlood,
 	DryAt = function(feet: Vector3): Vector3?
 		local read = field
 		return if read then (Lava.Dry(read, feet)) else nil

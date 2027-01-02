@@ -634,6 +634,8 @@ local runStartedAt = 0
 local lastCountdown = 0
 -- A rest has opened and no countdown has followed it yet: the plate reads REST through an extraction too.
 local isRestHeld = false
+-- The wave on the client as the rest was last open.
+local restRound = 0
 local lastVotes = 0
 local wasSkipOpen = false
 -- WeaponRunController's stamps as last seen, and whether the offer was affordable last frame.
@@ -710,8 +712,13 @@ end
 
 local function updateRound(now: number, gameNow: number)
 	local isRestOpen = RestController.IsUp()
-	if isRestOpen then isRestHeld = true end
-	if MatchController.IsPreparing or MatchController.IsEnded or not MatchController.IsRunning then
+	if isRestOpen then
+		isRestHeld = true
+		restRound = MatchController.Round
+	end
+	-- A wave that opens with its boss due has no countdown: its own number ends the title.
+	local hasNextOpened = not isRestOpen and MatchController.Round ~= restRound
+	if hasNextOpened or MatchController.IsPreparing or MatchController.IsEnded or not MatchController.IsRunning then
 		isRestHeld = false
 	end
 	local phase: Types.TPhase = if MatchController.IsEnded
@@ -2836,10 +2843,9 @@ end)
 
 MissionsController.OnDone:Connect(function()
 	local data = MissionsController.DataOf()
-	-- The pods wait for its boss (MissionsService) unless he has gone. When his death is what did it (the T-Rex), the way
-	-- to the next one is not told yet, but his rest is owed already.
-	local isPastBoss = MatchController.IsRestOwed or MatchController.BossWayNumber > 1
-	local ending = if isPastBoss then "Done" else "BossNext"
+	-- The pods come after a boss alone (MissionsService): now when his fall is what did it (the T-Rex) or has just come, else
+	-- with the next one's.
+	local ending = if MatchController.IsRestOwed then "Done" else "BossNext"
 	local own = if data then `Mission{data.Name}{ending}` else `Mission{ending}`
 	announce(
 		if EventKinds[own] then own else `Mission{ending}`,
@@ -3119,6 +3125,15 @@ HudController.OnStart = function()
 	end)
 	DebugInfoController.Track("COINS", CoinsController.InAir)
 	DebugInfoController.SetClear(Shop.CORNER)
+
+	-- Required here: the main chunk is at Luau's 200 locals.
+	local GraphicsQualityController =
+		require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GraphicsQualityController)
+	local function tellGold()
+		Gold.SetLow(GraphicsQualityController.Tier() == GraphicsQualityController.LOW)
+	end
+	GraphicsQualityController.OnChanged:Connect(tellGold)
+	tellGold()
 
 	createTopbarIcons()
 	update(0)

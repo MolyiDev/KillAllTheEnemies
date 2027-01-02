@@ -32,6 +32,11 @@ ORDER = [
     "MonsterExpert", "OldSchool", "PotionMaster", "WebCollector", "InAHurry",
     "BoneToPick", "SixSeven", "GangnamStyle", "Dab", "RescueBravo",
     "WhileTheyPartied", "InfiniteAura", "MonkeySee",
+    "Exterminator", "HeavyHitter", "CrowdControl", "Checkmate", "MowedDown",
+    "DemolitionCrew", "ArmedToTheTeeth",
+    "JustBorrowingIt", "CaseClosed", "NoGunsAllowed", "PerfectAttendance", "DapGod",
+    # Listed once the waves past 20 are live (TitlesCore.DEEP_ONLY).
+    "GlassJaw", "CoolDown", "PickUpThePieces", "Hardcore", "FinalBoss",
     # The six hard ones stay last: they are played before their badges exist. A new achievement goes above them.
     "NotAScratch", "LoneWolf", "Flawless", "KingOfHell", "Impossible",
     "HundredPercent",

@@ -29,7 +29,7 @@ WhipCore.Tune = table.freeze({
 	NEAR_POWER = 0.85,
 	-- The sweet spot: the lash's last TIP_LENGTH studs, and how far across the line it reaches there.
 	TIP_LENGTH = 7,
-	TIP_RADIUS = 4,
+	TIP_RADIUS = 6,
 	-- The lash's body: from START studs out to the sweet spot, LINE_RADIUS across the line, for LINE_SHARE of the crack.
 	START = 2,
 	LINE_RADIUS = 1,

@@ -17,6 +17,7 @@ the squad in, results, daily rewards, the free rewards gift (like, favorite, not
 - **Missions on a planet map** (PlanMissions.md, 2026-12-16): a run's goal and ending, extracting only once it is done;
   the screen is filmed as a mock-up (`Assets/ui/missionmap/`), nothing is built.
 - **A wave goal with a count** ("SURVIVE WAVES 0/5") and a final timed wave.
+- **A party's bots** (ADD BOT, 2026-12-31): built, Architecture.md; the party screen played with a controller and at a phone's and an iPad's shape. Left: a bot dapped and played on a controller in a match, a run on the real phone, a benchmark case, the recruits' face stills uploaded.
 - **The upgrade pod** in place of the hand that pauses the match: PlanEvents.md section 3.
 
 ## Carried from the anime game, to replace
@@ -179,7 +180,7 @@ One line each; the doc pointer has the rest.
   (PlanEvents.md item 20, round 3), its 11 a stud is right again: the `at11` ids in `boulder_ids.json`, and
   `boulderRunPieces`' `PIXELS` back to 11.
 - **To play in a match** (built 2026-12-15): the weapon pads (PlanMonetization.md section 6) and the Boulder Run's smoke (PlanEvents.md item 20, round 3).
-- **The giants after wave 20** (PlanDeep.md section 10): off in the live game; the new films of three of the four approved 2026-12-29, waiting for the user's yes to go into `src`; The Core's are not started and wait for the user's go.
+- **The giants after wave 20** (PlanDeep.md section 10): all four in the game in their final version since 2026-12-31 (saved in the Game place, published nowhere), off in the live game until the user switches them on.
 - **The VFX rework in the ability icons' style** (asked 2026-12-15; the Minotaur liked on film with studded voxels
   2026-12-16, nothing in the game, no upload until the user says): PlanVfxRework.md.
 - **Offers and spending**: PlanMonetization.md (planned, not built), with the mythic chest, the "get more" and CHARGE

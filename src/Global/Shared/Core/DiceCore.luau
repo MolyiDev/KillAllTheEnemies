@@ -53,7 +53,7 @@ DiceCore.Tune = table.freeze({
 	-- Damage whatever it rolls (Balance.md section 3 placed them): a 1 pops, a 6 booms. Round, it read as another
 	-- weapon's under a square die (2026-12-03). Dealt GRACE further than it is drawn: a body is drawn where the server had
 	-- it a moment ago and the drawn line has a width, so one the player sees inside it is always hit.
-	FACE_REACH = table.freeze({ 2.25, 3, 3.75, 4.5, 5.5, 6.75 }),
+	FACE_REACH = table.freeze({ 3.75, 4.5, 5.25, 6, 7, 8.25 }),
 	GRACE = 0.75,
 	FACE_SHARE = table.freeze({ 0.55, 0.7, 0.85, 1.05, 1.3, 1.55 }),
 	-- Doubles: from the later die's stop the two rise and fuse (FUSE), then the giant die drops (GIANT_DROP) and

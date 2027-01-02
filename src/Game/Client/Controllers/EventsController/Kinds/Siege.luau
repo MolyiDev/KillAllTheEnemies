@@ -1,7 +1,7 @@
 -- The Crystal Siege (EventsService/Kinds/Siege) on this client: the server's word handed to Utils/siegeShow, which
 -- draws it, and the turret this player mans. A turret's prompt held through asks for it; once the server names this
 -- player its gunner the body is held at its seat (put back there each step: the server reads where it stands), the
--- view locked over the gun, up and to its right (in first person too: CameraController.Seat), its own gun hidden and quiet (WeaponController.IsMounted), both
+-- view locked over the gun, up and to its right (in first person too: CameraController.Seat), its own gun hidden and quiet (WeaponController.SetMounted), both
 -- hands on the turret's grips (BodyPoseController.GripOf, for every gunner on every client), and the trigger and
 -- crosshair drive the turret: drawn at once here, sent to the server about fifteen times a second (Siege.SiegeAim). A
 -- jump gets off. Bar is what the HUD's siege panel draws. Its screen mark (EdgeMarkController) shows the crystal to a
@@ -91,8 +91,7 @@ local lastFrameAt = os.clock()
 local random = Random.new()
 local aimAccumulator = 0
 local wasFiring = false
--- What mounting changed, to give back as it gets off: the shoulder lock as it was, and the parts of the gun it hid.
-local wasLocked = false
+-- What mounting changed, to give back as it gets off: the parts of the gun it hid.
 local hiddenGuns: { [Player]: { [BasePart]: true } } = {}
 -- The crystal's health last frame, in tenths: each tenth lost jolts its mark (it is bitten all the time; a jolt a bite
 -- would only shake it).
@@ -190,9 +189,8 @@ local function mount(index: number)
 	if siegeShow.MountedIndex == index then return end
 	siegeShow.MountedIndex = index
 	siegeShow.Bar.IsMounted = true
-	WeaponController.IsMounted = true
-	wasLocked = CameraController.IsLocked
-	CameraController.IsLocked = true
+	WeaponController.SetMounted("Siege", true)
+	CameraController.HoldLock("Siege", true)
 	local seat, at = siegeShow.SeatAlong(index, seatWay)
 	local root = rootOf(LocalPlayer)
 	if seat and at and root then
@@ -222,8 +220,8 @@ local function dismount()
 	if siegeShow.MountedIndex == 0 then return end
 	siegeShow.MountedIndex = 0
 	siegeShow.Bar.IsMounted = false
-	WeaponController.IsMounted = false
-	CameraController.IsLocked = wasLocked
+	WeaponController.SetMounted("Siege", false)
+	CameraController.HoldLock("Siege", false)
 	CameraController.Seat(nil)
 	-- Now, not at the server's word: back in first person by then, it would show over the view's own gun.
 	if hiddenGuns[LocalPlayer] then showGun(LocalPlayer) end

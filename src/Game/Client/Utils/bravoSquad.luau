@@ -8,28 +8,22 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local BodyPoseController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.BodyPoseController)
-local bravoFace = require(script.Parent.bravoFace)
+local bravoFace = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.bravoFace)
 local equipmentPieces = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.equipmentPieces)
 local gunFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.gunFx)
 local warmAssets = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.warmAssets)
+local BotsCore = require(ReplicatedStorage.GlobalShared.Core.BotsCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
-local EWeaponsIds = require(ReplicatedStorage.Types.Enums.Data.EWeaponsIds)
 local ESoundGroups = require(ReplicatedStorage.Types.Enums.Sounds.ESoundGroups)
 
 local bravoSquad = {}
 
--- Who they are, in the field's order (TutorialCore.BRAVO), each gun and skin; the suit under the kit.
-local SQUAD = table.freeze({
-	{ Name = "REYES", Gun = EWeaponsIds.Scar, Skin = Color3.fromRGB(204, 142, 105) },
-	{ Name = "KANE", Gun = EWeaponsIds.M249, Skin = Color3.fromRGB(141, 92, 66) },
-	{ Name = "MIRA", Gun = EWeaponsIds.Dragunov, Skin = Color3.fromRGB(245, 208, 176) },
-	{ Name = "DOC", Gun = EWeaponsIds.Spas12, Skin = Color3.fromRGB(234, 184, 146) },
-})
+-- Who they are, in the field's order (TutorialCore.BRAVO): each gun, skin and suit under the kit.
+local SQUAD = BotsCore.BRAVO
 -- Each one's face as the crystal took them (bravoFace's moods): their own fear (Bravo.md), held still for as long as
 -- they are shut in it.
 bravoSquad.SHUT_MOODS = table.freeze({ "Shout", "Determined", "Scared", "Worried" })
-local SUIT = Color3.fromRGB(44, 52, 86)
 local KIT = table.freeze({ "BravoHelmet", "BravoVest", "BravoBoots", "BravoPack" })
 -- A shot's voices kept a gun (a stream of world cues plays on kept voices).
 local VOICES = 3
@@ -64,26 +58,16 @@ local function quiet(model: Model)
 	end
 end
 
--- Trooper `index` dressed from the blank body `blank`: their skin and suit, the kit, the gun in the right hand.
-local function dress(blank: Model, index: number): Model?
-	local spec = SQUAD[index]
-	local model = blank:Clone()
-	model.Name = `Bravo{spec.Name}`
-	local colors = model:FindFirstChildOfClass("BodyColors")
-	if colors then
-		colors.HeadColor3 = spec.Skin
-		colors.TorsoColor3, colors.LeftArmColor3, colors.RightArmColor3 = SUIT, SUIT, SUIT
-		colors.LeftLegColor3, colors.RightLegColor3 = SUIT, SUIT
-	end
-	for _, name in KIT do
-		for _, accessory in equipmentPieces.CloneModel(name) do
-			equipmentPieces.Attach(model, accessory, model)
-		end
-	end
-	local buildGunTool = require(ReplicatedStorage:WaitForChild("buildGunTool")) :: any
-	local data = DataCore.Weapons.ById[spec.Gun]
-	local tool = if data then buildGunTool(data) else nil
+-- Puts gun `gunId` in the right hand of `model`, a body that is no player's, in place of any it holds: its Tool, nil for none.
+function bravoSquad.Arm(model: Model, gunId: number): Tool?
 	local hand = model:FindFirstChild("Right Arm")
+	local held = model:FindFirstChildOfClass("Tool")
+	local old = if hand then hand:FindFirstChild("RightGrip") else nil
+	if held then held:Destroy() end
+	if old then old:Destroy() end
+	local buildGunTool = require(ReplicatedStorage:WaitForChild("buildGunTool")) :: any
+	local data = DataCore.Weapons.ById[gunId]
+	local tool = if data then buildGunTool(data) else nil
 	local handle = if tool then tool:FindFirstChild("Handle") else nil
 	if tool and hand and hand:IsA("BasePart") and handle and handle:IsA("BasePart") then
 		for _, child in tool:GetDescendants() do
@@ -99,6 +83,26 @@ local function dress(blank: Model, index: number): Model?
 		grip.Parent = hand
 		tool.Parent = model
 	end
+	return tool
+end
+
+-- Trooper `index` dressed from the blank body `blank`: their skin and suit, the kit, the gun in the right hand.
+local function dress(blank: Model, index: number): Model?
+	local spec = SQUAD[index]
+	local model = blank:Clone()
+	model.Name = `Bravo{string.upper(spec.Name)}`
+	local colors = model:FindFirstChildOfClass("BodyColors")
+	if colors then
+		colors.HeadColor3 = spec.Skin
+		colors.TorsoColor3, colors.LeftArmColor3, colors.RightArmColor3 = spec.Suit, spec.Suit, spec.Suit
+		colors.LeftLegColor3, colors.RightLegColor3 = spec.Suit, spec.Suit
+	end
+	for _, name in KIT do
+		for _, accessory in equipmentPieces.CloneModel(name) do
+			equipmentPieces.Attach(model, accessory, model)
+		end
+	end
+	bravoSquad.Arm(model, spec.Gun)
 	quiet(model)
 	local root = model:FindFirstChild("HumanoidRootPart") :: BasePart
 	for _, part in model:GetDescendants() do

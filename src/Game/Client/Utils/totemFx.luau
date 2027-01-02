@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
 local brokenFloor = require(script.Parent.Parent.Parent.GlobalClient.Utils.brokenFloor)
+local burstHost = require(script.Parent.Parent.Parent.GlobalClient.Utils.burstHost)
 local floorWarning = require(script.Parent.Parent.Parent.GlobalClient.Utils.floorWarning)
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
 local houseFire = require(script.Parent.Parent.Parent.GlobalClient.Utils.houseFire)
@@ -465,9 +466,7 @@ local function buildBursts(anchor: Attachment): { [string]: ParticleEmitter }
 end
 
 local function buildKit(): TKit
-	local anchor = Instance.new("Attachment")
-	anchor.Name = "TotemBursts"
-	anchor.Parent = Workspace.Terrain
+	local anchor = burstHost.New("TotemBursts")
 	local bursts = buildBursts(anchor)
 
 	local carrier = newPart("TotemCarrier", Tune.CARRIER_SIZE)
@@ -552,7 +551,7 @@ local function emit(name: string, count: number, at: Vector3)
 	local made = kitOf()
 	local emitter = made.Bursts[name]
 	if not emitter or count <= 0 then return end
-	made.Anchor.WorldPosition = at
+	burstHost.PlaceAt(made.Anchor, at)
 	fxBudget.Emit(emitter, count, at)
 end
 

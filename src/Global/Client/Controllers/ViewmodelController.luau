@@ -16,6 +16,8 @@ local harpoonAction = require(script.Parent.Parent.Utils.harpoonAction)
 local flareAction = require(script.Parent.Parent.Utils.flareAction)
 local frogAction = require(script.Parent.Parent.Utils.frogAction)
 local sharkAction = require(script.Parent.Parent.Utils.sharkAction)
+local slimeBlasterAction = require(script.Parent.Parent.Utils.slimeBlasterAction)
+local giantHandsMotion = require(script.Parent.Parent.Utils.giantHandsMotion)
 local gunAction = require(script.Parent.Parent.Utils.gunAction)
 local gunSpin = require(script.Parent.Parent.Utils.gunSpin)
 local viewMotion = require(script.Parent.Parent.Utils.viewMotion)
@@ -46,6 +48,8 @@ local POSED_HOLDS: { [TData.TGunHold]: true } = table.freeze({
 	Skull = true,
 	Swing = true,
 	Special = true,
+	Pair = true,
+	Puppet = true,
 })
 -- The view this close to the camera's focus is first person.
 local FIRST_PERSON_DISTANCE = 1.2
@@ -638,26 +642,17 @@ local OWN_HOLDS: { [string]: THoldShape } = table.freeze({
 		Stand = 0.12,
 	}),
 	UZI = like(HANDGUN, {
-		LeftDrop = 0.0416,
-		LeftSide = 0.1096,
-		LeftAhead = -0.0114,
-		RightDrop = -0.0097,
-		RightSide = -0.0004,
-		RightAhead = 0.0067,
+		Right = Vector3.new(0.36, -1.8, 8),
+		Left = Vector3.new(-1.35, -1.8, 8),
+		LeftDrop = -0.044,
+		LeftSide = 0.1021,
+		LeftAhead = -0.0083,
+		RightDrop = -0.0996,
+		RightSide = 0.0009,
+		RightAhead = 0.0116,
 		SightReach = 1.1,
 		Arm = 0.7,
 		Stand = 0.16,
-	}),
-	["Multi Pistol"] = like(HANDGUN, {
-		LeftDrop = 0.2582,
-		LeftSide = 0.1801,
-		LeftAhead = -0.0122,
-		RightDrop = 0.2026,
-		RightSide = 0.0008,
-		RightAhead = -0.0183,
-		SightReach = 1.15,
-		Arm = 0.82,
-		Stand = 0,
 	}),
 	["Flare Gun"] = like(HANDGUN, {
 		LeftDrop = 0.0674,
@@ -678,6 +673,18 @@ local OWN_HOLDS: { [string]: THoldShape } = table.freeze({
 		RightAhead = -0.002,
 		Arm = 0.95,
 		Stand = 0.14,
+	}),
+	["Slime Blaster"] = like(HANDGUN, {
+		Grip = Vector3.new(0.54, -0.76, -1.85),
+		FocusGrip = Vector3.new(0.36, -0.74, -1.75),
+		LeftDrop = 0.0674,
+		LeftSide = 0.2001,
+		LeftAhead = 0.0728,
+		RightDrop = 0.0033,
+		RightSide = -0.0025,
+		RightAhead = 0.0414,
+		Arm = 0.95,
+		Stand = 0.02,
 	}),
 	["Rocket Launcher"] = like(HOLDS.Launcher, {
 		Right = Vector3.new(0.6252, -1.5334, 0.7882),
@@ -812,6 +819,11 @@ type TViewPiece = {
 	IsShark: boolean,
 	-- One of the Frog Launcher's, posed by frogAction the same way (the jaw rides the toad).
 	IsFrog: boolean,
+	-- One of the Slime Blaster's, posed by slimeBlasterAction the same way, and stretched with it: its Size at rest in the
+	-- copy, and the stretch last written.
+	IsBlaster: boolean,
+	RestSize: Vector3,
+	Stretch: Vector3,
 	-- A self-posing tool's piece its own controller moves on its Weld (the Dice Cup's dice, the Boombox's cones): its
 	-- parts stay where their mirrors put them, never on the gun's travel.
 	IsWelded: boolean,
@@ -926,10 +938,11 @@ ViewmodelController.IsActive = false
 ViewmodelController.Focus = 0
 -- Each hold whose tool poses itself (EyeBookController's "Book", SpatulaController's "Melee"): its Handle's frame and
 -- each hand's point this frame, in the view's space (+X right, +Y up, -Z ahead of the eye), or nil before it has a
--- pose; and each shoulder, for one whose arms swing from a turning chest (nil: the hold's). The copy then follows the held
--- tool's own Welds, fades and glow instead of the hold's grips.
+-- pose; each shoulder, for one whose arms swing from a turning chest (nil: the hold's); and how far the right arm and the left
+-- are turned about themselves, for one worn on them (radians; nil: the hold's). The copy then follows the held tool's own Welds, fades and glow
+-- instead of the hold's grips.
 ViewmodelController.Posers =
-	{} :: { [TData.TGunHold]: (tool: Tool) -> (CFrame?, Vector3?, Vector3?, Vector3?, Vector3?) }
+	{} :: { [TData.TGunHold]: (tool: Tool) -> (CFrame?, Vector3?, Vector3?, Vector3?, Vector3?, number?, number?) }
 -- Each self-posed hold whose tool bends on its Bones (WhipController's "Whip"): called with the held tool and the
 -- copy's Handle frame (world) this frame, just before the copy takes the held tool's bones, so a bend that depends
 -- on where the tool is drawn (the lash on the floor) is worked out for exactly this frame.
@@ -1002,6 +1015,17 @@ end
 function ViewmodelController.GetHandlePart(): BasePart?
 	local current = view
 	return if ViewmodelController.IsActive and current then current.Model.PrimaryPart else nil
+end
+
+-- The arms as first person draws them (the hand's end at -Y), for effects that lie on them.
+function ViewmodelController.GetLeftArm(): BasePart?
+	local current = view
+	return if ViewmodelController.IsActive and current then current.LeftArm else nil
+end
+
+function ViewmodelController.GetRightArm(): BasePart?
+	local current = view
+	return if ViewmodelController.IsActive and current then current.RightArm else nil
 end
 
 -- The copy's mesh of the moving piece `name` (GunsCore.PIECES: the Shark Launcher's `Shark`, or `SharkBlack` while the
@@ -1136,6 +1160,10 @@ local function build(character: Model, tool: Tool): TView?
 
 	local hold = OWN_HOLDS[gun.Name] or HOLDS[gun.Hold]
 	-- A special melee weapon's own keys say how it is held.
+	if gun.Hold == "Pair" then
+		hold = like(HOLDS.Swing, (require(script.Parent.Parent.Utils.pairKinds[gun.ModelName]) :: any).Hold)
+	end
+	if gun.Hold == "Puppet" then hold = like(HOLDS.Swing, giantHandsMotion.Hold) end
 	if gun.Hold == "Special" then
 		hold = like(HOLDS.Swing, (require(script.Parent.Parent.Utils.meleeKinds[gun.ModelName]) :: any).Hold)
 	end
@@ -1212,6 +1240,9 @@ local function build(character: Model, tool: Tool): TView?
 			-- Both launchers have a `Ram`: the gun's hold says whose.
 			IsShark = sharkAction.IsPiece(piece.Name) and gun.Hold ~= "Frog",
 			IsFrog = frogAction.IsPiece(piece.Name) and gun.Hold == "Frog",
+			IsBlaster = gun.Spell == "Blob" and slimeBlasterAction.IsPiece(piece.Name),
+			RestSize = body.Size,
+			Stretch = Vector3.one,
 			IsWelded = sourceOf ~= nil and piece.Name ~= "Spin" and piece.Name ~= "Crystal",
 			IsGone = false,
 			-- A shark piece's first fade is always written: the copy may be cloned with either colour shown.
@@ -1229,6 +1260,16 @@ local function build(character: Model, tool: Tool): TView?
 	local offsets = table.create(#parts)
 	for index, part in parts do
 		offsets[index] = copyHandle.CFrame:ToObjectSpace(part.CFrame)
+	end
+	-- The slime is copied in the middle of whatever it is at: its pieces start from their rest.
+	for _, piece in pieces do
+		if not piece.IsBlaster then continue end
+		local rest, size = slimeBlasterAction.Rest(tool, piece.Name)
+		if not rest or not size then continue end
+		local shrunk = hold.Scale / bodyFit.Unit(tool)
+		offsets[piece.Last] = CFrame.new(rest.Position * shrunk) * rest.Rotation
+		piece.RestSize = size * shrunk
+		piece.Stretch, piece.Fade = Vector3.zero, -1
 	end
 
 	-- The eye is close behind a scope's eyepiece, so all the rest of the gun would stand in its glass. (The Eye Book's front
@@ -1551,9 +1592,13 @@ local function place(current: TView, camera: Camera, root: BasePart, humanoid: H
 	local posed, rightAt, leftAt = nil, nil, nil
 	local rightFrom, leftFrom = hold.Right, hold.Left
 	local pose = ViewmodelController.Posers[current.PoseHold]
+	local rightRoll, leftRoll = current.RightRoll, current.LeftRoll
 	if mirrors and pose then
-		local rightOwn, leftOwn
-		posed, rightAt, leftAt, rightOwn, leftOwn = pose(tool)
+		local rightOwn, leftOwn, rollOwn, rollLeft
+		posed, rightAt, leftAt, rightOwn, leftOwn, rollOwn, rollLeft = pose(tool)
+		-- A hand worn on the arm turns the arm with it.
+		if rollOwn then rightRoll = CFrame.Angles(0, rollOwn, 0) end
+		if rollLeft then leftRoll = CFrame.Angles(0, rollLeft, 0) end
 		rightFrom, leftFrom = rightOwn or rightFrom, leftOwn or leftFrom
 	end
 	local posedRig = rig
@@ -1573,7 +1618,11 @@ local function place(current: TView, camera: Camera, root: BasePart, humanoid: H
 	local placed = current.Fixed
 	if mirrors then
 		-- A special melee weapon's moving pieces stand as far apart as its copy is small.
-		local drawnAt = if current.PoseHold == "Special" then shrink * hold.Scale else shrink
+		local drawnAt = if current.PoseHold == "Special"
+				or current.PoseHold == "Pair"
+				or current.PoseHold == "Puppet"
+			then shrink * hold.Scale
+			else shrink
 		placeMirrors(mirrors, current.Parts, offsets, handle, drawnAt)
 		local bend = ViewmodelController.Benders[current.PoseHold]
 		if bend then bend(tool, handle) end
@@ -1602,6 +1651,18 @@ local function place(current: TView, camera: Camera, root: BasePart, humanoid: H
 			local crystalPose = gunSpin.CrystalPose(tool)
 			local scaled = CFrame.new(crystalPose.Position * (current.Hold.Scale * shrink)) * crystalPose.Rotation
 			pieceHandle = handle * piece.Frame * scaled * piece.Unframe
+		elseif piece.IsBlaster then
+			local shift, fade, stretch = slimeBlasterAction.Shift(tool, piece.Name)
+			pieceHandle = handle * (CFrame.new(shift.Position * (current.Hold.Scale * shrink)) * shift.Rotation)
+			local part = current.Parts[piece.Last]
+			if stretch ~= piece.Stretch then
+				piece.Stretch = stretch
+				part.Size = piece.RestSize * stretch
+			end
+			if fade ~= piece.Fade then
+				piece.Fade = fade
+				part.Transparency = fade
+			end
 		elseif piece.IsCrossbow or piece.IsHarpoon or piece.IsFlare or piece.IsShark or piece.IsFrog then
 			-- Its place is at the held tool's size: the copy is scaled.
 			local shift, fade
@@ -1683,7 +1744,7 @@ local function place(current: TView, camera: Camera, root: BasePart, humanoid: H
 			if posed then hand - handle.Position else handle:VectorToWorldSpace(current.RightAway),
 			current.ArmShift,
 			if posed then rig else handle,
-			current.RightRoll
+			rightRoll
 		)
 	end
 
@@ -1702,7 +1763,7 @@ local function place(current: TView, camera: Camera, root: BasePart, humanoid: H
 			if posed then hand - handle.Position else leftHandle:VectorToWorldSpace(current.LeftAway),
 			current.LeftShift,
 			if posed then rig else handle,
-			current.LeftRoll
+			leftRoll
 		)
 	end
 

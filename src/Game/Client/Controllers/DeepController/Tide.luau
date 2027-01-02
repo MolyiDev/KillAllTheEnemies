@@ -182,9 +182,10 @@ function Tide.Reset()
 	isStale = false
 end
 
--- `dt` of real time on. His entrance holds the match's clocks and not this: the server's word ends it.
-function Tide.Step(dt: number)
-	local passed = TimeCore.GetDeltaTime(dt)
+-- `dt` of real time on. His entrance holds the match's clocks and not this: the server's word ends it. Nor does the scene of his death
+-- while it plays here (`isScene`).
+function Tide.Step(dt: number, isScene: boolean?)
+	local passed = if isScene then dt else TimeCore.GetDeltaTime(dt)
 	for level, left in levels do
 		levels[level] = left - passed
 	end

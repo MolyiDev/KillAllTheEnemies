@@ -1,5 +1,6 @@
 -- What the game tells Roblox Analytics (Analytics.md has every event and the question it answers): the onboarding
--- funnel, a funnel a run, what Gold, Gems and shards come from and go to, and a few custom events.
+-- funnel, a funnel a run, one of the minutes played, what Gold, Gems and shards come from and go to, and a few custom
+-- events.
 --
 -- CURRENCIES ARE ADDED UP, never logged a change at a time: a kill pays Gold dozens of times a second, and Roblox takes
 -- 20 events a minute a player. What moved goes out summed by source and item: at each fifth wave cleared and as a run
@@ -91,6 +92,8 @@ local Tune = table.freeze({
 	-- How often the currencies moved go out in the lobby and in the AFK world (which pays every minute).
 	LOBBY_FLUSH_SECONDS = 60,
 	AFK_FLUSH_SECONDS = 600,
+	-- How often the minutes played are looked at; a player leaving is told up to their last.
+	PLAYTIME_SECONDS = 5,
 	-- The most times a session a thing a client can ask for over and over is logged.
 	MOST_ASKED = 5,
 	MOST_UNPAID = 20,
@@ -137,12 +140,14 @@ local TRANSACTION_TYPES: { [string]: string } = table.freeze({
 	[EEconomySources.StallSale] = "Gameplay",
 })
 
--- Roblox tells 100 items apart, so the item is kept for weapons, classes and chests: what these bought rides the event's
+-- Roblox tells 100 items apart, so the item is kept for weapons and classes: what these bought rides the event's
 -- third field instead, in the place of a shard's type.
 local BOUGHT_IN_FIELD = table.freeze({
 	[EEconomySources.Ability] = true,
 	[EEconomySources.Box] = true,
+	[EEconomySources.Chest] = true,
 	[EEconomySources.AbilityLevel] = true,
+	[EEconomySources.WeaponLevel] = true,
 	[EEconomySources.Brew] = true,
 	[EEconomySources.Stall] = true,
 })
@@ -170,6 +175,11 @@ local RUN_STEPS = table.freeze({
 	"Cleared60",
 	"Cleared100",
 })
+
+-- THE PLAYTIME FUNNEL: one session a visit, across every server a teleport takes them through (VisitsService.PlayOf), a
+-- step for its start and one for each minute played ("1 min" is step 2). The AFK world's time is left out.
+local PLAYTIME_FUNNEL = "Playtime"
+local PLAYTIME_MINUTES = 45
 
 -- THE ONBOARDING FUNNEL, each step named for what the player has done. Roblox counts each once a player for good, so
 -- the ones done are kept in the profile by name, with the version of the list they began under.
@@ -310,6 +320,8 @@ end
 
 local runs: { [Player]: TRun } = {}
 local onboarding: { [Player]: TOnboarding } = {}
+-- The minutes of this visit told of each player so far, those on the servers before this one in.
+local minutesTold: { [Player]: number } = {}
 -- Each player's profile as it was last seen: what the next change is measured against.
 local lastProfiles: { [Player]: TProfile.TProfile } = {}
 local goldOf: { [Player]: number } = {}
@@ -406,8 +418,10 @@ end
 
 local function add(player: Player, currency: TCurrency, change: number, source: string, item: string?, detail: string?)
 	if change == 0 or source == EEconomySources.Console then return end
-	-- Which event or code paid rides the field too.
-	if BOUGHT_IN_FIELD[source] or (change > 0 and not detail) then
+	-- Which event or code paid rides the field too, and the weapons a run's Gold buys: any weapon owned can be on the ladder, and
+	-- with each one's levels they alone would pass Roblox's 100.
+	local isOfRun = currency == "Gold" and source == EEconomySources.Weapon
+	if BOUGHT_IN_FIELD[source] or isOfRun or (change > 0 and not detail) then
 		detail, item = item, nil
 	end
 	local entries = moved[player]
@@ -589,6 +603,32 @@ local function saveOnboarding(player: Player)
 		profile.Onboarding = { Version = ONBOARDING_VERSION, Done = state.Done }
 		return true
 	end)
+end
+
+-- ============================== Playtime ==============================
+
+-- `player`'s save is open: their visit begins here, or goes on from another server. `profile` as it loaded.
+local function startPlaytime(player: Player, profile: TProfile.TProfile)
+	local play = VisitsService.PlayOf(player)
+	if not play then return end
+	minutesTold[player] = play.Before // 60
+	if not play.IsNew then return end
+	-- No visit kept but runs played: a player from before the visits were.
+	local isFirst = profile.Visits == nil and not hasPlayed(profile)
+	local breakdown = fields(if isFirst then "First visit" else "Later visit")
+	send(player, "LogFunnelStepEvent", PLAYTIME_FUNNEL, play.Id, 1, "Joined", breakdown)
+end
+
+-- Every minute `player` has played since the last one told.
+local function tellPlaytime(player: Player)
+	local told = minutesTold[player]
+	if not told or told >= PLAYTIME_MINUTES then return end
+	local play = VisitsService.PlayOf(player)
+	if not play then return end
+	for minute = told + 1, math.min(play.Seconds // 60, PLAYTIME_MINUTES) do
+		send(player, "LogFunnelStepEvent", PLAYTIME_FUNNEL, play.Id, minute + 1, `{minute} min`)
+		minutesTold[player] = minute
+	end
 end
 
 -- ============================== The run ==============================
@@ -810,6 +850,14 @@ function AnalyticsEventsService.TogglePrint(): boolean
 end
 
 AnalyticsEventsService.OnStart = function()
+	task.spawn(function()
+		while true do
+			task.wait(Tune.PLAYTIME_SECONDS)
+			for player in minutesTold do
+				tellPlaytime(player)
+			end
+		end
+	end)
 	if IS_MATCH then return end
 	task.spawn(function()
 		while true do
@@ -826,6 +874,7 @@ AnalyticsEventsService.OnDataLoaded = function(player: Player)
 	if not profile then return end
 	lastProfiles[player] = profile
 	onboarding[player] = readOnboarding(profile)
+	startPlaytime(player, profile)
 
 	-- A match's arrival is MatchService's to tell: which run it is comes with the party's token.
 	if IS_MATCH or IS_AFK then return end
@@ -841,12 +890,14 @@ AnalyticsEventsService.OnPlayerDisconnected = function(player: Player)
 	saveOnboarding(player)
 	-- After the other hooks: they end the run they walk out of and write the last of what they gathered.
 	task.defer(function()
+		tellPlaytime(player)
 		local left = VisitsService.Finish(player)
 		if left then logLeft(player, left) end
 		logDrop(player, if left then left.Cause else nil)
 		flush(player, where())
 		runs[player] = nil
 		onboarding[player] = nil
+		minutesTold[player] = nil
 		lastProfiles[player] = nil
 		goldOf[player] = nil
 		moved[player] = nil

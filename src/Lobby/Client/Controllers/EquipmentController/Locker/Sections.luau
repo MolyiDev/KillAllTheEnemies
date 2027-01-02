@@ -130,8 +130,8 @@ function Sections.LooksFor(
 		if look.Place ~= place then continue end
 		-- One kept from players is there only for who holds it (the console's, a box tried out).
 		if look.Cosmetic and not look.Cosmetic.Enabled and not owns(look) then continue end
-		-- One switched off live is shown only to who owns it.
-		if not owns(look) and Parts.IsOff(look) then continue end
+		-- One switched off live, or whose bundle is not made yet, is shown only to who owns it.
+		if not owns(look) and (Parts.IsOff(look) or Parts.IsHeldBack(look)) then continue end
 		table.insert(if not owns(look) then locked elseif isNew and isNew(look) then new else owned, look)
 	end
 	table.move(owned, 1, #owned, #new + 1, new)

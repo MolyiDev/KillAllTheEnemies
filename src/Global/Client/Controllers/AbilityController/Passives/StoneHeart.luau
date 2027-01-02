@@ -1,6 +1,6 @@
 -- The Stone Heart passive as every client sees it: a bitten statue knocked by the bite, chips of it flying into its
 -- biters' faces, and chips off a bitten Gargoyle the same way (Utils/statueFx). Steps the statues too, so they are
--- drawn with no Gargoyle kind's slot cast yet. And Wing Flight: every body whose Movement look is Wing Flight (the
+-- drawn with no Gargoyle kind's slot cast yet. And Gargoyle Flight: every body whose Movement look is Gargoyle Flight (the
 -- server's word: EquipmentWearController.MovementOf) flies on its wings instead of walking, a stud off the floor as a
 -- glide goes (BodyPoseController.Glide, winged: its wingbeat), its steps hushed. Every beat is
 -- heard as its wings come down (Flap) and blows the floor's dust out under it as the stroke ends (Gust: wingsFx); a
@@ -57,7 +57,7 @@ local function wear(character: Model, isOn: boolean)
 	FootstepsController.Hush(character, isOn)
 end
 
--- The flight goes on every character whose movement is Wing Flight, and off one whose movement no longer is.
+-- The flight goes on every character whose movement is Gargoyle Flight, and off one whose movement no longer is.
 local function lookAtFlyers()
 	table.clear(seen)
 	for _, player in Players:GetPlayers() do

@@ -51,7 +51,9 @@ function Pick.IsThird(line: { string }, name: string): boolean
 	return #line >= 2 and line[#line] == name and line[#line - 1] == name
 end
 
-function Pick.Done(line: { string }, name: string)
+function Pick.Done(giant: Types.TGiant, name: string)
+	giant.Moves += 1
+	local line: { string } = giant.State.Line
 	table.insert(line, name)
 	if #line > Tune.KEPT then table.remove(line, 1) end
 end

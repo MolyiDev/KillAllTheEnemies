@@ -29,6 +29,8 @@ dodge its attacks"). None of them walks.
 - The ground warning is the hitbox. Violet = the giant's blow, red = the crowd's. **What glows burns, dark rock is safe.** What is safe inside a blow is drawn with the honeycomb (safe) look.
 - Nobody goes over about 25 s without a blow aimed at them; nobody is safe far away, close in, or behind a rock unless the move says so. Never the same move three times.
 - Each has ONE thing the squad does to him rather than runs from (its goal), with a clear picture of what to shoot, and its reward is the open Heart: double damage for about 3 s.
+- **He never stops** (the user's, 2027-01-01, after playing all four): breaking his health or his hands never takes him out of the fight, and something of his is on the floor through every Drink, Lock,
+  Stagger and bare core. Hard is more to dodge, never a bigger blow (Balance.md, "The great pool's giants"). Built; played headless in Studio on a copy, not yet by the user.
 - `EXECUTION`: none (he cannot walk to a body): a player who falls bursts as with an ordinary enemy.
 - NUKE ALL never kills a giant: it takes 25% of the health he has (mine).
 - Health by feel, solo with the average hand of that wave (`tools/lune/run.luau`, `bossfight.luau`): 40 about 3:30, 60 about 4:15, 80 about 5:00. **The Core: 4:30 before there is no floor left**; only a hand well over the
@@ -93,7 +95,7 @@ Every stage is another PLACE, not only more red: one thing nobody saw before, an
 - **All of it is behind `DeepCore.IsOn(mapName)`**: on in Studio and the test universe (`EPlaceIds.IsTest`), **off in the live game** (`MapsCore.DEEP.IsLive = false`), and `SwitchesCore` system `Deep` on top. With it off the game is exactly
   as it is today, for every mission and map. A map without fields has none of it.
 - With it on: **the boss comes at waves 20, 40, 60, 80, 100**, exactly (the user's), never by time. For a slow player the way there must not get long: a player behind the model's pace gets smaller waves for the same Gold
-  (agreed), so that wave 20 comes at about 8 to 9 minutes for them too.
+  (agreed), so that wave 20 comes at about 8 to 9 minutes for them too. Since 2027-01-01 both are every run's, deep or not (`WayCore`).
 - **A jump at every stay** (agreed, measured with `run.luau`: right now it gets EASIER after the first boss): stage 1 health x2 and damage +25%, stage 2 x1.5 more, 3 x1.35, 4 x1.25, each with smarter tactics; no wave over about
   90 s. After 100 each wave x1.06 on top, for ever, more bodies at once up to the cap, no rest but the pod every 5 waves.
 - Staying pays clearly more Gems, and the pod's choice says both the danger and the prize before it is made (words: short, plain, a kid reads them).
@@ -133,7 +135,7 @@ Open:
 - the phone: not measured. The cave's stages 3 and 4 are 43 and 90 parts over the limit of 3, the dig's stage 4 is at +19% triangles: kept until the phone has said.
 - a squad and a late joiner: headless only.
 - sounds: three families drawn for the Crystal Giant, none picked, none in the game; the other three giants wait for that pick.
-- the prize for wave 100, and whether the giants drop equipment of their own.
+- the prize for wave 100: FINAL BOSS (Balance.md section 17) is in since 2027-01-01, its weapon the Giant Hands (PlanWeapons.md); and whether the giants drop equipment of their own.
 - the tutorial told by its waves: built (PlanTutorial.md 3a), off live and not played yet.
 
 ## 7. Decided by the user, 2026-12-28 midday (this replaces what is said otherwise above)
@@ -174,24 +176,26 @@ field: `Course` for the four giants on both maps, first a picture from above of 
 body: whatever of a giant's stands before the lens turns see-through; ships the sounds; the only one in Studio. sounds: C of the Crystal Giant made ready for the game, then the other three giants in the same family. waves: which monster starts when; a giant's Gems. story: the tutorial by its waves.
 - **Sounds picked, 2026-12-28**: C for everything, all four giants, THE END, the ground, the tide, and round 2 for what the fights became. All in the bank; the cues are in the client's code, not yet heard in a playtest (`Assets/sounds/Review/DeepGiants/TABLE.md`).
 
-## 10. The giants' films approved, 2026-12-29 (this replaces what is said otherwise above)
+## 10. The giants in the game, 2026-12-31 (this replaces what is said otherwise above)
 
-**The user judged all 32 films of the Crystal, Molten and Shattered Giant "GOOD"** (attacks, entrances, deaths; five rounds in one day). None of it is in `src`, uploaded or played: it waits in the overlays and folders below. How they move: Animations.md 88. How they look: VFX.md 144. Their words, round by round: `Assets/effects/core/style/BRIEF.md`.
+**All four are in `src` and saved in the Game place, in their final version: models, 133 clips, effects, sounds, entrances, fights and deaths.** Off in the live game by
+`MapsCore.DEEP.IsLive`, published nowhere. The user approved all 42 films and every sound (C) and asked for it ("you can add all of this into the game after its done"). How they
+move: Animations.md 88. How they look: VFX.md 144. Their words, round by round: `Assets/effects/core/style/BRIEF.md`, `Assets/sounds/Review/DeepGiants/round5/PICKS.md`.
 
 **Decided on the way**
-- His light is violet. The eyes light as the T-Rex's. The word over the Crystal Giant's death is DEMOLISHED; the Molten's EXTINGUISHED and the Shattered's OBLITERATED are in the approved films.
-- **No part of a boss goes see-through** ("I Don't like how the transparency on the boss works, remove it"). This undoes section 7's line on his fist.
+- His light is violet. The eyes light as the T-Rex's. The words over the deaths: DEMOLISHED, EXTINGUISHED, OBLITERATED, ANNIHILATED.
+- **No part of a boss goes see-through.** This undoes section 7's line on his fist.
 - **He holds himself up by his hands**: both off the edge at once and he sinks or tips. The Shattered Giant and The Core are held up by their core.
-- Safe ground is a yellow green telegraph with the pads' arrow, the user's design. The exact tone was asked apart and not answered in words; every film that shows it is approved in yellow green.
+- Safe ground is a yellow green telegraph with the pads' arrow; a platform about to sink fills with the enemies' violet. Green = go here, violet = get out, everywhere.
+- The Core's cracks stay as they are (A).
+- **Deaths are story scenes on both maps** (Architecture.md, "A giant's death is a story scene"). The Molten's and the Shattered's stage in the cave, and its light, were made on 2026-12-31 after
+  the dig's approved films; the user has not judged them (`Assets/effects/core/style/r6/cave/films`).
 
-- **The Core's cracks: A, as they are** (2026-12-29, shown beside B, a few big ones, and C, almost none). Its model is not touched, back crystal and claws included. Its ten films were made on the user's go (2026-12-30), wait for their yes: `style/core/REPORT.md`.
-- **The rising lava's signs: the new ones** (2026-12-29, `style/molten/tide/tide_sign_pick.png`): platforms that stay are yellow green with the pads' arrow, in all four fights; one about to sink fills with the enemies' violet (the Shattered Giant's, 5 s stood on; The Core's, for good). Green = go here, violet = get out, everywhere.
+**What the place holds that no file serves** (build it again if a save loses it): the rigs, hands and crystals by `Assets/models/Bosses/CoreGiant/game/v2/place.py game`, the clips by
+`game/clips_v10/place.py headless`, the cave's ground cut finer (125 parts fewer; `Assets/effects/core/field/maps/SpiderCave.rbxm`, its `Island/Cave/Ground` alone). `STUDIO_ID` names the Studio.
+In the game The Core's clips are Idle, Rise and Death where the maker's files say CoreIdle, CoreRise and End: code asks for the game's names.
 
-**What goes into `src`, together, with the user's yes**
-1. The code: `~/Documents/Headless/overlay`, then `overlay_scenes`, then `overlay_style`, then `overlay_core`, then **`overlay_r6`** (2026-12-30: The Core sent back, and the same faults in all four; `Assets/effects/core/style/r6/BRIEF.md` and each maker's `REPORT.md`; all 42 films approved 2026-12-31, waits for the sounds of `DeepGiants/round3` and a yes to put it in) over it, with TOGETHER: server patches 1 to 7 (`ShatteredGiant/patches`; 7 is needed by the new hands), `r6/rise/patches/crowd-leaves-under-the-glide.patch`, and the new clips (`ShatteredGiant/moves/v9`, `CoreGiant/moves/v8`, `MoltenGiant/moves/v8`) (the later one wins; `overlay_style`'s `coreGiantFx` never beside `overlay_scenes`' older `coreGiantShow`). `src` has moved since: merge file by file.
-2. The server's patches: `Assets/models/Bosses/ShatteredGiant/patches/` 1, 2, 3, 4 in this order; `Assets/effects/core/style/moves/patches/1-enemies-soften-blend.patch` (without it a giant's death errors); the Molten's hammer head (`Assets/models/Bosses/MoltenGiant/patches/1-hammer-head.patch`), measured again first.
-3. The deaths' and entrances' seconds on the server, and the platforms that break under them: `Assets/cinematics/giants/SERVER.md`, written, not built.
-4. Clips, pictures and meshes to upload (the user's account, `tools/asset_owner.py`): the lists at the end of each `style/*/REPORT.md`. **Never apart**: `Lock`, `LockHands_L/_R` and `LockUp`, and those with the new `GiantHands.luau`. `Backfire`, `BackfireL`, `BackfireR` need rows in `Data/Enemies/MoltenGiant.luau`.
-5. Then `giant.luau`, the fights, the test game. Never checked so far: Studio, a phone, the cost of a frame, Low, two players, first person, a skip half way, the sounds by ear.
+**Lava that leaves the lava is cubes since 2027-01-01** (VFX.md 144): in `src`, NOT yet saved in the Game place, which waits for the release of 2026-12-31 to be published; played in headless Studio on a copy of the dig alone (all four giants).
 
-Known and left: a shot at a drawn hand misses for about a second as the Lock begins; the Crystal Giant's arm is 2.4 studs in his shoulder at 5.4 to 6 s of his entrance; the beats with no sound are listed in the REPORT files.
+**Known and left**: a shot at a drawn hand misses for about a second as the Lock begins; the Crystal Giant's arm is 2.4 studs in his shoulder at 5.4 to 6 s of his entrance; as The Core
+comes back together some stones cross for a moment. Never checked: a phone, two players, the sounds by anybody's ear in the fight.

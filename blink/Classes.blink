@@ -1,0 +1,12 @@
+-- ==# Classes network #== --
+-- The third Blink network, on its own RemoteScope ("Classes_BLINK_*" remotes) with its own 256-event id space: the
+-- abilities of every class after the Gargoyle, one file an ability (Server/ and Client/), named here. The main network
+-- is full (256 events), and the first classes' events stay there (Server/Abilities.blink).
+
+option RemoteScope = "Classes"
+option TypesOutput = "../src/Global/Types/NetworkClassesTypes.luau"
+option ClientOutput = "../src/Global/Client/NetworkClasses.luau"
+option ServerOutput = "../src/Global/Server/NetworkClasses.luau"
+
+import "./Classes/Server"
+import "./Classes/Client"

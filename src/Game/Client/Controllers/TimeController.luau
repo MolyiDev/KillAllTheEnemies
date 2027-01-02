@@ -82,10 +82,12 @@ local function stepBody()
 		or not LoadingGate.IsLifted
 		or CutsceneController.IsPlaying()
 		or PodController.IsPlaying()
-	-- An ability running the body (a charge, a leap) sets its own pace over the walk's.
-	local speed = UpgradesCore.WalkScale(
+	local walk = UpgradesCore.WalkScale(
 		UpgradePickController.GetStat(EUpgradesIds.Speed) + wornEquipment.StatOf("WalkSpeed")
-	) * Steer.Pace * bodyPull.Walk
+	) * bodyPull.Walk
+	Steer.Walk = baseWalkSpeed * walk
+	-- An ability running the body (a charge, a leap) sets its own pace over the walk's.
+	local speed = walk * Steer.Pace
 
 	local walkScale = if isStill
 		then 0
@@ -119,6 +121,7 @@ TimeController.OnSelfCharacterAdded = function(character: TCharacter.TCharacter)
 	root = character.HumanoidRootPart
 	holeWalls.SetBody(character.HumanoidRootPart)
 	baseWalkSpeed = body.WalkSpeed
+	Steer.Walk = baseWalkSpeed
 	isJumpPower = body.UseJumpPower
 	baseJump = if isJumpPower then body.JumpPower else body.JumpHeight
 	writtenWalkScale = 1

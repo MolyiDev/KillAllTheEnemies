@@ -1,5 +1,5 @@
 -- A warned burst of lava out of whole floor (the server's, stage 2 on): the floor there parts into its own bricks with the light coming up between them,
--- no higher than the warning lies on it, so that is never covered; then they are thrown, a stepped column of lava stands in the hole for a moment and
+-- no higher than the warning lies on it, so that is never covered; then they are thrown, a column of studded cubes of lava stands in the hole for a moment and
 -- falls back, and the hole cools dark at once (what glows burns, and this hits once). Every part is kept for the next one; nothing is stepped while none is up.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
@@ -30,15 +30,10 @@ local BEDS = table.freeze({ Vector3.new(3.8, 0.4, 11.6), Vector3.new(10.4, 0.4, 
 local LIT, LAID, THICK = 0.015, 0.04, 1.2
 -- They tremble through the last SHAKES of the warning.
 local SHAKES, SHAKE = 0.55, 0.05
--- The column: how wide and how high each step is, and how much after the first.
-local STEPS = table.freeze({
-	table.freeze({ 7, 3.4, 0 }),
-	table.freeze({ 4.6, 8, 0.03 }),
-	table.freeze({ 2.4, 13, 0.07 }),
-}) :: { { number } }
-local RISE, STANDS = 0.11, 0.85
-local RUNS, LONG, WIDE = 26, 16, 6
-local SIDES = { Enum.NormalId.Front, Enum.NormalId.Back, Enum.NormalId.Left, Enum.NormalId.Right }
+-- The column: how wide its foot, how big its cubes, how high its tips; pumped at these moments after the blow, each lower than the one before.
+local WIDE, CUBE, TALL = 5.6, 2.2, 15
+local PUMPS = table.freeze({ 0, 0.05, 0.1, 0.17, 0.25, 0.35 })
+local LOWER, COUNT = 0.13, 6
 -- The bricks: out, up and round, and how they fall.
 local OUT, HIGH, SPIN, GRAVITY = NumberRange.new(4, 12), NumberRange.new(26, 44), 7, 88
 -- The hole is dark this long after, and gone (down into the floor) between these.
@@ -47,11 +42,11 @@ local SHUTS = NumberRange.new(1.5, 2.3)
 local LIGHT_STEPS = 10
 
 type TBrick = { Part: Part, Off: Vector3, Way: Vector3, Up: number, Axis: Vector3, Spin: number }
-type TColumn = { Part: Part, Skins: { Texture } }
 type TBurst = {
 	Bricks: { TBrick },
 	Beds: { Part },
-	Columns: { TColumn },
+	Column: Air.TFountain,
+	Pumped: number,
 	At: Vector3,
 	Turn: CFrame,
 	Scale: number,
@@ -87,24 +82,11 @@ local function build(): TBurst
 		bed.Material = Enum.Material.Neon
 		beds[index] = bed
 	end
-	local columns = {}
-	for index in STEPS do
-		local part = Pour.NewPart("BurstColumn", Vector3.one)
-		part.Material, part.Color = Enum.Material.Neon, Tune.HOT
-		local skins = {}
-		for _, face in SIDES do
-			local skin = Instance.new("Texture")
-			skin.Face, skin.Texture = face, Tune.IMAGES.Fall
-			skin.StudsPerTileU, skin.StudsPerTileV = WIDE, LONG
-			skin.Parent = part
-			table.insert(skins, skin)
-		end
-		columns[index] = { Part = part, Skins = skins }
-	end
 	return {
 		Bricks = bricks,
 		Beds = beds,
-		Columns = columns,
+		Column = Air.NewFountain("BurstColumn", folder :: Instance, WIDE, CUBE),
+		Pumped = 0,
 		At = Vector3.zero,
 		Turn = CFrame.identity,
 		Scale = 1,
@@ -122,9 +104,6 @@ local function takeOut(burst: TBurst)
 	end
 	for _, bed in burst.Beds do
 		bed.Parent = nil
-	end
-	for _, column in burst.Columns do
-		column.Part.Parent = nil
 	end
 end
 
@@ -148,6 +127,8 @@ function Burst.Throw(clock: number, at: Vector3, radius: number)
 	takeOut(burst)
 	burst.At, burst.Turn, burst.Scale = at, CFrame.Angles(0, random:NextNumber(0, math.pi), 0), radius / RADIUS
 	burst.From, burst.Blows, burst.Lit, burst.Cooled, burst.HasBlown = clock, clock, -1, -1, true
+	burst.Pumped = 0
+	burst.Column.Part.Position = at
 	table.insert(going, burst)
 end
 
@@ -165,6 +146,8 @@ function Burst.Show(clock: number, at: Vector3, seconds: number, radius: number)
 	burst.At = Vector3.new(math.round(floor.X), floor.Y, math.round(floor.Z))
 	burst.Turn, burst.Scale = turn, scale
 	burst.From, burst.Blows, burst.Lit, burst.Cooled, burst.HasBlown = clock, clock + seconds, -1, -1, false
+	burst.Pumped = 0
+	burst.Column.Part.Position = burst.At
 	for index, brick in burst.Bricks do
 		local rect = BRICKS[index]
 		local part = brick.Part
@@ -224,28 +207,11 @@ local function lightBeds(burst: TBurst, clock: number)
 	end
 end
 
-local function stepColumns(burst: TBurst, clock: number)
-	for index, column in burst.Columns do
-		local spec = STEPS[index]
-		local own = clock - burst.Blows - spec[3]
-		local part = column.Part
-		if own <= 0 then continue end
-		if own >= STANDS then
-			if part.Parent then part.Parent = nil end
-			continue
-		end
-		local up = 1 - (1 - math.min(own / RISE, 1)) ^ 3
-		local down = math.clamp((own - RISE) / (STANDS - RISE), 0, 1)
-		local high = spec[2] * burst.Scale * up * (1 - down ^ 1.6)
-		local wide = math.floor(spec[1] * burst.Scale * (1 - 0.3 * down) * 4 + 0.5) / 4
-		part.Size = Vector3.new(wide, math.max(high, 0.05) + 1, wide)
-		part.CFrame = CFrame.new(burst.At + UP * (math.max(high, 0.05) - 1) / 2) * burst.Turn
-		if part.Parent == nil then part.Parent = folder end
-		local run = math.floor(-clock * RUNS * (0.8 + 0.15 * index) * 8) / 8 % LONG
-		for _, skin in column.Skins do
-			skin.OffsetStudsV = run
-		end
-	end
+local function stepColumn(burst: TBurst, age: number)
+	local after = PUMPS[burst.Pumped + 1]
+	if not after or age < after then return end
+	burst.Pumped += 1
+	Air.Pump(burst.Column, TALL * burst.Scale * (1 - LOWER * (burst.Pumped - 1)), COUNT * burst.Scale)
 end
 
 local function stepBricks(burst: TBurst, clock: number)
@@ -280,7 +246,7 @@ local function stepBurst(burst: TBurst, clock: number): boolean
 	stepBricks(burst, clock)
 	local age = clock - burst.Blows
 	if age < 0 then return false end
-	stepColumns(burst, clock)
+	stepColumn(burst, age)
 	if age < SHUTS.Min then return false end
 	-- The dark hole goes down into the floor.
 	local down = math.clamp((age - SHUTS.Min) / (SHUTS.Max - SHUTS.Min), 0, 1)
@@ -319,9 +285,7 @@ function Burst.Clear()
 			for _, bed in burst.Beds do
 				bed:Destroy()
 			end
-			for _, column in burst.Columns do
-				column.Part:Destroy()
-			end
+			burst.Column.Part:Destroy()
 		end
 		table.clear(list)
 	end

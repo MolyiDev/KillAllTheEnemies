@@ -18,7 +18,7 @@ local data: TData.TGun = {
 	-- average of 1, in a square FACE_REACH round it), each body a die rolls through DiceCore ROLL_SHARE of it, doubles one
 	-- giant crush (DiceCore.Giant), every sixth throw lucky (DiceCore LUCKY_ROLLS). Width buys its crowds and damage its
 	-- boss: they pull apart, so turn both.
-	Damage = 53,
+	Damage = 60,
 	Spell = "Dice",
 	FireInterval = 0.8,
 	Pellets = 1,

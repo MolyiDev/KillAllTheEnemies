@@ -2,7 +2,7 @@
 --   rur-native render --headless --offline --rojo <lobby.project.json without its comments> \
 --     --story tools/uimatt/Offer.story.luau --viewport 1920x1080 --scale 1 --background 40,40,60 --time 2 \
 --     --controls '{"Moment": "Plus"}' --dir <out>
--- Moment: Minotaur / Lich / Gargoyle / Mandrake / Witch (a class bundle's card, landed), Starter (the Starter Pack's), Plus (the Flare Gun's Plus
+-- Moment: Minotaur / Lich / Gargoyle / Mandrake / Witch / Slime / Dragon (a class bundle's card, landed), Starter (the Starter Pack's), Plus (the Flare Gun's Plus
 -- card to a player who is no member), Member (to one who is), Joined (no member, becoming one 0.4 s in: the cheer and
 -- the button turning), Prompting (GET PLUS pressed: Roblox's prompt up over it), Enter (the Plus card opening 0.2 s in),
 -- Leave (shutting 0.2 s in), Gift (the gift list over the Minotaur's card), Colors (the COLORS pass's card, as the
@@ -120,8 +120,7 @@ local GUN_MAPS = {
 	["97882098715787"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/M16/color.png",
 	["133912397940449"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/M249/color.png",
 	["112341633689368"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/margins/M249/133912397940449.png",
-	["118799712711918"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/MultiPistol/color.png",
-	["92998236747442"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/margins/MultiPistol/118799712711918.png",
+	["72931981318498"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/Guns/meshes/72931981318498.png",
 	["107605531020006"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/PoisonFlask/color.png",
 	["89025857794578"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/margins/PoisonFlask/107605531020006.png",
 	["135043427823637"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/Revolver/color.png",
@@ -172,6 +171,8 @@ local KEYS = {
 	Gargoyle = "GargoyleBundle",
 	Mandrake = "BogMonsterBundle",
 	Witch = "WitchBundle",
+	Slime = "SlimeBundle",
+	Dragon = "DragonBundle",
 	Starter = "StarterPack",
 	Gift = "MinotaurBundle",
 	GiftAnswers = "MinotaurBundle",
@@ -229,6 +230,8 @@ return {
 			"Gargoyle",
 			"Mandrake",
 			"Witch",
+			"Slime",
+			"Dragon",
 			"Starter",
 			"Gift",
 			"GiftAnswers",

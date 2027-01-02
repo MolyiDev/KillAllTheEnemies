@@ -276,6 +276,22 @@ function Engine.Step(dt: number, scale: number)
 	Air.Rest()
 end
 
+-- The platform stood on at (x, z), nil where there is none.
+function Engine.PlatformAt(x: number, z: number): BasePart?
+	return Platforms.PartAt(x, z)
+end
+
+-- What stands at (x, z), and whether it is lava (its crust with it).
+function Engine.Under(x: number, z: number): (number?, boolean)
+	local laid = field
+	if not laid or not folder then return nil, false end
+	local stood = Platforms.TopAt(x, z)
+	if stood then return stood, false end
+	local lava = Tide.LavaAt(x, z) or coreField.LavaAt(laid, x, z, clock) or Flood.TopAt(x, z, clock)
+	if lava then return lava, true end
+	return coreField.TopAt(laid, x, z, clock), false
+end
+
 -- How high the lava, its crust or its broken steps stand at (x, z) now, nil where there is none.
 function Engine.TopAt(x: number, z: number): number?
 	local laid = field
@@ -298,8 +314,9 @@ function Engine.Marks(): ((x: number, z: number) -> number?)?
 	local hasTide = Tide.IsOn()
 	if not hasTide and not Flood.HasAny() then return marks end
 	local now = clock
+	local tideAt = if hasTide then Tide.Tops() else nil
 	return function(x: number, z: number): number?
-		return (if hasTide then Tide.TopAt(x, z) else nil) or marks(x, z) or Flood.TopAt(x, z, now)
+		return (if tideAt then tideAt(x, z) else nil) or marks(x, z) or Flood.TopAt(x, z, now)
 	end
 end
 
@@ -355,9 +372,15 @@ function Engine.Living(): { TLiving }
 end
 
 -- All its light to `share` of its own in `seconds`; 1 puts it back. Till then nothing of it moves.
-function Engine.Dim(share: number, seconds: number)
+function Engine.Dim(share: number, seconds: number, place: Vector3?)
 	local made = folder
-	if made and field then Dim.To(made, clock, share, seconds) end
+	if made and field then Dim.To(made, clock, share, seconds, place) end
+end
+
+-- Its light run in to `at`, whole within `reach` studs and `least` of itself past them, now; Dim(1, 0) puts it back.
+function Engine.Drain(at: Vector3, reach: number, least: number)
+	local made = folder
+	if made and field then Dim.Drain(made, at, reach, least) end
 end
 
 -- All that glows on it goes out from `at` outward in `seconds`, as it stands.
@@ -395,8 +418,43 @@ function Engine.TakeStones(left: any)
 	if folder then Platforms.Inherit(folder, left, clock) end
 end
 
+function Engine.InScene(isOn: boolean)
+	Platforms.InScene(isOn)
+	Tide.InScene(isOn)
+end
+
+function Engine.Rattle(size: number)
+	Tide.Rattle(size)
+end
+
+-- The level told of now and in how many seconds it goes under: nil while none is.
+function Engine.Flooding(): (number?, number)
+	for level, at in levels do
+		if at > clock then return level, at - clock end
+	end
+	return nil, 0
+end
+
+-- Those that tell that they stay as his tide comes, and in how long it is here.
+function Engine.Staying(): ({ any }?, number)
+	return Platforms.Staying()
+end
+
+-- A giant falls on platform `number`, his weight at `at`: it tips off him and goes under with him, for good.
+function Engine.Break(number: number, at: Vector3, late: number)
+	Tide.Break(number, at, late)
+end
+
 function Engine.Sink(number: number, since: number)
 	Tide.Sink(number, since)
+end
+
+function Engine.Hush(share: number, seconds: number)
+	Heard.Hush(share, seconds)
+end
+
+function Engine.Bricks(isOn: boolean, seconds: number)
+	Heard.Bricks(isOn, seconds)
 end
 
 function Engine.TideEnd(isFallen: boolean?)

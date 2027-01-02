@@ -7,7 +7,7 @@ local TData = require(ReplicatedStorage.Types.TData)
 -- it gives.
 local data: TData.TCosmetic = {
 	Id = ECosmeticsIds.WingFlight,
-	Name = "Wing Flight",
+	Name = "Gargoyle Flight",
 	Enabled = true,
 	Place = "Movement",
 	Rarity = "Epic",

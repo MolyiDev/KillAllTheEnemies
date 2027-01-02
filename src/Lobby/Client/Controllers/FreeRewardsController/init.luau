@@ -354,31 +354,26 @@ local function claimFavorite(index: number)
 	favorite()
 end
 
--- Roblox's notifications prompt, when it can be shown (not when they are on already, when it was shown in the last 30
--- days, or to an account Roblox shows none to). Either way the server is asked after it: only it can tell whether they
--- are on (FreeRewardsService), so nothing here decides.
+-- Not when they are on already, when it was shown in the last 30 days, or to an account Roblox shows none to: a no is
+-- never proof that they are on.
 local function canPromptNotify(): boolean
 	local isAnswered, canPrompt =
 		pcall(ExperienceNotificationService.CanPromptOptInAsync, ExperienceNotificationService)
 	return isAnswered and canPrompt == true
 end
 
+-- Roblox's notifications prompt, when it can be shown and the claim is not open yet (asked for in an earlier visit).
+-- Either way the server is asked after it: only it can tell whether they are on (FreeRewardsService).
 local function claimNotify(index: number)
 	prompting(index)
-	-- Asked for in an earlier visit: its claim is open, nothing left to ask.
-	if FreeRewardsCore.Has(mask, FreeRewardsCore.READY_BITS[index]) or not canPromptNotify() then
-		send(index)
-		return
+	if not FreeRewardsCore.Has(mask, FreeRewardsCore.READY_BITS[index]) and canPromptNotify() then
+		local connection = ExperienceNotificationService.OptInPromptClosed:Once(function()
+			send(index)
+		end)
+		local isAsked = pcall(ExperienceNotificationService.PromptOptIn, ExperienceNotificationService)
+		if isAsked then return end
+		connection:Disconnect()
 	end
-
-	local connection: RBXScriptConnection? = nil
-	connection = ExperienceNotificationService.OptInPromptClosed:Connect(function()
-		if connection then connection:Disconnect() end
-		send(index)
-	end)
-	local isAsked = pcall(ExperienceNotificationService.PromptOptIn, ExperienceNotificationService)
-	if isAsked then return end
-	if connection then connection:Disconnect() end
 	send(index)
 end
 
@@ -435,15 +430,12 @@ local function applyMask()
 	vide.batch(function()
 		for index, step in state.Steps do
 			if step.Status() == "Waiting" and (askedAt[index] or promptedAt[index]) then continue end
+			local readyBit, askedBit = FreeRewardsCore.READY_BITS[index], FreeRewardsCore.ASKED_BITS[index]
 			if FreeRewardsCore.Has(mask, index) then
 				step.Status("Done")
-			elseif
-				FreeRewardsCore.ASKED_KEYS[index] and FreeRewardsCore.Has(mask, FreeRewardsCore.READY_BITS[index])
-			then
+			elseif readyBit and FreeRewardsCore.Has(mask, readyBit) then
 				step.Status("Ready")
-			elseif
-				FreeRewardsCore.ASKED_KEYS[index] and FreeRewardsCore.Has(mask, FreeRewardsCore.ASKED_BITS[index])
-			then
+			elseif askedBit and FreeRewardsCore.Has(mask, askedBit) then
 				step.Status("Asked")
 			else
 				step.Status("Go")

@@ -1,19 +1,21 @@
--- The Katana in the hands: meleeMotion, but for three things of its own. Its five angles roll the wrist right round, so a pose is
--- always taken the nearest way; a press starts at once (its cut lands in 0.13 s, too soon for the way home's soft
--- springs); and its grip is twice the Knight Sword's, so the fists hold it lower down, at ONE place for the rest, every cut and the
--- way home: a hold that slid to the grip's end for a cut was seen to slip back up (the user, 2026-12-30).
--- And its legs are on springs: a cut starts from where the last one stood, and with its keys' first at 0.02 s the feet, the
--- sink and the step went over in one frame (28 degrees; the user, 2026-12-31: "the legs snap"). tools/lune/meleelegs.luau.
+-- The Katana in the hands: meleeMotion, but for four things of its own. Its five angles roll the wrist right round, so a
+-- pose is always taken the nearest way; a press starts at once (its cut lands in 0.13 s, too soon for the way home's soft
+-- springs); its grip is twice the Knight Sword's, so the fists hold it lower down, at ONE place for the rest, every cut and
+-- the way home: a hold that slid to the grip's end for a cut was seen to slip back up (the user, 2026-12-30); and its legs
+-- are on springs: a cut's first key is 0.02 s in, so from where the last cut stood the feet went over in one frame (28
+-- degrees; the user, 2026-12-31: "the legs snap"; tools/lune/meleelegs.luau measures it).
 local meleeMotion = require(script.Parent.meleeMotion)
 local recoilSpring = require(script.Parent.recoilSpring)
 
 local katanaMotion = table.clone(meleeMotion)
 
--- How fast the legs follow a cut, and the feet the chest's turn: slower, and only this share of it, so they stand while the
--- body turns over them.
+-- What of a cut's keys the legs follow on a spring, and its rate. The feet follow the chest's turn more slowly and only a
+-- share of it, so they stand while the body turns over them. Damped under 1: at 1 recoilSpring divides by nothing.
 local LEGS = table.freeze({ "Stride", "Drop", "Lunge" })
--- The damping is under 1: recoilSpring divides by nothing at 1.
-local LEG_RATE, FEET_RATE, FEET_SHARE, LEG_DAMPING = 20, 13, 0.6, 0.95
+local LEG_RATE = 20
+local FEET_RATE = 13
+local FEET_SHARE = 0.6
+local LEG_DAMPING = 0.95
 
 local function turnsTo(from: number, to: number): number
 	return from + 360 * math.round((to - from) / 360)
@@ -58,6 +60,7 @@ function katanaMotion.Swing(state: any, kind: string, interval: number)
 	unwind(state.Drawn, first, state.DrawnSpeed)
 end
 
+-- The legs of the pose meleeMotion has just written, each eased from where it was drawn.
 local function stepLegs(state: any, dt: number)
 	local now, legs = state.Now, state.Legs
 	if not legs then

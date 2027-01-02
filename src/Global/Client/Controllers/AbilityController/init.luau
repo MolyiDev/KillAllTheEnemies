@@ -40,10 +40,18 @@ local Awakening = require(script.Kinds.Awakening)
 local BigBite = require(script.Kinds.BigBite)
 local Overgrowth = require(script.Kinds.Overgrowth)
 local SpitterPod = require(script.Kinds.SpitterPod)
+local SlimeBall = require(script.Kinds.SlimeBall)
+local BouncePad = require(script.Kinds.BouncePad)
+local GiantSlime = require(script.Kinds.GiantSlime)
+local FireBreath = require(script.Kinds.FireBreath)
+local FireTornado = require(script.Kinds.FireTornado)
+local DragonForm = require(script.Kinds.DragonForm)
 local Doom = require(script.Passives.Doom)
 local Horns = require(script.Passives.Horns)
 local StoneHeart = require(script.Passives.StoneHeart)
+local Wildfire = require(script.Passives.Wildfire)
 local AnimalRides = require(script.Movements.AnimalRides)
+local DragonMoves = require(script.Movements.DragonMoves)
 local ToadRide = require(script.Movements.ToadRide)
 local Local = require(script.Local)
 local Steer = require(script.Steer)
@@ -86,6 +94,12 @@ local KINDS: { [TData.TAbilityKind]: Types.TKind } = table.freeze({
 	BigBite = BigBite,
 	SpitterPod = SpitterPod,
 	Overgrowth = Overgrowth,
+	SlimeBall = SlimeBall,
+	BouncePad = BouncePad,
+	GiantSlime = GiantSlime,
+	FireBreath = FireBreath,
+	FireTornado = FireTornado,
+	DragonForm = DragonForm,
 })
 
 -- The client side of each class passive that does something: a module in Passives/ and its line here.
@@ -93,13 +107,15 @@ local PASSIVES: { [TData.TPassiveKind]: Types.TPassive } = table.freeze({
 	Doom = Doom,
 	Horns = Horns,
 	StoneHeart = StoneHeart,
+	Wildfire = Wildfire,
 })
 
 -- A Movement look whose class has no passive of its own to draw it from: a module in Movements/ and its line here.
-local MOVEMENTS: { Types.TPassive } = table.freeze({ ToadRide, AnimalRides })
+local MOVEMENTS: { Types.TPassive } = table.freeze({ ToadRide, AnimalRides, DragonMoves })
 
 local Tune = table.freeze({
 	AIM_RANGE = 400,
+	AIM_KEPT = 0.15,
 	-- An ability's move is handed to the body just after the PlayerModule's own (its ControlModule's render step).
 	STEER_PRIORITY = Enum.RenderPriority.Input.Value + 1,
 	-- A bought ability's cast waits this long at most for the server's word on the slots before the next can go.
@@ -234,7 +250,13 @@ local function setClass(class: TData.TClass, levels: { number })
 	end
 
 	AbilityController.Slots = slots
+	for _, state in slots do
+		local kind = KINDS[state.Ability.Kind]
+		if kind and kind.Ready then kind.Ready() end
+	end
 end
+
+local aimAskedAt, aimDepth = -math.huge, 0
 
 -- What the crosshair is over on the arena or the range's hall (WeaponController.SightParams: never an enemy, a doll
 -- and a beam come down on the floor), or the floor's height under the ray where it meets nothing.
@@ -261,7 +283,20 @@ local function sight(origin: Vector3, direction: Vector3): (RaycastResult?, numb
 	return sightCast(origin, direction, WeaponController.SightParams)
 end
 
+-- aimPoint for what steers by it every frame: how far off the crosshair's point is, is asked every Tune.AIM_KEPT
+-- seconds (a ray costs a phone 2 ms), and the point follows the view in every frame between.
+local function aimAlong(root: BasePart): Vector3
+	local now = os.clock()
+	local eye, direction = WeaponController.PointerRay()
+	if now >= aimAskedAt + Tune.AIM_KEPT then
+		aimAskedAt = now
+		aimDepth = (aimPoint(root) - eye):Dot(direction)
+	end
+	return eye + direction * aimDepth
+end
+
 Local.AimPoint = aimPoint
+Local.AimAlong = aimAlong
 Local.Sight = sight
 
 -- Sets where abilities are cast (the place's own, as it starts): until then nothing casts.
@@ -357,6 +392,8 @@ function AbilityController.Cast(slot: number)
 	local gate = AbilityController.Gate
 	if gate and gate(slot) then return end
 	local ability = state.Ability
+	local takesPress = Local.TakesPress
+	if takesPress and takesPress(ability) then return end
 	local root, humanoid = selfRoot, selfHumanoid
 	local now = os.clock()
 	local gameNow = TimeCore.GameClock
@@ -431,6 +468,8 @@ function AbilityController.CastCharge(index: number)
 
 	local kind = if ability then KINDS[ability.Kind] else nil
 	if not ability or not kind then return end
+	local takesPress = Local.TakesPress
+	if takesPress and takesPress(ability) then return end
 	local isWaiting = now - charges.SentAt < Tune.CHARGE_WORD_SECONDS
 	if not canCast or isWaiting or TimeCore.GameClock < charges.ReadyAt then
 		charges.DeniedAt = now
@@ -637,6 +676,7 @@ AbilityController.OnSelfCharacterRemoving = function()
 	Local.Character = nil
 	Local.EmpoweredUntil = 0
 	Local.EmpoweredKinds = nil
+	Local.TakesPress = nil
 	selfRoot = nil
 	selfHumanoid = nil
 	Local.Id = 0

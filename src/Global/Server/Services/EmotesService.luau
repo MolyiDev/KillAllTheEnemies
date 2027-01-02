@@ -2,12 +2,15 @@
 -- pairs a hand and its answer make (EmotesCore has the rules). What is seen is every client's (EmotesController). A dap
 -- rolls its luck as it is answered; what a lucky one does to the match is the match's (SetField: Game's Utils/emotesArena),
 -- the lobby's is only the show.
+-- A party's bots play them too (BotsService), each as its stand-in (standIns): what a Player keys here may be one, told to
+-- the clients by its number.
 -- Timed on a clock of its own that stands while the match does: a pair's beats are real seconds.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local ServerScriptService = game:GetService("ServerScriptService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
+local Signal = require(ReplicatedStorage.Packages.Signal)
 local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
 local AnalyticsEventsService = require(script.Parent.AnalyticsEventsService)
 local DatabaseService = require(script.Parent.DatabaseService)
@@ -62,7 +65,17 @@ export type TField = {
 	Blast: (one: Player, two: Player, middle: Vector3, luck: number) -> (),
 }
 
+-- A bot as the emotes know it: a stand-in (standIns), its number on the wire and its root (never in the world: read for its
+-- place alone).
+export type TBotActor = { Name: string, DisplayName: string, UserId: number, Bot: number, Root: BasePart }
+
 local EmotesService = {}
+
+-- (player, emote) A player plays an emote on their own, or holds a hand out for a pair's: who else is about may answer.
+EmotesService.OnPlayed = Signal.new()
+-- (actor, player, mark, seconds) A bot and a player are a pair: where it brings the bot across the floor, and how long it
+-- lasts.
+EmotesService.OnBotPaired = Signal.new()
 
 local random = Random.new()
 local clock = 0
@@ -78,7 +91,33 @@ local wanted: { [Player]: number } = {}
 -- What each player was last told, so a profile's change of anything else tells nothing.
 local told: { [Player]: string } = {}
 
+-- The bots by their numbers, while a run has them.
+local bots: { [number]: TBotActor } = {}
+local actors: { [any]: TBotActor } = {}
+
 local function none() end
+
+local function botOf(actor: any): TBotActor?
+	return actors[actor]
+end
+
+local function tellStarted(actor: Player, emoteId: number)
+	local bot = botOf(actor)
+	if bot then
+		ServerNetworkEmotes.BotStarted.FireAll(bot.Bot, emoteId)
+	else
+		ServerNetworkEmotes.Started.FireAll(actor, emoteId)
+	end
+end
+
+local function tellEnded(actor: Player)
+	local bot = botOf(actor)
+	if bot then
+		ServerNetworkEmotes.BotEnded.FireAll(bot.Bot)
+	else
+		ServerNetworkEmotes.Ended.FireAll(actor)
+	end
+end
 
 local field: TField = {
 	Standing = function(player: Player): BasePart?
@@ -201,7 +240,7 @@ function EmotesService.End(player: Player)
 		dropPair(pair)
 	end
 	playing[player] = nil
-	ServerNetworkEmotes.Ended.FireAll(player)
+	tellEnded(player)
 	dropJoined(player)
 end
 
@@ -216,6 +255,12 @@ local function rollFor(one: Player, two: Player): number
 	rolled[key] = turn
 
 	return EmotesCore.Roll(random)
+end
+
+-- Where `actor`'s root is while they may play one: a bot may at any time.
+local function standingOf(actor: Player): BasePart?
+	local bot = botOf(actor)
+	return if bot then bot.Root else field.Standing(actor)
 end
 
 -- Both are the pair's from here, on every client: `distance` apart now, their hands meeting at `middle`.
@@ -246,6 +291,17 @@ local function begin(
 	playing[one] = { Emote = emote, EndsAt = pair.EndsAt, Pair = pair }
 	playing[two] = { Emote = emote, EndsAt = pair.EndsAt, Pair = pair }
 	table.insert(pairsPlaying, pair)
+	local bot = botOf(one) or botOf(two)
+	if bot then
+		local isFirst = bot == one
+		local player = if isFirst then two else one
+		ServerNetworkEmotes.BotPaired.FireAll(bot.Bot, player, isFirst, emote.Id, middle :: any, seconds, luck, throws)
+		local root = standingOf(player)
+		local away = if root then flat(root.Position - middle) else Vector3.zero
+		local way = if away.Magnitude > 0.1 then away.Unit else Vector3.xAxis
+		EmotesService.OnBotPaired:Fire(bot, player, middle - way * EmotesCore.APART / 2, pair.EndsAt - clock)
+		return
+	end
 	ServerNetworkEmotes.Paired.FireAll(one, two, emote.Id, middle :: any, seconds, luck, throws)
 end
 
@@ -253,7 +309,7 @@ end
 local function meet(one: Player, two: Player): boolean
 	local held = playing[one]
 	if one == two or not held or held.Pair or held.Emote.Kind ~= "Pair" then return false end
-	local rootOne, rootTwo = field.Standing(one), field.Standing(two)
+	local rootOne, rootTwo = standingOf(one), standingOf(two)
 	if not rootOne or not rootTwo then return false end
 	local offset = rootTwo.Position - rootOne.Position
 	local distance = flat(offset).Magnitude
@@ -278,11 +334,11 @@ local function join(player: Player, other: Player, held: TPlaying)
 	local mine = playing[player]
 	if not joined or player == other or held.EndsAt - clock < EmotesCore.JOIN_LEAST then return end
 	if mine and (mine.Pair or mine.With) then return end
-	local root, theirs = field.Standing(player), field.Standing(other)
+	local root, theirs = standingOf(player), standingOf(other)
 	if not root or not theirs or (theirs.Position - root.Position).Magnitude > EmotesCore.REACH then return end
 	dropJoined(player)
 	playing[player] = { Emote = joined, EndsAt = held.EndsAt, With = other }
-	ServerNetworkEmotes.Started.FireAll(player, joined.Id)
+	tellStarted(player, joined.Id)
 end
 
 -- The nearest player holding a hand out for `emote` within reach of `player`.
@@ -290,7 +346,7 @@ local function offerNear(player: Player, root: BasePart, emote: TData.TEmote): P
 	local best, bestAt = nil, EmotesCore.REACH
 	for other, held in playing do
 		if other == player or held.Pair or held.Emote ~= emote then continue end
-		local theirs = field.Standing(other)
+		local theirs = standingOf(other)
 		if not theirs then continue end
 		local distance = (theirs.Position - root.Position).Magnitude
 		if distance <= bestAt then
@@ -299,6 +355,45 @@ local function offerNear(player: Player, root: BasePart, emote: TData.TEmote): P
 	end
 
 	return best
+end
+
+-- Bot `actor` of a run plays emotes from here on, until it is let go of.
+function EmotesService.AddBot(actor: TBotActor)
+	bots[actor.Bot] = actor
+	actors[actor] = actor
+end
+
+function EmotesService.RemoveBot(actor: TBotActor)
+	local held = playing[actor :: any]
+	if held and held.Pair then held.Pair.HasMet = false end
+	EmotesService.End(actor :: any)
+	if bots[actor.Bot] == actor then bots[actor.Bot] = nil end
+	actors[actor] = nil
+end
+
+-- Whether `actor` is at an emote now, a hand still held out too.
+function EmotesService.IsPlaying(actor: Player | TBotActor): boolean
+	return playing[actor :: any] ~= nil
+end
+
+-- Bot `actor` plays `emote`, or holds a hand out for as long as a player's. False while it is at another.
+function EmotesService.PlayAs(actor: TBotActor, emote: TData.TEmote): boolean
+	if not isOn() or not emote.Enabled or playing[actor :: any] then return false end
+	local lasts = if emote.Kind == "Pair" then EmotesCore.OFFER_SECONDS else emote.Seconds
+	playing[actor :: any] = { Emote = emote, EndsAt = clock + lasts + ON_EVERY_CLIENT_SECONDS }
+	tellStarted(actor :: any, emote.Id)
+	return true
+end
+
+-- Bot `actor` answers what `player` holds out, or joins what they play. False when there is nothing to, any more.
+function EmotesService.AnswerAs(actor: TBotActor, player: Player): boolean
+	local held = playing[player]
+	if not isOn() or not held or held.Pair then return false end
+	if held.Emote.Joins then
+		join(actor :: any, player, held)
+		return playing[actor :: any] ~= nil
+	end
+	return meet(player, actor :: any)
 end
 
 -- The console's: the next dap `player` is in comes out as `luck`.
@@ -311,7 +406,7 @@ end
 function EmotesService.DapAlone(player: Player, luck: number): (boolean, string?)
 	local held = playing[player]
 	if held and held.Pair then return false, "You are in one already." end
-	local root = field.Standing(player)
+	local root = standingOf(player)
 	if not root then return false, "You have to be standing." end
 	local dap = DataCore.Emotes.ById[EEmotesIds.Dap]
 	begin(player, player, dap, EmotesCore.CopyMiddle(root), EmotesCore.COPY_FROM, luck, {})
@@ -326,7 +421,7 @@ local function step(dt: number)
 		local pair = pairsPlaying[index]
 		if not pair.HasMet then
 			-- One of them went down on the way to it.
-			if not field.Standing(pair.One) or not field.Standing(pair.Two) then
+			if not standingOf(pair.One) or not standingOf(pair.Two) then
 				EmotesService.End(pair.One)
 				continue
 			end
@@ -343,7 +438,7 @@ local function step(dt: number)
 	end
 	for player, held in playing do
 		if held.Pair then continue end
-		if clock >= held.EndsAt or not field.Standing(player) then EmotesService.End(player) end
+		if clock >= held.EndsAt or not standingOf(player) then EmotesService.End(player) end
 	end
 end
 
@@ -360,7 +455,11 @@ EmotesService.OnDataLoaded = function(player: Player)
 		-- (One told from its start to its end is not begun in the middle.)
 		local isTold = held.With ~= nil or held.Emote.Joins ~= nil
 		local isGoing = held.Emote.Kind == "Pair" or (held.Emote.Dance ~= nil and not isTold)
-		if other ~= player and not held.Pair and isGoing then
+		if other == player or held.Pair or not isGoing then continue end
+		local bot = botOf(other)
+		if bot then
+			ServerNetworkEmotes.BotStarted.Fire(player, bot.Bot, held.Emote.Id)
+		else
 			ServerNetworkEmotes.Started.Fire(player, other, held.Emote.Id)
 		end
 	end
@@ -387,7 +486,7 @@ ClientNetworkEmotes.Play.On(function(player: Player, emoteId: number)
 	if clock - (askedAt[player] or -math.huge) < GAP_SECONDS then return end
 	local held = playing[player]
 	if held and held.Pair then return end
-	local root = field.Standing(player)
+	local root = standingOf(player)
 	if not root then return end
 	askedAt[player] = clock
 
@@ -399,6 +498,7 @@ ClientNetworkEmotes.Play.On(function(player: Player, emoteId: number)
 	dropJoined(player)
 	playing[player] = { Emote = emote, EndsAt = clock + seconds + ON_EVERY_CLIENT_SECONDS }
 	ServerNetworkEmotes.Started.FireAll(player, emote.Id)
+	EmotesService.OnPlayed:Fire(player, emote)
 end)
 
 -- Never asks whether the answerer owns it: a dap is shown to whoever has not got it yet.
@@ -410,6 +510,11 @@ ClientNetworkEmotes.Answer.On(function(player: Player, other: Player)
 	else
 		meet(other, player)
 	end
+end)
+
+ClientNetworkEmotes.AnswerBot.On(function(player: Player, index: number)
+	local actor = bots[index]
+	if isOn() and actor then meet(actor :: any, player) end
 end)
 
 ClientNetworkEmotes.Stop.On(function(player: Player)

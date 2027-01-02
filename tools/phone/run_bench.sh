@@ -45,7 +45,7 @@ echo "started at battery $warm, status $status"
 # a run (a night of them, 2026-12-28). adb's own touches do not show in getevent.
 adb shell input keyevent KEYCODE_WAKEUP
 sleep 1
-touched=$(timeout 6 adb shell getevent -lt 2> /dev/null | grep -ac ABS_MT_POSITION)
+touched=$(python3 tools/phone/touched.py 6)
 # No picture of it: it may be in its owner's hands, with their own things on the screen. Exit 3: whoever queues runs stops there.
 if [ "$touched" != 0 ]; then
     echo "Error: NOT STARTED, something touches the screen ($touched moves in 6 s: is it face down, or in use?)" | tee -a "$log" >&2

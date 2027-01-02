@@ -15,14 +15,20 @@ local Tune = table.freeze({
 })
 
 -- What a blast of fire does to a body it throws: the colour its corpse burns to in place of the ash, and its thrown
--- ragdoll (the corpse's body, Client/Utils/ragdoll's) handed over to be drawn burning.
-export type TBurn = { AshColor: Color3, OnThrown: (body: any) -> () }
+-- ragdoll (the corpse's body, Client/Utils/ragdoll's) handed over to be drawn burning. Brick: what the bricks it breaks
+-- into are burnt to (nil: they keep their own colours).
+export type TBurn = { AshColor: Color3, OnThrown: (body: any) -> (), Brick: Color3? }
 
 -- A burst whose edge runs out from its middle, taking a whole crowd: where it started, how fast it goes (studs a second)
 -- and how far. Its Radius follows it.
 type TEdge = { Since: number, Speed: number, Reach: number }
 
 type TBlast = { At: Vector3, Radius: number, Until: number, Burn: TBurn?, Lift: number, Edge: TEdge? }
+
+-- A fire that kills by whom it burns, not by where (a dragon's: dragonFireFx sets it): asked of the body falling now, by its
+-- id (Dying, set round its fall by whoever draws it), before any blast is. As Near, with no middle where it is not its.
+blasts.OfBody = nil :: ((id: number, point: Vector3) -> (Vector3?, number, TBurn?, number))?
+blasts.Dying = nil :: number?
 
 -- The match's blasts (Add, Near); a scene apart from it keeps a List of its own.
 local recent: { TBlast } = {}
@@ -93,7 +99,20 @@ end
 -- The nearest recent blast round `point`: its middle, how near `point` is to it (1 at its middle, 0 at its edge), its
 -- fire, or nil, and its lift.
 function blasts.Near(point: Vector3): (Vector3?, number, TBurn?, number)
+	local dying, ofBody = blasts.Dying, blasts.OfBody
+	if dying and ofBody then
+		local at, closeness, burn, lift = ofBody(dying, point)
+		if at then return at, closeness, burn, lift end
+	end
 	return near(recent, point)
+end
+
+-- What the bricks of the body `id`, dying at `point`, are burnt to; nil for their own colours.
+function blasts.BrickOf(id: number, point: Vector3): Color3?
+	local ofBody = blasts.OfBody
+	if not ofBody then return nil end
+	local at, _, burn = ofBody(id, point)
+	return if at and burn then burn.Brick else nil
 end
 
 -- Blasts of a scene apart from the match (the shop's: its bodies are none of the match's), with their own Add and Near.

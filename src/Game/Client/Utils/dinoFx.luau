@@ -4,6 +4,7 @@
 -- its calls owed a beat later). What only one of them throws is its own kind's.
 local Workspace = game:GetService("Workspace")
 -- Up through PlayerScripts (this module runs there), the copy that runs (see HudController).
+local burstHost = require(script.Parent.Parent.Parent.GlobalClient.Utils.burstHost)
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
 local thrownPieces = require(script.Parent.Parent.Parent.GlobalClient.Utils.thrownPieces)
 local creatureFx = require(script.Parent.creatureFx)
@@ -41,6 +42,7 @@ local LIGHT_SECONDS = 0.09
 local LIGHT_NEAR = 90
 
 -- Layers thrown together from one place at `at`, up or along `direction`: { name, count } a line.
+type TDescribe = (layer: (name: string, texture: string, set: (ParticleEmitter) -> ()) -> ()) -> ()
 export type TThrow = (at: Vector3, direction: Vector3?, list: { { any } }) -> ()
 export type TRocks = {
 	Count: number,
@@ -84,9 +86,7 @@ local function newBurst(name: string, texture: string, parent: Instance): Partic
 end
 
 local function build(): Attachment
-	local made = Instance.new("Attachment")
-	made.Name = "DinoBursts"
-	made.Parent = Workspace.Terrain
+	local made = burstHost.New("DinoBursts")
 
 	-- Sand heaved up: soft, heavy, no light of its own.
 	local sand = newBurst("Sand", SPRITES.PUFF, made)
@@ -225,9 +225,12 @@ function dinoFx.Burst(name: string, count: number, at: Vector3, direction: Vecto
 	if count <= 0 then return end
 	local made = anchor or build()
 	anchor = made
-	made.WorldCFrame = if direction and direction.Magnitude > 1e-3
-		then CFrame.lookAt(at, at + direction) * CFrame.Angles(-math.pi / 2, 0, 0)
-		else CFrame.new(at)
+	burstHost.Place(
+		made,
+		if direction and direction.Magnitude > 1e-3
+			then CFrame.lookAt(at, at + direction) * CFrame.Angles(-math.pi / 2, 0, 0)
+			else CFrame.new(at)
+	)
 	fxBudget.Emit(bursts[name], count, at)
 end
 
@@ -250,20 +253,97 @@ function dinoFx.Ring(name: string, count: number, at: Vector3, scale: number)
 	end
 end
 
+-- Whether the camera has `at` out of its picture.
+local function isUnseen(at: Vector3): boolean
+	local camera = Workspace.CurrentCamera
+	if not camera then return false end
+	local _, isIn = camera:WorldToViewportPoint(at)
+	return not isIn
+end
+
+-- NewThrower's with `unseen` copies more, for what is thrown out of the camera's view alone; and what builds one of them all a call, ahead of
+-- the fight: true once all are there.
+local function newApart(name: string, copies: number, describe: TDescribe, unseen: number): (TThrow, () -> boolean)
+	local anchors: { Attachment } = {}
+	local layers: { [string]: { ParticleEmitter } } = {}
+	local turn, aside = 0, 0
+	-- What each unseen copy threw last.
+	local thrown: { [number]: { ParticleEmitter } } = {}
+
+	local function warm(): boolean
+		local copy = #anchors + 1
+		if copy > copies + unseen then return true end
+		local host = burstHost.New(name)
+		anchors[copy] = host
+		describe(function(layerName, texture, set)
+			local emitter = creatureFx.NewEmitter(layerName, texture, host)
+			emitter.EmissionDirection = Enum.NormalId.Top
+			set(emitter)
+			local list = layers[layerName] or {}
+			layers[layerName] = list
+			list[copy] = emitter
+		end)
+		return copy == copies + unseen
+	end
+
+	return function(at, direction, list)
+		for _ = #anchors + 1, copies + unseen do
+			warm()
+		end
+		local copy: number
+		if isUnseen(at) then
+			aside = aside % unseen + 1
+			copy = copies + aside
+			-- What it left out of view has not aged: gone before it moves, or a camera that turns there finds it hanging.
+			local left = thrown[copy]
+			if left then
+				for _, emitter in left do
+					emitter:Clear()
+				end
+				table.clear(left)
+			else
+				thrown[copy] = {}
+			end
+		else
+			turn = turn % copies + 1
+			copy = turn
+		end
+		local way = if direction and direction.Magnitude > 1e-3 then direction.Unit else UP
+		-- Straight up or down there is no side to look along.
+		burstHost.Place(
+			anchors[copy],
+			if math.abs(way.Y) > 0.999
+				then CFrame.new(at) * (if way.Y > 0 then CFrame.identity else CFrame.Angles(math.pi, 0, 0))
+				else CFrame.lookAt(at, at + way) * CFrame.Angles(-math.pi / 2, 0, 0)
+		)
+		for _, entry in list do
+			if entry[2] <= 0 then continue end
+			local emitter = layers[entry[1]][copy]
+			fxBudget.Emit(emitter, entry[2], at)
+			if copy > copies then table.insert(thrown[copy], emitter) end
+		end
+	end,
+		warm
+end
+
 -- A thrower of layers of its owner's own, `describe` telling each one ({ its name, its sprite, its look }) the first time
 -- one is thrown. Each is made `copies` times and taken in turn, so throws at several places in one frame all draw.
+-- With `unseen` so many copies more are kept for throws out of the camera's view: there an emitter stops ageing its particles, so one moved from
+-- a throw in view to one behind the player leaves the first hanging in the air (kitLayers.KeepApart).
 function dinoFx.NewThrower(
 	name: string,
 	copies: number,
-	describe: (layer: (name: string, texture: string, set: (ParticleEmitter) -> ()) -> ()) -> ()
-): TThrow
+	describe: TDescribe,
+	unseen: number?
+): (TThrow, (() -> boolean)?)
+	if unseen then return newApart(name, copies, describe, unseen) end
 	local anchors: { Attachment } = {}
 	local layers: { [string]: { ParticleEmitter } } = {}
 	local turn = 0
 
 	local function buildLayers()
 		for copy = 1, copies do
-			local host = creatureFx.NewHost(name)
+			local host = burstHost.New(name)
 			anchors[copy] = host
 			describe(function(layerName, texture, set)
 				local emitter = creatureFx.NewEmitter(layerName, texture, host)
@@ -281,9 +361,12 @@ function dinoFx.NewThrower(
 		turn = turn % copies + 1
 		local way = if direction and direction.Magnitude > 1e-3 then direction.Unit else UP
 		-- Straight up or down there is no side to look along.
-		anchors[turn].WorldCFrame = if math.abs(way.Y) > 0.999
-			then CFrame.new(at) * (if way.Y > 0 then CFrame.identity else CFrame.Angles(math.pi, 0, 0))
-			else CFrame.lookAt(at, at + way) * CFrame.Angles(-math.pi / 2, 0, 0)
+		burstHost.Place(
+			anchors[turn],
+			if math.abs(way.Y) > 0.999
+				then CFrame.new(at) * (if way.Y > 0 then CFrame.identity else CFrame.Angles(math.pi, 0, 0))
+				else CFrame.lookAt(at, at + way) * CFrame.Angles(-math.pi / 2, 0, 0)
+		)
 		for _, entry in list do
 			if entry[2] > 0 then fxBudget.Emit(layers[entry[1]][turn], entry[2], at) end
 		end

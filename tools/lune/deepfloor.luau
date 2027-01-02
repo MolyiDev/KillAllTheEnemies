@@ -144,7 +144,8 @@ H.Stub("ReplicatedStorage/GlobalShared/Utils/Functions/getPlayerFromCharacterEnt
 end)
 local hurt = {}
 -- What the tide's part adds to the harness: who is down and where, his arrival, and a scene that holds the match.
-local T: any = { fell = {}, players = {}, entityOf = {}, OnArriving = signal(), Scene = { IsOn = false } }
+local T: any =
+	{ fell = {}, players = {}, entityOf = {}, OnArriving = signal(), OnScene = signal(), Scene = { IsOn = false } }
 H.Stub("ReplicatedStorage/GlobalShared/Utils/Functions/getCharacterEntityFromPlayer", function(player)
 	return T.entityOf[player]
 end)
@@ -157,7 +158,7 @@ H.StubService("Players", {
 		return list
 	end,
 })
-H.Stub(SERVICES .. "BossIntroService", { OnArriving = T.OnArriving })
+H.Stub(SERVICES .. "BossIntroService", { OnArriving = T.OnArriving, OnScene = T.OnScene })
 H.Stub(SERVICES .. "CutsceneService", {
 	IsPlaying = function()
 		return T.Scene.IsOn
@@ -679,6 +680,9 @@ for stage = 1, LAST do
 		T.add, T.clearBodies, T.run = add, clearBodies, run
 		T.Lava = Lava
 		T.World = World
+		T.BlastAt = function(): number?
+			return blastAt
+		end
 		T.homes = {}
 		for _, node in openNodes(floor) do
 			local at = floorOf(floor, node)

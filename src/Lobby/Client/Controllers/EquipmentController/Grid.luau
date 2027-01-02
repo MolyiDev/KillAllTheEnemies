@@ -120,11 +120,13 @@ table.freeze(FILTER_MARKS)
 local Grid = {}
 
 -- The cards under filter `filter`: every piece, or one slot's. One switched off live only for a player who owns it (its
--- slab then says it is unavailable). Reads vide sources.
+-- slab then says it is unavailable), and so one whose bundle is not made yet. Reads vide sources.
 local function itemsOf(state: Types.TEquipmentState, filter: Types.TFilter): { any }
 	local items = {}
 	for _, item in if filter == "All" then EquipmentCore.All else EquipmentCore.BySlot[filter] or {} do
-		if Parts.IsOwned(state, item.Id, false) or not Parts.IsOff(item) then table.insert(items, item) end
+		if Parts.IsOwned(state, item.Id, false) or not (Parts.IsOff(item) or Parts.IsHeldBack(item)) then
+			table.insert(items, item)
+		end
 	end
 
 	return items

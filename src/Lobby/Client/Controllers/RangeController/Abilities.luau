@@ -3,11 +3,14 @@
 -- the right with the strip of guns, its cards written from AbilityController each frame as the match's HUD writes its
 -- own, less what only a match has (Gold, CHARGE NOW). A cast is free here, and a slot comes back
 -- RangeCore.ABILITY_QUICK_SECONDS after its cast is done: until the server says so its card stays under its full shade.
+-- Admins and developers alone cast here (RangeAbilitiesService): nobody else has the column.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local AbilityController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.AbilityController)
+local AbilityLocal = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.AbilityController.Local)
+local ConsoleController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.ConsoleController)
 local KeybindsController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.KeybindsController)
 local AbilityColumn = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.AbilityColumn)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
@@ -32,6 +35,14 @@ local Tune = table.freeze({
 })
 
 local Abilities = {}
+
+AbilityLocal.IsWithin = RangeCore.IsInside
+
+-- Whether this player casts here. Their role may come after the screen is built.
+Abilities.IsAllowed = source(ConsoleController.IsDeveloper == true)
+ConsoleController.OnAccess:Connect(function()
+	Abilities.IsAllowed(ConsoleController.IsDeveloper == true)
+end)
 
 local function keysOf(action: string): (AbilityColumn.TKey, AbilityColumn.TKey)
 	return KeybindsController.Key(action, EKeybindsPlatform.PC),
@@ -158,7 +169,7 @@ function Abilities.Build(column: AbilityColumn.TState, range: Types.TRangeState)
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
 		Visible = function()
-			return away() < 1
+			return Abilities.IsAllowed() and away() < 1
 		end,
 		Position = function()
 			return UDim2.fromOffset(math.round(Tune.SLIDE * away()), drop())

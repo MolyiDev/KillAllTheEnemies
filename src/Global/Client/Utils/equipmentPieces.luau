@@ -106,6 +106,12 @@ export type TPiece = {
 	-- How many times its model's own size it is drawn: the body's (BodyScale) times ADJUST's size. What hangs effects
 	-- or a light on it sizes them by this (the crown's fire).
 	Scale: number,
+	-- The whole look it is one of drawn this many times its size about its spot (Grow), nil: its own; and what the piece
+	-- was last asked for meanwhile, without it (its weld's Transform, its scale on top of its base).
+	Grown: number?,
+	GrownAbout: Vector3?,
+	Plain: CFrame?,
+	PlainScale: Vector3?,
 }
 
 local equipmentPieces = {}
@@ -309,11 +315,47 @@ function equipmentPieces.ShowFace(piece: TPiece, name: string)
 	face.Parent = piece.Handle
 end
 
+-- A grown piece as it was last asked for, that many times as large about its spot.
+local function drawGrown(piece: TPiece)
+	local weld, grown = piece.Weld, piece.Grown
+	if not weld or not grown then return end
+	local scale = (piece.PlainScale or Vector3.one) * grown
+	if piece.Mesh then
+		piece.Mesh.Scale = piece.BaseScale * scale
+	else
+		piece.Handle.Size = piece.BaseSize * scale
+	end
+	local own = piece.Attachment.CFrame
+	local at = (piece.Plain or CFrame.identity) * own:Inverse()
+	local about = piece.GrownAbout or Vector3.zero
+	weld.Transform = CFrame.new(about + (at.Position - about) * grown) * at.Rotation * own
+end
+
+-- Draws `piece` `share` times as large about its spot, whatever else moves it meanwhile (Move, MoveAt, MoveScaled): one piece
+-- of a look that grows out of the body. nil: as it was last asked for. `about`: another point of its spot's space to grow about.
+function equipmentPieces.Grow(piece: TPiece, share: number?, about: Vector3?)
+	local weld = piece.Weld
+	if not weld or piece.Grown == share then return end
+	if not piece.Grown then
+		piece.Plain = weld.Transform
+		piece.PlainScale = if piece.Mesh then piece.Mesh.Scale / piece.BaseScale else piece.Handle.Size / piece.BaseSize
+	end
+	piece.Grown, piece.GrownAbout = share or 1, about
+	drawGrown(piece)
+	if share then return end
+	piece.Grown, piece.GrownAbout, piece.Plain, piece.PlainScale = nil, nil, nil, nil
+end
+
 -- Holds `piece` moved by `moved` (in its spot's space: the body attachment's), as a joint turns it; identity is its
 -- rest. Writes its weld's Transform only (its C1 stays at rest: Attach).
 function equipmentPieces.Move(piece: TPiece, moved: CFrame)
 	local weld = piece.Weld
 	if not weld then return end
+	if piece.Grown then
+		piece.Plain = moved
+		drawGrown(piece)
+		return
+	end
 	weld.Transform = moved
 end
 
@@ -324,7 +366,13 @@ function equipmentPieces.MoveAt(piece: TPiece, moved: CFrame, about: Vector3, sc
 	if not weld then return end
 	-- The C1 it would take (shifted * own * moved:Inverse()) as a Transform over its rest C1 (own).
 	local own = piece.Attachment.CFrame
-	weld.Transform = moved * own:Inverse() * CFrame.new(-about * (scale - Vector3.one)) * own
+	local transform = moved * own:Inverse() * CFrame.new(-about * (scale - Vector3.one)) * own
+	if piece.Grown then
+		piece.Plain = transform
+		drawGrown(piece)
+		return
+	end
+	weld.Transform = transform
 end
 
 -- Holds `piece` moved by `moved` as Move does, its mesh scaled by `scale` (per axis, in its handle's own axes) about
@@ -332,7 +380,9 @@ end
 -- geometry at `about` stays where Move would put it: the handle is shifted by about * (1 - scale) in its own space.
 function equipmentPieces.MoveScaled(piece: TPiece, moved: CFrame, about: Vector3, scale: Vector3)
 	if not piece.Weld then return end
-	if piece.Mesh then
+	if piece.Grown then
+		piece.PlainScale = scale
+	elseif piece.Mesh then
 		piece.Mesh.Scale = piece.BaseScale * scale
 	else
 		piece.Handle.Size = piece.BaseSize * scale

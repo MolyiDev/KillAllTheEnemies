@@ -22,11 +22,15 @@ local EquipmentService = require(ServerScriptService.GlobalServer.Services.Equip
 local bodySize = require(ServerScriptService.GlobalServer.Utils.bodySize)
 local buildGunTool = require(ServerScriptService.GlobalServer.Utils.buildGunTool)
 local strikeStand = require(ServerScriptService.GlobalServer.Utils.strikeStand)
+local rangeBlaster = require(ServerScriptService.Server.Utils.rangeBlaster)
+local rangeDrums = require(ServerScriptService.Server.Utils.rangeDrums)
+local rangeHands = require(ServerScriptService.Server.Utils.rangeHands)
 local rangeSpecials = require(ServerScriptService.Server.Utils.rangeSpecials)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local DebuffsCore = require(ReplicatedStorage.GlobalShared.Core.DebuffsCore)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
+local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local PassivesCore = require(ReplicatedStorage.GlobalShared.Core.PassivesCore)
 local RangeCore = require(ReplicatedStorage.Shared.Core.RangeCore)
@@ -37,6 +41,7 @@ local BoulderCore = require(ReplicatedStorage.GlobalShared.Core.BoulderCore)
 local CrossbowCore = require(ReplicatedStorage.GlobalShared.Core.CrossbowCore)
 local DiceCore = require(ReplicatedStorage.GlobalShared.Core.DiceCore)
 local BoomboxCore = require(ReplicatedStorage.GlobalShared.Core.BoomboxCore)
+local DrumCore = require(ReplicatedStorage.GlobalShared.Core.DrumCore)
 local GuitarCore = require(ReplicatedStorage.GlobalShared.Core.GuitarCore)
 local WhipCore = require(ReplicatedStorage.GlobalShared.Core.WhipCore)
 local AxeCore = require(ReplicatedStorage.GlobalShared.Core.AxeCore)
@@ -100,6 +105,7 @@ type TArmed = {
 	ShotAt: number,
 	Interval: number,
 	IsPressSpent: boolean,
+	SkullDueAt: number,
 }
 
 type TProjectile = {
@@ -587,6 +593,7 @@ local function arm(player: Player, characterEntity: jecs.Entity<any>, gun: TData
 		ShotAt = 0,
 		Interval = 0,
 		IsPressSpent = false,
+		SkullDueAt = 0,
 	}
 	ServerNetworkWeapons.Equipped.Fire(player, gun.Id, 0)
 end
@@ -1438,6 +1445,18 @@ local function shoot(
 		}
 		return
 	end
+	if gun.Spell == "Drum" then
+		local root = World:get(entry.CharacterEntity, Components.HumanoidRootPart)
+		local shaped = table.clone(gun)
+		shaped.Damage = LoadoutCore.Damage(gun, level)
+		local look = if root then root.CFrame.LookVector else -Vector3.zAxis
+		local aimPoint = origin + direction * aimDistance
+		-- They rest a beat after the skull.
+		local waits = DrumCore.Take(entry, gun, isFocused, now, gun.FireInterval, Tune.RATE_TOLERANCE)
+		entry.NextShotAt = now + waits * Tune.RATE_TOLERANCE
+		rangeDrums.Cast(instanceId, shaped, origin, aimPoint, look, entry.ShotCount, isCrit)
+		return
+	end
 	if gun.Spell == "Strum" then
 		local root = World:get(entry.CharacterEntity, Components.HumanoidRootPart)
 		local feet = origin - Vector3.yAxis * (3 + GunsTune.EYE_HEIGHT)
@@ -1720,6 +1739,19 @@ local function shoot(
 		shaped.Damage = LoadoutCore.Damage(gun, level)
 		local aimPoint = origin + direction * aimDistance
 		rangeSpecials.Cast(entry.CharacterEntity, instanceId, shaped, aimPoint, entry.ShotCount, isFocused, now)
+		return
+	end
+	if gun.Spell == "Blob" then
+		local shaped = table.clone(gun)
+		shaped.Damage = LoadoutCore.Damage(gun, level)
+		rangeBlaster.Cast(instanceId, shaped, origin, origin + direction * aimDistance, entry.ShotCount)
+		return
+	end
+	if gun.Spell == "Hands" then
+		local shaped = table.clone(gun)
+		shaped.Damage = LoadoutCore.Damage(gun, level)
+		local aimPoint = origin + direction * aimDistance
+		rangeHands.Cast(instanceId, shaped, origin, aimPoint, entry.ShotCount, isCrit, guitarCast)
 		return
 	end
 	if gun.Spell == "Swing" then
@@ -2611,7 +2643,7 @@ ClientNetworkWeapons.Fire.On(function(player: Player, aimPoint: Vector3, isFocus
 		and entry.ShotCount > 0
 		and not entry.IsPressSpent
 		and BoulderCore.Judge(now - entry.ShotAt, entry.Interval, tune.SNAP_SECONDS, tune.JUDGE_PAD) == "Timed"
-	if not isTimed and now < entry.NextShotAt then
+	if not isTimed and now < entry.NextShotAt and not DrumCore.IsSkullDue(entry, entry.Gun, isFocused, now) then
 		if isBoulder then entry.IsPressSpent = true end
 		return
 	end
@@ -2683,6 +2715,9 @@ ClientNetworkRange.Try.On(function(player: Player, gunId: number, look: number)
 	local root = if characterEntity then getStandingRoot(characterEntity) else nil
 	if not gun or not gun.Enabled or not characterEntity or not root or root.Anchored then return end
 	if not SwitchesCore.IsOn("Weapons", gun.Name) then return end
+	local profile = DatabaseService.Get(player)
+	local isOwned = profile ~= nil and LoadoutCore.LevelOf(profile.Loadout.Owned, gun) ~= nil
+	if ShopCore.IsGunHeldBack(gun.Name) and not isOwned then return end
 	local character = World:get(characterEntity, Components.Model)
 	if not character then return end
 
@@ -2702,7 +2737,7 @@ RangeService.OnStart = function()
 		downUntil[index] = 0
 	end
 	sightParams = RangeCore.SightParams()
-	rangeSpecials.Bind({
+	local host: rangeSpecials.THost = {
 		Gather = function(now: number): { [number]: Vector3 }
 			gatherBodies(Workspace:GetServerTimeNow(), now)
 			return standingFeet
@@ -2719,7 +2754,11 @@ RangeService.OnStart = function()
 			end
 			payOut(instanceId, now, isCrit, gun)
 		end,
-	})
+	}
+	rangeSpecials.Bind(host)
+	rangeBlaster.Bind(host)
+	rangeDrums.Bind(host)
+	rangeHands.Bind(host)
 
 	RunService.Heartbeat:Connect(function(dt: number)
 		if #projectiles > 0 then stepProjectiles(os.clock()) end
@@ -2735,6 +2774,9 @@ RangeService.OnStart = function()
 		if #rangeChops > 0 then stepChops(os.clock()) end
 		if #rangeSwings > 0 then stepSwings(os.clock()) end
 		rangeSpecials.Step(os.clock(), dt)
+		rangeBlaster.Step(os.clock())
+		rangeDrums.Step(os.clock())
+		rangeHands.Step(os.clock())
 		if #rangeHarpoons > 0 then stepHarpoons(os.clock()) end
 		if #rangeSharks > 0 then stepSharks(os.clock()) end
 		if #rangeFrogs > 0 then stepFrogs(os.clock()) end

@@ -205,6 +205,11 @@ local ACCENTS: { [string]: Color3 } = table.freeze({
 	FoamCannon = Palette.Steel,
 	BullRush = Palette.Gold,
 	GhostAxe = Palette.Pink,
+	-- As on the classes screen.
+	SlimeBall = Palette.Steel,
+	BouncePad = Palette.Violet,
+	FireBreath = Palette.Pink,
+	FireTornado = Palette.Steel,
 })
 
 -- The card colour of an ability of `kind` (steel for a kind with none of its own).

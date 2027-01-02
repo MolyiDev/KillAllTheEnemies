@@ -10,6 +10,7 @@
 -- sprites, no place instance: `Assets/effects/upgradepod` films it through this module.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
+local burstHost = require(script.Parent.Parent.Parent.GlobalClient.Utils.burstHost)
 local floorWarning = require(script.Parent.Parent.Parent.GlobalClient.Utils.floorWarning)
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
 local houseFire = require(script.Parent.Parent.Parent.GlobalClient.Utils.houseFire)
@@ -368,9 +369,7 @@ end
 local function kitOf(): TKit
 	local found = kit
 	if found then return found end
-	local anchor = Instance.new("Attachment")
-	anchor.Name = "UpgradePodBursts"
-	anchor.Parent = Workspace.Terrain
+	local anchor = burstHost.New("UpgradePodBursts")
 	local bursts: { [string]: ParticleEmitter } = {}
 	buildBursts(anchor, bursts)
 	local made = { Anchor = anchor, Bursts = bursts }
@@ -385,11 +384,11 @@ local function emit(name: string, count: number, at: Vector3, up: Vector3?)
 	if not emitter or count <= 0 then return end
 	local way = up or UP
 	if way == UP then
-		made.Anchor.WorldCFrame = CFrame.new(at)
+		burstHost.Place(made.Anchor, CFrame.new(at))
 	else
 		-- Its Top along `way`, its right any way across it.
 		local across = if math.abs(way.Z) > 0.9 then Vector3.xAxis else Vector3.zAxis
-		made.Anchor.WorldCFrame = CFrame.fromMatrix(at, way:Cross(across).Unit, way)
+		burstHost.Place(made.Anchor, CFrame.fromMatrix(at, way:Cross(across).Unit, way))
 	end
 	fxBudget.Emit(emitter, math.max(math.round(count), 1), at)
 end
@@ -896,7 +895,7 @@ end
 -- A thing in `color` coming up at `at`: glints, more the rarer it is (`rarity`, ERarities).
 function upgradePodFx.Reveal(at: Vector3, color: Color3, rarity: number)
 	local made = kitOf()
-	made.Anchor.WorldCFrame = CFrame.new(at)
+	burstHost.Place(made.Anchor, CFrame.new(at))
 	fxBudget.Emit(glintsOf(color), Tune.GLINTS + Tune.GLINTS_STEP * (rarity - 1), at)
 end
 

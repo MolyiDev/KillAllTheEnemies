@@ -84,14 +84,13 @@ local Tune = table.freeze({
 local Frenzy = {}
 
 -- The local player's own leap: where the root leaves from and comes down (steered), the GameClock it began, its
--- flight and arc, the walk speed the body had as it left, and whether it has landed.
+-- flight and arc, and whether it has landed.
 local own: {
 	From: Vector3,
 	To: Vector3,
 	StartAt: number,
 	Flight: number,
 	Apex: number,
-	Walk: number,
 	Ability: TData.TAbility,
 	HasLanded: boolean,
 }? =
@@ -297,7 +296,7 @@ local function flyOwn(now: number, dt: number)
 	local across = (mine.To - position) * FLAT
 	local speed = across.Magnitude / left
 	local way = if across.Magnitude > 0.05 then across.Unit else root.CFrame.LookVector * FLAT
-	Steer.Run(if way.Magnitude > 1e-3 then way.Unit else Vector3.zAxis, speed / math.max(mine.Walk, 1))
+	Steer.Run(if way.Magnitude > 1e-3 then way.Unit else Vector3.zAxis, Steer.PaceOf(speed))
 
 	-- The arc's own rise and fall, in place of the engine's gravity: the body's speed is real seconds', the arc the
 	-- match's.
@@ -347,7 +346,6 @@ function Frenzy.CastAhead(ability: TData.TAbility, root: BasePart, aim: Vector3)
 		StartAt = now,
 		Flight = flight,
 		Apex = FrenzyCore.Apex(across.Magnitude),
-		Walk = humanoid.WalkSpeed,
 		Ability = ability,
 		HasLanded = false,
 	}

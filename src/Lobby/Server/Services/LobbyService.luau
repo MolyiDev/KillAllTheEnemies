@@ -11,6 +11,9 @@
 -- DropBayController draws it), the teleport going out as they drop so the run's server boots under the fall (a reserved
 -- server starts only on its first teleport). A party with room can invite anyone in the server, and
 -- JOIN on the invite puts them on its pad from wherever they stand.
+-- The host of a party that is made may fill its free places with bots (BotsCore), one a press: a friend of theirs, or a
+-- recruit. A bot is no member: it takes no player's place (Join sends one away for whoever comes) and goes with the host
+-- who asked for it.
 --
 -- The client only carries a one-time token (GlobalServer.Utils.JoinData), so nothing it can edit reaches the match.
 -- A body's own client says when it stepped onto a pad (StepOnPad), and is joined as soon as the server's copy of it is
@@ -28,10 +31,12 @@ local DatabaseService = require(ServerScriptService.GlobalServer.Services.Databa
 local PurchasesService = require(ServerScriptService.GlobalServer.Services.PurchasesService)
 local VisitsService = require(ServerScriptService.GlobalServer.Services.VisitsService)
 local LobbyTutorialService = require(script.Parent.LobbyTutorialService)
+local botFriends = require(ServerScriptService.GlobalServer.Utils.botFriends)
 local JoinData = require(ServerScriptService.GlobalServer.Utils.JoinData)
 local InvitesCore = require(ReplicatedStorage.GlobalShared.Core.InvitesCore)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local MissionsCore = require(ReplicatedStorage.GlobalShared.Core.MissionsCore)
+local BotsCore = require(ReplicatedStorage.GlobalShared.Core.BotsCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local PadsCore = require(ReplicatedStorage.Shared.Core.PadsCore)
@@ -42,6 +47,7 @@ local getCharacterEntityFromPlayer =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterEntityFromPlayer)
 local EEconomySources = require(ReplicatedStorage.Types.Enums.EEconomySources)
 local EPlaceIds = require(ReplicatedStorage.Types.Enums.EPlaceIds)
+local ESystems = require(ReplicatedStorage.Types.Enums.ESystems)
 local TData = require(ReplicatedStorage.Types.TData)
 local TJoinData = require(ReplicatedStorage.Types.TJoinData)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
@@ -79,6 +85,8 @@ local Tune = table.freeze({
 	INVITE_SLACK_SECONDS = 1.5,
 	-- How soon the same player may invite the same player again: a press held down is one invite.
 	INVITE_COOLDOWN_SECONDS = 3,
+	-- How soon a host may add or send away the next bot: each change goes to the whole server, which builds the body.
+	BOT_GAP_SECONDS = 0.15,
 	-- A member still here this long after the party's teleport went out is released anyway: a teleport that neither
 	-- completes nor fails must not hold a body anchored and the pad taken.
 	TELEPORT_TIMEOUT_SECONDS = 30,
@@ -95,6 +103,8 @@ type TPad = {
 	Members: { Player },
 	-- Each member's index into PadsCore.PODS, kept while they stay: a leaver's spot goes to the next to join.
 	Spots: { [Player]: number },
+	-- The bots its host added, by the place each sits in.
+	Bots: { [number]: BotsCore.TBot },
 	MaxPlayers: number,
 	Mission: TData.TMission,
 	-- MapsCore.DIFFICULTIES, by name.
@@ -139,6 +149,8 @@ local arrivingUntil: { [Player]: number } = {}
 local refusalSent: { [Player]: TPad } = {}
 -- Bodies whose clients said they stepped onto a pad before the server's copy of them got there: the pad, and until when.
 local steppedOn: { [Player]: { Pad: TPad, Until: number } } = {}
+-- When each host last changed a bot (Tune.BOT_GAP_SECONDS).
+local botChangedAt: { [Player]: number } = {}
 -- player -> other UserId -> friends (a pad's host, the rest of its party). Filled asynchronously: IsFriendsWithAsync is
 -- a web call, so each pair is fetched once, and the poll every 0.2 s waits on the one fetch in flight.
 local friendsOf: { [Player]: { [number]: boolean } } = {}
@@ -193,6 +205,39 @@ local function sendState(pad: TPad, player: Player?)
 	ServerNetworkLobby.PadState.FireAll(stateOf(pad))
 end
 
+local function countBots(pad: TPad): number
+	local count = 0
+	for _ in pad.Bots do
+		count += 1
+	end
+	return count
+end
+
+-- The bots sat in `pad`'s pods, to everybody or to one player who just joined.
+local function sendBots(pad: TPad, player: Player?)
+	local bots = {}
+	for spot, bot in pad.Bots do
+		table.insert(bots, {
+			Spot = spot,
+			UserId = bot.UserId,
+			Recruit = bot.Recruit,
+			Name = bot.Name,
+			Class = bot.Class,
+		})
+	end
+	if player then
+		ServerNetworkLobby.PadBots.Fire(player, pad.Index, bots)
+	else
+		ServerNetworkLobby.PadBots.FireAll(pad.Index, bots)
+	end
+end
+
+local function clearBots(pad: TPad)
+	if next(pad.Bots) == nil then return end
+	table.clear(pad.Bots)
+	sendBots(pad)
+end
+
 -- Who is in the party and what each votes for, to each of them.
 local function sendMembers(pad: TPad)
 	local members = table.create(#pad.Members)
@@ -215,6 +260,7 @@ local function resetPad(pad: TPad)
 	pad.Phase = EPhase.Empty
 	pad.Host = nil
 	table.clear(pad.Spots)
+	clearBots(pad)
 	table.clear(pad.Votes)
 	pad.MaxPlayers = PadsCore.DEFAULT_PLAYERS
 	pad.Mission = MissionsCore.FirstFor()
@@ -238,6 +284,7 @@ local function beginChoosing(pad: TPad, host: Player)
 	pad.Phase = EPhase.Choosing
 	pad.Host = host
 	pad.Votes[host] = nil
+	botFriends.Fetch(host)
 	pad.ChoosingSince = os.clock()
 	runFor(pad, PadsCore.CHOOSE_SECONDS)
 	local profile = DatabaseService.Get(host)
@@ -262,7 +309,7 @@ end
 
 -- A full pad has no reason to keep its party waiting, unless its host asked for more time.
 local function shortenIfFull(pad: TPad)
-	if #pad.Members < pad.MaxPlayers or pad.IsTimeAdded then return end
+	if #pad.Members + countBots(pad) < pad.MaxPlayers or pad.IsTimeAdded then return end
 	if secondsLeft(pad) > PadsCore.FULL_COUNTDOWN_SECONDS or not pad.EndsAt then
 		runFor(pad, PadsCore.FULL_COUNTDOWN_SECONDS)
 	end
@@ -417,7 +464,7 @@ local function unsit(player: Player)
 	end
 end
 
--- The lowest spot no member stands on.
+-- The lowest spot nobody sits in, bots included (Join has sent one away for a player where it was full).
 local function freeSpot(pad: TPad): number
 	for index in PadsCore.PODS do
 		local isTaken = false
@@ -427,7 +474,7 @@ local function freeSpot(pad: TPad): number
 				break
 			end
 		end
-		if not isTaken then return index end
+		if not isTaken and not pad.Bots[index] then return index end
 	end
 
 	return 1
@@ -466,6 +513,18 @@ function LobbyService.Join(player: Player, pad: TPad, isInvited: boolean?)
 
 	refusalSent[player] = nil
 	invitesTo[player] = nil
+	-- A player before a bot: their own, or in a full party the one in the last place, gets up for them.
+	local isFull = #pad.Members + countBots(pad) >= pad.MaxPlayers
+	local own, last: number? = nil, nil
+	for taken, bot in pad.Bots do
+		if bot.UserId == player.UserId then own = taken end
+		if isFull and (not last or taken > last) then last = taken end
+	end
+	local leaving = own or last
+	if leaving then
+		pad.Bots[leaving] = nil
+		sendBots(pad)
+	end
 	local spot = freeSpot(pad)
 	pad.Members[#pad.Members + 1] = player
 	pad.Spots[player] = spot
@@ -514,6 +573,9 @@ function LobbyService.Leave(player: Player)
 		beginChoosing(pad, pad.Members[1])
 	elseif pad.Host == player then
 		pad.Host = pad.Members[1]
+		-- They were that host's friends, and that host's to add.
+		clearBots(pad)
+		botFriends.Fetch(pad.Members[1])
 	end
 
 	release(player, pad)
@@ -604,8 +666,13 @@ local function startTeleport(pad: TPad)
 
 	-- Read everything before the next yield: a member leaving mid-teleport can empty the pad.
 	local players = table.clone(pad.Members)
+	local bots = {}
+	for _, bot in pad.Bots do
+		table.insert(bots, bot)
+	end
 	local message: TJoinData.TMessage = {
 		SupposedPlayers = #players,
+		Bots = if #bots > 0 then bots else nil,
 		PadName = pad.Part.Name,
 		MapName = pad.Mission.MapName,
 		Difficulty = pad.Difficulty,
@@ -795,6 +862,7 @@ LobbyService.OnStart = function()
 			Host = nil,
 			Members = {},
 			Spots = {},
+			Bots = {},
 			MaxPlayers = PadsCore.DEFAULT_PLAYERS,
 			Mission = MissionsCore.FirstFor(),
 			Difficulty = MapsCore.DifficultyOn(MapsCore.DIFFICULTIES[1]),
@@ -864,6 +932,7 @@ end
 LobbyService.OnPlayerConnected = function(player: Player)
 	for _, pad in pads do
 		sendState(pad, player)
+		if next(pad.Bots) then sendBots(pad, player) end
 	end
 
 	local joinData = player:GetJoinData() :: TJoinData.TJoin
@@ -878,6 +947,7 @@ end :: TPlayerEvents.OnDataLoaded
 LobbyService.OnPlayerDisconnected = function(player: Player)
 	LobbyService.Leave(player)
 	steppedOn[player] = nil
+	botChangedAt[player] = nil
 	arrivingUntil[player] = nil
 	refusalSent[player] = nil
 	friendsOf[player] = nil
@@ -886,6 +956,7 @@ LobbyService.OnPlayerDisconnected = function(player: Player)
 	invitedAt[player] = nil
 	declinedUntil[player] = nil
 	declinedBy[player] = nil
+	botFriends.Forget(player)
 end :: TPlayerEvents.OnPlayerDisconnected
 
 -- The Exit button. Leaving is always allowed but for a party already on its way.
@@ -1114,6 +1185,39 @@ ClientNetworkLobby.VoteMission.On(function(player: Player, missionId: number)
 	if not mission or not MissionsCore.IsInGame(mission) or pad.Votes[player] == missionId then return end
 	pad.Votes[player] = missionId
 	sendMembers(pad)
+end)
+
+-- The host's ADD BOT over a free place, or a bot sent away again. Whose bot it is (botFriends: the friend they play with the
+-- most, not in this server nor in the party already, else one of ours), its class and its guns are drawn here: the client names a place and no more.
+ClientNetworkLobby.ChangeBot.On(function(player: Player, spot: number, isAdding: boolean)
+	local pad = padOfPlayer[player]
+	if not pad or pad.Host ~= player or pad.Phase ~= EPhase.Open then return end
+	local now = os.clock()
+	if now - (botChangedAt[player] or -math.huge) < Tune.BOT_GAP_SECONDS then return end
+	botChangedAt[player] = now
+	if not isAdding then
+		local sent = pad.Bots[spot]
+		if not sent then return end
+		botFriends.SendAway(player, sent)
+		pad.Bots[spot] = nil
+		sendBots(pad)
+		return
+	end
+	if not SwitchesCore.IsSystemOn(ESystems.Bots) then return end
+	if spot < 1 or spot > math.min(pad.MaxPlayers, #PadsCore.PODS) or pad.Bots[spot] then return end
+	for _, taken in pad.Spots do
+		if taken == spot then return end
+	end
+	local count = countBots(pad)
+	if count >= BotsCore.MOST or #pad.Members + count >= pad.MaxPlayers then return end
+
+	local bot = botFriends.Draw(player, pad.Bots, pad.Mission.Name)
+	if not bot then return end
+	pad.Bots[spot] = bot
+	-- The bots first: the client that is told the clock is short knows why.
+	sendBots(pad)
+	shortenIfFull(pad)
+	sendState(pad)
 end)
 
 ClientNetworkLobby.ChangeCountdown.On(function(player: Player, isAdding: boolean)

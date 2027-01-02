@@ -12,6 +12,7 @@ local pieces = require(script.Parent.Parent.Pieces)
 local Shade = require(script.Parent.Shade)
 local Pace = require(script.Parent.Pace)
 local Tune = require(script.Parent.Tune)
+local burstHost = require(script.Parent.Parent.Parent.Parent.Parent.GlobalClient.Utils.burstHost)
 local fxBudget = require(script.Parent.Parent.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
 local houseFire = require(script.Parent.Parent.Parent.Parent.Parent.GlobalClient.Utils.houseFire)
 local scaledEmitters = require(script.Parent.Parent.Parent.Parent.Parent.GlobalClient.Utils.scaledEmitters)
@@ -161,6 +162,91 @@ local function dropsOf(
 	return drops
 end
 
+-- A column of lava out of the floor: studded cubes, great slow ones across all of its foot, its wall over them, small quick ones out of its middle, and
+-- its dark skin among them. It stands for as long as it is pumped (Pump), and what is up then falls back by itself.
+export type TFountain = {
+	Part: Part,
+	Foot: ParticleEmitter,
+	Wall: ParticleEmitter,
+	Tips: ParticleEmitter,
+	Skin: ParticleEmitter,
+	Heat: ParticleEmitter,
+}
+local FOUNTAIN_FALL = 78
+local SKIN = ColorSequence.new(Flame.Burnt, Flame.BurntDark)
+-- Past white already: so much of it at once, white-hot, is one yellow ball.
+local THROWN = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, Flame.Amber),
+	ColorSequenceKeypoint.new(0.2, Flame.Orange),
+	ColorSequenceKeypoint.new(0.6, Flame.Red),
+	ColorSequenceKeypoint.new(1, Flame.BurntDark),
+})
+
+local function sizesOf(size: number): NumberSequence
+	return varied({ 0, size * 0.3, 0.1, size * 0.85, 0.3, size, 1, size * 0.5 }, 0.42)
+end
+
+-- One `wide` across its foot, of cubes `cube` big.
+function Air.NewFountain(name: string, home: Instance, wide: number, cube: number): TFountain
+	local part = Instance.new("Part")
+	part.Name = name
+	part.Anchored = true
+	part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow = false, false, false, false
+	part.Transparency = 1
+	part.Size = Vector3.new(wide, 0.2, wide)
+	local middle = Instance.new("Attachment")
+	middle.Parent = part
+	local function layer(own: string, parent: Instance, size: number, spread: number): ParticleEmitter
+		local emitter = newEmitter(own, SPRITES.BLOCK, parent)
+		emitter.SpreadAngle = Vector2.new(spread, spread)
+		emitter.Acceleration = -UP * FOUNTAIN_FALL
+		emitter.Size = sizesOf(size)
+		emitter.Color = THROWN
+		emitter.LightEmission = 0.4
+		emitter.Brightness = 1.5
+		return emitter
+	end
+	local skin = layer("Skin", part, cube * 0.8, 13)
+	skin.Color, skin.LightEmission, skin.Brightness = SKIN, 0, 1
+	local heat = newEmitter("Heat", SPRITES.SOFT, middle)
+	heat.SpreadAngle = Vector2.new(20, 20)
+	heat.Lifetime = NumberRange.new(0.3, 0.5)
+	heat.Speed = NumberRange.new(6, 16)
+	heat.Size = numbers({ 0, wide * 0.9, 0.4, wide * 1.5, 1, wide * 1.7 })
+	heat.Transparency = numbers({ 0, 1, 0.2, 0.74, 0.6, 0.82, 1, 1 })
+	heat.Color = ColorSequence.new(Flame.Amber, Flame.Red)
+	heat.LightEmission = 0.25
+	heat.ZOffset = -3
+	part.Parent = home
+	return {
+		Part = part,
+		Foot = layer("Foot", part, cube * 1.5, 4),
+		Wall = layer("Wall", middle, cube, 9),
+		Tips = layer("Tips", middle, cube * 0.62, 7),
+		Skin = skin,
+		Heat = heat,
+	}
+end
+
+local function pumpLayer(emitter: ParticleEmitter, count: number, slow: number, fast: number, at: Vector3)
+	emitter.Speed = NumberRange.new(slow, fast)
+	-- Under the lava or the floor again by the end of it.
+	local lasts = 2 * fast / FOUNTAIN_FALL
+	emitter.Lifetime = NumberRange.new(lasts * 0.85, lasts * 1.1)
+	fxBudget.Emit(emitter, count, at)
+end
+
+-- One throb of it, `high` at its tips, `count` cubes of its wall. (Each layer goes at many speeds: that fills it from the floor up.)
+function Air.Pump(fountain: TFountain, high: number, count: number)
+	local at = fountain.Part.Position
+	local speed = math.sqrt(2 * FOUNTAIN_FALL * math.max(high, 0.5))
+	pumpLayer(fountain.Foot, count * 0.5, speed * 0.25, speed * 0.6, at)
+	pumpLayer(fountain.Wall, count, speed * 0.5, speed * 0.95, at)
+	pumpLayer(fountain.Tips, count * 0.7, speed * 0.78, speed * 1.06, at)
+	pumpLayer(fountain.Skin, count * 0.45, speed * 0.3, speed * 0.9, at)
+	fxBudget.Emit(fountain.Heat, 1, at)
+end
+
 local function dustOf(name: string, parent: Instance, grown: number, fall: number): ParticleEmitter
 	local dust = newEmitter(name, SPRITES.PUFF, parent)
 	dust.SpreadAngle = Vector2.new(80, 80)
@@ -177,15 +263,13 @@ local function dustOf(name: string, parent: Instance, grown: number, fall: numbe
 	return dust
 end
 
-local function newAttachment(name: string): Attachment
-	local at = Instance.new("Attachment")
-	at.Name = name
-	at.Parent = Workspace.Terrain
-	return at
+-- What a burst's host is thrown away by.
+local function partOf(host: Attachment): BasePart
+	return host.Parent :: BasePart
 end
 
 local function buildBurst()
-	local at = newAttachment("CoreBurst")
+	local at = burstHost.New("CoreBurst")
 	burstAt = at
 	burst.Spout = dropsOf("Spout", at, 2.4, NumberRange.new(44, 98), 13)
 	burst.Spray = dropsOf("Spray", at, 1.7, NumberRange.new(22, 52), 52)
@@ -225,7 +309,7 @@ end
 
 local function buildJets()
 	for index = 1, JETS do
-		local at = newAttachment("CoreJet")
+		local at = burstHost.New("CoreJet")
 		local cloud = dustOf("Cloud", at, 2.1, 3)
 		-- Seen in a dark cave too.
 		cloud.LightInfluence = 0.45
@@ -240,7 +324,7 @@ end
 
 local function buildSheds()
 	for index = 1, 8 do
-		local at = newAttachment("CoreRoof")
+		local at = burstHost.New("CoreRoof")
 		local dust = dustOf("Dust", at, 1.7, -20)
 		dust.EmissionDirection = Enum.NormalId.Bottom
 		dust.Lifetime = NumberRange.new(1.4, 2.3)
@@ -427,7 +511,7 @@ local function shedOne(from: Vector3)
 	local at = from + UP * (height - 0.5)
 	local shed = sheds[nextShed]
 	nextShed = nextShed % #sheds + 1
-	shed.At.WorldPosition = at
+	burstHost.PlaceAt(shed.At, at)
 	fxBudget.Emit(shed.Dust, 2, from)
 	fxBudget.Emit(shed.Grit, 4, from)
 	throw(crumb, floorColor, at, 1, NumberRange.new(0, 4), NumberRange.new(-12, 0), from.Y)
@@ -436,7 +520,7 @@ end
 local function jetAt(at: Vector3, fire: number, dust: number)
 	local jet = jets[nextJet]
 	nextJet = nextJet % #jets + 1
-	jet.At.WorldPosition = at
+	burstHost.PlaceAt(jet.At, at)
 	if fire > 0 then fxBudget.Emit(jet.Fire, fire, at) end
 	if dust > 0 then fxBudget.Emit(jet.Dust, dust, at) end
 end
@@ -470,6 +554,11 @@ end
 -- A crumb of it, let fall.
 function Air.Crumb(color: Color3, at: Vector3, floor: number)
 	throw(crumb, color, at, 1, NumberRange.new(0, 4), NumberRange.new(-8, 2), floor)
+end
+
+-- One that leaps off the edge of what shakes.
+function Air.Chip(color: Color3, at: Vector3, floor: number)
+	throw(crumb, color, at, 1, NumberRange.new(4, 10), NumberRange.new(12, 24), floor)
 end
 
 function Air.Dust(at: Vector3, count: number)
@@ -514,7 +603,7 @@ end
 local function breakOut(clock: number, origin: Vector3)
 	local at = burstAt
 	if not at then return end
-	at.WorldPosition = origin
+	burstHost.PlaceAt(at, origin)
 	fxBudget.Emit(burst.Core, 1, origin)
 	fxBudget.Emit(burst.Spout, 30, origin)
 	fxBudget.Emit(burst.Spray, 28, origin)
@@ -861,8 +950,6 @@ function Air.Start(of: coreField.TField, home: Instance, clock: number)
 	lookedAt, rumbleAt, nextBubbleAt = -1, 0, 0
 end
 
--- What was thrown, down to its last bounce: after a Clear too.
-
 function Air.Step(clock: number, dt: number, scale: number)
 	local of = field
 	if not of then return end
@@ -884,14 +971,14 @@ end
 -- What only the eruption needed, let go of.
 function Air.Rest()
 	for _, shed in sheds do
-		shed.At:Destroy()
+		partOf(shed.At):Destroy()
 	end
 	table.clear(sheds)
 	for _, row in shards do
 		row.Part:Destroy()
 	end
 	table.clear(shards)
-	if burstAt then burstAt:Destroy() end
+	if burstAt then partOf(burstAt):Destroy() end
 	burstAt = nil
 	table.clear(burst)
 	table.clear(shedding)
@@ -927,12 +1014,12 @@ function Air.Clear()
 	deepLamps.SetGiver(Air, nil)
 	Air.IsWarned, Air.IsOver = false, false
 	for _, jet in jets do
-		Bin.Throw(jet.At)
+		Bin.Throw(partOf(jet.At))
 	end
 	for _, shed in sheds do
-		Bin.Throw(shed.At)
+		Bin.Throw(partOf(shed.At))
 	end
-	if burstAt then Bin.Throw(burstAt) end
+	if burstAt then Bin.Throw(partOf(burstAt)) end
 	for _, row in shards do
 		Bin.Throw(row.Part)
 	end

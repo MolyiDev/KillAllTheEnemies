@@ -24,6 +24,8 @@ dummies, the SHOP's theatre, the offer card, ORDERS, the free rewards).
   its loading screen is drawn): one sent on while it still starts can freeze for good on a blank cover, and
   `playerPresence` alone lets that happen. A new teleport is `TeleportAsync` (`ReservedServerId`), never
   `TeleportToPrivateServer` (Architecture.md, "A new player's way in").
+- **Abilities are cast in the lobby (its shooting range) by admins and developers alone** (the user, 2027-01-01: sixteen players' free ultimates froze everybody): `RangeAbilitiesService`'s
+  `casterOf` refuses the rest and `RangeController/Abilities` draws them no cards. Passives, guns and worn pieces' tricks stay everybody's.
 - **The lobby has no `Workspace.Arena`**, and `sightCast` with no params casts at the arena: a client that needs the
   lobby's floor or walls casts with params including `Workspace.Lobby` (`stepFx`, `WhipController`,
   `RangeCore.SightParams`).

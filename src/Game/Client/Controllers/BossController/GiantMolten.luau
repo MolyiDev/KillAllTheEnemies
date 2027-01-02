@@ -33,6 +33,8 @@ local Tune = table.freeze({
 	BODY_WAITS = 1,
 	-- He is dead: those that still stand break one after the other, this far apart.
 	BREAKS_EVERY = 0.14,
+	-- The last of his charge before the light leaves him (deepRay.RUN before Fire, and a little).
+	PUSHES = 0.24,
 })
 
 type TLeg = { From: Vector3, To: Vector3 }
@@ -45,9 +47,14 @@ local flying: { { Id: string, At: Vector3, Until: number } } = {}
 local thrown = 0
 -- The legs told of this frame, lit together as they are all in.
 local legs: { TLeg } = {}
+-- What was to be heard of the first of three rings, to be taken back if they never come.
+local firstRing: any = nil
 local litIn, lasts = 0, 0
 -- His light is out, or on its way: broken off now, it goes off in his own chest.
 local isLit = false
+-- How his own light takes him, broken off this Ray: his hands are where that one had them.
+local backfire = "Backfire"
+local pushesTill, isWhole = 0, false
 -- The Lighthouse turns him: from this enemy clock (its clip's own start), this way round.
 local spin: { At: number, Way: number, Yaw: number }? = nil
 -- The one an Overload is to be broken off by.
@@ -63,46 +70,65 @@ local GiantMolten = {
 	Stand = coreGiantShow.Stand,
 }
 
-local function part(name: string): BasePart
-	return (ReplicatedStorage.Models :: any).CoreGiant[name]
+-- The throw being told: how many of his crystals it is is known a frame after its clip began. Every one of its clips is the same till they tear loose.
+local HURLS = { "Prisms1", "Prisms2", "Prisms", "Prisms4", "Prisms5" }
+local hurls: any = nil
+local function countThrows(boss: TBoss)
+	local order = hurls
+	if not order then return end
+	hurls = nil
+	local many = 0
+	for _ in order.Throws do
+		many += 1
+	end
+	local clip = HURLS[math.min(many, #HURLS)]
+	if clip == order.Clip then return end
+	local id = boss.InstanceId
+	local was = EnemiesController.GetTrack(id, order.Clip)
+	if not was then return end
+	local at = was.TimePosition
+	local track = EnemiesController.PlayClip(id, clip, { Fade = 0, Speed = 1 / order.Tempo })
+	-- Not in his set: he throws with the one he has.
+	if not track then return end
+	track.TimePosition = at
+	EnemiesController.StopClip(id, order.Clip, 0)
+	order.Clip = clip
 end
 
 local isMade = false
 local function make()
 	if isMade then return end
 	isMade = true
-	local pieces = {}
-	for index = 1, 5 do
-		pieces[index] = part(`PrismPiece{index}`)
-	end
-	deepPrism.Make({
-		Whole = part("PrismWhole"),
-		Cracked = part("PrismCracked"),
-		Blazing = part("PrismBlazing"),
-		Pieces = pieces,
-	})
+	deepPrism.Make((ReplicatedStorage.Models :: any).CoreGiant)
 end
 
 function GiantMolten.Warm(): boolean
 	make()
-	return coreGiantFx.Warm()
+	return coreGiantFx.Warm() and moltenShow.Warm()
 end
 
 local function forget()
 	table.clear(standing)
 	table.clear(flying)
 	table.clear(legs)
+	hurls = nil
 	isLit = false
 	spin = nil
 	weak = nil
 end
 
--- Where the cracks of his hammer cross, and the violet crystal: what no bone of his is.
+-- Where his hammer's head lands, and the violet crystal: what no bone of his is.
 function GiantMolten.Where(giant: TGiant, name: string): (Vector3 | false)?
 	if name == "Cross" then return giant.Order.Cross or false end
 	if name ~= "Weak" then return nil end
 	local one = if weak then standing[weak] else nil
 	return if one then one.At else false
+end
+
+-- His Ray's crystal broken: his light has its way home to go, and he pushes on till it is there.
+function GiantMolten.Struck(): GiantTypes.TStruck?
+	local seconds = if isLit then moltenShow.HomeIn() else nil
+	return if seconds then { In = seconds, Clip = backfire, Till = pushesTill, IsWhole = isWhole } else nil
 end
 
 function GiantMolten.Host(host: coreGiantShow.THost, pool: any)
@@ -151,14 +177,20 @@ function GiantMolten.Attack(
 	_: Vector3,
 	_: Vector3,
 	_: number,
-	_: number,
+	tempo: number,
 	order: any
 )
-	order.Clip = clip
+	order.Clip, order.Tempo = clip, tempo
 	order.Throws = {}
 	order.Drips = {}
 	order.Lines = {}
 	if clip == "Stagger" or clip == "Release" then isLit = false end
+	if string.sub(clip, 1, 3) == "Ray" then
+		backfire, pushesTill, isWhole = "Backfire" .. string.sub(clip, 4), MOLTEN.Ray.Fire - Tune.PUSHES, true
+	elseif clip == "Overload" then
+		-- He is another way in this than that begins.
+		backfire, pushesTill, isWhole = "Backfire", MOLTEN.Overload.Seconds, false
+	end
 	spin = nil
 end
 
@@ -188,7 +220,11 @@ function GiantMolten.Move(
 		thrown += 1
 		local blade = { Id = `Blade{thrown}`, At = to, Until = TimeCore.EnemyClock + value + Tune.BODY_WAITS }
 		table.insert(flying, blade)
-		if order.Throws then order.Throws[index] = blade end
+		if order.Throws then
+			order.Throws[index] = blade
+			-- As many blades leave his back as are thrown: told now, before the first is loose.
+			if string.sub(order.Clip or "", 1, 6) == "Prisms" then hurls = order end
+		end
 	elseif move == EBossMoves.LightLeg then
 		table.insert(legs, { From = from, To = to })
 		litIn, lasts = value, tempo
@@ -200,7 +236,11 @@ function GiantMolten.Move(
 		moltenShow.Turns(value, way, tempo)
 	elseif move == EBossMoves.LavaRing then
 		-- Not every blow has one: none comes where nobody would have a way through it.
-		if tempo > 0 then giantSounds.At("RingRuns", giant.Root, tempo, true) end
+		if tempo > 0 then
+			-- The first is told before the clip it comes in begins, and the clip would take it for one of the last one's.
+			local call = giantSounds.At("RingRuns", giant.Root, tempo, index > 1)
+			if index == 1 then firstRing = call end
+		end
 		moltenShow.Ring(index, value, math.atan2(to.X - from.X, to.Z - from.Z), tempo)
 	elseif move == EBossMoves.HammerLine then
 		local order = giant.Order
@@ -210,6 +250,7 @@ function GiantMolten.Move(
 			order.Lines[index] = { From = from, To = to }
 		end
 	elseif move == EBossMoves.BreakOff then
+		giantSounds.Drop(firstRing)
 		table.clear(legs)
 		spin = nil
 		moltenShow.Break(isLit)
@@ -270,7 +311,8 @@ local function meets(root: Vector3)
 	end
 end
 
-function GiantMolten.StepBody(_: TApi, _: TBoss, giant: TGiant)
+function GiantMolten.StepBody(_: TApi, boss: TBoss, giant: TGiant)
+	countThrows(boss)
 	meets(giant.Root)
 	if #legs > 0 then
 		isLit = true

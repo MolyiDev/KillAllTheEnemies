@@ -7,17 +7,17 @@
 local Lighting = game:GetService("Lighting")
 local Workspace = game:GetService("Workspace")
 local coreGiantFx = require(script.Parent.coreGiantFx)
-local coreGiantGround = require(script.Parent.coreGiantGround)
 local coreGiantLayers = require(script.Parent.coreGiantLayers)
 local coreLava = require(script.Parent.coreLava)
 local creatureFx = require(script.Parent.creatureFx)
 local dinoFx = require(script.Parent.dinoFx)
+local burstHost = require(script.Parent.Parent.Parent.GlobalClient.Utils.burstHost)
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
+local giantLens = require(script.Parent.giantLens)
 local shatteredBinds = require(script.Parent.shatteredBinds)
 local shatteredCollapse = require(script.Parent.shatteredCollapse)
 local shatteredCore = require(script.Parent.shatteredCore)
 local silkLine = require(script.Parent.silkLine)
-local shatteredFloor = require(script.Parent.shatteredFloor)
 local EnemiesCore = require(game:GetService("ReplicatedStorage").Shared.Core.EnemiesCore)
 
 local shatteredEnd = {}
@@ -58,6 +58,8 @@ local Tune = table.freeze({
 	RING = 130,
 	RING_SPEED = EnemiesCore.NUKE_SPEED,
 	RING_WAYS = 36,
+	-- (The cosine of what is kept clear to either side of a lens.)
+	RING_LENS = 0.72,
 	WAVE = 58,
 	-- The sparks that go up at the end: a second of them, for so long, over this much of the map; and the first stars.
 	MOTES = 60,
@@ -86,6 +88,8 @@ local Tune = table.freeze({
 	MOON_COMES = 2.4,
 	-- The lava dies with the core, from the pool outward, in so many seconds.
 	DIES = 1.2,
+	-- How fast all of him falls (moves/v9/stones.py's, giantChunks').
+	FALL = 62,
 	-- A piece this near the ground, that was over it, has landed.
 	LANDS = 4,
 	POOL = 16,
@@ -136,7 +140,7 @@ local roof: TRoof? = nil
 local leaving: { { Part: Part, Emitter: ParticleEmitter, Rate: number } } = {}
 local arrived = 0
 
-local throwEnd = dinoFx.NewThrower("ShatteredEnd", 3, function(layer)
+local throwEnd, warmEnd = dinoFx.NewThrower("ShatteredEnd", 3, function(layer)
 	-- Bits of him and of the light, stopped where they were.
 	layer("Hangs", SPRITES.BLOCK, function(emitter)
 		emitter.Lifetime = NumberRange.new(1.4, 2.6)
@@ -182,13 +186,12 @@ local throwEnd = dinoFx.NewThrower("ShatteredEnd", 3, function(layer)
 		emitter.LightEmission = 1
 		emitter.Brightness = 1.6
 	end)
-	-- Splinters thrown fast that all but stop, and hang shining in the slow time.
+	-- Splinters that fly as his stones do: nothing in the air stops them, the time alone goes slow, and they come down.
 	layer("Slow", SPRITES.BLOCK, function(emitter)
 		emitter.SpreadAngle = Vector2.new(180, 180)
-		emitter.Lifetime = NumberRange.new(2, 3.1)
-		emitter.Speed = NumberRange.new(60, 190)
-		emitter.Drag = 5.5
-		emitter.Acceleration = Vector3.new(0, -2.4, 0)
+		emitter.Lifetime = NumberRange.new(1.1, 1.9)
+		emitter.Speed = NumberRange.new(24, 72)
+		emitter.Acceleration = Vector3.new(0, -Tune.FALL, 0)
 		emitter.Size = numbers({ 0, 1.7, 0.2, 1.1, 0.85, 0.8, 1, 0 })
 		emitter.Color = ramp(WHITE, VIOLET.Pale, VIOLET.Hue, VIOLET.Deep)
 		emitter.LightEmission = 0.7
@@ -213,15 +216,18 @@ local throwEnd = dinoFx.NewThrower("ShatteredEnd", 3, function(layer)
 		emitter.Size = numbers({ 0, 0.6, 0.8, 0.5, 1, 0 })
 		emitter.Color = ramp(Color3.fromRGB(150, 146, 156), Color3.fromRGB(84, 82, 94))
 	end)
-end)
+end, 1)
 
 -- ============================== The view ==============================
 
 local function look(to: TLook)
+	-- A scene's own: its lens has the view and the map's exposure.
+	if giantLens.IsOn() then return end
 	wants = to
 end
 
 local function setGlare(to: number)
+	if giantLens.IsOn() then to = 0 end
 	if to == glare then return end
 	Lighting.ExposureCompensation += to - glare
 	glare = to
@@ -276,7 +282,8 @@ local GROWS = table.freeze({
 })
 
 local function newFlier(): TFlier
-	local host = creatureFx.NewHost("ShatteredLight")
+	local host = burstHost.New("ShatteredLight")
+	-- (Both on the one part: they move as it does.)
 	local side = Instance.new("Attachment")
 	side.Name = "Side"
 	side.Parent = host.Parent
@@ -326,8 +333,8 @@ local function flyFrom(at: Vector3)
 		local far = (heartAt() - at).Magnitude
 		flier.Bow = UP * far * Tune.BOWS * random:NextNumber(0.5, 1.3) + random:NextUnitVector() * far * 0.1
 		flier.Grown = 0
-		flier.Host.WorldPosition = at
-		flier.Side.WorldPosition = at + UP
+		burstHost.PlaceAt(flier.Host, at)
+		flier.Side.Position = UP
 		flier.Trail:Clear()
 		flier.Trail.Enabled = true
 		flier.Glow.Rate = 34 * fxBudget.Share()
@@ -358,8 +365,8 @@ local function stepFliers()
 			flier.Grown = grown
 			flier.Trail.WidthScale, flier.Trail.Color = GROWS[grown].Wide, GROWS[grown].Color
 		end
-		flier.Host.WorldPosition = at
-		flier.Side.WorldPosition = at + UP * Tune.THICK
+		burstHost.PlaceAt(flier.Host, at)
+		flier.Side.Position = UP * Tune.THICK
 	end
 end
 
@@ -402,14 +409,11 @@ function shatteredEnd.LetGo()
 	shatteredBinds.Snap("Body")
 end
 
+-- (What each does to what it lands on is lavaTouch's.)
 function shatteredEnd.HandsDown(spots: { Vector3 })
 	for index, spot in spots do
 		creatureFx.Later((index - 1) * 0.12, function()
-			local color, floor = coreGiantGround.At(spot + UP * 3)
-			local at = floor or spot
-			coreGiantFx.Palm(at, color, 1)
-			shatteredFloor.Ripple(at, 3, 10, 34, 2.6)
-			creatureFx.Shake(at, 2.6, 130)
+			creatureFx.Shake(spot, 2.6, 130)
 		end)
 	end
 end
@@ -531,7 +535,13 @@ function shatteredEnd.Burst()
 	end)
 	if #ring == 0 then buildRing() end
 	if ringPart then ringPart.CFrame = CFrame.new(ground) end
-	for _, way in ring do
+	-- In his scene none of it goes over the lens: a glow as big as he is there is a white sheet.
+	local to = if giantLens.IsOn()
+		then (Workspace.CurrentCamera.CFrame.Position - ground) * Vector3.new(1, 0, 1)
+		else nil
+	for index, way in ring do
+		local turn = index / Tune.RING_WAYS * 2 * math.pi
+		if to and Vector3.new(math.sin(turn), 0, math.cos(turn)):Dot(to.Unit) > Tune.RING_LENS then continue end
 		fxBudget.Emit(way.Glow, 1, ground)
 		fxBudget.Emit(way.Streak, 4, ground)
 	end
@@ -545,6 +555,19 @@ function shatteredEnd.Falls(pieces: { string })
 	for _, name in pieces do
 		falling[name] = true
 	end
+end
+
+-- What holds it up gives out: it goes dim, and drops.
+function shatteredEnd.Slip()
+	shatteredCore.Heat(0.12)
+end
+
+-- And has it again, with all it has left.
+function shatteredEnd.Catch()
+	shatteredEnd.Flick(1)
+	local heart = heartAt()
+	throwEnd(heart, UP, { { "Bars", 10 }, { "Slow", 14 } })
+	creatureFx.Shake(heart, 1.6, 120)
 end
 
 -- The core, alone: one beat of it, `strength` 0 to 1.
@@ -754,7 +777,7 @@ function shatteredEnd.Warm(): boolean
 		table.insert(fliers, newFlier())
 		return false
 	end
-	return true
+	return (warmEnd :: () -> boolean)()
 end
 
 local landsAt = 0
@@ -767,17 +790,8 @@ local function stepFalling()
 		local isPool = off.Magnitude < Tune.POOL
 		if bone.Position.Y - ground.Y > (if isPool then 1 else Tune.LANDS) then continue end
 		falling[name] = nil
-		local at = Vector3.new(bone.Position.X, ground.Y, bone.Position.Z)
-		if isPool then
-			coreGiantFx.Splash(at, 5, 5, 26)
-		else
-			local color, floor = coreGiantGround.At(at + UP * 3)
-			coreGiantFx.Palm(floor or at, color, 0.8)
-			shatteredFloor.Ripple(floor or at, 2, 6.5, 32, 2)
-		end
-		creatureFx.Shake(at, 1.8, 140)
+		creatureFx.Shake(bone.Position, 1.8, 140)
 		landsAt = clock + 0.05
-		-- One at a time: a layer's copies are taken in turn, and each is a floor's worth of blocks.
 		return
 	end
 end

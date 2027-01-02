@@ -57,8 +57,16 @@ export type TDrink = { Head: number, Turn: number, Chest: number, Palm: Vector3,
 -- A swing that is a stance: the hips slid across (studs, + right), each leg part's frame from the holder's feet (right, left; -Z
 -- ahead; only while they stand still), the head's own turn against the chest.
 -- `Stance`: how much of its twist is only how the thing is held (radians): the legs do not turn with that.
+-- `Nod`: the head tipped up by so much (radians) on the move, where `Head` no longer is: a guard that leans looks at the floor.
 -- `IsLevel`: what it holds stands on the floor (the Lawn Mower, the Jackhammer): the walk's lean goes, or it is tipped into it.
-export type TSwingMore = { Sway: number?, Legs: { CFrame }?, Head: CFrame?, IsLevel: boolean?, Stance: number? }
+export type TSwingMore = {
+	Sway: number?,
+	Legs: { CFrame }?,
+	Head: CFrame?,
+	IsLevel: boolean?,
+	Stance: number?,
+	Nod: number?,
+}
 
 export type TRig = {
 	Model: Model,
@@ -103,6 +111,8 @@ export type TRig = {
 	IsShark: boolean,
 	-- The held gun is the Frog Launcher (its "Frog" hold): frogAction is told it is held.
 	IsFrog: boolean,
+	-- The held gun is the Slime Blaster (its "Blob" spell): slimeBlasterAction is told it is held.
+	IsBlaster: boolean,
 	Raise: number,
 	-- A gun drawn from where the arms hang (BodyPoseController.DrawFromHands): asked for the next gun, then the arms'
 	-- Transforms it began from and when (os.clock), nil once it is up.

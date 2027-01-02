@@ -2,11 +2,12 @@
 -- scene is a table of keys (Assets/cinematics/bravo_home/README.md, "How a scene is made"), told in a space of its own
 -- whose floor is at 0: `Origin` puts that in the world. What the game does for it (shakes, lines, who is near) comes
 -- through Context, which its controller fills and a film fakes.
-local Workspace = game:GetService("Workspace")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
 local Acts = require(script.Parent.Acts)
 local Kit = require(script.Parent.Kit)
-local bravoFace = require(script.Parent.Parent.bravoFace)
+local bravoFace = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.bravoFace)
 local bravoSquad = require(script.Parent.Parent.bravoSquad)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local bravoOut = require(ReplicatedStorage.Shared.Utils.bravoOut)

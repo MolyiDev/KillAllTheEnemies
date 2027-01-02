@@ -100,6 +100,8 @@ local BossIntroService = {}
 -- (enemyEntity, enemyData), a boss of a round spawned and no client told of its arrival yet: what it comes on wearing
 -- (the armor its ambushes cracked) is set here.
 BossIntroService.OnArriving = Signal.new()
+-- (sceneId, instanceId), a story scene about to be sent: whoever it moves is moved before any client begins it.
+BossIntroService.OnScene = Signal.new()
 
 -- Where everyone standing has their feet, as PickStage last found them.
 local party: { vector } = {}
@@ -272,7 +274,7 @@ end
 -- Plays `sceneId` for everybody in `stage`, about body `instanceId` (0: none), the match held under it and
 -- `secondsAfterSkip` past a skip (CutsceneService.Play). `pods`: the squad's coming down in it (PodService.Told; nil: the
 -- film's own), with `riders` in them, in their order. It starts at once with everybody's client ready for it, else as the
--- last one is, the match held meanwhile (READY_SECONDS at most).
+-- last one is, the match held meanwhile (READY_SECONDS at most). A giant's fall has nothing to wait for.
 function BossIntroService.PlayScene(
 	sceneId: number,
 	instanceId: number,
@@ -281,6 +283,7 @@ function BossIntroService.PlayScene(
 	pods: { { At: Vector3, Yaw: number } }?,
 	riders: { Player }?
 )
+	BossIntroService.OnScene:Fire(sceneId, instanceId)
 	local look = stage.LookVector
 	ServerNetworkMissions.StoryScene.FireList(
 		watching.All(),
@@ -293,7 +296,8 @@ function BossIntroService.PlayScene(
 	)
 	CutsceneService.Play(StoryScenesCore.READY_SECONDS + StoryScenesCore.HeldSeconds(sceneId), secondsAfterSkip)
 	-- After Play: a scene it ended clears this.
-	waiting = { Scene = sceneId, Left = StoryScenesCore.READY_SECONDS }
+	waiting =
+		{ Scene = sceneId, Left = if StoryScenesCore.GiantFall(sceneId) then 0 else StoryScenesCore.READY_SECONDS }
 	tryStart()
 end
 

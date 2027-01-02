@@ -18,7 +18,11 @@ local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
 -- Through PlayerScripts, the copy that runs (see HudController).
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
+local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
+local EnemyWorldRef = require(ReplicatedStorage.GlobalShared.ECS.References.EnemyWorldRef)
+local EnemyWorld = require(ReplicatedStorage.GlobalShared.ECS.Worlds.EnemyWorld)
 local ArenaCore = require(ReplicatedStorage.Shared.Core.ArenaCore)
+local GiantCore = require(ReplicatedStorage.Shared.Core.GiantCore)
 local LoadingGate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.LoadingGate)
 local TelegraphCore = require(ReplicatedStorage.Shared.Core.TelegraphCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
@@ -65,7 +69,11 @@ local Tune = table.freeze({
 	-- Over lava (overLava): its marks' heights in steps, never higher over the floor than this, looked for this near a cell's corners.
 	LAVA_STEP = 0.35,
 	LAVA_MOST = 8,
+	-- Past a cell's own corner by what a place is rounded by (reusableMarks).
 	LAVA_CORNER = 0.9,
+	-- What lies this little under the highest of a mark there takes its height: one whole shape over platforms and the lava between them, never shreds of
+	-- it at the height of each.
+	LAVA_FLAT = 2.6,
 	-- Trim: a part this thin or thinner, lying flat, whose top is at most SKIN_REACH above a floor. The pitch's grass,
 	-- stripes and lines stand 0.1-0.4 above the slab enemies walk on.
 	SKIN_MAX_THICKNESS = 1,
@@ -122,6 +130,8 @@ local Tune = table.freeze({
 	NO_FLOOR_COLOR = Color3.fromRGB(160, 160, 160),
 })
 
+local MAX_LAYERS = ArenaCore.MAX_LAYERS
+
 local EState = table.freeze({
 	WindUp = 1,
 	Impact = 2,
@@ -143,6 +153,8 @@ type TTelegraph = {
 	-- nil for a boss's: it voices its own blows on its moves (BossController), and a second sound would stack on them.
 	Blow: string?,
 	IsExplosion: boolean,
+	-- A giant's: its pixels keep off the lens (telegraphFx).
+	IsGiant: boolean,
 	Palette: number,
 	-- The length of its outline, and what is owed to its rim and its front (a fraction carries over): pixels, and a
 	-- rolling shockwave's bricks.
@@ -184,6 +196,11 @@ local reusableCounts: { number } = {}
 local reusableHeights: { number } = {}
 local reusableUsed: { boolean } = {}
 local reusableOutside: { boolean } = {}
+local reusableStrip: { number } = {}
+-- What the lava stands at by the half stud (a whole one lifts the mark off the floor in more places), false where there is none: each cell asks at
+-- five places, and the next one at four of the same. All of the Shattered
+-- Giant's lock asked anew was 285 of a phone's ms in one frame.
+local reusableMarks: { [number]: number | false } = {}
 -- Points on a warning's floor handed to telegraphFx, with the floor's height and colour under each.
 local reusablePoints: { Vector3 } = {}
 local reusableFloors: { number } = {}
@@ -239,33 +256,10 @@ local function gridLines(out: { number }, min: number, max: number, step: number
 	return count
 end
 
--- The slot of an unused floor in cell `c` at `height`, 0 when the cell is outside the shape (its picture is clear
--- there, so any piece may cover it), nil when neither.
-local function findHeight(c: number, height: number): number?
-	if reusableOutside[c] then return 0 end
-	local base = (c - 1) * ArenaCore.MAX_LAYERS
-	for k = 1, reusableCounts[c] do
-		if not reusableUsed[base + k] and math.abs(reusableHeights[base + k] - height) <= Tune.MERGE_HEIGHT then
-			return base + k
-		end
-	end
-
-	return nil
-end
-
--- Whether every cell of columns i0..i1 x rows j0..j1 takes a piece at `height`.
-local function isBlockFree(nx: number, i0: number, i1: number, j0: number, j1: number, height: number): boolean
-	for j = j0, j1 do
-		for i = i0, i1 do
-			if not findHeight((j - 1) * nx + i, height) then return false end
-		end
-	end
-
-	return true
-end
-
--- Takes the floors of a block at `height` for one piece, and returns the highest of them.
-local function claimBlock(
+-- Columns i0..i1 x rows j0..j1 taken for one piece at `height`: each cell an unused floor that high, or outside the shape (its
+-- picture is clear there, so any piece may cover it). Returns the highest of them and `top`, nil with nothing taken when a
+-- cell is neither.
+local function takeStrip(
 	nx: number,
 	i0: number,
 	i1: number,
@@ -273,14 +267,29 @@ local function claimBlock(
 	j1: number,
 	height: number,
 	top: number
-): number
+): number?
+	local found = 0
 	for j = j0, j1 do
-		for i = i0, i1 do
-			local slot = findHeight((j - 1) * nx + i, height) :: number
-			if slot == 0 then continue end
-			reusableUsed[slot] = true
-			top = math.max(top, reusableHeights[slot])
+		for cell = (j - 1) * nx + i0, (j - 1) * nx + i1 do
+			if reusableOutside[cell] then continue end
+			local base = (cell - 1) * MAX_LAYERS
+			local slot = 0
+			for k = base + 1, base + reusableCounts[cell] do
+				if not reusableUsed[k] and math.abs(reusableHeights[k] - height) <= Tune.MERGE_HEIGHT then
+					slot = k
+					break
+				end
+			end
+			if slot == 0 then return nil end
+			found += 1
+			reusableStrip[found] = slot
 		end
+	end
+
+	for index = 1, found do
+		local slot = reusableStrip[index]
+		reusableUsed[slot] = true
+		top = math.max(top, reusableHeights[slot])
 	end
 
 	return top
@@ -292,7 +301,13 @@ local function overLava(markAt: (number, number) -> number?, x: number, z: numbe
 	local highest = height
 	for corner = 0, 4 do
 		local aside = if corner == 0 then 0 else Tune.LAVA_CORNER
-		local top = markAt(x + (corner % 2 * 2 - 1) * aside, z + (corner // 3 * 2 - 1) * aside)
+		local atX, atZ = (x + (corner % 2 * 2 - 1) * aside) * 2 // 1, (z + (corner // 3 * 2 - 1) * aside) * 2 // 1
+		local key = atX * 8192 + atZ
+		local top = reusableMarks[key]
+		if top == nil then
+			top = markAt((atX + 0.5) / 2, (atZ + 0.5) / 2) or false
+			reusableMarks[key] = top
+		end
 		if top and top > highest and top - height < Tune.LAVA_MOST then highest = top end
 	end
 
@@ -306,7 +321,6 @@ end
 -- Fills `rects` (x0, x1, z0, z1, dy per piece).
 local function buildRects(kind: number, center: Vector3, yaw: number, size: number, width: number, rects: { number })
 	local nav = ArenaCore.Nav
-	local maxLayers = ArenaCore.MAX_LAYERS
 	local x0, x1, z0, z1 = imageRect(kind, size, width, 1)
 	table.clear(reusableFootprint)
 	local floorY = TelegraphCore.Footprint(nav, kind, center :: any, yaw, size, width, reusableFootprint)
@@ -335,11 +349,12 @@ local function buildRects(kind: number, center: Vector3, yaw: number, size: numb
 	table.clear(reusableHeights)
 	table.clear(reusableUsed)
 	table.clear(reusableOutside)
+	table.clear(reusableMarks)
 	for j = 1, nz do
 		local z = (reusableZs[j] + reusableZs[j + 1]) / 2
 		for i = 1, nx do
 			local cell = (j - 1) * nx + i
-			local base = (cell - 1) * maxLayers
+			local base = (cell - 1) * MAX_LAYERS
 			local x = (reusableXs[i] + reusableXs[i + 1]) / 2
 			reusableCounts[cell] = 0
 			local isOutside = distance(kind, size, width, x, z) > reach
@@ -371,40 +386,67 @@ local function buildRects(kind: number, center: Vector3, yaw: number, size: numb
 		end
 	end
 
+	if markAt then
+		local highest = -math.huge
+		for cell, count in reusableCounts do
+			for k = 1, count do
+				highest = math.max(highest, reusableHeights[(cell - 1) * MAX_LAYERS + k])
+			end
+		end
+		for cell, count in reusableCounts do
+			for k = 1, count do
+				local slot = (cell - 1) * MAX_LAYERS + k
+				if highest - reusableHeights[slot] < Tune.LAVA_FLAT then reusableHeights[slot] = highest end
+			end
+		end
+	end
+
 	table.clear(rects)
 	local written = 0
 	for j = 1, nz do
 		for i = 1, nx do
 			local cell = (j - 1) * nx + i
-			local base = (cell - 1) * maxLayers
+			local base = (cell - 1) * MAX_LAYERS
 			for k = 1, reusableCounts[cell] do
 				if reusableUsed[base + k] then continue end
 				reusableUsed[base + k] = true
 				local height = reusableHeights[base + k]
 				local top = height
 				local i0, i1, j0, j1 = i, i, j, j
-				local isGrowing = true
-				while isGrowing do
-					isGrowing = false
-					if i1 < nx and isBlockFree(nx, i1 + 1, i1 + 1, j0, j1, height) then
-						top = claimBlock(nx, i1 + 1, i1 + 1, j0, j1, height, top)
-						i1 += 1
-						isGrowing = true
+				-- A way that is blocked stays so: the piece only gets wider across it, and no floor is ever given back.
+				local canEast, canWest, canSouth, canNorth = true, true, true, true
+				while canEast or canWest or canSouth or canNorth do
+					if canEast then
+						local taken = if i1 < nx then takeStrip(nx, i1 + 1, i1 + 1, j0, j1, height, top) else nil
+						if taken then
+							top, i1 = taken, i1 + 1
+						else
+							canEast = false
+						end
 					end
-					if i0 > 1 and isBlockFree(nx, i0 - 1, i0 - 1, j0, j1, height) then
-						top = claimBlock(nx, i0 - 1, i0 - 1, j0, j1, height, top)
-						i0 -= 1
-						isGrowing = true
+					if canWest then
+						local taken = if i0 > 1 then takeStrip(nx, i0 - 1, i0 - 1, j0, j1, height, top) else nil
+						if taken then
+							top, i0 = taken, i0 - 1
+						else
+							canWest = false
+						end
 					end
-					if j1 < nz and isBlockFree(nx, i0, i1, j1 + 1, j1 + 1, height) then
-						top = claimBlock(nx, i0, i1, j1 + 1, j1 + 1, height, top)
-						j1 += 1
-						isGrowing = true
+					if canSouth then
+						local taken = if j1 < nz then takeStrip(nx, i0, i1, j1 + 1, j1 + 1, height, top) else nil
+						if taken then
+							top, j1 = taken, j1 + 1
+						else
+							canSouth = false
+						end
 					end
-					if j0 > 1 and isBlockFree(nx, i0, i1, j0 - 1, j0 - 1, height) then
-						top = claimBlock(nx, i0, i1, j0 - 1, j0 - 1, height, top)
-						j0 -= 1
-						isGrowing = true
+					if canNorth then
+						local taken = if j0 > 1 then takeStrip(nx, i0, i1, j0 - 1, j0 - 1, height, top) else nil
+						if taken then
+							top, j0 = taken, j0 - 1
+						else
+							canNorth = false
+						end
 					end
 				end
 
@@ -571,7 +613,7 @@ local function appear(telegraph: TTelegraph)
 	end
 	local count = math.floor(telegraph.Perimeter * Tune.RIM_MOTES_POP * share)
 	local found = gatherOutline(telegraph, count, 0, telegraph.Size - Tune.RIM_INSET, false)
-	telegraphFx.Motes(telegraph.Palette, reusablePoints, found)
+	telegraphFx.Motes(telegraph.Palette, reusablePoints, found, telegraph.IsGiant)
 end
 
 -- Where the blow lands: the shape's centre, or a line's far end (its frame sits on its start), where a charge stops.
@@ -599,7 +641,13 @@ local function burst(telegraph: TTelegraph)
 	local share = telegraphFx.Share(center) * (if telegraph.IsExplosion then Tune.BLAST_SHARE else 1)
 	local area = areaOf(kind, telegraph.Size, telegraph.Width)
 	local sprays = math.ceil(math.clamp(area * Tune.SPRAY_PER_AREA, Tune.SPRAY_MIN, Tune.SPRAY_MAX) * share)
-	telegraphFx.Spray(telegraph.Palette, reusablePoints, gatherArea(telegraph, sprays), telegraph.Dust)
+	telegraphFx.Spray(
+		telegraph.Palette,
+		reusablePoints,
+		gatherArea(telegraph, sprays),
+		telegraph.Dust,
+		telegraph.IsGiant
+	)
 end
 
 -- One frame of a shockwave's front at `reach` from its centre, or of a blow's that far down its line: pixels and dust
@@ -620,7 +668,7 @@ local function roll(telegraph: TTelegraph, reach: number, dt: number)
 
 	local found = gatherOutline(telegraph, count, bricks, reach, isLine)
 	telegraphFx.Bricks(reusablePoints, reusableFloors, reusableColors, math.min(bricks, found), center)
-	telegraphFx.Spray(telegraph.Palette, reusablePoints, math.min(sprays, found), telegraph.Dust)
+	telegraphFx.Spray(telegraph.Palette, reusablePoints, math.min(sprays, found), telegraph.Dust, telegraph.IsGiant)
 end
 
 -- A warning taken back: its rim's pixels go grey and sink.
@@ -630,7 +678,7 @@ local function fizzle(telegraph: TTelegraph)
 
 	local count = math.ceil(math.min(telegraph.Perimeter * Tune.FIZZLE_PER_STUD, Tune.FIZZLE_MAX) * share)
 	local found = gatherOutline(telegraph, count, 0, telegraph.Size - Tune.RIM_INSET, false)
-	telegraphFx.Fizzle(reusablePoints, found)
+	telegraphFx.Fizzle(reusablePoints, found, telegraph.IsGiant)
 end
 
 -- ============================== Telegraphs ==============================
@@ -738,7 +786,7 @@ end
 
 -- Draws a warning: `size` and `width` as TelegraphCore.Distance takes them, `center` on the floor it was cast on,
 -- in the boss's colour when a boss cast it, sounding as a blast when it is an explosion's. Replaces any warning
--- already shown under `id`.
+-- already shown under `id`. `isGiant`: a giant of the pool's.
 function TelegraphController.Show(
 	id: number,
 	kind: number,
@@ -749,7 +797,8 @@ function TelegraphController.Show(
 	seconds: number,
 	speed: number,
 	isBoss: boolean,
-	isExplosion: boolean
+	isExplosion: boolean,
+	isGiant: boolean?
 )
 	finish(id)
 	if kind == ETelegraphs.Cone then width = TelegraphCore.ConeAngle(width) end
@@ -768,6 +817,7 @@ function TelegraphController.Show(
 		Duration = math.max(seconds, 0.05),
 		Speed = speed,
 		IsExplosion = isExplosion,
+		IsGiant = isGiant == true,
 		Palette = if isBoss then telegraphFx.BOSS else telegraphFx.ORDINARY,
 		Perimeter = perimeterOf(kind, size, width),
 		FrontDebt = 0,
@@ -980,6 +1030,13 @@ function TelegraphController.BakeAgain()
 	baking = task.spawn(bakeArena)
 end
 
+-- Whether who casts it is a giant of the pool, or something of one's that is a body of its own.
+local function isGiantOf(casterId: number): boolean
+	local entity = EnemyWorldRef:Search(casterId)
+	local data = if entity then EnemyWorld:get(entity, Components.Data) else nil
+	return data ~= nil and (GiantCore.IsGiant(data.Id) or GiantCore.IsPart(data.Id))
+end
+
 ServerNetworkEnemies.Telegraph.On(
 	function(
 		id: number,
@@ -994,7 +1051,19 @@ ServerNetworkEnemies.Telegraph.On(
 		isExplosion: boolean,
 		casterId: number
 	)
-		TelegraphController.Show(id, kind, center, yaw, size, width, seconds, speed, isBoss, isExplosion)
+		TelegraphController.Show(
+			id,
+			kind,
+			center,
+			yaw,
+			size,
+			width,
+			seconds,
+			speed,
+			isBoss,
+			isExplosion,
+			isBoss and isGiantOf(casterId)
+		)
 		if casterId ~= 0 then
 			TelegraphController.OnShown:Fire(casterId, kind, center, yaw, size, width, seconds, id)
 		end

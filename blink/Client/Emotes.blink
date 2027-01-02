@@ -55,3 +55,11 @@ event Seen {
 	call: SingleAsync,
 	data: u8
 }
+
+-- Answer the hand a bot of the party holds out. (its number)
+event AnswerBot {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: u8
+}

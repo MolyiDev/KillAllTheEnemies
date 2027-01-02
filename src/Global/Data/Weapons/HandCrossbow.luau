@@ -16,7 +16,7 @@ local data: TData.TGun = {
 	Kinds = { "Bullet", "Blast" },
 	-- Placed by Balance.md section 3. Its worth is the stack: four bolts in one body (the fuse outlasts four shots)
 	-- blow far wider than one alone. A bigger bolt hit scores less: it kills the body before its stack grows.
-	Damage = 16,
+	Damage = 17,
 	FireInterval = 0.5,
 	Pellets = 1,
 	SpreadDeg = 0.4,
@@ -28,7 +28,7 @@ local data: TData.TGun = {
 	Stick = {
 		Fuse = 1.55,
 		Damage = 20,
-		Radius = 4.5,
+		Radius = 5,
 		RadiusPerBolt = 1.5,
 		MaxBolts = 4,
 		Knockback = 4,

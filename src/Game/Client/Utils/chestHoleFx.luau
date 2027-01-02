@@ -3,6 +3,7 @@
 -- in the hole's own pictures (Assets/effects/chesthole: make_shapes.py, upload.py, its films), the house fire's studded
 -- embers and soot. One hole at a time.
 local Workspace = game:GetService("Workspace")
+local burstHost = require(script.Parent.Parent.Parent.GlobalClient.Utils.burstHost)
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
 local fxLater = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxLater)
 local houseFire = require(script.Parent.Parent.Parent.GlobalClient.Utils.houseFire)
@@ -256,9 +257,7 @@ end
 
 local function buildKit(): TKit
 	local made = folderOf()
-	local anchor = Instance.new("Attachment")
-	anchor.Name = "ChestHoleBursts"
-	anchor.Parent = Workspace.Terrain
+	local anchor = burstHost.New("ChestHoleBursts")
 
 	-- The floor's dust thrown out low over it (tinted the floor's colour each time).
 	local dust = newEmitter("Dust", Sprites.PUFF, anchor)
@@ -336,9 +335,7 @@ local function buildKit(): TKit
 	-- Cinders shed off the chest's wings: small, drifting out and falling as they cool.
 	local wings: { ParticleEmitter }, wingAnchors: { Attachment } = {}, {}
 	for k = 1, 2 do
-		local wingAnchor = Instance.new("Attachment")
-		wingAnchor.Name = `ChestWing{k}`
-		wingAnchor.Parent = Workspace.Terrain
+		local wingAnchor = burstHost.New(`ChestWing{k}`)
 		local cinders = newEmitter("Cinders", Sprites.BLOCK, wingAnchor)
 		houseFire.Tongue(cinders, {
 			Size = 0.55,
@@ -379,7 +376,7 @@ end
 
 local function emitAt(emitter: ParticleEmitter, count: number, at: Vector3)
 	if count <= 0 then return end
-	kitOf().Anchor.WorldPosition = at
+	burstHost.PlaceAt(kitOf().Anchor, at)
 	fxBudget.Emit(emitter, count, at)
 end
 
@@ -667,7 +664,7 @@ end
 function chestHoleFx.Shed(left: Vector3, right: Vector3)
 	local made = kitOf()
 	for k, at in { left, right } do
-		made.WingAnchors[k].WorldPosition = at
+		burstHost.PlaceAt(made.WingAnchors[k], at)
 		fxBudget.Emit(made.Wings[k], Tune.SHED, at)
 	end
 end

@@ -83,6 +83,9 @@ local dancers: { [Player]: Model } = {}
 -- When (os.clock) the last mega dap's hands met.
 local megaAt = -math.huge
 
+-- A party's bots by number (BotsController): what each is where a Player is read here (standIn's fields and Bot, its number).
+local bots: { [number]: any } = {}
+
 local function listed(ids: { number }): { [number]: boolean }
 	local set = {}
 	for _, id in ids do
@@ -119,7 +122,12 @@ function EmotesController.Play(id: number)
 end
 
 function EmotesController.Answer(player: Player)
-	if EmotesController.CanPlay() then ClientNetworkEmotes.Answer.Fire(player) end
+	if not EmotesController.CanPlay() then return end
+	if type(player) == "table" then
+		ClientNetworkEmotes.AnswerBot.Fire((player :: any).Bot)
+	else
+		ClientNetworkEmotes.Answer.Fire(player)
+	end
 end
 
 -- The local player's solo emote or hand held out is let go (a shot fired, a step taken). Nothing for a pair.
@@ -242,6 +250,25 @@ local function join(
 	EmotesController.OnPaired:Fire(pair)
 
 	return pair
+end
+
+-- Bot `index` of the party stands here as `body` under `name`, and plays what the server says it does; nil takes it away.
+function EmotesController.SetBot(index: number, body: Model?, name: string?)
+	local old = bots[index]
+	if old then
+		local held = playing[old]
+		if held and held.Pair then dropPair(held.Pair) end
+		finish(old)
+	end
+	bots[index] = if body
+		then { Name = name, DisplayName = name, UserId = -1, Character = body, Parent = Players, Bot = index }
+		else nil
+end
+
+-- What bot `index` plays now.
+function EmotesController.OfBot(index: number): Types.TPlaying?
+	local bot = bots[index]
+	return if bot then playing[bot] else nil
 end
 
 -- What stands in for the Player of `body`, a copy of `one`'s: a table with what the emotes' pieces read of one.
@@ -474,6 +501,44 @@ ServerNetworkEmotes.Paired.On(
 		end
 	end
 )
+
+ServerNetworkEmotes.BotStarted.On(function(index: number, id: number)
+	local bot, emote = bots[index], DataCore.Emotes.ById[id]
+	if bot and emote then start(bot, emote) end
+end)
+
+ServerNetworkEmotes.BotPaired.On(
+	function(
+		index: number,
+		player: Player?,
+		isFirst: boolean,
+		id: number,
+		middle: any,
+		seconds: number,
+		luck: number,
+		throws
+	)
+		local bot, emote = bots[index], DataCore.Emotes.ById[id]
+		if not bot or not player or not emote then return end
+		local at = Vector3.new(middle.x, middle.y, middle.z)
+		if isFirst then
+			join(bot, player, emote, at, seconds, luck, throws)
+		else
+			join(player, bot, emote, at, seconds, luck, throws)
+		end
+	end
+)
+
+ServerNetworkEmotes.BotEnded.On(function(index: number)
+	local bot = bots[index]
+	local held = if bot then playing[bot] else nil
+	if not held then return end
+	if held.Pair then
+		dropPair(held.Pair)
+	else
+		finish(bot)
+	end
+end)
 
 ServerNetworkEmotes.Ended.On(function(player: Player?)
 	local held = if player then playing[player] else nil

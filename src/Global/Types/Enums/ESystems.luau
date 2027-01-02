@@ -37,6 +37,8 @@ return table.freeze({
 	-- The emotes: none is played or answered, and no slot is sold. LuckyDaps alone: every dap is a plain one.
 	Emotes = "Emotes",
 	LuckyDaps = "LuckyDaps",
+	-- The bots a party's host adds: none can be added, and a party made with some goes without them.
+	Bots = "Bots",
 	-- What worn pieces do of themselves (TEquipment.Trick); their stats stay.
 	Tricks = "Tricks",
 	-- Posting to the boards and reading them; crowns are neither given nor taken back meanwhile.

@@ -84,7 +84,8 @@ local Tune = table.freeze({
 	CLOSE_BLADE = 0.42,
 })
 
--- Each stage's colours along the air and along the lance, one of its head from its widest on; and the lance's tail is see-through.
+-- Each stage's colours along the air and along the lance (one, its head's, from its widest on), and how see-through the
+-- lance's tail is.
 local AIR_COLORS, LANCE_COLORS = {}, {}
 for stage, own in Tune.STAGES do
 	AIR_COLORS[stage] = ColorSequence.new(own.Tail, own.Head)
@@ -102,8 +103,7 @@ local LANCE_CLEAR = NumberSequence.new({
 })
 
 type TFlight = { Head: number, Length: number, Speed: number, Width: number, Life: number }
--- A line of air: one Beam from its tail to its head. The lance's outline is painted in its picture (meleeStroke): of two Beams end
--- to end, their joint shows.
+-- A line of air: one Beam from its tail to its head, the lance's outline painted in its picture (meleeStroke).
 type TLine = {
 	Strip: meleeStroke.TStrip,
 	IsLance: boolean,

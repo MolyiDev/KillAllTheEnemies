@@ -7,9 +7,11 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
+local LoadoutService = require(script.Parent.LoadoutService)
 local BadgesService = require(ServerScriptService.GlobalServer.Services.BadgesService)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
 local AchievementsCore = require(ReplicatedStorage.GlobalShared.Core.AchievementsCore)
+local MissionsCore = require(ReplicatedStorage.GlobalShared.Core.MissionsCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local waitingPrizes = require(ServerScriptService.GlobalServer.Utils.waitingPrizes)
 local ESystems = require(ReplicatedStorage.Types.Enums.ESystems)
@@ -24,7 +26,7 @@ local SHARES_SECONDS = 3600
 -- On the wire for one whose share is not known.
 local UNKNOWN = 65535
 
-type TSnapshot = { Done: { number }, DoneAt: { number }, Progress: { number }, Seen: { number } }
+type TSnapshot = { Done: { number }, DoneAt: { number }, Progress: { number }, Seen: { number }, Finals: { number } }
 
 local AchievementsBoardService = {}
 
@@ -73,7 +75,13 @@ local function snapshot(profile: TProfile.TProfile): TSnapshot
 		end
 	end
 
-	return { Done = done, DoneAt = doneAt, Progress = progressOf(profile), Seen = seen }
+	-- A command's run writes none (FeatsService), so there is nothing to take off.
+	local finals = table.create(MissionsCore.FINAL_COUNT)
+	for index, isBeaten in MissionsCore.FinalsOf(profile) do
+		finals[index] = if isBeaten then 1 else 0
+	end
+
+	return { Done = done, DoneAt = doneAt, Progress = progressOf(profile), Seen = seen, Finals = finals }
 end
 
 local function isSame(a: { number }, b: { number }): boolean
@@ -94,13 +102,14 @@ local function send(player: Player, profile: TProfile.TProfile)
 		and isSame(last.Done, now.Done)
 		and isSame(last.Progress, now.Progress)
 		and isSame(last.Seen, now.Seen)
+		and isSame(last.Finals, now.Finals)
 	then
 		return
 	end
 
 	sent[player] = now
 	hasLooked[player] = nil
-	ServerNetworkAchievements.State.Fire(player, now.Done, now.DoneAt, now.Progress, now.Seen)
+	ServerNetworkAchievements.State.Fire(player, now.Done, now.DoneAt, now.Progress, now.Seen, now.Finals)
 end
 
 local function readShares()
@@ -148,7 +157,8 @@ ClientNetworkAchievements.Seen.On(function(player: Player)
 	for _, id in told.Done do
 		toldNames[AchievementsCore.ById[id].Name] = true
 	end
-	waitingPrizes.Redeem(player, "Achievements", toldNames)
+	local _, hasGun = waitingPrizes.Redeem(player, "Achievements", toldNames)
+	if hasGun then LoadoutService.Sync(player) end
 	DatabaseService.Update(player, function(profile)
 		local seen = profile.AchievementsSeen or {}
 		local isMoved = false

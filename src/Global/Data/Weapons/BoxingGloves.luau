@@ -12,6 +12,7 @@ local data: TData.TGun = {
 	Rarity = "Epic",
 	Tier = 1,
 	Price = 2600,
+	Achievement = "HordeBreaker",
 	IsBlackMarket = true,
 	Kinds = { "Melee" },
 	-- One body a punch, all of it (MeleeRules/BoxingGloves): its worth is on a big body or a boss.

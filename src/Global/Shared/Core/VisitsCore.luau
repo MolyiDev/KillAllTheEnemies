@@ -49,7 +49,9 @@ VisitsCore.SCREENS = table.freeze({
 	"Classes",
 	"Index",
 	"Orders",
+	"AchievementPrize",
 	"LevelRewards",
+	"LevelPrize",
 	"Daily",
 	"DailyPrize",
 	"Codes",
@@ -174,6 +176,17 @@ end
 -- Whether `stay` goes on with the visit `before` was part of.
 function VisitsCore.IsSameVisit(before: TStay, stay: TStay): boolean
 	return before.End == "SentOn" and stay.At - (before.At + before.Seconds) <= VisitsCore.Limits.GAP_SECONDS
+end
+
+-- Seconds played of the visit `stay` is part of, `seconds` into the stay. The AFK world's are none: nobody plays there.
+function VisitsCore.PlayedBy(stay: TStay, seconds: number): number
+	return (stay.PlayedBefore or 0) + (if stay.Place == "AFK" then 0 else seconds)
+end
+
+-- `stay` goes on with the visit `before` was part of. Kept in the stay itself: Trim may let the visit's first ones go.
+function VisitsCore.GoOn(before: TStay, stay: TStay)
+	stay.VisitAt = before.VisitAt or before.At
+	stay.PlayedBefore = VisitsCore.PlayedBy(before, before.Seconds)
 end
 
 -- `stays`, oldest first, less the oldest past MAX_VISITS visits or MAX_CHARS characters (`lengthOf`: JSON's length).

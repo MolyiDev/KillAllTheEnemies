@@ -51,6 +51,8 @@ local Tune = table.freeze({
 	TRICK_SECONDS_OF = table.freeze({
 		Hatch = TricksCore.TRICKS.Hatch.LIFE + 3,
 		WarCall = TricksCore.TRICKS.WarCall.SECONDS + 3,
+		-- Its coins out, down and cold.
+		Hoard = 6,
 	}) :: { [string]: number },
 	-- The emote wheel stood open, and its way out.
 	WHEEL_SECONDS = 2.5,
@@ -91,6 +93,7 @@ local TRICK_WORDS: { [string]: string } = table.freeze({
 	CrystalPull = "crystals",
 	Hatch = "hatch",
 	WarCall = "horn",
+	Hoard = "hoard",
 })
 -- Those that play of themselves while their piece is worn.
 local WORN_TRICKS: { [string]: true } = table.freeze({ Bite = true, SilkTrail = true })

@@ -7,6 +7,7 @@
 -- square shockwave out to its reach (gargoyleFx). Built in code from the house sprites, no place instance.
 local Workspace = game:GetService("Workspace")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local burstHost = require(script.Parent.Parent.Parent.GlobalClient.Utils.burstHost)
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
 local houseFire = require(script.Parent.Parent.Parent.GlobalClient.Utils.houseFire)
 local floorWarning = require(script.Parent.Parent.Parent.GlobalClient.Utils.floorWarning)
@@ -247,9 +248,7 @@ end
 local function kitOf(): TKit
 	local found = kit
 	if found then return found end
-	local anchor = Instance.new("Attachment")
-	anchor.Name = "HotPotatoBursts"
-	anchor.Parent = Workspace.Terrain
+	local anchor = burstHost.New("HotPotatoBursts")
 	local bursts: { [string]: ParticleEmitter } = {}
 	buildBursts(anchor, bursts)
 	local made = { Anchor = anchor, Bursts = bursts }
@@ -261,7 +260,7 @@ local function emit(name: string, count: number, at: Vector3)
 	local made = kitOf()
 	local emitter = made.Bursts[name]
 	if not emitter or count <= 0 then return end
-	made.Anchor.WorldCFrame = CFrame.new(at)
+	burstHost.Place(made.Anchor, CFrame.new(at))
 	fxBudget.Emit(emitter, math.max(math.round(count), 1), at)
 end
 

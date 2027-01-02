@@ -13,6 +13,13 @@ local holder: Part? = nil
 
 -- Yields until they are fetched: call it in a thread of its own.
 function keptPictures.Keep(pictures: { string })
+	local new: { string } = {}
+	for _, picture in pictures do
+		if kept[picture] then continue end
+		kept[picture] = true
+		table.insert(new, picture)
+	end
+	if #new == 0 then return end
 	local part = holder
 	if not part then
 		part = Instance.new("Part")
@@ -29,9 +36,7 @@ function keptPictures.Keep(pictures: { string })
 	b.Position = Vector3.yAxis
 	a.Parent, b.Parent = part, part
 	local beams: { Instance } = {}
-	for _, picture in pictures do
-		if kept[picture] then continue end
-		kept[picture] = true
+	for _, picture in new do
 		local beam = Instance.new("Beam")
 		beam.Attachment0, beam.Attachment1 = a, b
 		beam.Texture = picture

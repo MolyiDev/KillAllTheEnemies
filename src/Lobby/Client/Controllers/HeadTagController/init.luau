@@ -1,5 +1,6 @@
--- The head tags (UIMatt.md, Player Head Tag): over every character in the lobby, a BillboardGui with the player's
--- title, class, name, level, kills and best wave (Tag), from the figures the server sends everybody (Profile.Public).
+-- The head tags (UIMatt.md, Player Head Tag): over every character in the lobby, a sign facing the camera
+-- (facingPanel) with the player's title, class, name, level, kills and best wave (Tag), from the figures the server
+-- sends everybody (Profile.Public).
 -- It replaces Roblox's own name over the head, which is turned off on this client. A player standing in the shooting
 -- range (RangeCore), on the grey floor at the leaderboards room (LeaderboardsCore), on a queue pad (PadsCore) or in the
 -- black market's cave (LairCore) has no tag: it fades and shrinks away as they walk in and comes back as they walk
@@ -34,6 +35,7 @@ local LobbyController = require(script.Parent.LobbyController)
 local Tag = require(script.Tag)
 local TCharacter = require(ReplicatedStorage.Types.TCharacter)
 local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
+local facingPanel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.facingPanel)
 local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 
 local ServerNetworkProfile = NetworkMeta.Server.Profile
@@ -55,10 +57,9 @@ local decelerate = Motion.Decelerate
 -- over the head's middle its figures' bottom stands (clear of a horned helm 1.6 tall), and so its middle, and how far
 -- away it is still drawn.
 local PX_PER_STUD = (448 + 2 * 24) / 5.6
-local WIDTH_STUDS = Tag.BOX.X / PX_PER_STUD
-local HEIGHT_STUDS = Tag.BOX.Y / PX_PER_STUD
+local SIZE_STUDS = Tag.BOX / PX_PER_STUD
 local FOOT_STUDS = 1.8
-local OFFSET = Vector3.new(0, FOOT_STUDS + (Tag.FOOT - Tag.BOX.Y / 2) / PX_PER_STUD, 0)
+local RISE_STUDS = FOOT_STUDS + (Tag.FOOT - Tag.BOX.Y / 2) / PX_PER_STUD
 local MAX_DISTANCE = 70
 -- A title moves only on a tag this near the camera (studs, times the graphics scale).
 local TITLE_LIVE_DISTANCE = 40
@@ -194,19 +195,15 @@ local function mount(character: TCharacter.TCharacter, player: Player)
 				end,
 			}),
 		})
-		local billboard = create("BillboardGui")({
+		local sign = create("SurfaceGui")({
 			Name = `HeadTag{player.UserId}`,
-			Adornee = character.Head,
-			Size = UDim2.fromScale(WIDTH_STUDS, HEIGHT_STUDS),
-			-- Raised along the camera's up: raised in world space it drifts sideways off the head off the screen's middle.
-			StudsOffset = OFFSET,
 			MaxDistance = MAX_DISTANCE,
 			AlwaysOnTop = true,
 			LightInfluence = 0,
 			ResetOnSpawn = false,
 			Enabled = isDrawn,
 			Parent = LocalPlayer:FindFirstChildOfClass("PlayerGui"),
-			-- The tag is laid out in his px; this fits it to however big the billboard is drawn. The scale is read off
+			-- The tag is laid out in his px; this fits it to the px its panel is laid out at. The scale is read off
 			-- Root, not Scaled, whose AbsoluteSize the UIScale itself changes.
 			create("Frame")({
 				Name = "Root",
@@ -219,6 +216,7 @@ local function mount(character: TCharacter.TCharacter, player: Player)
 				fading,
 			}),
 		})
+		facingPanel.Carry(sign, character.Head, SIZE_STUDS, RISE_STUDS)
 		local scaled = create("Frame")({
 			Name = "Scaled",
 			Size = UDim2.fromOffset(box.X, box.Y),
@@ -239,7 +237,7 @@ local function mount(character: TCharacter.TCharacter, player: Player)
 		end, titleClock, isTitleLive)
 		view.Frame.Parent = scaled
 		vide.cleanup(function()
-			billboard:Destroy()
+			sign:Destroy()
 		end)
 		return destroy
 	end)

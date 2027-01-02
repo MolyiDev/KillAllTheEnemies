@@ -47,4 +47,10 @@ return table.freeze({
 	ToadHat = 47,
 	GooberHead = 48,
 	MineCart = 49,
+	SlimeHat = 50,
+	DragonWings = 51,
+	DragonTail = 52,
+	DragonChest = 53,
+	DragonFlight = 54,
+	DragonRide = 55,
 })

@@ -24,6 +24,7 @@ TricksCore.ORDER = table.freeze({
 	"CrystalPull",
 	"Hatch",
 	"WarCall",
+	"Hoard",
 } :: { TTrick })
 -- What happened, on the wire (Tricks.Fired), and what its point is.
 TricksCore.FIRED = table.freeze({
@@ -93,6 +94,16 @@ TricksCore.FIRED = table.freeze({
 	HornFill = 42,
 	-- It draws its breath, and blows WarCall.WINDUP later round where its wearer stands then.
 	HornBlow = 43,
+	-- How full Dragon's Hoard is: the point's X, 0 to 1 (under 0: not in play, drawn full and calm). One still open drops shut.
+	HoardFill = 44,
+	-- The body whose feet were at the point paid the wearer: its coin flies into the chest (HoardJackpot: Hoard.JACKPOT of them).
+	HoardCoin = 45,
+	HoardJackpot = 46,
+	-- It is full and draws its breath, and bursts Hoard.GATHER later.
+	HoardGather = 47,
+	HoardBurst = 48,
+	-- It throws a coin, down Hoard.FLIGHT later on the body told (Fired's last), whose feet are at the point; on the floor there with none.
+	HoardThrow = 49,
 })
 -- What happened (FIRED), by what is thrown.
 TricksCore.SERVED = table.freeze({
@@ -312,6 +323,36 @@ TricksCore.TRICKS = table.freeze({
 		SECONDS = 6,
 		FILL_STEPS = 10,
 	}),
+	-- Dragon's Hoard: every monster that pays its wearer Gold throws a coin into the chest too, JACKPOT of them for a jackpot. FULL
+	-- coins fill it: it draws its breath for GATHER, bursts, and throws COINS, the first two GAP apart and each gap GAP_GROWS times the
+	-- last. Each is down FLIGHT later on a body within RADIUS of the wearer (the one nearest a spot picked at random there, within
+	-- REACH of it; nobody twice before everybody has had one) for GUN_SECONDS of the held gun's damage, and leaves a burn of BURN of
+	-- that a second for BURN_SECONDS. What still stands is shoved SHOVE studs and hopped at SHOVE_HOP studs a second, over its Mass.
+	-- One in AHEAD falls where the wearer looks: AHEAD_LEAST to AHEAD_MOST studs out, AHEAD_OFF_LEAST to AHEAD_OFF_MOST radians off
+	-- the middle of their view (seen in first person, never in the sights). SPENT after the last it shuts. Nothing fills it meanwhile.
+	Hoard = table.freeze({
+		Name = "Burning Coins",
+		FULL = 25,
+		JACKPOT = 6,
+		GATHER = 0.42,
+		COINS = 24,
+		GAP = 0.048,
+		GAP_GROWS = 1.06,
+		FLIGHT = 1.15,
+		SPENT = 0.55,
+		RADIUS = 20,
+		REACH = 7,
+		AHEAD = 3,
+		AHEAD_LEAST = 8,
+		AHEAD_MOST = 17,
+		AHEAD_OFF_LEAST = 0.16,
+		AHEAD_OFF_MOST = 0.6,
+		SHOVE = 2.2,
+		SHOVE_HOP = 14,
+		GUN_SECONDS = 0.055,
+		BURN = 0.25,
+		BURN_SECONDS = 2,
+	}),
 })
 
 -- The bodies a trick reaches past what is drawn of it, never short of it (a player's area blow).
@@ -478,6 +519,20 @@ function TricksCore.Text(trick: TTrick, accent: (string) -> string, translate: (
 					radius = studs(call.RADIUS),
 					rate = accent(percent(call.RATE)),
 					seconds = seconds(call.SECONDS),
+				}
+			)
+	end
+	if trick == "Hoard" then
+		local hoard = TricksCore.TRICKS.Hoard
+		return hoard.Name,
+			F(
+				"Every monster that pays you Gold also throws a coin into the chest ({jackpot} for a jackpot). At {full} it bursts: {count} burning coins fall on the monsters within {radius}, each dealing {blow} of your gun's damage and setting what it hits on fire.",
+				{
+					jackpot = accent(tostring(hoard.JACKPOT)),
+					full = accent(F("{n} coins", { n = hoard.FULL })),
+					count = accent(tostring(hoard.COINS)),
+					radius = studs(hoard.RADIUS),
+					blow = seconds(hoard.GUN_SECONDS),
 				}
 			)
 	end

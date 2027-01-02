@@ -30,11 +30,16 @@ local GraphicsQualityController =
 	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GraphicsQualityController)
 local MusicController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.MusicController)
 local clearView = require(script.Parent.Parent.Utils.clearView)
+local giantLens = require(script.Parent.Parent.Utils.giantLens)
+-- (Their scenes' own moves: each tells coreGiantShow of itself.)
+require(script.Parent.Parent.Utils.giantMoltenScene)
+require(script.Parent.Parent.Utils.giantShatteredScene)
 local trexFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.trexFx)
 local trexSounds = require(script.Parent.Parent.Utils.trexSounds)
 local fossilHeap = require(script.Parent.Parent.Utils.fossilHeap)
 local nextBoss = require(script.Parent.Parent.Utils.nextBoss)
 local storyRun = require(script.Parent.Parent.Utils.storyRun)
+local hiddenBodies = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.hiddenBodies)
 local warmAssets = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.warmAssets)
 local spiderFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.spiderFx)
 local spiderSounds = require(script.Parent.Parent.Utils.spiderSounds)
@@ -156,6 +161,8 @@ local Tune = table.freeze({
 	INHALE_UNTIL = 7.12,
 	-- The hand back looks at the boss this high.
 	LOOK_HEIGHT = 7.5,
+	-- A body's middle over its feet.
+	ROOT_HEIGHT = 3,
 	-- Seconds before its end the Intro clip gives way to the idle. Its last frame is the Idle's at IdleAt, so with the
 	-- Idle started that far back the two are one motion and the switch (blended, EnemiesController) has nothing to hide.
 	SETTLE_FADE = 0.3,
@@ -193,8 +200,8 @@ type TGiantBeats = { Jolts: { { number } }, Roar: { number }, Strain: { number }
 local GIANT_BEATS: { [string]: TGiantBeats } = table.freeze({
 	-- Each hand down on the edge, out of the crust, down again.
 	CrystalGiant = table.freeze({
-		Jolts = table.freeze({ { 2.36, 0.6 }, { 4.06, 0.7 }, { 6.05, 1 }, { 9.42, 0.8 } }),
-		Roar = table.freeze({ 9.5, 11 }),
+		Jolts = table.freeze({ { 2.36, 0.6 }, { 4.06, 0.7 }, { 6.05, 1 }, { 12.6, 0.8 } }),
+		Roar = table.freeze({ 9.45, 12.15 }),
 	}),
 	-- Under the crust, out of it, the pool's edge gone, his claw, his hammer.
 	MoltenGiant = table.freeze({
@@ -663,6 +670,8 @@ type TPlaying = {
 	Shot: number,
 	-- The boss's name presented over the scene, in its style's look.
 	Card: NameCard.TCard,
+	-- A giant's scene (Intro.Scene): its lens, its light and its grade are its own.
+	Lens: giantLens.TLens?,
 }
 
 local BossIntroController = {}
@@ -671,6 +680,13 @@ local BossIntroController = {}
 BossIntroController.IsPlaying = source(false)
 
 local playing: TPlaying? = nil
+
+-- How fast the entrance goes now: a giant's scene holds him back where there is something to look at, and what he throws with him.
+function BossIntroController.Pace(): number
+	local intro = playing
+	return if intro and intro.Lens and intro.Speed > 0 then intro.Speed else 1
+end
+
 -- The next boss last fetched (warmNextBoss), 0 for none.
 local warmedId = 0
 -- Name cards built before their boss comes (ReadyCard), by its id: in the entrance's own first frame one held a phone
@@ -768,6 +784,9 @@ local function boneFrame(intro: TPlaying, name: string): CFrame?
 	if not found then
 		local model = EnemiesController.GetModel(intro.InstanceId)
 		local child = if model then model:FindFirstChild(name, true) else nil
+		-- A mesh of his may bear its bone's name (The Core's Heart): his bones hang under his first part.
+		local main = if model then model.PrimaryPart else nil
+		if child and not child:IsA("Bone") and main then child = main:FindFirstChild(name, true) end
 		if not child or not child:IsA("Bone") then return nil end
 		found = child
 		intro.Bones[name] = child
@@ -1461,7 +1480,8 @@ local function giantBeats(intro: TPlaying, clock: number)
 	end
 	if due(intro, "Roar", clock, from) then
 		joltAtLeast(intro, Tune.JOLT_ROAR)
-		flash(Tune.FLASH_STOMP)
+		-- In a scene the light of it is the scene's own.
+		if not intro.Lens then flash(Tune.FLASH_STOMP) end
 	end
 	if clock >= from and clock < to then joltAtLeast(intro, Tune.JOLT_ROARING) end
 	if due(intro, "MusicUp", clock, to) then MusicController.Duck(1, Tune.MUSIC_UP_SECONDS) end
@@ -1489,6 +1509,10 @@ local function finish(intro: TPlaying)
 	playing = nil
 	EnemiesController.Drive(intro.InstanceId, nil)
 	EnemiesController.StopClip(intro.InstanceId, intro.ClipName, 0.25)
+	if intro.Lens then
+		giantLens.Release(intro.Lens)
+		EnemiesController.HideCrowd(false)
+	end
 	if intro.Light then (intro.Light.Parent :: Instance):Destroy() end
 	-- Its idle back on the match's clock, under the black (a restart there is never seen). A skip cut the Intro clip
 	-- wherever it was, so it settles too.
@@ -1520,7 +1544,8 @@ local function cameraStep(dt: number): (CFrame, number)
 	-- The clip follows the clock: slowed for the roar, then, past the bite, stepping and easing itself into the idle, so
 	-- the Idle takes over from the very frame the clip ends on. The match is held, so the idle plays unscaled.
 	local track = intro.Track
-	local left = intro.Intro.Length - clip
+	-- A scene's own table says how long its clip is; nothing else may cut it.
+	local left = (if intro.Lens then intro.Lens.Scene.Seconds else intro.Intro.Length) - clip
 	if track and left <= Tune.SETTLE_FADE then
 		intro.Track = nil
 		intro.Done.Settle = true
@@ -1532,12 +1557,11 @@ local function cameraStep(dt: number): (CFrame, number)
 		)
 		if idle then idle.TimePosition = intro.Intro.IdleAt - math.max(left, 0) end
 	elseif track then
-		if speed ~= intro.Speed then
-			intro.Speed = speed
-			track:AdjustSpeed(speed)
-		end
+		if speed ~= intro.Speed then track:AdjustSpeed(speed) end
 		if math.abs(track.TimePosition - clip) > 0.06 then track.TimePosition = clip end
 	end
+
+	intro.Speed = speed
 
 	-- A skip throws nothing more on its way to black.
 	if not intro.SkippedAt then beats(intro, clock) end
@@ -1546,19 +1570,26 @@ local function cameraStep(dt: number): (CFrame, number)
 	bars(math.min(elapsed / Tune.BARS_SECONDS, 1))
 	local style = intro.Style
 	local data = intro.Intro
-	local fade = math.clamp(1 - (data.End - clock) / Tune.FADE_OUT, 0, 1)
+	local lens = intro.Lens
+	local endsAt = if lens then lens.Scene.Seconds else data.End
+	local fade = math.clamp(1 - (endsAt - clock) / Tune.FADE_OUT, 0, 1)
 	local skippedAt = intro.SkippedAt
 	-- The card goes as the black comes in, or as a skip cuts to it.
-	local cardGoesAt = data.End - Tune.FADE_OUT
+	local cardGoesAt = endsAt - Tune.FADE_OUT
 	local cardGoing = if skippedAt
 		then os.clock() - skippedAt
 		elseif clock >= cardGoesAt then clock - cardGoesAt
 		else nil
-	intro.Card.Step(clock - style.TitleAt, cardGoing)
+	intro.Card.Step(clock - (if lens then lens.Scene.TitleAt else style.TitleAt), cardGoing)
 	if skippedAt then fade = math.max(fade, math.clamp((os.clock() - skippedAt) / Tune.SKIP_FADE, 0, 1)) end
 	-- A rebuild opens out of the black its swap was made under.
 	if intro.IsRebuild then fade = math.max(fade, 1 - math.clamp((os.clock() - intro.BegunAt) / REBUILD.OPEN, 0, 1)) end
 	black(fade)
+	if (clock >= endsAt or fade >= 1) and not intro.IsEnding then
+		intro.IsEnding = true
+		task.defer(finish, intro)
+	end
+	if lens then return giantLens.Step(lens, clock, dt) end
 
 	-- The crystal's light on its chest, flashed on its beats, gone once the Intro's own moves take over.
 	local light = intro.Light
@@ -1612,10 +1643,6 @@ local function cameraStep(dt: number): (CFrame, number)
 	intro.Focus.FocusDistance = (worldLook - worldEye).Magnitude
 
 	local cframe = CFrame.lookAt(worldEye, worldLook) * CFrame.Angles(0, 0, math.rad(roll)) * drift * kick
-	if (clock >= data.End or fade >= 1) and not intro.IsEnding then
-		intro.IsEnding = true
-		task.defer(finish, intro)
-	end
 	return cframe, fov + intro.Jolt * Tune.JOLT_FOV
 end
 
@@ -1663,6 +1690,30 @@ local function takeCard(enemyData: TData.TEnemy, style: TStyle): NameCard.TCard
 	ready[enemyData.Id] = nil
 	return made or newCard(enemyData, style)
 end
+
+-- Everybody who has a body, this player first: where they stand, and how a scene puts one out of its lens's way.
+local function squadOf(): { giantLens.TBody }
+	local bodies = {}
+	for _, player in Players:GetPlayers() do
+		local character = player.Character
+		local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
+		if not character or not root or not root:IsA("BasePart") then continue end
+		local body: giantLens.TBody = {
+			At = root.Position - UP * Tune.ROOT_HEIGHT,
+			Hide = function(isHidden: boolean)
+				if isHidden then
+					hiddenBodies.Hide(character)
+				else
+					hiddenBodies.Show(character)
+				end
+			end,
+		}
+		table.insert(bodies, if player == LocalPlayer then 1 else #bodies + 1, body)
+	end
+	return bodies
+end
+
+BossIntroController.SquadOf = squadOf
 
 -- `startedAt`: when the server's hold began, as near as this side knows (the event's arrival), so the view is handed
 -- back as the match lets go even when the rig was late.
@@ -1741,10 +1792,21 @@ local function begin(instanceId: number, enemyData: TData.TEnemy, stage: CFrame,
 		},
 		Shot = 0,
 		Card = card,
+		Lens = nil,
 	}
 	playing = intro
-	-- The match is held: a body caught falling would hang where it is through every shot.
-	EnemiesController.ClearCorpses()
+	local scene = BossesCore.SceneOf(data)
+	if scene then
+		focus.Enabled = false
+		-- The wave that is up stands round his pool: out of the picture, as in a story's scene.
+		-- With no cut to go on, they go under the floor while the lens leaves the player's own view.
+		EnemiesController.HideCrowd(true, scene.Glide, stage.Position)
+		intro.Lens = giantLens.New(scene, stage, function(name: string): CFrame?
+			return boneFrame(intro, name)
+		end, instanceId, squadOf())
+	end
+	-- The match is held: a body caught falling would hang where it is through every shot. (In a glide they go with the crowd: HideCrowd.)
+	if not (scene and scene.Glide) then EnemiesController.ClearCorpses() end
 	EnemiesController.Drive(instanceId, function()
 		return stage
 	end)

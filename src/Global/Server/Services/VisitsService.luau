@@ -32,6 +32,10 @@ local Tune = table.freeze({
 -- How somebody left.
 export type TLeft = { Cause: string, Place: string, Screen: string?, Seconds: number }
 
+-- How long somebody has played this visit, every server of it together (VisitsCore.PlayedBy). Before: the seconds
+-- before this server. IsNew: the visit began on this one.
+export type TPlay = { Id: string, Before: number, Seconds: number, IsNew: boolean }
+
 type TVisit = {
 	JoinedAt: number,
 	Stay: TProfile.TStay,
@@ -277,6 +281,19 @@ function VisitsService.SetInRun(player: Player, isInRun: boolean)
 	currentWave = 0
 end
 
+-- `player`'s visit so far, `Id` its own however many servers it takes. Nil until their save is open.
+function VisitsService.PlayOf(player: Player): TPlay?
+	local visit = visits[player]
+	if not visit or not visit.Before then return nil end
+	local stay = visit.Stay
+	return {
+		Id = `{player.UserId}-{stay.VisitAt or stay.At}`,
+		Before = stay.PlayedBefore or 0,
+		Seconds = VisitsCore.PlayedBy(stay, secondsOf(visit)),
+		IsNew = not stay.VisitAt and visit.Carried == 0,
+	}
+end
+
 -- How `player`, who is gone, left; forgets them. Asked once every leave hook has run.
 function VisitsService.Finish(player: Player): TLeft?
 	local visit = visits[player]
@@ -331,13 +348,16 @@ VisitsService.OnDataLoaded = function(player: Player)
 	local visit = visitOf(player)
 	local before = table.clone(profile.Visits or {})
 	local last = before[#before]
-	-- One stay however many servers the AFK world moves them through, or a night of it would push out every other.
-	if PLACE == "AFK" and last and last.Place == PLACE and VisitsCore.IsSameVisit(last, visit.Stay) then
+	local isGoingOn = last ~= nil and VisitsCore.IsSameVisit(last, visit.Stay)
+	if isGoingOn and PLACE == "AFK" and last.Place == PLACE then
+		-- One stay however many servers the AFK world moves them through, or a night of it would push out every other.
 		table.remove(before)
 		local stay = table.clone(last)
 		stay.Log = table.clone(last.Log)
 		visit.Carried = visit.Stay.At - last.At
 		visit.Stay = stay
+	elseif isGoingOn then
+		VisitsCore.GoOn(last, visit.Stay)
 	end
 	visit.Before = before
 end :: TPlayerEvents.OnDataLoaded

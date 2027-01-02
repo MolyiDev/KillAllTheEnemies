@@ -1,0 +1,45 @@
+import "../Types/CharacterInstanceId.blink"
+import "../Types/EnemyInstanceId.blink"
+import "../Types/Vec.blink"
+
+-- A body the pad throws: where it comes down, in how many seconds (its height is BouncePadCore's, by them), and whether
+-- that is on the pad again, to go up once more.
+struct FlungBody {
+	Id: EnemyInstanceId.Type,
+	To: Vec.Type,
+	Seconds: f32,
+	IsBack: boolean
+}
+
+-- A Bounce Pad leaves its thrower's hands, to everybody. (pad, thrower, its floor, the yaw its face looks, its radius, how
+-- long it stays once down, how long it flies, how wide a landing reaches)
+event Thrown {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, CharacterInstanceId.Type, Vec.Type, f32, f32, f32, f32, f32)
+}
+
+-- A body stepped onto the pad: it gives under it, and throws a moment later (BouncePadCore's GIVE). (pad)
+event Given {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: u8
+}
+
+-- The pad throws these up now. (pad, which bounce it is for them, the bodies)
+event Flung {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, u8, FlungBody[])
+}
+
+-- Its time is out, or another took its place.
+event Gone {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: u8
+}

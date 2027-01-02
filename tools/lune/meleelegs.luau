@@ -5,17 +5,12 @@
 local process = require("@lune/process")
 local H = require("./harness")(process.args[1])
 local U = "StarterPlayer/StarterPlayerScripts/GlobalClient/Utils/"
-local LEG_SWING = 0.45
+local LEG_SWING =
+	H.require("StarterPlayer/StarterPlayerScripts/GlobalClient/Controllers/BodyPoseController/Tune").LEG_SWING
 local MOST = { Stride = math.rad(8), Turn = math.rad(12), Drop = 0.15, Lunge = 0.15 }
 local failed = 0
-for _, name in { "KnightSword", "Mace", "Katana", "Scythe", "FryingPan" } do
-	local ok, spec = pcall(function()
-		return H.require(U .. "meleeKinds/" .. name)
-	end)
-	if not ok then
-		print(name, "load failed", spec)
-		continue
-	end
+for _, name in { "KnightSword", "Mace", "Katana", "Scythe", "FryingPan", "DragonClaw" } do
+	local spec = H.require(U .. "meleeKinds/" .. name)
 	local motion = spec.Motion or H.require(U .. "meleeMotion")
 	local order = spec.Order or {}
 	if #order == 0 then
@@ -25,10 +20,10 @@ for _, name in { "KnightSword", "Mace", "Katana", "Scythe", "FryingPan" } do
 	end
 	local state = motion.New(spec)
 	local dt, every = 1 / 60, spec.Seconds
-	local last, worst = nil, { Stride = 0, Drop = 0, Lunge = 0, Turn = 0, Leg = 0, Chest = 0 }
+	local last, worst = nil, { Stride = 0, Drop = 0, Lunge = 0, Turn = 0, Chest = 0 }
 	local at = {}
 	local nextAt, count, clock = 0.5, 0, 0
-	for frame = 1, 60 * 6 do
+	for _ = 1, 60 * 6 do
 		clock += dt
 		if clock >= nextAt then
 			count += 1
@@ -38,7 +33,7 @@ for _, name in { "KnightSword", "Mace", "Katana", "Scythe", "FryingPan" } do
 		motion.Step(state, dt, false)
 		local n = state.Now
 		local turn = (n.Twist - (n.Stance or 0)) * LEG_SWING + (n.Spin or 0)
-		local now = { Stride = n.Stride, Drop = n.Drop, Lunge = n.Lunge, Turn = turn, Leg = n.Stride, Chest = n.Chest }
+		local now = { Stride = n.Stride, Drop = n.Drop, Lunge = n.Lunge, Turn = turn, Chest = n.Chest }
 		if process.args[2] == name then
 			print(
 				string.format(

@@ -83,16 +83,14 @@ local Tune = table.freeze({
 local MidnightRide = {}
 
 -- The local player's own ride: the GameClock it began, its ability, the flat way the broom heads, where the root
--- stands over the floor, the walk speed the body had, and whether the first pass has gone.
+-- stands over the floor, and whether the first pass has gone.
 local own: {
 	StartAt: number,
 	Ability: TData.TAbility,
 	Heading: Vector3,
 	Stand: number,
-	Walk: number,
 	HasWaved: boolean,
-}? =
-	nil
+}? = nil
 -- The riders by character model, and the os.clock a landing's stance is given back.
 local riding: { [Model]: true } = {}
 local landsAt: { [Model]: number } = {}
@@ -245,7 +243,7 @@ local function flyOwn(now: number, dt: number)
 		elseif age > landing then Tune.LAND_PACE
 		else 1
 	local speed = (mine.Ability.Speed or 30) * pace
-	Steer.Run(mine.Heading, speed / math.max(mine.Walk, 1))
+	Steer.Run(mine.Heading, Steer.PaceOf(speed))
 
 	-- Up to its height through the mount (eased), held there, then down onto the floor.
 	local position = root.Position
@@ -281,7 +279,6 @@ function MidnightRide.CastAhead(ability: TData.TAbility, root: BasePart, _: Vect
 		Ability = ability,
 		Heading = if look.Magnitude > 1e-3 then look.Unit else Vector3.zAxis,
 		Stand = if floor then math.max(root.Position.Y - floor, 2) else 3,
-		Walk = humanoid.WalkSpeed,
 		HasWaved = false,
 	}
 	humanoid:ChangeState(Enum.HumanoidStateType.Jumping)

@@ -97,3 +97,11 @@ event MissionShown {
 	call: SingleAsync,
 	data: u8
 }
+
+-- The host's ADD BOT over a free place of their open party (true), or a bot sent away again (false). (place, isAdding)
+event ChangeBot {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, boolean)
+}

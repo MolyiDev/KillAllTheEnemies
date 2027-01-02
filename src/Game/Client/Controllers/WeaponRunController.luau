@@ -11,6 +11,9 @@ local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
 local AxeController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.AxeController)
 local HarpoonController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.HarpoonController)
 local FrogController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.FrogController)
+local GiantHandsController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GiantHandsController)
+local SlimeBlasterController =
+	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.SlimeBlasterController)
 local SharkController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.SharkController)
 local BodyPoseController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.BodyPoseController)
 local BoomboxController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.BoomboxController)
@@ -27,6 +30,7 @@ local KeybindsController = require(Players.LocalPlayer.PlayerScripts.GlobalClien
 local MeleeController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.MeleeController)
 local SpecialMeleeController =
 	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.SpecialMeleeController)
+local PairController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.PairController)
 local SpatulaController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.SpatulaController)
 local SkullStaffController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.SkullStaffController)
 local StaffController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.StaffController)
@@ -308,7 +312,10 @@ WeaponRunController.OnStart = function()
 	HarpoonController.GetDeltaTime = TimeCore.GetDeltaTime
 	SharkController.GetDeltaTime = TimeCore.GetDeltaTime
 	FrogController.GetDeltaTime = TimeCore.GetDeltaTime
+	GiantHandsController.GetDeltaTime = TimeCore.GetDeltaTime
+	SlimeBlasterController.GetDeltaTime = TimeCore.GetDeltaTime
 	SkullStaffController.GetDeltaTime = TimeCore.GetDeltaTime
+	PairController.GetDeltaTime = TimeCore.GetDeltaTime
 
 	KeybindsController.Bind(WeaponRunController.UPGRADE_ACTION, function(isDown: boolean)
 		if isDown then WeaponRunController.Upgrade() end

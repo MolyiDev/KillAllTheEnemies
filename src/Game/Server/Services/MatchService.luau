@@ -32,6 +32,7 @@ local ShopService = require(ServerScriptService.GlobalServer.Services.ShopServic
 local VisitsService = require(ServerScriptService.GlobalServer.Services.VisitsService)
 local JoinData = require(ServerScriptService.GlobalServer.Utils.JoinData)
 local AbilityService = require(ServerScriptService.GlobalServer.Services.AbilityService)
+local BotsService = require(script.Parent.BotsService)
 local CharacterService = require(script.Parent.CharacterService)
 local ChestsService = require(script.Parent.ChestsService)
 local CutsceneService = require(script.Parent.CutsceneService)
@@ -107,10 +108,7 @@ local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 
 local ServerNetworkGame = Network.Server.Game
-local ServerNetworkCutscenes = Network.Server.Cutscenes
 local ServerNetworkSquad = NetworkMeta.Server.Squad
-local ClientNetworkCharacters = Network.Client.Characters
-local ServerNetworkEnemies = Network.Server.Enemies
 local ClientNetworkGame = Network.Client.Game
 
 local Tune = table.freeze({
@@ -411,7 +409,7 @@ end
 
 -- The run's records are of the squad as its first wave comes: somebody waited for may have never come.
 local function setRecords()
-	local key = MapsCore.RecordKey(MatchService.MapName, #Players:GetPlayers())
+	local key = MapsCore.RecordKey(MatchService.MapName, #Players:GetPlayers() + BotsService.Count())
 	if key == RoundService.RecordKey then return end
 	RoundService.RecordKey = key
 	for player, run in runs do
@@ -501,7 +499,8 @@ local function startMatch()
 	SwitchesCore.Settle()
 	MatchService.Difficulty = MapsCore.DifficultyOn(MatchService.Difficulty)
 	local players = Players:GetPlayers()
-	RoundService.RecordKey = MapsCore.RecordKey(MatchService.MapName, #players)
+	-- Company is company: a run with bots is no solo one on the boards.
+	RoundService.RecordKey = MapsCore.RecordKey(MatchService.MapName, #players + BotsService.Count())
 	RoundService.MapName = MatchService.MapName
 	RoundService.Difficulty = MatchService.Difficulty
 	EnemyMovementService.SetDifficulty(MatchService.Difficulty)
@@ -540,7 +539,7 @@ local function startMatch()
 		score.SentKills = -1
 	end
 
-	ServerNetworkEnemies.TypesForMatch.FireAll(getAllEnemyIds())
+	Network.Server.Enemies.TypesForMatch.FireAll(getAllEnemyIds())
 	-- One still loading is told as they come in: their screen would lift in the middle of a scene.
 	ServerNetworkGame.MatchStarted.FireList(watching.All(), MapsCore.INDEX[MatchService.MapName] or 0)
 	EnemyMovementService.IsRunning = true
@@ -665,6 +664,7 @@ local function resetRun()
 	AbilityService.ResetRun()
 	EnemiesService.ClearAll()
 	DefenseService.ClearAll()
+	BotsService.ResetRun()
 	-- Every caller ends the run: PLAY AGAIN's next one must not add its kills to this one's on the boards.
 	LeaderboardService.NewRun()
 	runCheats.ClearRun()
@@ -804,6 +804,7 @@ local function launchRun(players: { Player })
 			Mission = MissionsService.ChosenName(),
 			AccessCode = code,
 			HostUserId = players[1].UserId,
+			Bots = BotsService.Party(),
 		})
 		TeleportService:TeleportToPrivateServer(EPlaceIds.Game, code, players, nil, { SecureToken = token })
 	end)
@@ -1293,6 +1294,8 @@ local function placeArena()
 	-- Switched off while the party was on its way.
 	if map and not MapsCore.IsOn(map) then MatchService.MapName = MapsCore.FirstOn().Name end
 	MissionsService.DropIfOff()
+	-- The party's bots were named before the switches were known here.
+	BotsService.SetParty(BotsService.Party())
 	arenaMap.Place(MatchService.MapName)
 	arrivalTimes.Mark("map placed")
 	-- Nobody plays yet, but the players' arrival is being answered: most of each frame.
@@ -1369,6 +1372,7 @@ MatchService.OnPlayerConnected = function(player: Player)
 				MatchService.Difficulty = difficulty
 			end
 			if not message.IsInvited then MissionsService.Choose(message.Mission) end
+			if message.Bots and not MatchService.HasStarted then BotsService.SetParty(message.Bots) end
 			if message.HostUserId == player.UserId then benchOwed[player] = message.Bench end
 			-- Before anything of the run is set up: its class, and that nothing of it is kept.
 			if message.IsTutorial then TutorialService.SetOn(true) end
@@ -1406,7 +1410,7 @@ MatchService.OnDataLoaded = function(player: Player)
 	if MatchService.State == EMatchState.Running then
 		beginRun(player, RoundService.IsLateJoiner(player))
 		MutationService.Drink(player)
-		ServerNetworkEnemies.TypesForMatch.Fire(player, getAllEnemyIds())
+		Network.Server.Enemies.TypesForMatch.Fire(player, getAllEnemyIds())
 		-- One behind is told as they come in (settle).
 		if not behind[player] then sendRun(player) end
 	elseif isRunOver() and not runs[player] then
@@ -1618,7 +1622,7 @@ RestService.OnExtract:Connect(function(players: { Player }, bossesBeaten: number
 				end
 			end
 		end
-		ServerNetworkCutscenes.Extracted.Fire(player, runGems, paid, share, prize, pieceId, snacks)
+		Network.Server.Cutscenes.Extracted.Fire(player, runGems, paid, share, prize, pieceId, snacks)
 	end
 end)
 
@@ -1866,7 +1870,7 @@ registerGoldPack(EProducts.GoldPackLarge, 99999)
 NetworkMeta.Client.Shop.Asked.On(PurchasesService.Ask)
 
 -- A downed player asking to buy their own revive, in a running match.
-ClientNetworkCharacters.Revive.On(function(player: Player)
+Network.Client.Characters.Revive.On(function(player: Player)
 	if EProducts.QuickRevive == 0 or not SwitchesCore.IsProductOn(EProducts.QuickRevive) then return end
 	if MatchService.State ~= EMatchState.Running or not CharacterService.CanRevive(player) then return end
 	AnalyticsEventsService.LogOffer(player, "QuickRevive", "Asked")

@@ -111,6 +111,10 @@ local Tune = table.freeze({
 	PAD_ZOOM_RUMBLE = 0.18,
 	PAD_ZOOM_FIRST_PERSON_RUMBLE = 0.35,
 	PAD_ZOOM_RUMBLE_SECONDS = 0.06,
+	-- A view that goes with another body (Ride) never comes nearer it than this zoom, and what is between it and the player's
+	-- own view as it is taken and let go is closed at this rate (rad/s).
+	RIDE_ZOOM_LEAST = 7,
+	RIDE_JOIN = 7,
 })
 
 -- A held shot: how fast the view chases it (critically damped, rad/s: place, turn and field of view as one move), the
@@ -161,6 +165,16 @@ export type TSeatView = {
 	Clear: ((point: Vector3, back: Vector3, distance: number) -> number)?,
 }
 
+-- The springs a view of its own is stepped with (Ride).
+export type TSprings = {
+	Chase: (Vector3, Vector3, Vector3, number, number) -> (Vector3, Vector3),
+	ChaseNumber: (number, number, number, number, number) -> (number, number),
+}
+-- A view that goes with another body than the player's own (a Dragon Form's: Utils/bodyView): handed the seconds, the
+-- PlayerModule's camera (the way the player looks), the zoom they dialed and how far aside their own view stands, it answers
+-- where the camera is this frame.
+export type TRide = (dt: number, framed: CFrame, zoom: number, shoulder: number, springs: TSprings) -> CFrame
+
 -- Way is the shove's direction in the view (x right, y up, z a push along the view), each axis already scaled by the
 -- shake's position influence; Arc is the way the pendulum rises, square to it. TurnRate is radians a second of the
 -- swing's sine: one swing is half a turn.
@@ -209,7 +223,19 @@ local firstPersonBlend = 0
 local seatView: TSeatView? = nil
 local isSeated = false
 local seatBlend = 0
+-- What the eye keeps off (KeepOff).
+local keepOff: ((from: Vector3, eye: Vector3) -> Vector3)? = nil
 local seatZoom = 0
+-- The view that goes with another body (Ride), the one drawn last frame, where it was, and what is left to close between it
+-- and the player's own; whether they were in first person before it.
+local ride = {
+	Step = nil :: TRide?,
+	Shown = nil :: TRide?,
+	At = Vector3.zero,
+	Gap = Vector3.zero,
+	GapVelocity = Vector3.zero,
+	WasFirstPerson = false,
+}
 -- The distance ToggleFirstPerson went into first person from, and goes back out to.
 local thirdPersonZoom = PAD_ZOOMS[2]
 -- Whether the view was taken out of first person for the player to see their own body (PullOut).
@@ -222,6 +248,8 @@ local recoilRollCoupling = 0.25
 local recoilX, recoilXVel, recoilY, recoilYVel = 0, 0, 0, 0
 
 local isMouseLocked = false
+-- Who holds the shoulder lock on (HoldLock), and what the player had it at before.
+local lockHolds = { By = {} :: { [string]: true }, WasLocked = false }
 -- The screens up that need the cursor, by name (SetMouseFreed): one shutting over another leaves the mouse free.
 local mouseFreedBy: { [string]: true } = {}
 -- A place with no guns (UseRobloxMouse): Roblox's own pointer and no Shift lock (a pad keeps its lock).
@@ -405,6 +433,20 @@ function CameraController.Pan(delta: Vector2)
 	CameraInput.addTouchPan(delta)
 end
 
+-- `by` (a turret, a dragon) needs the shoulder lock on, or is done with it: once nobody does the player's own is back as it
+-- was before the first. Each keeping what it found gave the last one's lock to the player for good.
+function CameraController.HoldLock(by: string, isHeld: boolean)
+	if isHeld then
+		if next(lockHolds.By) == nil then lockHolds.WasLocked = CameraController.IsLocked end
+		lockHolds.By[by] = true
+		CameraController.IsLocked = true
+		return
+	end
+	if not lockHolds.By[by] then return end
+	lockHolds.By[by] = nil
+	if next(lockHolds.By) == nil then CameraController.IsLocked = lockHolds.WasLocked end
+end
+
 -- A screen that needs the cursor (`key` names it) is up or gone: while any is up the mouse is not locked, Roblox's
 -- pointer shows and the crosshair is not drawn.
 function CameraController.SetMouseFreed(key: string, isFreed: boolean)
@@ -582,10 +624,17 @@ function CameraController.NudgeShot(speed: number)
 	held.EyeVelocity += lookOf(held.Turn) * speed
 end
 
+-- Something of a monster's that is no wall to the PlayerModule comes by the eye (a giant's hand): from the next frame `clear` says where the eye that would
+-- be at `eye`, on a body at `from`, stands instead. nil: nothing does any more. Asked in third person alone.
+function CameraController.KeepOff(clear: ((from: Vector3, eye: Vector3) -> Vector3)?)
+	keepOff = clear
+end
+
 -- The zoom limits as they stand: the place's (or the console's), or a seat's distance alone while on one.
 local function setZoomLimits()
 	local view = if isSeated then seatView else nil
-	LocalPlayer.CameraMinZoomDistance = if view then view.Distance else naturalMinZoom
+	local least = if ride.Step then math.max(naturalMinZoom, Tune.RIDE_ZOOM_LEAST) else naturalMinZoom
+	LocalPlayer.CameraMinZoomDistance = if view then view.Distance else least
 	LocalPlayer.CameraMaxZoomDistance = if view then view.Distance else naturalMaxZoom
 end
 
@@ -620,9 +669,36 @@ function CameraController.Seat(view: TSeatView?)
 	pinZoom(seatZoom)
 end
 
+-- The view goes with another body for as long as `step` is given (nil: the player's own again), each way closed softly from
+-- where it stood. The player still turns it and still zooms; first person is left for it, and is back after.
+function CameraController.Ride(step: TRide?)
+	if ride.Step == step then return end
+	local wasRiding = ride.Step ~= nil
+	ride.Step = step
+	if step and not wasRiding then
+		ride.WasFirstPerson = (if isSeated then seatZoom else ZoomController.GetTargetZoom()) <= Tune.FIRST_PERSON_ZOOM
+		if ride.WasFirstPerson then
+			pinZoom(PAD_ZOOMS[2])
+		else
+			setZoomLimits()
+		end
+	elseif not step then
+		setZoomLimits()
+		if ride.WasFirstPerson then pinZoom(PAD_ZOOMS[3]) end
+		ride.WasFirstPerson = false
+	end
+end
+
+-- Whether a view that goes with another body (Ride) was taken from first person, and goes back into it.
+function CameraController.RidesToFirstPerson(): boolean
+	return ride.Step ~= nil and ride.WasFirstPerson
+end
+
 -- The touch screen's view button: into first person, and back out to the distance it went in from (a pinch's own, or
 -- the usual one when the player pinched in).
 function CameraController.ToggleFirstPerson()
+	-- (a body that is not theirs has no eyes to look out of)
+	if ride.Step then return end
 	local dialed = if isSeated then seatZoom else ZoomController.GetTargetZoom()
 	if dialed > Tune.FIRST_PERSON_ZOOM then
 		thirdPersonZoom = dialed
@@ -912,6 +988,45 @@ local function chaseNumber(
 	return goal + (offset + lead) * decay, (velocity - lead * frequency) * decay
 end
 
+local SPRINGS: TSprings = table.freeze({ Chase = chase, ChaseNumber = chaseNumber })
+
+-- What a ride or a seat let go of leaves to close, gone at once: a scene or a held shot has the picture meanwhile, and the
+-- player's own view slid in from where the ride had stood as it gave it back.
+local function forgetViews()
+	if not ride.Step and ride.Shown then
+		ride.Shown = nil
+		ride.Gap, ride.GapVelocity = Vector3.zero, Vector3.zero
+	end
+	if not isSeated and seatView then
+		seatView = nil
+		seatBlend = 0
+	end
+end
+
+-- The view this frame: `own`, the player's, or what rides another body, and from one to the other what is between them
+-- closed on a spring, never cut.
+local function rideFrame(dt: number, framed: CFrame, own: CFrame): CFrame
+	local step = ride.Step
+	if not step and not ride.Shown and ride.Gap == Vector3.zero then return own end
+	local goal = if step
+		then step(dt, framed, ZoomController.GetTargetZoom(), Tune.SHOULDER_OFFSET.X * lockBlend, SPRINGS)
+		else own
+	if step ~= ride.Shown then
+		-- Taken: from the player's own view as it is now. Let go: from where the ride last stood.
+		local from = if ride.Shown then ride.At else own.Position + ride.Gap
+		ride.Gap = from - goal.Position
+		ride.GapVelocity = Vector3.zero
+		ride.Shown = step
+	end
+	ride.Gap, ride.GapVelocity = chase(ride.Gap, ride.GapVelocity, Vector3.zero, Tune.RIDE_JOIN, dt)
+	if not step and ride.Gap.Magnitude < 0.01 then
+		ride.Gap, ride.GapVelocity = Vector3.zero, Vector3.zero
+		return own
+	end
+	ride.At = goal.Position + ride.Gap
+	return goal.Rotation + ride.At
+end
+
 local function smootherStep(t: number): number
 	t = clamp(t, 0, 1)
 	return t * t * t * (t * (t * 6 - 15) + 10)
@@ -1069,6 +1184,7 @@ local function update(frameDt: number)
 	local step = scripted
 	if step then
 		laidTip, laidTurn = 0, 0
+		forgetViews()
 		-- A shot's throw dies out under a scene, unseen.
 		viewPunch.Step(dt)
 		stepLock(dt, isFirstPersonZoom())
@@ -1134,6 +1250,16 @@ local function update(frameDt: number)
 	end
 	local view = seatView
 	if view and not isShot then aimCFrame = aimCFrame:Lerp(seatFrame(view, cameraCFrame), seatBlend) end
+	if isShot then
+		forgetViews()
+	else
+		aimCFrame = rideFrame(dt, cameraCFrame, aimCFrame)
+	end
+	local clear = keepOff
+	if clear and not isShot and not isFirstPerson and zoomDistance > Tune.FIRST_PERSON_ZOOM then
+		local eye = aimCFrame.Position
+		aimCFrame += clear(eye + aimCFrame.LookVector * zoomDistance, eye) - eye
+	end
 	CameraController.AimCFrame = aimCFrame
 	faceAim(aimCFrame.LookVector, dt)
 
@@ -1320,7 +1446,7 @@ CameraController.OnStart = function()
 		end
 	end)
 	KeybindsController.Bind(EKeybinds.Zoom, function(isDown: boolean)
-		if isDown and not scripted and not held.IsActive then stepPadZoom() end
+		if isDown and not scripted and not held.IsActive and not ride.Step then stepPadZoom() end
 	end)
 
 	Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(sizeDot)

@@ -4,6 +4,7 @@
 local Workspace = game:GetService("Workspace")
 -- Up through PlayerScripts (this module runs there), the copy that runs (see HudController).
 local creatureFx = require(script.Parent.creatureFx)
+local burstHost = require(script.Parent.Parent.Parent.GlobalClient.Utils.burstHost)
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
 
 local crabFx = {}
@@ -51,7 +52,7 @@ end
 -- ============================== A bullet on the cart
 
 local function newRicochet(): TRicochet
-	local host = creatureFx.NewHost("CrabRicochet")
+	local host = burstHost.New("CrabRicochet")
 	-- The bullet itself going off somewhere else: one or two long bars, gone in a blink.
 	local bars = creatureFx.NewEmitter("Bars", SPRITES.BLOCK, host)
 	bars.EmissionDirection = Enum.NormalId.Front
@@ -103,7 +104,7 @@ function crabFx.Ricochet(at: Vector3, center: Vector3, from: Vector3)
 	local normal = if out.Magnitude > 1e-3 then out.Unit else UP
 	local way = (at - from).Unit
 	local glance = way - normal * (2 * way:Dot(normal)) + UP * random:NextNumber(0.2, 0.8)
-	copy.Host.WorldCFrame = CFrame.lookAt(at, at + glance)
+	burstHost.Place(copy.Host, CFrame.lookAt(at, at + glance))
 	fxBudget.Emit(copy.Glint, 1, at)
 	fxBudget.Emit(copy.Bars, 2, at)
 	fxBudget.Emit(copy.Sparks, 6, at)
@@ -206,7 +207,7 @@ function crabFx.Bang(at: Vector3, strength: number)
 end
 
 local function buildSnap(): Attachment
-	local host = creatureFx.NewHost("CrabSnap")
+	local host = burstHost.New("CrabSnap")
 	local flash = creatureFx.NewEmitter("Flash", SPRITES.SOFT, host)
 	flash.Lifetime = NumberRange.new(0.12)
 	flash.Speed = NumberRange.new(0)
@@ -264,7 +265,7 @@ function crabFx.Snap(at: Vector3, way: Vector3, isHard: boolean)
 	end
 	local host = snapHost or buildSnap()
 	snapHost = host
-	host.WorldCFrame = CFrame.lookAt(at, at + way)
+	burstHost.Place(host, CFrame.lookAt(at, at + way))
 	fxBudget.Emit(snap.Flash, 1, at)
 	fxBudget.Emit(snap.Core, 1, at)
 	fxBudget.Emit(snap.Bars, 14, at)
@@ -331,7 +332,7 @@ end
 -- ============================== Soft
 
 local function newGlow(): TGlow
-	local host = creatureFx.NewHost("CrabSoft")
+	local host = burstHost.New("CrabSoft")
 	local light = creatureFx.NewEmitter("Light", SPRITES.SOFT, host)
 	light.Lifetime = NumberRange.new(0.32, 0.4)
 	light.Speed = NumberRange.new(0)
@@ -371,7 +372,7 @@ function crabFx.Light(at: Vector3): TGlow?
 		end
 		if glow.IsUsed then continue end
 		glow.IsUsed = true
-		glow.Host.WorldPosition = at
+		burstHost.PlaceAt(glow.Host, at)
 		for _, emitter in glow.Emitters do
 			emitter.Enabled = true
 		end
@@ -382,7 +383,7 @@ function crabFx.Light(at: Vector3): TGlow?
 end
 
 function crabFx.MoveLight(glow: TGlow, at: Vector3)
-	glow.Host.WorldPosition = at
+	burstHost.PlaceAt(glow.Host, at)
 end
 
 function crabFx.Dim(glow: TGlow)

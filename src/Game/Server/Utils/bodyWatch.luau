@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 local Workspace = game:GetService("Workspace")
 local AbuseService = require(ServerScriptService.GlobalServer.Services.AbuseService)
+local Form = require(ServerScriptService.GlobalServer.Services.AbilityService.Form)
 local runCheats = require(ServerScriptService.GlobalServer.Utils.runCheats)
 local mapRoom = require(ServerScriptService.Server.Utils.mapRoom)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
@@ -138,6 +139,12 @@ function bodyWatch.Look(player: Player, root: BasePart, humanoid: Humanoid, seco
 	local isExcused = runCheats.HasUsedCommand(player) or AbuseService.IsAny()
 	if not nav or isExcused or not SwitchesCore.IsSystemOn(ESystems.BodyWatch) then
 		bodyWatch.Forget(player)
+		return
+	end
+
+	-- A Dragon Form's flight is higher than any ride's, and its ability's own to time and to end.
+	if Form.IsAloft(player) then
+		bodyWatch.Rest(player)
 		return
 	end
 

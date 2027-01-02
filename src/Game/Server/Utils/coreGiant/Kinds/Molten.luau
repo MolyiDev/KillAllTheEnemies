@@ -192,6 +192,7 @@ end
 
 -- Each of his lines is answered by an Overload.
 Molten.Lines = table.freeze({ 0.75, 0.5, 0.25 })
+Molten.Between = 2
 Molten.Heads = table.freeze({ 1, 1.15, 1.2, 1.25 })
 -- Between the first giant's and the last two's: two in a row leave somebody up, for he strikes with much else.
 Molten.Blow = 0.48
@@ -492,11 +493,16 @@ local function after(body: Types.TBody, giant: Types.TGiant, now: number)
 	Geysers.After(tools, body, giant, now, Tune.AFTERS[Pick.Squad(giant)], 1)
 end
 
+-- It comes up at them through `seconds` in which he lays no blow of his own.
+local function boil(body: Types.TBody, giant: Types.TGiant, now: number, seconds: number)
+	Geysers.Through(tools, body, giant, now, Tune.AFTERS[Pick.Squad(giant)], seconds)
+end
+
 local function throw(body: Types.TBody, giant: Types.TGiant, now: number, most: number)
 	local state: TState = giant.State
 	local count = math.min(most, PRISM.Most - #state.Prisms)
 	core.Play(body, giant, if count > 4 then "Prisms5" elseif count > 3 then "Prisms4" else "Prisms")
-	Pick.Done(state.Line, "Prisms")
+	Pick.Done(giant, "Prisms")
 	rest(giant, now, PRISMS.Length)
 	tools.Schedule(body, now + PRISMS.Snap, function()
 		local shownAt = now + PRISMS.Snap
@@ -771,7 +777,7 @@ end
 local function ray(body: Types.TBody, giant: Types.TGiant, now: number, clip: string)
 	local state: TState = giant.State
 	core.Play(body, giant, clip)
-	Pick.Done(state.Line, "Ray")
+	Pick.Done(giant, "Ray")
 	rest(giant, now, RAY.Length)
 	local aim = giant.Facing + RAY.Turn[clip]
 	tools.Schedule(body, now + RAY.Shown, function()
@@ -886,6 +892,7 @@ local function turnBy(body: Types.TBody, giant: Types.TGiant, now: number, turns
 		run(now)
 		return
 	end
+	boil(body, giant, now, turnSeconds(turn))
 	core.Turn(body, giant, now, turn, function()
 		turnBy(body, giant, now + turnSeconds(turn), turns, run)
 	end)
@@ -999,7 +1006,7 @@ local function lighthouse(body: Types.TBody, giant: Types.TGiant, now: number, w
 			line.IsLate = isLate
 		end
 		core.Play(body, giant, if way > 0 then "LighthouseL" else "LighthouseR")
-		Pick.Done(state.Line, "Lighthouse")
+		Pick.Done(giant, "Lighthouse")
 		rest(giant, at, LIGHTHOUSE.Length)
 		-- As he is by now, on the map's own floor.
 		local isLate = if Escape.IsOn() then line.IsLate else isLateLight(body, state)
@@ -1092,7 +1099,7 @@ local function meltdown(body: Types.TBody, giant: Types.TGiant, toldAt: number)
 	tools.Schedule(body, now, function()
 		core.Play(body, giant, "Meltdown")
 	end)
-	Pick.Done(state.Line, "Meltdown")
+	Pick.Done(giant, "Meltdown")
 	rest(giant, now, RINGS.Length)
 	local wants = math.random() * 360
 	local way = if math.random() < 0.5 then 1 else -1
@@ -1230,7 +1237,7 @@ local function hammerAt(
 	local function drip(at: vector)
 		if #chosen.Drips >= many then return end
 		if math.abs(tools.FloorAt(at.x, at.z, at.y) - at.y) > 0.5 then return end
-		if flat(at - chosen.Cross) < HAMMER.CrossRadius + HAMMER.DripRadius + Tune.GAP then return end
+		if flat(at - chosen.Cross) < HAMMER.Width / 2 + HAMMER.DripRadius + Tune.GAP then return end
 		for _, other in chosen.Drips do
 			if flat(at - other) < 2 * HAMMER.DripRadius + Tune.GAP then return end
 		end
@@ -1256,13 +1263,31 @@ local function hammerAt(
 	return chosen
 end
 
--- What of `blow` may be struck: with somebody left no way off its cracks nil, and only the drips that leave them all one.
-local function fairBlow(giant: Types.TGiant, now: number, blow: TBlowLines?, ahead: { [any]: vector }?): TBlowLines?
-	if not blow or not Escape.IsOn() then return blow end
+-- Where the hammer's head comes down by `clip`, begun facing `facing` degrees.
+local function headAt(giant: Types.TGiant, clip: string, facing: number): vector
+	return GiantCore.Spot(giant.Root, math.rad(facing), HAMMER.Heads[clip])
+end
+
+-- What of `blow` may be struck, the hammer coming down at `head`: with somebody left no way off it and its cracks nil, and only the
+-- drips that leave them all one.
+local function fairBlow(
+	giant: Types.TGiant,
+	now: number,
+	blow: TBlowLines?,
+	head: vector,
+	ahead: { [any]: vector }?
+): TBlowLines?
+	if not blow then return nil end
+	for index = #blow.Drips, 1, -1 do
+		if flat(blow.Drips[index] - head) < HAMMER.HeadRadius + HAMMER.DripRadius + Tune.GAP then
+			table.remove(blow.Drips, index)
+		end
+	end
+	if not Escape.IsOn() then return blow end
 	local lands = HAMMER.Hit - HAMMER.Shown
 	local drips: { vector } = {}
 	local function isStruck(at: vector): boolean
-		if flat(at - blow.Cross) < HAMMER.CrossRadius then return true end
+		if flat(at - head) < HAMMER.HeadRadius then return true end
 		for _, line in blow.Lines do
 			if offLeg(at, line.From, line.To) < HAMMER.Width / 2 then return true end
 		end
@@ -1283,7 +1308,7 @@ end
 local function hammer(body: Types.TBody, giant: Types.TGiant, now: number, clip: string)
 	local state: TState = giant.State
 	core.Play(body, giant, clip)
-	Pick.Done(state.Line, "Hammer")
+	Pick.Done(giant, "Hammer")
 	rest(giant, now, HAMMER.Length)
 	local aim = giant.Facing + HAMMER.Turn[clip]
 	tools.Schedule(body, now + HAMMER.Shown, function()
@@ -1297,7 +1322,8 @@ local function hammer(body: Types.TBody, giant: Types.TGiant, now: number, clip:
 			return math.abs(Watch.Off(degrees, giant.Facing)) <= Tune.WIDE
 		end)
 		local found: TBlowLines
-		local fair = fairBlow(giant, shownAt, blow)
+		local head = headAt(giant, clip, giant.Facing)
+		local fair = fairBlow(giant, shownAt, blow, head)
 		if fair then
 			found = fair
 		else
@@ -1314,17 +1340,16 @@ local function hammer(body: Types.TBody, giant: Types.TGiant, now: number, clip:
 			Blows.Line(body, line.From, degrees, length, HAMMER.Width, lands, how)
 			tools.FireMove(body, EBossMoves.HammerLine, index, line.From, line.To, lands, HAMMER.Width)
 		end
-		local runs = flat(found.Cross - found.Lines[1].From) / HAMMER.Speed
-		Blows.Circle(body, found.Cross, HAMMER.CrossRadius, lands + runs, { Shared = shared })
-		tools.FireMove(body, EBossMoves.HammerLine, 0, found.Cross, found.Cross, lands + runs, HAMMER.CrossRadius)
-		local head = GiantCore.Spot(giant.Root, math.rad(aim), HAMMER.Head)
+		Blows.Circle(body, head, HAMMER.HeadRadius, lands, { Shared = shared })
+		tools.FireMove(body, EBossMoves.HammerLine, 0, head, head, lands, HAMMER.HeadRadius)
+		local from = head + vector.create(0, HAMMER.DripsFrom, 0)
 		for index, at in found.Drips do
 			local seconds = lands + HAMMER.DripAfter
 			Blows.Circle(body, at, HAMMER.DripRadius, seconds, { Share = HAMMER.DripShare })
-			tools.FireMove(body, EBossMoves.GiantThrow, index, head, at, seconds, HAMMER.DripRadius)
+			tools.FireMove(body, EBossMoves.GiantThrow, index, from, at, seconds, HAMMER.DripRadius)
 		end
-		tools.Schedule(body, now + HAMMER.Hit + runs, function()
-			Lava.Lie(tools, body, giant.Lava, found.Cross, nil, HAMMER.CrossRadius, HAMMER.LavaSeconds * lavaShare())
+		tools.Schedule(body, now + HAMMER.Hit, function()
+			Lava.Lie(tools, body, giant.Lava, head, nil, HAMMER.HeadRadius, HAMMER.LavaSeconds * lavaShare())
 		end)
 		tools.Schedule(body, now + HAMMER.Hit + HAMMER.DripAfter, function()
 			local at = now + HAMMER.Hit + HAMMER.DripAfter
@@ -1364,6 +1389,7 @@ local function fall(body: Types.TBody, giant: Types.TGiant, now: number)
 	core.SetPhase(body, GiantCore.Phase.Open)
 	core.Play(body, giant, "Stagger")
 	rest(giant, now, STAGGER.Length)
+	boil(body, giant, now, STAGGER.Length)
 	tools.Schedule(body, now + STAGGER.Open, function()
 		core.Bare(body, giant, now + STAGGER.Open, STAGGER.Shut - STAGGER.Open)
 	end)
@@ -1558,11 +1584,13 @@ local function options(body: Types.TBody, giant: Types.TGiant, now: number, isTu
 		end
 		local ahead = aheadIn(lead + lands.Hammer)
 		local later = aheadIn(lead + lands.Hammer + HAMMER.DripAfter)
-		local blow = fairBlow(giant, now, hammerAt(giant, ahead, later, now + lead, isOpen), ahead)
-		if not blow then continue end
-		local off = Watch.Off(Watch.Round(giant.Root, blow.Cross), facing)
+		local lines = hammerAt(giant, ahead, later, now + lead, isOpen)
+		if not lines then continue end
+		local off = Watch.Off(Watch.Round(giant.Root, lines.Cross), facing)
 		local clip = clipFor(giant, HAMMERS, HAMMER.Turn, facing, off)
 		if not clip then continue end
+		local blow = fairBlow(giant, now, lines, headAt(giant, clip, facing), ahead)
+		if not blow then continue end
 		table.insert(out, { Name = "Hammer", Hit = blow.Hit, Turn = turn, Seconds = lead + long.Hammer, Clip = clip })
 	end
 	local ringed, lit = {}, {}

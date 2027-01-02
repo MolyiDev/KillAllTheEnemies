@@ -9,6 +9,7 @@
 -- instance.
 local Workspace = game:GetService("Workspace")
 local brokenFloor = require(script.Parent.Parent.Parent.GlobalClient.Utils.brokenFloor)
+local burstHost = require(script.Parent.Parent.Parent.GlobalClient.Utils.burstHost)
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
 local houseFire = require(script.Parent.Parent.Parent.GlobalClient.Utils.houseFire)
 local scaledEmitters = require(script.Parent.Parent.Parent.GlobalClient.Utils.scaledEmitters)
@@ -417,9 +418,7 @@ end
 local function kitOf(): TKit
 	local found = kit
 	if found then return found end
-	local anchor = Instance.new("Attachment")
-	anchor.Name = "BoulderRunBursts"
-	anchor.Parent = Workspace.Terrain
+	local anchor = burstHost.New("BoulderRunBursts")
 	local bursts: { [string]: ParticleEmitter } = {}
 	buildBursts(anchor, bursts)
 	local made = { Anchor = anchor, Bursts = bursts }
@@ -433,9 +432,10 @@ local function emit(name: string, count: number, at: Vector3, up: Vector3?)
 	local emitter = made.Bursts[name]
 	if not emitter or count <= 0 then return end
 	local way = up or UP
-	made.Anchor.WorldCFrame = if way.Y > 0.99
-		then CFrame.new(at)
-		else CFrame.lookAt(at, at + way) * CFrame.Angles(-math.pi / 2, 0, 0)
+	burstHost.Place(
+		made.Anchor,
+		if way.Y > 0.99 then CFrame.new(at) else CFrame.lookAt(at, at + way) * CFrame.Angles(-math.pi / 2, 0, 0)
+	)
 	fxBudget.Emit(emitter, math.max(math.round(count), 1), at)
 end
 

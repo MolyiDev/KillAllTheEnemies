@@ -1057,6 +1057,7 @@ function RedQueen.Step(api: Types.TApi, boss: Types.TBoss, dt: number)
 	lastDt = dt
 	quietFor = 0
 	spiderFx.SetSilk(SILK)
+	spiderFx.Warm()
 	local id = boss.InstanceId
 	local loaded = clipsOn[id] or 0
 	if loaded < #CLIPS and EnemiesController.LoadClip(id, CLIPS[loaded + 1]) then clipsOn[id] = loaded + 1 end

@@ -2,6 +2,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local EShardsIds = require(ReplicatedStorage.Types.Enums.Data.EShardsIds)
+local EStoryScenes = require(ReplicatedStorage.Types.Enums.EStoryScenes)
 local TData = require(ReplicatedStorage.Types.TData)
 
 -- Wave 100's boss, the last (PlanDeep.md section 2): the Shattered Giant come back, hardly holding, over a flood that takes the
@@ -48,9 +49,9 @@ local data: TData.TEnemy = {
 	-- The core and the pieces round it, his chest and the skull's halves; his hands are bodies of their own (GiantHand).
 	AimPieces = {
 		{ Ahead = 0, Bottom = 8, Height = 26, Radius = 9 },
-		{ Ahead = 2, Bottom = 30, Height = 13, Radius = 5 },
-		{ Left = 13, Ahead = 0, Bottom = 20, Height = 14, Radius = 4.5 },
-		{ Left = -13, Ahead = 0, Bottom = 20, Height = 14, Radius = 4.5 },
+		{ Ahead = 8, Bottom = 20, Height = 24, Radius = 8 },
+		{ Left = 17.5, Ahead = 0, Bottom = 20, Height = 14, Radius = 6 },
+		{ Left = -17.5, Ahead = 0, Bottom = 20, Height = 14, Radius = 6 },
 	},
 	Mass = 1000000,
 	-- Four and a half minutes solo at wave 100, when the floor is gone: the median player there wins alone one time in three
@@ -75,6 +76,18 @@ local data: TData.TEnemy = {
 		clip("Clap", 4.9),
 		clip("Rip", 3.4),
 		clip("Ray", 10),
+		-- His pieces let go of in the middle of his Collapse, one for each 0.4 s of it (GiantClips).
+		clip("CoreDrop1", 6.6),
+		clip("CoreDrop2", 6.6),
+		clip("CoreDrop3", 6.6),
+		clip("CoreDrop4", 6.6),
+		clip("CoreDrop5", 6.6),
+		clip("CoreDrop6", 6.6),
+		clip("CoreDrop7", 6.6),
+		clip("CoreDrop8", 6.6),
+		clip("CoreDrop9", 6.6),
+		clip("CoreDrop10", 6.6),
+		clip("CoreDrop11", 6.6),
 	},
 	IntroRound = 100,
 	SpawnWeight = 0,
@@ -115,8 +128,9 @@ local data: TData.TEnemy = {
 		ChargeSteps = {},
 		DeathDown = 9,
 		DeathLength = 18,
+		EndingScene = EStoryScenes.TheCoreFall,
 		-- His Rise: out of the pool he stands in.
-		Intro = { Length = 10, ShotsAhead = 0, IdleAt = 5, End = 10 },
+		Intro = { Length = 16.5, ShotsAhead = 0, IdleAt = 8, End = 16.5, Scene = "Core" },
 	},
 }
 

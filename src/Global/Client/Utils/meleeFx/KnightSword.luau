@@ -1,8 +1,8 @@
 -- The Knight Sword as it is seen: one clean stroke of steel behind the tip, a cut line across each body, a few sparks
 -- flung on along the blade's way and the wind of it on the floor. Templates: Effects.KnightSwordFx (make_kit.py); one the
 -- place lacks is skipped.
--- The stroke is one Beam laid through where the tip has been (meleeStroke: end to end their joints showed, and a Trail between
--- points 40 degrees apart is a polygon). It leaves the blade and flies on out past the reach, thinning and cooling.
+-- The stroke is one Beam laid through where the tip has been (meleeStroke; a Trail between points 40 degrees apart is a
+-- polygon). It leaves the blade and flies on out past the reach, thinning and cooling.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local burstLayers = require(script.Parent.Parent.burstLayers)
@@ -58,17 +58,31 @@ local cooled = meleeStroke.Cooling(Tune.LIFE, function(age: number): Color3
 	end
 	return COOLING[step]
 end)
+local LOOK: meleeStroke.TLook = table.freeze({
+	Life = Tune.LIFE,
+	Fly = Tune.FLY,
+	FlyRate = Tune.FLY_RATE,
+	Pull = Tune.PULL,
+	Width = Tune.WIDTH,
+	Cooled = cooled,
+})
+local CLOSE_LOOK: meleeStroke.TLook = table.freeze({
+	Life = Tune.LIFE,
+	Fly = Tune.CLOSE_FLY,
+	FlyRate = Tune.FLY_RATE,
+	Pull = Tune.CLOSE_PULL,
+	Width = Tune.CLOSE_WIDTH,
+	Cooled = cooled,
+})
 
 local kit = kitLayers.New({})
 
-type TPoint = { At: Vector3, Out: Vector3, BornAt: number }
 export type TOn = { Host: BasePart, Palm: Vector3, Tip: number, IsClose: boolean }
 export type TFx = {
 	On: TOn,
 	Stroke: meleeStroke.TStrip?,
 	-- Newest last; the last one rides the tip while the edge cuts.
-	Points: { TPoint },
-	Places: { Vector3 },
+	Points: { meleeStroke.TPoint },
 	WasCutting: boolean,
 	-- The blade and its clock a frame ago: a cut is four frames long, so the arc between two is filled in along the turn.
 	LastHeld: CFrame?,
@@ -103,7 +117,6 @@ function swordFx.New(on: TOn): TFx
 		On = on,
 		Stroke = nil,
 		Points = {},
-		Places = table.create(Tune.POINTS, Vector3.zero),
 		WasCutting = false,
 		LastHeld = nil,
 		LastAt = 0,
@@ -159,16 +172,11 @@ end
 
 export type TFrame = { Dt: number, Clock: number, Held: CFrame, IsCutting: boolean }
 
--- How much of its breadth a place `age` seconds old still has.
-local function leftAt(age: number): number
-	return math.sqrt(math.clamp(1 - age / Tune.LIFE, 0, 1))
-end
-
 -- The stroke through its points: laid while the edge cuts, then left to fly out and cool.
 local function layStroke(self: TFx, frame: TFrame)
 	-- The swing's own clock: the hit-stop holds the stroke as it holds the blade.
 	local now = frame.Clock
-	local on, points, places = self.On, self.Points, self.Places
+	local on, points = self.On, self.Points
 	local isCutting = frame.IsCutting and (on.IsClose or self.Clock - self.PressedAt >= Tune.OPENS_AT)
 	local held: CFrame = frame.Held
 	local out = held.LookVector
@@ -178,64 +186,21 @@ local function layStroke(self: TFx, frame: TFrame)
 	self.Contact = Workspace.CurrentCamera.CFrame.Position:Lerp(at, if on.IsClose then Tune.CLOSE_PULL else Tune.PULL)
 	if isCutting then
 		if not self.WasCutting then table.clear(points) end
-		local from = self.LastHeld or held
-		local apart = if on.IsClose then Tune.CLOSE_APART else Tune.APART
-		local reach = on.Tip * (if on.IsClose then Tune.CLOSE_ALONG else Tune.ALONG)
-		local count =
-			math.clamp(math.ceil((at - (from.Position + from.LookVector * reach)).Magnitude / apart), 1, Tune.POINTS)
-		for step = 1, count do
-			local u = step / count
-			local between = from:Lerp(held, u)
-			local way = between.LookVector
-			local point =
-				{ At = between.Position + way * reach, Out = way, BornAt = self.LastAt + (now - self.LastAt) * u }
-			local last, before = points[#points], points[#points - 1]
-			if last and before and (last.At - before.At).Magnitude <= apart * 0.8 then
-				points[#points] = point
-				continue
-			end
-			if #points >= Tune.POINTS then table.remove(points, 1) end
-			points[#points + 1] = point
-		end
+		meleeStroke.Trace(
+			points,
+			self.LastHeld or held,
+			held,
+			on.Tip * (if on.IsClose then Tune.CLOSE_ALONG else Tune.ALONG),
+			if on.IsClose then Tune.CLOSE_APART else Tune.APART,
+			Tune.POINTS,
+			self.LastAt,
+			now
+		)
 	end
 	self.LastHeld, self.LastAt = held, now
 	self.WasCutting = isCutting
 
-	local count = #points
-	local newest = points[count]
-	local stroke = self.Stroke
-	if not stroke then return end
-	if count < 2 or now - newest.BornAt >= Tune.LIFE then
-		meleeStroke.Show(stroke, false)
-		return
-	end
-	local fly = if on.IsClose then Tune.CLOSE_FLY else Tune.FLY
-	local pull = if on.IsClose then Tune.CLOSE_PULL else Tune.PULL
-	local width = (if on.IsClose then Tune.CLOSE_WIDTH else Tune.WIDTH) * pull
-	local eye = Workspace.CurrentCamera.CFrame.Position
-	-- Its tail goes out first: the stroke begins where a place is just gone.
-	local first = 1
-	while first < count - 1 and now - points[first + 1].BornAt >= Tune.LIFE do
-		first += 1
-	end
-	local laid = 0
-	for index = first, count do
-		local point = points[index]
-		local age = now - point.BornAt
-		laid += 1
-		places[laid] = eye:Lerp(point.At + point.Out * fly * (1 - math.exp(-Tune.FLY_RATE * age)), pull)
-	end
-	local oldest, last = now - points[first].BornAt, now - newest.BornAt
-	if oldest > Tune.LIFE then
-		local after = now - points[first + 1].BornAt
-		places[1] = places[1]:Lerp(places[2], (oldest - Tune.LIFE) / math.max(oldest - after, 1e-3))
-		oldest = Tune.LIFE
-	end
-	local middle = now - points[(first + count) // 2].BornAt
-	local a, b, c, d = meleeStroke.Fit(places, laid)
-	local tail, front = meleeStroke.Ends(leftAt(oldest), leftAt(middle), leftAt(last))
-	meleeStroke.Put(stroke, a, b, c, d, width * tail, width * front)
-	meleeStroke.Paint(stroke, cooled(oldest, middle, last))
+	if self.Stroke then meleeStroke.Follow(self.Stroke, points, now, if on.IsClose then CLOSE_LOOK else LOOK) end
 end
 
 function swordFx.Step(self: TFx, frame: TFrame)

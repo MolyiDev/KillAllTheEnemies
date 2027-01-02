@@ -78,9 +78,10 @@ local Layout = table.freeze({
 	COST_INSET = 10,
 	COST_TEXT = 22,
 	KIND_TEXT = 20,
-	-- The room a price's held / asked takes at the row's right end: its longest is 9.9K/9.9K.
-	COUNT_WIDTH = 98,
 	SHARD = 28,
+	-- From a price's shard to its word, and the least from the word to held / asked.
+	KIND_GAP = 6,
+	COUNT_GAP = 4,
 	SLAB = Vector2.new(240, 54),
 	SLAB_Y = 263,
 	SLAB_TEXT = 28,
@@ -151,11 +152,14 @@ local function costRow(
 	local faded = function(): number
 		return OWNED_FADE * dim()
 	end
+	local asked = ShardParts.Count(cost.Amount)
+	local width = Layout.CARD.X - 2 * Layout.COST_INSET
+	local kindX = Layout.SHARD + Layout.KIND_GAP
 
 	return create("Frame")({
 		Name = `Cost{cost.Shard.Id}`,
 		Position = UDim2.fromOffset(Layout.COST_INSET, y),
-		Size = UDim2.fromOffset(Layout.CARD.X - 2 * Layout.COST_INSET, Layout.COST_ROW),
+		Size = UDim2.fromOffset(width, Layout.COST_ROW),
 		BackgroundTransparency = 1,
 		ZIndex = 4,
 		Lettered.Picture({
@@ -172,52 +176,33 @@ local function costRow(
 		Lettered.Words({
 			Name = "Kind",
 			AnchorPoint = Vector2.new(0, 0.5),
-			Position = UDim2.new(0, Layout.SHARD + 6, 0.5, 0),
+			Position = UDim2.new(0, kindX, 0.5, 0),
 			Size = Layout.KIND_TEXT,
-			MaxWidth = Layout.CARD.X - 2 * Layout.COST_INSET - Layout.SHARD - 6 - Layout.COUNT_WIDTH,
+			MaxWidth = function(): number
+				local taken = ShardParts.HeldOfAskedWidth(ShardParts.Count(held()), asked, Layout.COST_TEXT)
+				return width - kindX - Layout.COUNT_GAP - taken
+			end,
 			Color = cost.Shard.Color,
 			TextXAlignment = Enum.TextXAlignment.Left,
 			TextTransparency = faded,
 			Text = PotionsCore.ShardWord(cost.Shard),
 			ZIndex = 4,
 		}),
-		-- Held, then what is asked in lavender.
-		create("Frame")({
-			Name = "Count",
+		ShardParts.HeldOfAsked({
+			Size = Layout.COST_TEXT,
+			Color = function(): Color3
+				if isOwned() then return Palette.Lavender end
+				return if isEnough() then Palette.Green else Palette.Gold
+			end,
+			Held = function(): string
+				return ShardParts.Count(math.round(count()))
+			end,
+			Asked = asked,
+			TextTransparency = faded,
+			ZIndex = 4,
+		}, {
 			AnchorPoint = Vector2.new(1, 0),
 			Position = UDim2.fromScale(1, 0),
-			Size = UDim2.new(0, Layout.COUNT_WIDTH, 1, 0),
-			BackgroundTransparency = 1,
-			ZIndex = 4,
-			create("UIListLayout")({
-				FillDirection = Enum.FillDirection.Horizontal,
-				HorizontalAlignment = Enum.HorizontalAlignment.Right,
-				VerticalAlignment = Enum.VerticalAlignment.Center,
-				SortOrder = Enum.SortOrder.LayoutOrder,
-			}),
-			Lettered.Words({
-				LayoutOrder = 1,
-				Size = Layout.COST_TEXT,
-				Color = function(): Color3
-					if isOwned() then return Palette.Lavender end
-					return if isEnough() then Palette.Green else Palette.Gold
-				end,
-				TextTransparency = faded,
-				IsVerbatim = true,
-				Text = function()
-					return ShardParts.Count(math.round(count()))
-				end,
-				ZIndex = 4,
-			}),
-			Lettered.Words({
-				LayoutOrder = 2,
-				Size = Layout.COST_TEXT,
-				Color = Palette.Lavender,
-				TextTransparency = faded,
-				IsVerbatim = true,
-				Text = `/{ShardParts.Count(cost.Amount)}`,
-				ZIndex = 4,
-			}),
 		}),
 	})
 end

@@ -14,7 +14,7 @@ local data: TData.TGun = {
 	Price = 3400,
 	Kinds = { "Bullet" },
 	-- Placed by Balance.md section 3: a pump shotgun's pierce at more than twice its rate. Its worth is the crowd.
-	Damage = 42,
+	Damage = 46,
 	FireInterval = 0.3,
 	Pellets = 8,
 	SpreadDeg = 7,

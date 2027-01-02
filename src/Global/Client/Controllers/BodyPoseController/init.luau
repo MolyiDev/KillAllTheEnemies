@@ -22,6 +22,7 @@ local gunGrips = require(script.Parent.Parent.Utils.gunGrips)
 local gunSpin = require(script.Parent.Parent.Utils.gunSpin)
 local frogAction = require(script.Parent.Parent.Utils.frogAction)
 local sharkAction = require(script.Parent.Parent.Utils.sharkAction)
+local slimeBlasterAction = require(script.Parent.Parent.Utils.slimeBlasterAction)
 local hiddenBodies = require(script.Parent.Parent.Utils.hiddenBodies)
 local ownRide = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.ownRide)
 local roarPose = require(script.Parent.Parent.Utils.roarPose)
@@ -124,9 +125,12 @@ BodyPoseController.ActedOf = nil :: ((model: Model) -> number?)?
 -- hands hold a tool.
 type TSeatOf = (model: Model, legTurn: number, isHolding: boolean) -> Types.TSeatPose?
 local seats: { TSeatOf } = {}
+-- Those still asked while a body is eased off to being held (Hold): a flight has a way back to its feet, a mount is just gone.
+local easedSeats: { [TSeatOf]: true } = {}
 
-function BodyPoseController.AddSeat(seatOf: TSeatOf)
+function BodyPoseController.AddSeat(seatOf: TSeatOf, isEasedOff: boolean?)
 	table.insert(seats, seatOf)
+	if isEasedOff then easedSeats[seatOf] = true end
 end
 
 -- A gun mounted on the world that `model` mans (the Crystal Siege's turrets): where its right and left hands close on
@@ -241,6 +245,7 @@ local function equip(rig: Types.TRig, handle: BasePart?)
 	rig.Hold = if gun then Tune.HOLDS[gun.Hold] else nil
 	rig.IsShark = gun ~= nil and gun.Hold == "Shark"
 	rig.IsFrog = gun ~= nil and gun.Hold == "Frog"
+	rig.IsBlaster = gun ~= nil and gun.Spell == "Blob"
 	rig.Raise = 0
 	rig.DrawFrom = nil
 	if not rig.HandDraw or not handle then return end
@@ -408,6 +413,7 @@ local function buildRig(model: Model, humanoid: Humanoid): Types.TRig?
 		Hold = nil,
 		IsShark = false,
 		IsFrog = false,
+		IsBlaster = false,
 		Raise = 1,
 		HandDraw = false,
 		DrawFrom = nil,
@@ -618,6 +624,7 @@ local function render(dt: number)
 			gunSpin.Hold(tool)
 			if rig.IsShark then sharkAction.Hold(tool) end
 			if rig.IsFrog then frogAction.Hold(tool) end
+			if rig.IsBlaster then slimeBlasterAction.Hold(tool) end
 		end
 		-- A stopped match (or frame) holds every pose as it stood (a pod scene's hold does not: RunThroughHold): the
 		-- C0s keep their last write, and the aim, the lean and every spring wait.
@@ -675,8 +682,9 @@ local function render(dt: number)
 			end
 		end
 		local seatPose: Types.TSeatPose? = nil
-		if not isHeld then
+		if not isHeld or heldBodies[model] == "Easing" then
 			for _, seatOf in seats do
+				if isHeld and not easedSeats[seatOf] then continue end
 				seatPose = seatOf(model, -rig.LegYaw, held ~= nil)
 				if seatPose then break end
 			end
@@ -861,6 +869,12 @@ end))
 BodyPoseController.OnStart = function()
 	RunService.PreRender:Connect(frameLabel("BodyPoseController1", render))
 	RunService.PreSimulation:Connect(frameLabel("BodyPoseController2", animate))
+end
+
+-- How far up or down `model` looks (its smoothed aim, radians): a pair's arms go with it.
+function BodyPoseController.PitchOf(model: Model): number
+	local rig = rigs[model]
+	return if rig then rig.Pitch else 0
 end
 
 return Ignis.Register(BodyPoseController)

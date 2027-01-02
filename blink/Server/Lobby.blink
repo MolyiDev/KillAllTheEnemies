@@ -24,6 +24,24 @@ event PadMembers {
 	data: PadMember[]
 }
 
+-- A bot of a party (BotsCore.TBot): the place it sits in (PadsCore.PODS), who it is (a friend of the host's by id, or 0 and
+-- the recruit's number), the name on its pod and its class.
+struct PadBot {
+	Spot: u8,
+	UserId: f64,
+	Recruit: u8,
+	Name: string(..64),
+	Class: u8,
+}
+
+-- To everybody, as they change and to whoever comes in: the bots sat in a pad's pods, all of them. (pad, bots)
+event PadBots {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, PadBot[0..3])
+}
+
 -- You are on this pad now (0 is no pad), so the client shows Leave, and the mission map while the party is being picked.
 event PadJoined {
 	from: Server,

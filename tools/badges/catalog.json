@@ -201,7 +201,7 @@
     {
       "name_in_code": "Shapeshifter",
       "name": "Shapeshifter",
-      "description": "Own every class. Who are you today?",
+      "description": "Own every class but the Dragon. Who are you today?",
       "icon": "Assets/ui/achievements/badges/Shapeshifter.png",
       "badgeId": 3856730744993807
     },
@@ -336,6 +336,90 @@
       "name": "Monkey See",
       "description": "Clear wave 20 with a squad of 4 and nobody going down. Everybody did what the good one did.",
       "icon": "Assets/ui/achievements/badges/MonkeySee.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "Exterminator",
+      "name": "Exterminator",
+      "description": "Kill 1,000 monsters. Time for something sharp.",
+      "icon": "Assets/ui/achievements/badges/Exterminator.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "HeavyHitter",
+      "name": "Heavy Hitter",
+      "description": "Defeat a boss. The bigger they are, the harder you hit.",
+      "icon": "Assets/ui/achievements/badges/HeavyHitter.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "CrowdControl",
+      "name": "Crowd Control",
+      "description": "Kill 5,000 monsters. It always comes back to your hand.",
+      "icon": "Assets/ui/achievements/badges/CrowdControl.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "Checkmate",
+      "name": "Checkmate",
+      "description": "Defeat the Red Queen. Two queens down. She never saw the pan.",
+      "icon": "Assets/ui/achievements/badges/Checkmate.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "MowedDown",
+      "name": "Mowed Down",
+      "description": "Kill 25,000 monsters. The grass was never the problem.",
+      "icon": "Assets/ui/achievements/badges/MowedDown.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "DemolitionCrew",
+      "name": "Demolition Crew",
+      "description": "Kill 60,000 monsters. Loud. Very loud. Worth it.",
+      "icon": "Assets/ui/achievements/badges/DemolitionCrew.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "ArmedToTheTeeth",
+      "name": "Armed to The Teeth",
+      "description": "Own every weapon that Gems buy or an achievement gives. Two hands. Two miniguns.",
+      "icon": "Assets/ui/achievements/badges/ArmedToTheTeeth.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "JustBorrowingIt",
+      "name": "Just Borrowing It",
+      "description": "Kill 100 monsters with GOOBER's loaned weapons. You were going to give it back.",
+      "icon": "Assets/ui/achievements/badges/JustBorrowingIt.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "CaseClosed",
+      "name": "Case Closed",
+      "description": "Finish every mission. Beat its boss too, or it is still open.",
+      "icon": "Assets/ui/achievements/badges/CaseClosed.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "NoGunsAllowed",
+      "name": "No Guns Allowed",
+      "description": "Clear wave 20 with only melee weapons. Your own weapons. GOOBER's loans are forgiven.",
+      "icon": "Assets/ui/achievements/badges/NoGunsAllowed.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "PerfectAttendance",
+      "name": "Perfect Attendance",
+      "description": "Claim all 28 daily rewards. Same time tomorrow?",
+      "icon": "Assets/ui/achievements/badges/PerfectAttendance.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "DapGod",
+      "name": "Dapped Into Orbit",
+      "description": "Secret: Dap a friend in a match. Then hope.",
+      "icon": "Assets/ui/achievements/badges/DapGod.png",
       "badgeId": 0
     },
     {

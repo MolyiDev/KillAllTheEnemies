@@ -19,7 +19,7 @@ local data: TData.TGun = {
 	-- Knockback. A beat every half second: 120 to the minute.
 	-- Placed by Balance.md section 3. A ring hits every body queued at the feet, so its reach is most of its
 	-- worth; a boss takes BoomboxCore's BOSS_SCALE of it.
-	Damage = 22,
+	Damage = 28,
 	Spell = "Beat",
 	FireInterval = 0.5,
 	Pellets = 1,
@@ -27,7 +27,7 @@ local data: TData.TGun = {
 	Range = 40,
 	Pierce = 0,
 	HitRadius = 0.5,
-	SplashRadius = 11,
+	SplashRadius = 13,
 	Knockback = 6,
 	Length = 4.2,
 	IsPixelArt = true,

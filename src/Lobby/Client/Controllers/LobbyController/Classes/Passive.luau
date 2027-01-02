@@ -3,8 +3,8 @@
 -- stage's floor, under the avatar, in the class's rarity: its picture (rendered: a scene of its class's models
 -- where it has one), PASSIVE, its name and its line. The passive is the class itself, always on and never bought, so it
 -- stands with the class on its stage rather than among the abilities, whose panel is for picking and levelling. It is
--- read, never pressed: no hover and no press. It acts as it lands (its picture thumps and a ring goes out of it), as
--- the passive will each time it goes off in a match.
+-- read, never pressed: no hover and no press. Its picture stands still: a thump, a swing and a ring out of it as it
+-- landed were taken out (the user, 2027-01-01).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
@@ -47,11 +47,12 @@ local Colors = table.freeze({
 	-- The card's edge is the accent this much darker, as a class card's.
 	CARD_EDGE = 0.77,
 	TINT = 0.16,
+	-- How see-through its glow is.
+	GLOW = 0.8,
 })
 
 -- Seconds and sizes of its gestures: it rises this far (px) and grows from this share as it comes in, the tag stamps
--- down from this much bigger this long after, and as it acts the picture thumps by this share, swings and turns round
--- its model (deg), and the ring grows to this many times the picture as it fades.
+-- down from this much bigger this long after.
 local Gesture = table.freeze({
 	RISE = 26,
 	GROW_FROM = 0.9,
@@ -59,15 +60,6 @@ local Gesture = table.freeze({
 	TAG_DELAY = 0.22,
 	TAG = 0.3,
 	STAMP = 0.6,
-	ACT_DELAY = 0.32,
-	ACT = 0.6,
-	THUMP = 0.35,
-	SWING = 14,
-	RING = 0.7,
-	RING_GROWTH = 2.6,
-	RING_PX = 3,
-	GLOW = 0.8,
-	GLOW_ACT = 0.45,
 })
 
 local Passive = {}
@@ -136,14 +128,6 @@ function Passive.Build(spec: TSpec): Frame?
 		if not spec.IsShown() then return 1 end
 		return Progress(spec.Now(), spec.At(), Gesture.TAG, Gesture.TAG_DELAY)
 	end)
-	-- Its act, 0 to 1, as it lands.
-	local acting = derive(function(): number
-		if not spec.IsShown() then return 1 end
-		return Progress(spec.Now(), spec.At(), Gesture.ACT, Gesture.ACT_DELAY)
-	end)
-	local ring = derive(function(): number
-		return math.min(1, acting() / Gesture.RING)
-	end)
 	local size = Layout.SIZE
 	local longest = CardIcon.Longest(size.Y)
 	-- The line as drawn, in the player's language, measured again as that changes.
@@ -187,9 +171,7 @@ function Passive.Build(spec: TSpec): Frame?
 			Components.Card({
 				Accent = shade(accent, Colors.CARD_EDGE),
 				Glow = accent,
-				GlowTransparency = function()
-					return Gesture.GLOW - Gesture.GLOW_ACT * Motion.Bump(acting())
-				end,
+				GlowTransparency = Colors.GLOW,
 				Tint = Colors.TINT,
 				Edge = 3,
 				Wide = true,
@@ -198,52 +180,12 @@ function Passive.Build(spec: TSpec): Frame?
 				Size = UDim2.fromScale(1, 1),
 				Components.Sheen(arrived, 3),
 				CardIcon.Light({ Accent = accent, Height = size.Y }),
-				create("Frame")({
-					Name = "Glyph",
+				-- Its scene of the class's own models rendered when it has one (the Gargoyle's statue), else its icon.
+				AbilityPicture.Icon(passive.Kind or "", { Icon = passive.Scene or passive.Icon }, {
 					AnchorPoint = Vector2.new(0.5, 0.5),
 					Position = CardIcon.Place(size.Y),
-					Size = UDim2.fromOffset(longest, longest),
-					BackgroundTransparency = 1,
+					Size = Components.PictureBox(longest),
 					ZIndex = 4,
-					-- Its scene of the class's own models rendered when it has one (the Gargoyle's statue), else its
-					-- icon.
-					AbilityPicture.Icon(passive.Kind or "", {
-						Rotation = function(): number
-							return Gesture.SWING * Motion.Swing(acting())
-						end,
-						Scale = function(): number
-							return 1 + Gesture.THUMP * Motion.Bump(acting())
-						end,
-						Icon = passive.Scene or passive.Icon,
-					}, {
-						AnchorPoint = Vector2.new(0.5, 0.5),
-						Position = UDim2.fromScale(0.5, 0.5),
-						Size = Components.PictureBox(longest),
-						ZIndex = 6,
-					}),
-					-- The act's ring, out of the picture and away.
-					create("Frame")({
-						Name = "Ring",
-						AnchorPoint = Vector2.new(0.5, 0.5),
-						Position = UDim2.fromScale(0.5, 0.5),
-						Size = function()
-							local grown = 1 + (Gesture.RING_GROWTH - 1) * Motion.Decelerate(ring())
-							return UDim2.fromOffset(math.round(longest * grown), math.round(longest * grown))
-						end,
-						BackgroundTransparency = 1,
-						Visible = function()
-							return ring() < 1
-						end,
-						ZIndex = 5,
-						create("UICorner")({ CornerRadius = UDim.new(0, 4) }),
-						create("UIStroke")({
-							Color = accent,
-							Thickness = Gesture.RING_PX,
-							Transparency = function()
-								return Motion.Accelerate(ring())
-							end,
-						}),
-					}),
 				}),
 				Components.Tag({
 					Accent = accent,

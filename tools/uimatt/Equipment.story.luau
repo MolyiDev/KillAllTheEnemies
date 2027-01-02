@@ -12,7 +12,8 @@
 -- of its set worn), Ghost (the Queen's Fangs put in the head slot 0.2 s in, under the Rex Skull's look: its ghost lands
 -- and melts), Tyrant (the Rex Legs picked with the whole Tyrant set worn: the longest trick sentence and the set's text
 -- row), Skull (the Rex Skull alone) and Plate (the Fossil Plate with the skull, two of its set), for `rur-native
--- sequence`; HowTo (HOW TO GEAR UP, the ?'s card). COSMETICS is the locker's (Locker.story.luau).
+-- sequence`; HowTo (HOW TO GEAR UP, the ?'s card); Turn (the tabs picked one after another, TURN_EVERY apart from 0.2 s
+-- in: EQUIPMENT from CLASSES, COSMETICS, EQUIPMENT, CLASSES: what stands beside the panels comes and goes with each). COSMETICS is the locker's (Locker.story.luau).
 -- Owned is what the player has got. The avatar is the classes story's blocky stand-in, with an R6 body's attachments
 -- for the pieces. rur reads the project file as plain JSON, so strip its comments into a copy first. The group-owned
 -- images 403 offline, so they are swapped for the local PNGs they were made from.
@@ -138,6 +139,9 @@ for page, image in Icons.PICTURE_PAGES do
 	SWAPS[image] = `file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures{page}.png`
 end
 local MOMENT_AT = 0.2
+-- Turn's tabs, and how long each is up.
+local TURNS = table.freeze({ "Equipment", "Cosmetics", "Equipment", "Classes" })
+local TURN_EVERY = 0.9
 -- The equipment's meshes and textures are the group's, which offline asset delivery refuses, and a MeshPart's MeshId
 -- cannot be written: each handle is swapped for a Part with a SpecialMesh reading the local copies, each named by its
 -- id (Assets/models/Equipment/fetch_meshes.py). The mesh is drawn at its own size, as the MeshPart draws it.
@@ -254,6 +258,7 @@ return {
 			"Skull",
 			"Plate",
 			"HowTo",
+			"Turn",
 		},
 		-- What the player has got besides the helmet everybody has.
 		Owned = { "Shoulders", "None", "All" },
@@ -430,10 +435,37 @@ return {
 			end,
 		})
 		local isDone = false
+		local turned = 0
+		if moment == "Turn" then
+			lobby.ClassesPage("Classes")
+			state.IsShown(false)
+		end
+		-- A tab picked, as the lobby and EquipmentController write it.
+		local function turnTo(page: string, now: number)
+			vide.batch(function()
+				lobby.ClassesPageFrom(lobby.ClassesPage())
+				lobby.ClassesPage(page)
+				lobby.ClassesPageAt(now)
+				lobby.ClassesTabAt(now)
+				local isOurs = page ~= "Classes"
+				if isOurs and state.Mode() ~= page then
+					state.Mode(page)
+					if state.IsShown() then state.ModeAt(now) end
+				end
+				if state.IsShown() ~= isOurs then
+					state.IsShown(isOurs)
+					state.ShownAt(now)
+				end
+			end)
+		end
 		RunService.Heartbeat:Connect(function()
 			local now = UiClock.Now()
 			lobby.Now(now)
 			state.Now(now)
+			if moment == "Turn" and turned < #TURNS and now >= at + turned * TURN_EVERY then
+				turned += 1
+				turnTo(TURNS[turned], now)
+			end
 			if isDone or now < at then return end
 			isDone = true
 			if moment == "Equip" then

@@ -86,7 +86,8 @@ back-gun displays (`BackGunService`).
 ## 8. The user's calls still open
 
 - Bullet or tracer colours: they clash with "a gun's colour is how it fires" (VFX.md 46), so only as part of a skin.
-- Classes or guns from the road: today they come from Gems, bosses and bundles (PlanEquipment.md sections 7 and 8).
+- Guns from the road: today they come from Gems, bosses and bundles (PlanEquipment.md sections 7 and 8). A class does since
+  2026-12-31: the Dragon at level 250 (`TClass.LevelPrize`), in place of that level's Gems.
 - Titles or name tags: turned down for bundles.
 - Whether `Vip` includes the premium pass.
 - The road's shape once the pace is measured; the chests themselves (section 5).

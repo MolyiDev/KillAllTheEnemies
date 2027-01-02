@@ -36,14 +36,19 @@ end
 local function lengthOf(value: any): number
 	return #serde.encode("json", value)
 end
+-- As many friends as are counted, each by an id as long as one is written.
+local playedWith: { [string]: number } = {}
+for index = 1, core("BotsCore").MOST_PLAYED_WITH do
+	playedWith[tostring(ID - index)] = LONG
+end
 local function fill(count: number, value: any): { any }
 	return table.create(count, value)
 end
 
 local DataCore, AchievementsCore, TitlesCore = core("DataCore"), core("AchievementsCore"), core("TitlesCore")
 local EquipmentCore, GunPaintCore, IndexCore = core("EquipmentCore"), core("GunPaintCore"), core("IndexCore")
-local MapsCore, OrdersCore, PotionsCore, ShopCore =
-	core("MapsCore"), core("OrdersCore"), core("PotionsCore"), core("ShopCore")
+local MapsCore, MissionsCore = core("MapsCore"), core("MissionsCore")
+local OrdersCore, PotionsCore, ShopCore = core("OrdersCore"), core("PotionsCore"), core("ShopCore")
 local EmotesCore, BlackMarketCore, VisitsCore = core("EmotesCore"), core("BlackMarketCore"), core("VisitsCore")
 local EFeats = H.require("ReplicatedStorage/Types/Enums/EFeats")
 local EKeybinds = H.require("ReplicatedStorage/Types/Enums/EKeybinds")
@@ -117,7 +122,7 @@ local function fullest(times: number, codes: number): { [string]: any }
 		outfits[tostring(index)] = outfit()
 	end
 
-	local records, difficulties = {}, {}
+	local records, difficulties, feats = {}, {}, named(EFeats, times, always(LONG))
 	for name in named(MapsCore.LIST, times, yes) do
 		for _, party in { "Solo", "Squad" } do
 			records[`{name}:{party}`] = {
@@ -134,6 +139,7 @@ local function fullest(times: number, codes: number): { [string]: any }
 	for name in named(DataCore.Missions.Every, times, yes) do
 		for _, difficulty in MapsCore.DIFFICULTIES do
 			difficulties[MapsCore.DifficultyKey(name, difficulty)] = LONG
+			feats[MissionsCore.FinalFeat(name, difficulty)] = LONG
 		end
 	end
 	local abilities = {}
@@ -291,6 +297,7 @@ local function fullest(times: number, codes: number): { [string]: any }
 		RedeemedCodes = redeemed,
 		InvitedBy = ID,
 		InvitedFriends = fill(MAX_FRIENDS, ID),
+		PlayedWith = playedWith,
 		InviteGift = { IsPaid = true, Declines = LONG },
 		Titles = {
 			Worn = longest,
@@ -306,7 +313,7 @@ local function fullest(times: number, codes: number): { [string]: any }
 			Achievements = waitingAchievements,
 		},
 		AchievementsSeen = named(AchievementsCore.LIST, times, always(LONG)),
-		Feats = named(EFeats, times, always(LONG)),
+		Feats = feats,
 		Records = records,
 		EarlyRuns = LONG,
 		BossKills = named(MapsCore.LIST, times, always(LONG)),

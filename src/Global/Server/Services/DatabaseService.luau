@@ -120,6 +120,7 @@ local OPTIONAL_TYPES: { [string]: string } = table.freeze({
 	RedeemedCodes = "table",
 	InvitedBy = "number",
 	InvitedFriends = "table",
+	PlayedWith = "table",
 	InviteGift = "table",
 	Titles = "table",
 	FreeRewards = "table",
@@ -744,6 +745,102 @@ local MIGRATIONS: DocumentService.Migrations = {
 				lab.Potions = potions
 			end
 			migrated.Mutation = lab
+			return migrated
+		end),
+	},
+	-- 6 -> 7: the Gargoyle's movement Wing Flight is Gargoyle Flight (2026-12-31), beside the Dragon's own. A look is saved
+	-- by its Name: owned, held a while and new, its paint and its place, and in the slot that draws it, worn and in each outfit.
+	{
+		backwardsCompatible = false,
+		migrate = guarded(function(data: any): any
+			local WAS, NOW = "Wing Flight", "Gargoyle Flight"
+			local save = data.Equipment
+			if type(save) ~= "table" then return data end
+
+			-- `held` with its key renamed, or with the slots that name the look renamed.
+			local function keyed(held: any): any
+				if type(held) ~= "table" or held[WAS] == nil then return held end
+				local copy = table.clone(held)
+				if copy[NOW] == nil then copy[NOW] = copy[WAS] end
+				copy[WAS] = nil
+				return copy
+			end
+			local function slotted(held: any): any
+				if type(held) ~= "table" then return held end
+				local copy = table.clone(held)
+				for slot, name in held do
+					if name == WAS then copy[slot] = NOW end
+				end
+				return copy
+			end
+			-- What the worn dress and an outfit keep alike.
+			local function dressed(from: any): any
+				local copy = table.clone(from)
+				copy.Looks = slotted(from.Looks)
+				copy.Colors = keyed(from.Colors)
+				copy.Adjust = keyed(from.Adjust)
+				return copy
+			end
+
+			local moved = dressed(save)
+			moved.CosmeticsOwned = keyed(save.CosmeticsOwned)
+			moved.CosmeticsHeldUntil = keyed(save.CosmeticsHeldUntil)
+			moved.New = keyed(save.New)
+			if type(save.Outfits) == "table" then
+				local outfits = table.clone(save.Outfits)
+				for slot, outfit in save.Outfits do
+					if type(outfit) == "table" then outfits[slot] = dressed(outfit) end
+				end
+				moved.Outfits = outfits
+			end
+			local migrated = table.clone(data)
+			migrated.Equipment = moved
+			return migrated
+		end),
+	},
+	-- 7 -> 8: the Multi Pistol gave way to the Twin Pistols (2027-01-01). A weapon is saved by its Name: owned at its level,
+	-- equipped, on the back, its skin, and as "Gun:<Name>" in what commands gave. How it was painted is let go: its slots were others.
+	{
+		backwardsCompatible = false,
+		migrate = guarded(function(data: any): any
+			local WAS, NOW = "Multi Pistol", "Twin Pistols"
+
+			-- `held` with its key renamed; with both there, the higher of two numbers, else the new one's.
+			local function keyed(held: any, was: string, now: string): any
+				if type(held) ~= "table" or held[was] == nil then return held end
+				local copy = table.clone(held)
+				local old, new = held[was], held[now]
+				copy[was] = nil
+				copy[now] = if type(old) == "number" and type(new) == "number"
+					then math.max(old, new)
+					elseif new == nil then old
+					else new
+				return copy
+			end
+
+			local migrated = table.clone(data)
+			migrated.Cheated = keyed(data.Cheated, `Gun:{WAS}`, `Gun:{NOW}`)
+			local loadout = data.Loadout
+			if type(loadout) ~= "table" then return migrated end
+
+			local moved = table.clone(loadout)
+			moved.Owned = keyed(loadout.Owned, WAS, NOW)
+			moved.Skins = keyed(loadout.Skins, WAS, NOW)
+			moved.SkinsOwned = keyed(loadout.SkinsOwned, WAS, NOW)
+			if loadout.Shown == WAS then moved.Shown = NOW end
+			if type(loadout.Equipped) == "table" then
+				local equipped = table.clone(loadout.Equipped)
+				for tier, name in loadout.Equipped do
+					if name == WAS then equipped[tier] = NOW end
+				end
+				moved.Equipped = equipped
+			end
+			if type(loadout.Paints) == "table" then
+				local paints = table.clone(loadout.Paints)
+				paints[WAS] = nil
+				moved.Paints = paints
+			end
+			migrated.Loadout = moved
 			return migrated
 		end),
 	},

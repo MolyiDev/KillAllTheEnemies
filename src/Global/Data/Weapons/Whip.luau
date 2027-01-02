@@ -18,7 +18,7 @@ local data: TData.TGun = {
 	-- the lash by Knockback, what the lash only crosses on its way out takes WhipCore's LINE_SHARE of it.
 	Damage = 116,
 	Spell = "Crack",
-	FireInterval = 0.45,
+	FireInterval = 0.42,
 	Pellets = 1,
 	SpreadDeg = 0,
 	-- How far the aim assist and auto-fire look for a body: the blow's reach and its grace (WhipCore: REACH times

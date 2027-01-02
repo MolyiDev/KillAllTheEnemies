@@ -1328,7 +1328,7 @@ case("The console's `gift everything`: all of it once, no Gems paid in place of 
 	end
 	local gems = 0
 	for _, offer in ShopCore.OFFERS do
-		if offer.GamePassId == 0 then continue end
+		if not ShopCore.IsKept(offer) then continue end
 		check(ShopCore.HasPass(profile, offer.Name), `no {offer.Name}`)
 		for _, content in offer.Contents do
 			if content.Kind == "Gems" then

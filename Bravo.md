@@ -50,3 +50,9 @@ hidden whole in it, is wrong. Mira's rifle is stuck through the next crystal, a 
 
 What comes later keeps to it as well: a trooper freed in the Rescue Bravo mission (PlanMissions.md), their lines, faces
 (`bravoFace`) and portraits, their pods and anything sold or given in their name.
+
+**The four as bots** (the user's, 2026-12-31): once freed, each may be drawn into the party of a host who has no friends (`BotsCore.BRAVO`: their look, gun and face, which the story's
+bodies read too). Whoever changes how a bot looks or acts keeps them as this file has them.
+
+**The recruits are not Bravo** (2026-12-31): Ace, Juno and Brick, the bots of a party whose host has no friends to stand in (`BotsCore.RECRUITS`), wear the
+same gear with faces of their own. None of the four's tells is ever theirs, and none of them is in a scene of Bravo's.

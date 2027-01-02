@@ -93,7 +93,7 @@ leaderboards; anything that helps their run takes them off. Yours comes off eith
 | `emote luck <super\|mega>` | Your next dap comes out as that one |
 | `emote dap <super\|mega\|plain>` | A copy of you runs in and daps you now, with nobody else needed: in a match its slow motion, its blast and what it does to a boss are a real one's |
 | `gear slot [who]` | Open the next slot to save an outfit in, for good |
-| `trick <roar\|shield\|stomp\|impale\|jar\|trophy\|goober\|crystals\|hatch\|horn>` | Set off a worn piece's trick |
+| `trick <roar\|shield\|stomp\|impale\|jar\|trophy\|goober\|crystals\|hatch\|horn\|hoard>` | Set off a worn piece's trick |
 | `plus on\|off\|reset` | Count as a Roblox Plus member or not |
 | `premium on\|off\|reset` | Count as Premium or not (AFK Gems) |
 | `trial on\|off\|reset` | Count as on Roblox's own free trial of COLORS for this session, or not |
@@ -166,6 +166,7 @@ leaderboards; anything that helps their run takes them off. Yours comes off eith
 | `mission scene <name>` | Play a story scene now, whatever mission the run has, and change nothing of the run: `brokenopening`, `brokenentrance`, `brokenending`, `crystalopening`, `crystalentrance`, `crystaldeath`; on the Spider Cave alone `queenopening`, `queenentrance`, `queenending`, `redopening`, `redentrance`, `redending`. One not fetched ahead waits for its pictures and sounds in black first, 4 s at most |
 | `siege <crystals>` | Give yourself this many crystals in the Crystal Siege standing and end it now as held, to see a prize step and its chest: 12 a Wooden Chest, 28 Rare, 50 Epic, 80 Legendary |
 | `loaner [weapon]` / `loaner next` | GOOBER's loaner for you now, the one he has for you or the weapon named (`loaner lasercannon`; the wave they come on stays), or everybody's, as their wave brings them. A refusal says why (a boss, a rest, a scene, a weapon already yours) |
+| `bots <0-3> [bravo]` | The party's bots for the run going on, in place of any there are: the friends you play with the most, or recruits with none left; with no friends at all, Bravo's four among the recruits once you freed them (what ADD BOT in the lobby draws). 0 sends them away; `bots 3 bravo` brings Bravo's own, freed or not |
 | `pad <climb\|buy>` | The weapon pads: move your offer on to the next better weapon, or give you the one offered as if you had paid for it (WeaponPadService) |
 | `shop <chest\|charge>` | The trader robot's stall (it comes with `rest`): give you the Mythic Chest as if you had paid for it, or a random ability under your Gold, a copy of one you hold stacking on it, three different ones at most (StallService, AbilityService) |
 | `chest [grade] [true]` | Put a chest for sale on the map now (1 Wooden, 2 Rare, 3 Epic, 4 Legendary; none rolls it as the map does), somewhere on the map or, with `true`, in front of you (ChestsService) |

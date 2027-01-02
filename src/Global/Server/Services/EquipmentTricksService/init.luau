@@ -14,6 +14,7 @@ local Bite = require(script.Tricks.Bite)
 local BoneShield = require(script.Tricks.BoneShield)
 local CrystalPull = require(script.Tricks.CrystalPull)
 local Hatch = require(script.Tricks.Hatch)
+local Hoard = require(script.Tricks.Hoard)
 local Impale = require(script.Tricks.Impale)
 local Roar = require(script.Tricks.Roar)
 local Service = require(script.Tricks.Service)
@@ -44,6 +45,7 @@ local TRICKS: { [TData.TEquipmentTrick]: Types.TTrick } = table.freeze({
 	CrystalPull = CrystalPull,
 	Hatch = Hatch,
 	WarCall = WarCall,
+	Hoard = Hoard,
 })
 -- The order a blow meets them in: a shield takes it whole before a skull or a roar halves it (a skull breaks only on a
 -- blow that reaches it).
@@ -135,6 +137,7 @@ local function forget(player: Player)
 	CrystalPull.Forget(player)
 	Hatch.Forget(player)
 	WarCall.Forget(player)
+	Hoard.Forget(player)
 end
 
 -- Where tricks play in this place, set once as it starts: until then nothing plays.
@@ -200,6 +203,16 @@ function EquipmentTricksService.Killed(at: Vector3, killer: Player?)
 	end
 end
 
+-- A body that went down with its feet at `at` paid `player` Gold, a jackpot if `isJackpot`. The field calls it, from inside the blow.
+function EquipmentTricksService.Paid(player: Player, at: Vector3, isJackpot: boolean)
+	local wearer = Wearers[player]
+	if not wearer then return end
+	for _, trick in wearer.Tricks do
+		local paid = TRICKS[trick].Paid
+		if paid then paid(wearer, at, isJackpot) end
+	end
+end
+
 -- The console's: sets `player`'s `trick` off now, ready or not (the shield grows). Returns whether it plays for them.
 function EquipmentTricksService.Force(player: Player, trick: TData.TEquipmentTrick): boolean
 	refresh(player)
@@ -227,6 +240,8 @@ function EquipmentTricksService.Force(player: Player, trick: TData.TEquipmentTri
 		Hatch.Force(wearer)
 	elseif trick == "WarCall" then
 		WarCall.Force(wearer, now)
+	elseif trick == "Hoard" then
+		Hoard.Force(wearer, now)
 	else
 		return false
 	end

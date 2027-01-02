@@ -10,7 +10,7 @@
 -- and count toward no wave. The next kind is drawn as the last one ends, so every client fetches its assets the while
 -- before it comes (Events.InPlay). One left with nothing but time to run, every monster dead and the boss waiting for
 -- it, is hurried to its end in full (hurry). The run's mission is apart (MissionsService): its stages stand under whatever event,
--- pod or boss comes, and only the rest its end brings waits for an event on (RoundService.HoldRestArrival). A stage that
+-- pod or boss comes. A stage that
 -- takes the whole eye for a moment (the T-Rex's ambush) waits for all of them (IsBusy), and they for it (HoldForMission).
 -- GOOBER's loaners come beside an event or the pod, neither waiting for the other (HoldForLoaner).
 local Players = game:GetService("Players")
@@ -436,7 +436,7 @@ RunService.Heartbeat:Connect(function(dt: number)
 	holdPod(isBusy or now < quietUntil or isMissionHolding)
 	-- A boss waits only for the event and its end's show, never the quiet after it.
 	RoundService.HoldBossArrival(isBusy)
-	-- A mission's rest, which can be owed with one on (a boss's never is), nor with the upgrade pod still standing or a loaner out.
+	-- The rest after him never opens over an event, the upgrade pod or a loaner still out.
 	RoundService.HoldRestArrival(isBusy or isLoanerHolding or UpgradesService.IsPodOut())
 
 	-- Time brings the next event too, for a squad whose waves are long: its seconds run while waves are fought and

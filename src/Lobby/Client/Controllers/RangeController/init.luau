@@ -36,6 +36,7 @@ local KeybindsController = require(Players.LocalPlayer.PlayerScripts.GlobalClien
 local WeaponController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.WeaponController)
 local EnemyImpacts = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.enemyImpacts)
 local gunFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.gunFx)
+local blasts = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.blasts)
 local boltFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.boltFx)
 local flareFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.flareFx)
 local freezeFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.freezeFx)
@@ -47,6 +48,7 @@ local minotaurFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.
 local gargoyleFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.gargoyleFx)
 local bogFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.bogFx)
 local orbitalFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.orbitalFx)
+local giantSlimeFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.giantSlimeFx)
 local witchFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.witchFx)
 local laserFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.laserFx)
 local lightningFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.lightningFx)
@@ -71,6 +73,7 @@ local EKeybinds = require(ReplicatedStorage.Types.Enums.EKeybinds)
 local EKeybindsPlatform = require(ReplicatedStorage.Types.Enums.EKeybindsPlatform)
 local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
 local TData = require(ReplicatedStorage.Types.TData)
+local bodyWalk = require(script.Parent.Parent.Utils.bodyWalk)
 local Abilities = require(script.Abilities)
 local Biters = require(script.Biters)
 local Rigs = require(script.Rigs)
@@ -158,6 +161,8 @@ type TBody = {
 	FlashEndsAt: number,
 	-- The Flash is lit, so the frame fades it rather than reading it back off the Highlight.
 	IsFlashing: boolean,
+	-- Where it is drawn instead of on its stand (Bodies.Fly): one flung into the air.
+	Driver: (() -> (CFrame?, CFrame?))?,
 	-- Set in foam (Bodies.SetStiff): the colour its Flash rests lit in, over a debuff's tint (DebuffsCore.TINTS).
 	Stiff: Color3?,
 	Tint: Color3?,
@@ -223,9 +228,6 @@ local nextGatherAt = 0
 -- The last FieldOfView written (frame); nil while another holds the camera, so it is written again once given back.
 local fovWritten: number? = nil
 local selfRoot: BasePart? = nil
-local selfHumanoid: Humanoid? = nil
--- The pace an ability runs the body at (Steer.Pace) as last laid on its walk.
-local walkPace = 1
 -- The gun WeaponController last said is in hand, so the strip follows the server's word, and when the strip last
 -- showed one in hand ahead of it.
 local lastGun: TData.TGun? = nil
@@ -469,6 +471,7 @@ local function gather()
 	minotaurFx.SetFloorParams(params)
 	orbitalFx.SetFloorParams(params)
 	witchFx.SetFloorParams(params)
+	giantSlimeFx.SetFloorParams(params)
 	gargoyleFx.SetFloorParams(params)
 	bogFx.SetFloorParams(params)
 end
@@ -570,11 +573,24 @@ local function drawBodies(now: number)
 			)
 			upright *= biterPose
 		end
+		-- Flung off its stand: `flown` is its feet there, `tumbled` how it is drawn.
+		local flown: CFrame?, tumbled: CFrame? = nil, nil
+		if body.Driver then
+			if not body.IsKilled then
+				flown, tumbled = body.Driver()
+			end
+			if not flown then body.Driver = nil end
+		end
 		-- The rig is placed every frame (a clip may key its Root); a still dummy's row is left alone.
-		local isAtRest = dummy.SwayStuds == 0 and over == nil and pose == nil and not isBiting and not body.IsKilled
+		local isAtRest = dummy.SwayStuds == 0
+			and over == nil
+			and pose == nil
+			and not isBiting
+			and not body.IsKilled
+			and not flown
 		local wasAtRest = body.IsAtRest
 		body.IsAtRest = isAtRest
-		if not (isAtRest and wasAtRest) then EnemyWorld:set(body.Entity, Components.CFrame, feet) end
+		if not (isAtRest and wasAtRest) then EnemyWorld:set(body.Entity, Components.CFrame, flown or feet) end
 		if dummy.SwayStuds > 0 then
 			count += 1
 			moveParts[count] = dummy.Stand
@@ -584,7 +600,10 @@ local function drawBodies(now: number)
 		if not isDrawn then continue end
 		local made = body.Kit
 		if not rig.IsShown then Rigs.Show(made, rig, isDrawingBodies) end
-		local frame = if over then upright * CFrame.Angles(over * Tune.FLAT, 0, 0) else upright
+		local frame = if tumbled
+			then tumbled
+			elseif over then upright * CFrame.Angles(over * Tune.FLAT, 0, 0)
+			else upright
 		-- Fast out from under the stand, slowing as its feet come up onto it.
 		if left > 0 then
 			frame -= V3_YAXIS * ((made.Height + Tune.ARRIVAL_MARGIN) * left * left)
@@ -739,18 +758,12 @@ local function frame()
 	end
 
 	-- The abilities' cards are written while they can be seen: a full ultimate's card breathes every frame.
-	if state.IsUp() or uiNow - state.UpAt() < Strip.SETTLED then
+	if Abilities.IsAllowed() and (state.IsUp() or uiNow - state.UpAt() < Strip.SETTLED) then
 		Abilities.Update(abilityColumn, uiNow, TimeCore.GameClock, stir)
 	end
 
-	-- An ability running the body (a charge) walks it at its pace: laid on the walk as it changes, so the lobby's own
-	-- hold on the walk (a screen up) keeps working.
-	local pace = Steer.Pace
-	local humanoid = selfHumanoid
-	if pace ~= walkPace and humanoid then
-		humanoid.WalkSpeed = humanoid.WalkSpeed / walkPace * pace
-		walkPace = pace
-	end
+	-- An ability running the body (a charge) walks it at its pace.
+	bodyWalk.SetPace(Steer.Pace)
 
 	if isOfferWithdrawn and not state.IsUp() and uiNow - state.UpAt() >= Strip.SETTLED then
 		isOfferWithdrawn = false
@@ -800,6 +813,12 @@ local function setStiff(index: number, color: Color3?)
 	local flash = body.Rig.Flash
 	flash.FillColor = color or body.Tint or Tune.FLASH_COLOR
 	if not body.IsFlashing then flash.FillTransparency = restOf(body) end
+end
+
+-- Draws the dummy where `driver` says, or with nil on its stand again.
+local function fly(index: number, driver: (() -> (CFrame?, CFrame?))?)
+	local body = bodies[index]
+	if body then body.Driver = driver end
 end
 
 -- The dummy went down (killed or knocked flat): what an ability set on it goes, as with a body that dies.
@@ -880,7 +899,9 @@ ServerNetworkRange.Hit.On(function(index: number, attackerId: number, damage: nu
 		if isOverkill then
 			Rigs.Park(made, rig)
 		else
+			blasts.Dying = index
 			table.insert(corpses, Rigs.Fall(made, rig, from, feet, launch))
+			blasts.Dying = nil
 		end
 		body.Rig = Rigs.Take(made)
 		body.IsFlashing = false
@@ -980,13 +1001,10 @@ end)
 
 RangeController.OnSelfCharacterAdded = function(character)
 	selfRoot = character.HumanoidRootPart
-	selfHumanoid = character.Humanoid
-	walkPace = 1
 end :: TCharacterEvents.OnCharacterAdded
 
 RangeController.OnSelfCharacterRemoving = function()
 	selfRoot = nil
-	selfHumanoid = nil
 end :: TCharacterEvents.OnCharacterRemoving
 
 -- The corpse whose torso is nearest `at` (a body's feet as the server had them), within TAKE_REACH, to be spun in silk
@@ -1015,10 +1033,11 @@ RangeController.OnStart = function()
 	EquipmentTricksController.SetBodyTaker(takeBody)
 	EquipmentTricksController.SetBodyFinder(bodyCFrame)
 	EquipmentTricksController.SetBodiesNear(bodiesNear)
-	-- The class's abilities are cast in the range for free, each back a moment after it is done (the server's word).
+	-- The class's abilities are cast in the range for free, each back a moment after it is done (the server's word), by
+	-- admins and developers alone (RangeAbilitiesService).
 	AbilityController.SetField({
 		CanCast = function(): boolean
-			return state.IsInside()
+			return state.IsInside() and Abilities.IsAllowed()
 		end,
 		Gold = nil,
 		Stat = function(): number
@@ -1027,8 +1046,10 @@ RangeController.OnStart = function()
 		IsQuick = true,
 	})
 	Bodies.GetCFrame = bodyCFrame
+	Bodies.IdsNear = bodiesNear
 	Bodies.Shape = bodyShape
 	Bodies.SetStiff = setStiff
+	Bodies.Fly = fly
 	vide.mount(function()
 		local isDrawn = vide.derive(function(): boolean
 			return state.IsUp() or state.Now() - state.UpAt() < Strip.SETTLED

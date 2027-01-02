@@ -63,6 +63,8 @@ launches.OnFlying = nil :: ((launch: TLaunch, corpse: any) -> ())?
 -- whether it bursts on the spot (true), never does (false) or as its blow has it (nil), and whether it goes down the
 -- weapon's own mouth with no bricks of its own (true). `damage`: the killing blow's.
 launches.Ask = nil :: ((killerId: number, feet: Vector3, damage: number) -> (TLaunch?, boolean?, boolean?))?
+-- The same asked of every other weapon that says so, first (a controller adds its own as it starts): nil, nil passes it on.
+launches.Asks = {} :: { (killerId: number, feet: Vector3, damage: number) -> (TLaunch?, boolean?, boolean?) }
 -- Whether a blow by `attackerId` throws no hit bricks off body `id` now: a weapon that hurts many times a second
 -- (SpecialMeleeController sets it).
 launches.IsQuiet = nil :: ((id: number, attackerId: number) -> boolean)?
@@ -210,8 +212,13 @@ end
 
 -- What killed a body with its feet at `feet` does with it (Ask): nil, nil when nobody says.
 function launches.AskOf(killerId: number?, feet: Vector3): (TLaunch?, boolean?, boolean?)
+	if not killerId or killerId == 0 then return nil, nil, nil end
+	for _, own in launches.Asks do
+		local launch, breaks, isEaten = own(killerId, feet, launches.KillDamage)
+		if launch or breaks ~= nil then return launch, breaks, isEaten end
+	end
 	local ask = launches.Ask
-	if not ask or not killerId or killerId == 0 then return nil, nil, nil end
+	if not ask then return nil, nil, nil end
 	return ask(killerId, feet, launches.KillDamage)
 end
 

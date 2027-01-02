@@ -132,6 +132,9 @@ local SWAPS = {
 for page, image in BakedLooks.Pages do
 	SWAPS[image] = `file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/baked/BakedPage{page}.png`
 end
+for page, image in Icons.PICTURE_PAGES do
+	SWAPS[image] = `file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures{page}.png`
+end
 local MOMENT_AT = 0.2
 local function swapImages(root: Instance)
 	local function swap(instance: Instance)
@@ -210,7 +213,7 @@ return {
 			"ShardsRest",
 			"ShardsShort",
 		},
-		Class = { "Human", "Minotaur", "Lich", "Witch", "Gargoyle" },
+		Class = { "Human", "Minotaur", "Lich", "Witch", "Gargoyle", "BogMonster", "Slime", "Dragon" },
 		Owned = false,
 		-- The shown ability's level, and the Gems held.
 		Level = 2,
@@ -229,7 +232,9 @@ return {
 		local isShards = moment == "Shards" or moment == "ShardsRest" or moment == "ShardsShort"
 		if isShards then level = if moment == "Shards" then 3 else 4 end
 		local levels = { level, level, level }
-		local classId = if isShards then EClassesIds.Lich else EClassesIds[props.controls.Class()]
+		local classId = if isShards and props.controls.Class() == "Human"
+			then EClassesIds.Lich
+			else EClassesIds[props.controls.Class()]
 		local owned = { [EClassesIds.Human] = true }
 		if props.controls.Owned() or moment == "Equipped" or isShards then owned[classId] = true end
 		-- The moments each level's Gems set off: one for Upgraded, three for Spam.
@@ -260,6 +265,8 @@ return {
 			ClassesPageAt = source(-math.huge),
 			ClassesPageFrom = source("Classes"),
 			ClassesTabAt = source(-math.huge),
+			-- The player's own level: how far a level's prize is (TClass.LevelPrize).
+			Level = source(23),
 			ShownClass = source(if moment == "PickClass" then EClassesIds.Human else classId),
 			ClassPickedAt = source(-math.huge),
 			OwnedClasses = source(owned),
@@ -270,7 +277,10 @@ return {
 			AbilityPickedAt = source(if moment == "Pick" then at else -math.huge),
 			ClassLevels = source({ [EClassesIds.Human] = levels, [classId] = levels }),
 			Gems = source(if isShards then 48250 else props.controls.Gems()),
-			Energy = source({ [EShardsIds.Magic] = if moment == "ShardsShort" then 6 else 84 }),
+			Energy = source({
+				[EShardsIds.Magic] = if moment == "ShardsShort" then 6 else 84,
+				[EShardsIds.Explosive] = if moment == "ShardsShort" then 6 else 868,
+			}),
 			UpgradeAsks = source({}),
 			UpgradeFlights = source({}),
 			UpgradeRefusedAt = source(if moment == "Refused" or moment == "ShardsShort" then at else -math.huge),

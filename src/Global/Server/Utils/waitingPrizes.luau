@@ -111,10 +111,10 @@ function waitingPrizes.Take(
 end
 
 -- `player` looks at `tab`: what waits on it (those of the names in `told`, or all) is theirs, paid here and counted
--- now. Returns whether anything was. The save is only written, a copy of all of it each time, for what there is to
--- take.
-function waitingPrizes.Redeem(player: Player, tab: TTab, told: { [string]: boolean }?): boolean
-	local isPaid = false
+-- now. Returns whether anything was, and whether a weapon was among it (the lobby's loadout is then to be told). The save
+-- is only written, a copy of all of it each time, for what there is to take.
+function waitingPrizes.Redeem(player: Player, tab: TTab, told: { [string]: boolean }?): (boolean, boolean)
+	local isPaid, hasGun = false, false
 	-- A write names one source, so a command's are paid apart.
 	for _, isGiven in { false, true } do
 		local function isTaken(entry: TProfile.TWaitingPrize): boolean
@@ -129,7 +129,8 @@ function waitingPrizes.Redeem(player: Player, tab: TTab, told: { [string]: boole
 		if not hasAny then continue end
 
 		local isWritten = DatabaseService.Update(player, function(profile)
-			prizes.Grant(profile, PrizesCore.Merge(waitingPrizes.Take(profile, tab, isTaken)))
+			local paid = prizes.Grant(profile, PrizesCore.Merge(waitingPrizes.Take(profile, tab, isTaken)))
+			if #paid.GunIds > 0 then hasGun = true end
 			AnalyticsEventsService.SetSource(profile, if isGiven then EEconomySources.Console else SOURCES[tab])
 
 			return true
@@ -137,7 +138,7 @@ function waitingPrizes.Redeem(player: Player, tab: TTab, told: { [string]: boole
 		if isWritten then isPaid = true end
 	end
 
-	return isPaid
+	return isPaid, hasGun
 end
 
 return table.freeze(waitingPrizes)

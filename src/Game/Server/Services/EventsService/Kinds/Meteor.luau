@@ -55,7 +55,7 @@ local Tune = table.freeze({
 	FIRST_ROUND = 5,
 	-- How many meteors: BASE and PER_PLAYER more for each player, at most MOST; of them, CRYSTALS_BASE and one more a
 	-- player leave a crystal, at most CRYSTALS_MOST, spread through the shower.
-	METEORS_BASE = 9,
+	METEORS_BASE = 6,
 	METEORS_PER_PLAYER = 3,
 	METEORS_MOST = 22,
 	CRYSTALS_BASE = 2,

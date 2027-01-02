@@ -425,7 +425,7 @@ function EquipmentCore.DrawnOf(save: TSave): { [string]: TLook }
 end
 
 -- The looks `slots` (slot -> look) draw on a body, in slot order, then what its movement brings while no slot wears it
--- (TCosmetic.Brings: Wing Flight's wings).
+-- (TCosmetic.Brings: Gargoyle Flight's wings), but over wings of its own (HasWings).
 function EquipmentCore.DrawnList(slots: { [string]: TLook }): { TLook }
 	local list = {}
 	for _, slot in EquipmentCore.LOOK_SLOTS do
@@ -436,7 +436,13 @@ function EquipmentCore.DrawnList(slots: { [string]: TLook }): { TLook }
 	local movement = slots.Movement
 	local brings = if movement and movement.Cosmetic then movement.Cosmetic.Brings else nil
 	local brought = if brings then EquipmentCore.LookByName[brings] else nil
-	if brought and not table.find(list, brought) then table.insert(list, brought) end
+	if not brought or table.find(list, brought) then return list end
+	-- A body with wings of its own flies on those.
+	for _, look in list do
+		if look.Cosmetic and look.Cosmetic.HasWings then return list end
+	end
+	table.insert(list, brought)
+
 	return list
 end
 
@@ -649,7 +655,7 @@ function EquipmentCore.UnpackLooks(
 end
 
 -- The looks `dress` draws, slot by slot in LOOK_SLOTS' order (none for an empty slot), then what its movement brings
--- (DrawnList: Wing Flight's wings), so a brought look is painted and moved as saved wherever the dress is drawn.
+-- (DrawnList: Gargoyle Flight's wings), so a brought look is painted and moved as saved wherever the dress is drawn.
 function EquipmentCore.DressLooks(dress: TDress): { TLook }
 	local slots = {}
 	for _, slot in EquipmentCore.LOOK_SLOTS do

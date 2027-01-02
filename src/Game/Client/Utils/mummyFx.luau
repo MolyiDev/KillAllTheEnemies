@@ -12,6 +12,7 @@ local Workspace = game:GetService("Workspace")
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
 local brokenFloor = require(script.Parent.Parent.Parent.GlobalClient.Utils.brokenFloor)
+local burstHost = require(script.Parent.Parent.Parent.GlobalClient.Utils.burstHost)
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
 local houseFire = require(script.Parent.Parent.Parent.GlobalClient.Utils.houseFire)
 local fxLater = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxLater)
@@ -55,7 +56,6 @@ local Tune = table.freeze({
 	TEAL_HOT = Color3.fromRGB(236, 255, 251),
 	TEAL = Color3.fromRGB(34, 220, 198),
 	TEAL_DEEP = Color3.fromRGB(14, 136, 140),
-	TEAL_DARK = Color3.fromRGB(10, 66, 82),
 	-- A daze's stars: three round the head, a step apart, every DAZE_EVERY.
 	DAZE_EVERY = 0.11,
 	DAZE_RADIUS = 1.1,
@@ -301,9 +301,7 @@ end
 
 -- The emitters, built the first time any is drawn, on one world anchor.
 local function build(): Attachment
-	local made = Instance.new("Attachment")
-	made.Name = "MummyBursts"
-	made.Parent = Workspace.Terrain
+	local made = burstHost.New("MummyBursts")
 
 	-- Sand heaved up round the feet: soft and heavy, not light.
 	local sand = newEmitter("Sand", Sprites.PUFF, made)
@@ -577,10 +575,12 @@ local function emit(name: string, count: number, at: Vector3, direction: Vector3
 	if count <= 0 then return end
 	local made = anchor or build()
 	anchor = made
-	made.WorldPosition = at
-	made.WorldCFrame = if direction and direction.Magnitude > 1e-3
-		then CFrame.lookAt(at, at + direction) * CFrame.Angles(-math.pi / 2, 0, 0)
-		else CFrame.new(at)
+	burstHost.Place(
+		made,
+		if direction and direction.Magnitude > 1e-3
+			then CFrame.lookAt(at, at + direction) * CFrame.Angles(-math.pi / 2, 0, 0)
+			else CFrame.new(at)
+	)
 	fxBudget.Emit(bursts[name], count, at)
 end
 

@@ -1,0 +1,46 @@
+import "../Types/CharacterInstanceId.blink"
+import "../Types/EnemyInstanceId.blink"
+import "../Types/Vec.blink"
+
+-- One half of a ball that split: what it flies at (body 0: a spot on the floor), and for how long.
+struct SlimeHalf {
+	Id: u16,
+	Body: EnemyInstanceId.Type,
+	Spot: Vec.Type,
+	Seconds: f32
+}
+
+-- A Slime Ball leaves its thrower for a body (0: the floor at the spot), to everybody. (ball, thrower, body, spot,
+-- seconds it flies, how wide its splat reaches, how many times its size it is)
+event Thrown {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u16, CharacterInstanceId.Type, EnemyInstanceId.Type, Vec.Type, f32, f32, f32)
+}
+
+-- A ball met a body, or the floor: it splits in the halves told, or pops with none. (ball, its generation, where, on a
+-- body, the halves)
+event Landed {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u16, u8, Vec.Type, boolean, SlimeHalf[])
+}
+
+-- A ball whose body is gone turns to another in the air, or one sitting on the floor jumps at one that came near. (ball,
+-- body, spot, seconds from now)
+event Turned {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u16, EnemyInstanceId.Type, Vec.Type, f32)
+}
+
+-- A ball with nobody to go for sits on the floor, looking round. (ball, where)
+event Sat {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u16, Vec.Type)
+}

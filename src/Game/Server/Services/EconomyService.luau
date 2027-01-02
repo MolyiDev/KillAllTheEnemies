@@ -123,6 +123,11 @@ function EconomyService.GetRunGems(player: Player): number
 	return runGems[player] or 0
 end
 
+-- `player`'s friends in this server, as far as Roblox has answered.
+function EconomyService.FriendsHere(player: Player): { [Player]: boolean }
+	return friendsHere[player] or {}
+end
+
 -- A new run: everyone back to zero Gold, and nothing earned yet.
 function EconomyService.ResetRun()
 	table.clear(runGems)

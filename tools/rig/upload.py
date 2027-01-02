@@ -95,7 +95,8 @@ def wait(key, operation):
     sys.exit("timed out waiting for the upload to finish")
 
 
-def upload(key, owner, ids, label, path, asset_type):
+def upload(key, owner, ids, label, path, asset_type, sharer=None):
+    """sharer: the key that lets the games use it, when its owner is not the user."""
     meta = {"assetType": asset_type, "displayName": label, "description": "Kill All The Monsters " + asset_type.lower()}
     known = ids.get(label)
     if known:
@@ -108,7 +109,7 @@ def upload(key, owner, ids, label, path, asset_type):
     response = wait(key, op)
     ids[label] = str(response.get("assetId") or known)
     if not known:
-        asset_owner.share(ids[label])
+        asset_owner.share(ids[label], sharer)
     print(f"[UPLOAD] {label}: {asset_type} {ids[label]}{' (new version)' if known else ''}")
 
 

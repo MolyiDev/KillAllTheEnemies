@@ -21,8 +21,9 @@ local FLAT = Vector3.new(1, 0, 1)
 local RuleTune = Rule.Tune
 
 local Tune = table.freeze({
-	-- The slash: the places it is laid through, how long before the blow the blade begins to lay it and how long it takes across, where it is laid
-	-- (studs from the feet), how far its ends hang back, how long it holds its breadth after the blow and how long it goes on.
+	-- The slash: the places it is laid through, how long before the blow the blade begins to lay it and how long it takes
+	-- across, where it is laid (studs from the feet), how far its ends hang back, how long it holds its breadth after the
+	-- blow and how long it goes on.
 	POINTS = 9,
 	LEAD = 0.03,
 	CROSS = 0.045,
@@ -137,6 +138,7 @@ local LINE_COLORS = table.freeze({
 	flat(80, 36, 190),
 })
 
+-- The place half way along a slash.
 local MIDDLE = (Tune.POINTS + 1) / 2
 
 local kit = kitLayers.New({})
@@ -144,11 +146,9 @@ local random = Random.new()
 
 type TSlash = {
 	Blade: meleeStroke.TStrip,
-	-- The soft light round it (none on Low), laid a little further from the eye: at one depth with the blade, it lay now over it
-	-- and now under.
+	-- The soft light round it (none on Low), laid a little further from the eye: at one depth with the blade, it lay now
+	-- over it and now under.
 	Glow: meleeStroke.TStrip?,
-	-- The step of COLORS it is on.
-	Step: number,
 	Look: TLook,
 	IsFlash: boolean,
 	-- The blow's time on this instance's clock; where it was dealt from, once it has been.
@@ -233,7 +233,6 @@ local function newSlash(): TSlash?
 	return {
 		Blade = meleeStroke.New(source, meleeStroke.PICTURES.Slash, "KatanaSlash"),
 		Glow = if soft then meleeStroke.New(soft, meleeStroke.PICTURES.SlashGlow, "KatanaSlash") else nil,
-		Step = 0,
 		Look = LOOKS.Fall,
 		IsFlash = false,
 		HitAt = 0,
@@ -328,11 +327,8 @@ local function stepSlash(self: TFx, slash: TSlash, feet: Vector3, way: Vector3):
 	wide *= Tune.WIDTH * math.sqrt(thin) * laid ^ 0.6
 	local tail, front = meleeStroke.Ends(nearTail, nearMiddle, nearFront)
 	lay(slash, eye, tail * wide, front * wide)
-	if slash.Step ~= step then
-		slash.Step = step
-		meleeStroke.Paint(slash.Blade, COLORS[step])
-		if slash.Glow then meleeStroke.Paint(slash.Glow, GLOWS[step]) end
-	end
+	meleeStroke.Paint(slash.Blade, COLORS[step])
+	if slash.Glow then meleeStroke.Paint(slash.Glow, GLOWS[step]) end
 	return false
 end
 

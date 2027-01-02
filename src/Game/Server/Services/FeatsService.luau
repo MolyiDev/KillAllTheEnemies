@@ -9,12 +9,14 @@ local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local AbilityService = require(ServerScriptService.GlobalServer.Services.AbilityService)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
 local PurchasesService = require(ServerScriptService.GlobalServer.Services.PurchasesService)
+local BotsService = require(script.Parent.BotsService)
 local CharacterService = require(script.Parent.CharacterService)
 local EnemiesService = require(script.Parent.EnemiesService)
 local RoundService = require(script.Parent.RoundService)
 local WeaponService = require(script.Parent.WeaponService)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
+local MissionsCore = require(ReplicatedStorage.GlobalShared.Core.MissionsCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
@@ -54,6 +56,8 @@ local hitInRun: { [Player]: true } = {}
 local hitByBoss: { [Player]: true } = {}
 -- The waves each has cleared in a row since a blow last landed, -1 with one landed in the wave under way.
 local cleanWaves: { [Player]: number } = {}
+-- Who has held or killed with a weapon of their own that is no melee one since the run began.
+local hasUsedGun: { [Player]: true } = {}
 -- Whether anybody has gone down in the run.
 local hasAnyFallen = false
 -- Whether anybody has been in the run beside its first player: one who leaves again has helped all the same.
@@ -140,6 +144,23 @@ local function isHardOrHarder(): boolean
 	return RoundService.Difficulty ~= MapsCore.DIFFICULTIES[1]
 end
 
+-- Whether `player`'s own weapon now is a melee one (a loan of GOOBER's is not theirs).
+local function isMeleeHeld(player: Player): boolean
+	local gun = WeaponService.OwnGun(player)
+	return gun ~= nil and gun.Kinds ~= nil and gun.Kinds[1] == "Melee"
+end
+
+-- Wave 100's boss beaten: this mission and difficulty of FINAL BOSS, for whoever was there from its first waves, standing or
+-- down, in a run nothing was bought for with Robux.
+local function countFinal(enemyData: TData.TEnemy, players: { Player })
+	local missionName = RoundService.MissionName
+	if enemyData.Id ~= MapsCore.LAST_BOSS or not missionName or PurchasesService.HasSoldForRun() then return end
+	local feat = MissionsCore.FinalFeat(missionName, RoundService.Difficulty)
+	for _, player in players do
+		if not RoundService.IsLateJoiner(player) then FeatsService.Count(player, feat, 1) end
+	end
+end
+
 -- A blow landed on `player`, standing or down by it.
 local function noteHit(player: Player)
 	streaks[player] = nil
@@ -165,6 +186,7 @@ FeatsService.OnPlayerDisconnected = function(player: Player)
 	hitInRun[player] = nil
 	hitByBoss[player] = nil
 	cleanWaves[player] = nil
+	hasUsedGun[player] = nil
 end :: TPlayerEvents.OnPlayerDisconnected
 
 RunService.Heartbeat:Connect(function()
@@ -178,6 +200,11 @@ end)
 
 EnemiesService.OnEnemyKilled:Connect(function(killer: Player?, count: number)
 	if not killer then return end
+	if WeaponService.IsLent(killer) then
+		FeatsService.Count(killer, EFeats.LoanKills, count)
+	elseif not hasUsedGun[killer] and not isMeleeHeld(killer) then
+		hasUsedGun[killer] = true
+	end
 	local streak = (streaks[killer] or 0) + math.min(count, STREAK_PER_BLOW)
 	streaks[killer] = streak
 	if streak <= (bestStreaks[killer] or 0) then return end
@@ -197,6 +224,7 @@ EnemiesService.OnEnemyDied:Connect(function(_, enemyData: TData.TEnemy)
 		end
 	end
 	table.clear(hitByBoss)
+	countFinal(enemyData, players)
 
 	local isFast = not hasBossFallen
 		and TimeCore.GameClock - startedAt <= FAST_BOSS_SECONDS
@@ -223,8 +251,10 @@ RoundService.OnRoundStarted:Connect(function(round: number)
 	table.clear(hitInRun)
 	table.clear(hitByBoss)
 	table.clear(cleanWaves)
+	table.clear(hasUsedGun)
 	hasAnyFallen = false
-	wasShared = #Players:GetPlayers() > 1
+	-- A bot is company too.
+	wasShared = #Players:GetPlayers() > 1 or BotsService.Count() > 0
 	startedAt = TimeCore.GameClock
 	hasBossFallen = false
 end)
@@ -247,6 +277,8 @@ CharacterService.OnCharacterReady:Connect(function(_, player: Player)
 end)
 
 AbilityService.OnDecoyStood:Connect(function(player: Player, pose: string)
+	-- A party bot's Decoy is nobody's feat: a stand-in (standIns) has no Parent.
+	if not player.Parent then return end
 	local feat = (DANCES :: { [string]: string })[pose]
 	if feat then FeatsService.Count(player, feat, 1) end
 end)
@@ -271,6 +303,8 @@ RoundService.OnRoundCleared:Connect(function(round: number)
 	for _, player in players do
 		if RoundService.IsLateJoiner(player) then continue end
 		if isTogether then FeatsService.Reach(player, EFeats.WaveTogether, round) end
+		if not isMeleeHeld(player) then hasUsedGun[player] = true end
+		if not hasUsedGun[player] then FeatsService.Reach(player, EFeats.WaveMelee, round) end
 		local clean = (cleanWaves[player] or 0) + 1
 		cleanWaves[player] = clean
 		if clean > 0 and isHardOrHarder() then FeatsService.Reach(player, EFeats.CleanWaves, clean) end

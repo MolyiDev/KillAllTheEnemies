@@ -305,7 +305,8 @@ local function newStream(source: Beam): TStream
 	}
 end
 
--- The machine as it is heard while it pulls, harder the fuller the bag (`share`): its own loop, and the one that comes in with it.
+-- The machine as it is heard while it pulls, harder the fuller the bag (`share`): its own loop, and the one that comes
+-- in with the load.
 local function runLoops(self: TFx, isOn: boolean, share: number)
 	self.On.Loop("Run", isOn, share)
 	self.On.Loop("Load", isOn, share)

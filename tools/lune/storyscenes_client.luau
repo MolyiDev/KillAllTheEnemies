@@ -308,6 +308,32 @@ function storyScene.Stop()
 end
 H.Stub(CLIENT .. "Utils/storyScene", storyScene)
 
+-- A giant's fall, drawn on his own body by BossController with a black of its own: it is `giant` while it plays.
+local giant: any = nil
+local canFall = true
+local function endGiant()
+	local was = giant
+	if not was then return end
+	giant = nil
+	now.Music, now.Plate = 1, false
+	was.OnEnded()
+end
+H.Stub(CLIENT .. "Controllers/BossController", {
+	PlayEnding = function(instanceId, name, stage, onEnded): boolean
+		if giant or not canFall then return false end
+		giant = { Id = instanceId, Name = name, Stage = stage, At = clock, OnEnded = onEnded }
+		now.Music, now.Plate = 0.5, true
+		return true
+	end,
+})
+H.Stub(CLIENT .. "Utils/giantEnding", {
+	IsPlaying = function()
+		return giant ~= nil
+	end,
+	Skip = endGiant,
+	Cut = endGiant,
+})
+
 -- Its black is read where it is made, and the place's models are handed to it.
 local NAME = CLIENT .. "Controllers/StoryScenesController"
 H.Rewrite[NAME] = function(source: string): string
@@ -357,7 +383,7 @@ local function run(seconds: number)
 		flush()
 		-- At no moment is the match itself seen while its bodies are away.
 		if not now.Crowd or hidden[body] then
-			check(onScreen or black() >= 1, "nothing on screen but an empty match")
+			check(onScreen or giant or black() >= 1, "nothing on screen but an empty match")
 		end
 	end
 end
@@ -780,6 +806,7 @@ table.clear(rigs)
 newRun("the console's", nil)
 land()
 for name, id in EStoryScenes do
+	if StoryScenesCore.GiantFall(id) then continue end
 	tell(id, 0)
 	run(StoryScenesCore.HeldSeconds(id) + 1)
 	isWhole(name, "day")
@@ -795,6 +822,59 @@ tell(EStoryScenes.CrystalDeath, 7)
 check(onScreen and onScreen.Id == EStoryScenes.CrystalDeath and not now.Crowd, "the second does not play")
 run(StoryScenesCore.HeldSeconds(EStoryScenes.CrystalDeath) + 0.2)
 isWhole("both over", "day")
+
+-- ============================== A giant's fall ==============================
+
+newRun("a giant falls", nil)
+canPlay = true
+local function giantFalls(id: number)
+	heard(id, 31, STAGE, 0, {})
+	heardGo()
+	flush()
+end
+for name, id in EStoryScenes :: { [string]: number } do
+	local fallOf = StoryScenesCore.GiantFall(id)
+	if not fallOf then continue end
+	where = name
+	local ready = #saidReady
+	giantFalls(id)
+	check(giant and giant.Name == fallOf and giant.Id == 31, "his fall does not begin")
+	check(#saidReady == ready and onScreen == nil, "a scene is made or waited for")
+	check(not now.Crowd and not now.Hud and Stories.IsPlaying(), "the match is in the picture")
+	check(not hidden[body], "the squad is hidden from it")
+	check(black() == 0, "it plays under a black")
+	run(5)
+	check(giant ~= nil, "it is over by itself")
+	endGiant()
+	check(black() >= 1, "the match is seen before the black")
+	flush()
+	run(2)
+	isWhole("run out", "day")
+	check(now.Hud and black() == 0, "the HUD or the black stays")
+
+	giantFalls(id)
+	run(1)
+	CutsceneController.OnSkipped:Fire()
+	flush()
+	check(giant == nil, "a skip leaves him falling")
+	run(2)
+	isWhole("skipped", "day")
+
+	giantFalls(id)
+	run(1)
+	MatchController.OnMatchStarted:Fire()
+	flush()
+	run(2)
+	isWhole("a new run under it", "day")
+
+	-- Not drawn here (just come in): the match as it is, held.
+	canFall = false
+	giantFalls(id)
+	run(1)
+	isWhole("with no body here", "day")
+	check(now.Hud and black() == 0, "with no body here the HUD is gone")
+	canFall = true
+end
 
 print(`{checks} checks, {failed} failed`)
 process.exit(if failed > 0 then 1 else 0)

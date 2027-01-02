@@ -34,14 +34,13 @@ local KINDS: { [number]: Types.TCreatureKind } = table.freeze({
 	[EEnemiesIds.CartCrab] = CartCrab,
 	[EEnemiesIds.CrystalEye] = CrystalEye,
 	[EEnemiesIds.LongNeck] = LongNeck,
-	-- Its eggs are bodies of their own, riding it.
 	[EEnemiesIds.NestWalker] = NestWalker,
 	[EEnemiesIds.Pterodactyl] = Pterodactyl,
 	[EEnemiesIds.RockWorm] = RockWorm,
 	[EEnemiesIds.SkullCrawler] = SkullCrawler,
 	[EEnemiesIds.WebSpinner] = WebSpinner,
 })
--- Each kind once: one that has two bodies (a walker and her eggs) is in KINDS twice, and stepped twice its clock runs double.
+-- Each kind once: one with two bodies would be in KINDS twice, and stepped twice its clock runs double.
 local STEPPED: { (dt: number, clock: number) -> () } = {}
 do
 	local taken: { [Types.TCreatureKind]: true } = {}

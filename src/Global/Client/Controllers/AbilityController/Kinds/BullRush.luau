@@ -140,14 +140,14 @@ type TCharge = {
 local BullRush = {}
 
 local charges: { [number]: TCharge } = {}
--- The local player's own charge: their root, the flat way it runs now, its full pace over their walk, the GameClock it
+-- The local player's own charge: their root, the flat way it runs now, its full speed, the GameClock it
 -- began, how long it lasts by its own count and the seconds it brakes over before, when the view next rumbles, and
 -- whether it has claimed the wall ahead (it runs straight on at it from then) and whether its slam is on its way (it
 -- runs on into the wall until STOP_SECONDS before it).
 local own: {
 	Root: BasePart,
 	Way: Vector3,
-	Pace: number,
+	Speed: number,
 	StartAt: number,
 	Seconds: number,
 	BrakeSeconds: number,
@@ -157,12 +157,12 @@ local own: {
 }? =
 	nil
 -- The keys have the local body back, still turned the way it charged until its roar is over (drop).
--- The flat way from the local body to what the crosshair is over (Local.AimPoint), or the camera's when the point is
+-- The flat way from the local body to what the crosshair is over (Local.AimAlong), or the camera's when the point is
 -- under the body or there is none; zero when neither has a flat way.
 local function aimWay(): Vector3
 	local character = Local.Character
 	local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
-	local aimPoint = Local.AimPoint
+	local aimPoint = Local.AimAlong
 	if root and root:IsA("BasePart") and aimPoint then
 		local point = aimPoint(root)
 		local toAim = Vector3.new(point.X - root.Position.X, 0, point.Z - root.Position.Z)
@@ -320,11 +320,11 @@ function BullRush.CastAhead(ability: TData.TAbility, root: BasePart, aim: Vector
 	local way = if toAim.Magnitude > 0.5 then toAim.Unit else Vector3.new(look.X, 0, look.Z).Unit
 	local now = TimeCore.GameClock
 	local size = if now < Local.EmpoweredUntil then Local.EmpoweredSize else 1
-	local pace = (ability.Speed or 0) / math.max(humanoid.WalkSpeed, 1)
+	local speed = ability.Speed or 0
 	own = {
 		Root = root,
 		Way = way,
-		Pace = pace,
+		Speed = speed,
 		StartAt = now,
 		Seconds = ability.Duration,
 		BrakeSeconds = RushTune.BRAKE_SECONDS,
@@ -332,7 +332,7 @@ function BullRush.CastAhead(ability: TData.TAbility, root: BasePart, aim: Vector
 		HasClaimed = false,
 		IsSlamming = false,
 	}
-	Steer.Run(way, pace * BullRushCore.Pace(0, ability.Duration, RushTune.BRAKE_SECONDS))
+	Steer.Run(way, Steer.PaceOf(speed) * BullRushCore.Pace(0, ability.Duration, RushTune.BRAKE_SECONDS))
 	fovPunch.Hold("BullRush", Tune.START_FOV, Tune.START_FOV_SECONDS)
 	begin(Local.Id, way, ability.Duration, BullRushCore.HalfWidth(ability, size), size)
 end
@@ -436,7 +436,7 @@ function BullRush.Step(now: number, dt: number)
 				local cos, sin = math.cos(step), math.sin(step)
 				mine.Way = Vector3.new(way.X * cos - way.Z * sin, 0, way.X * sin + way.Z * cos).Unit
 			end
-			Steer.Run(mine.Way, mine.Pace * BullRushCore.Pace(age, mine.Seconds, mine.BrakeSeconds))
+			Steer.Run(mine.Way, Steer.PaceOf(mine.Speed) * BullRushCore.Pace(age, mine.Seconds, mine.BrakeSeconds))
 			if now >= mine.NextRumbleAt then
 				mine.NextRumbleAt = now + Tune.RUMBLE_EVERY
 				CameraController.Shake(Tune.RUMBLE, Cues.SHAKE_ROUGHNESS, Tune.RUMBLE_SECONDS)

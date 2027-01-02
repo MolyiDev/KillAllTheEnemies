@@ -4,6 +4,7 @@
 --
 -- The platforms are cut in cells once for each set of them (field.Platforms). A reach is every cell a player can come to and when,
 -- earliest first; it is kept a moment, so a choice between many blows walks it once a player.
+local Posts = require(script.Parent.Posts)
 local Types = require(script.Parent.Types)
 local Watch = require(script.Parent.Watch)
 
@@ -35,6 +36,8 @@ local Tune = table.freeze({
 	MOVED = 0.6,
 	-- Half a body: no nearer than this to what stands.
 	BODY = 0.8,
+	-- Nor than this to a stone post: past its corner and a hole is no slit to count on.
+	POST = 1.3,
 	-- What a moving blow has gone over is safe again this long after.
 	PASSED = 0.25,
 	-- Turns round him, in degrees, and how far inside a gap counts as in it.
@@ -72,6 +75,9 @@ local isDisc: { [number]: boolean } = {}
 local solids: { { At: vector } } = {}
 local solidRadius = 0
 local isSolid: { [number]: boolean } = {}
+-- The cells a stone post stands on, for the posts there were at `postsAt`.
+local isPost: { [number]: boolean } = {}
+local postsAt = -1
 
 type TKept = { At: number, Feet: vector, Reach: TReach }
 local kept: { [any]: TKept } = {}
@@ -174,6 +180,15 @@ local function read(giant: Types.TGiant, now: number): boolean
 	if platforms ~= made then
 		made = platforms
 		cut(platforms)
+		postsAt = -1
+	end
+	if postsAt ~= Posts.Version then
+		postsAt, readAt = Posts.Version, -1
+		table.clear(isPost)
+		table.clear(kept)
+		for index, cell in cells do
+			if Posts.IsNear(cell.At, Tune.POST) then isPost[index] = true end
+		end
 	end
 	if readAt == now and readPatches == #giant.Lava.Patches then return true end
 	readAt, readPatches = now, #giant.Lava.Patches
@@ -183,6 +198,9 @@ local function read(giant: Types.TGiant, now: number): boolean
 	table.clear(lavaTill)
 	table.clear(isDisc)
 	table.clear(isSolid)
+	for index in isPost do
+		isSolid[index] = true
+	end
 	for _, solid in solids do
 		for index, cell in cells do
 			if vector.magnitude((cell.At - solid.At) * FLAT) < solidRadius + Tune.BODY then isSolid[index] = true end
@@ -231,14 +249,24 @@ local function walk(giant: Types.TGiant, feet: vector, pull: TPull?, strikes: { 
 			buckets[step] = { index }
 		end
 	end
-	for _, near in { Tune.NEAR, Tune.REACH } do
-		local isOn = false
-		for index, cell in cells do
-			local far = vector.magnitude((cell.At - feet) * FLAT)
-			-- (By a prism the nearest cells are in it.)
-			if far >= near or dryFor[cell.Block] <= 0 or isSolid[index] then continue end
-			isOn = true
-			offer(index, far / Tune.WALK)
+	-- Whoever is out of his lava does not set out through it: a cell beside them that is under it is no way of theirs.
+	local isIn = false
+	for _, patch in giant.Lava.Patches do
+		isIn = isIn or not patch.To and isInPatch(patch, feet)
+	end
+	local isOn = false
+	local either: { boolean } = if isIn then { true } else { false, true }
+	for _, isLava in either do
+		for _, near in { Tune.NEAR, Tune.REACH } do
+			for index, cell in cells do
+				local far = vector.magnitude((cell.At - feet) * FLAT)
+				-- (By a prism the nearest cells are in it.)
+				if far >= near or dryFor[cell.Block] <= 0 or isSolid[index] then continue end
+				if isDisc[index] and not isLava then continue end
+				isOn = true
+				offer(index, far / Tune.WALK)
+			end
+			if isOn then break end
 		end
 		if isOn then break end
 	end
@@ -387,6 +415,81 @@ function Escape.IsOutrun(giant: Types.TGiant, now: number, strikesAt: (at: vecto
 			break
 		end
 		if not isOut then return false end
+	end
+
+	return true
+end
+
+-- The same from every place of every platform, whoever stands where, over dry floor alone (none of his lava asked): what holds for a set
+-- of platforms once holds as long as they stand. Nobody is counted on to come through behind it.
+function Escape.IsOutrunByAll(
+	giant: Types.TGiant,
+	now: number,
+	strikesAt: (at: vector) -> number?,
+	shown: number
+): boolean
+	if not read(giant, now) then return true end
+	local less = shown + Tune.STARTS + Tune.SPARE
+	-- The latest anybody may be at a cell and still get out, in seconds from as they set out: back from where it never comes.
+	local latest: { [number]: number } = {}
+	local buckets: { { number } } = {}
+	local last = 1
+	local function offer(index: number, time: number)
+		if time < 0 or time <= (latest[index] or -1) then return end
+		latest[index] = time
+		local step = time // Tune.STEP + 1
+		last = math.max(last, step)
+		local bucket = buckets[step]
+		if bucket then
+			table.insert(bucket, index)
+		else
+			buckets[step] = { index }
+		end
+	end
+	local strikes: { [number]: number } = {}
+	local longest = 0
+	for index, cell in cells do
+		if dryFor[cell.Block] <= 0 or isPost[index] then continue end
+		local at = strikesAt(cell.At)
+		if not at then continue end
+		strikes[index] = math.max(at - less, 0)
+		longest = math.max(longest, strikes[index])
+	end
+	for index, cell in cells do
+		if dryFor[cell.Block] > 0 and not isPost[index] and not strikes[index] then
+			offer(index, longest + Tune.JUMP * 2)
+		end
+	end
+	-- Whoever is on `from` in time gets onto `cell`, which has to be left by `time`.
+	local function back(from: number, cell: TCell, time: number, isJump: boolean)
+		local struck = strikes[from]
+		if not struck then return end
+		local over = vector.magnitude((cells[from].At - cell.At) * FLAT) / Tune.WALK
+		if isJump and over > Tune.JUMP then return end
+		-- As `walk` has it: they are off it, and down, before the blow comes to it.
+		offer(from, math.min(struck, time) - over)
+	end
+	for step = last, 1, -1 do
+		local bucket = buckets[step]
+		if not bucket then continue end
+		-- (It may grow as it is gone through: a cell right by.)
+		local place = 1
+		while place <= #bucket do
+			local index = bucket[place]
+			place += 1
+			local time = latest[index]
+			if time // Tune.STEP + 1 ~= step then continue end
+			local cell = cells[index]
+			for _, from in cell.Walks do
+				back(from, cell, time, false)
+			end
+			for _, from in cell.Jumps do
+				back(from, cell, time, true)
+			end
+		end
+	end
+	for index in strikes do
+		if not latest[index] then return false end
 	end
 
 	return true

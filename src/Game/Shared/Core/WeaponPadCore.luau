@@ -5,6 +5,7 @@
 -- object at load: tools/lune loads it bare.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
+local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local EProducts = require(ReplicatedStorage.Types.Enums.EProducts)
 local TData = require(ReplicatedStorage.Types.TData)
@@ -29,23 +30,35 @@ WeaponPadCore.CLIMB_WAVES = 5
 WeaponPadCore.PRODUCT = EProducts.RunWeapon
 -- The rarities a pad never offers: the starter and the first step over it are no "OP!".
 local TOO_PLAIN = table.freeze({ Common = true, Uncommon = true } :: { [string]: boolean })
+-- Scored for who climbs to them, never sold. The Scythe is what day 28 of the daily rewards is for (the user's) and the Giant
+-- Hands what FINAL BOSS is for; the other two are barely over the weapons before them, and would come up first and put every better one CLIMB_WAVES waves later.
+local NEVER_SOLD = table.freeze(
+	{ ["Scythe"] = true, ["Giant Hands"] = true, ["Lawn Mower"] = true, ["Jackhammer"] = true } :: { [string]: boolean }
+)
 
 -- An offer is at least this many times as strong as the player's own weapon, so nobody pays for one that feels the same.
 local BETTER = 1.05
 
--- Each last-tier weapon's score in tools/lune/guns.luau at its first and its top loadout level (2026-12-28): copy them
+-- Each last-tier weapon's score in tools/lune/guns.luau at its first and its top loadout level (2026-12-31): copy them
 -- again after changing one of these guns, the waves' health or which monsters come on waves 23 to 45, or a pad can sell
--- a weaker weapon as a better one. One with no score is never offered.
+-- a weaker weapon as a better one. One with no score is never offered, and whoever climbs to it is offered nothing.
 WeaponPadCore.POWER = table.freeze({
 	["Minigun"] = { First = 4.52, Top = 6.45 },
 	["Heavy Sniper"] = { First = 5.36, Top = 6.51 },
 	["Machine Gun"] = { First = 5.67, Top = 7.81 },
+	["Lawn Mower"] = { First = 6.74, Top = 7.72 },
 	["Rocket Launcher"] = { First = 7.00, Top = 8.46 },
+	["Jackhammer"] = { First = 7.38, Top = 7.72 },
 	["Harpoon Gun"] = { First = 7.42, Top = 8.59 },
+	["Twin Miniguns"] = { First = 7.51, Top = 9.38 },
 	["Laser Cannon"] = { First = 7.68, Top = 10.45 },
+	["Drum Sticks"] = { First = 8.07, Top = 9.56 },
 	["Eye Book"] = { First = 8.42, Top = 9.70 },
+	["Scythe"] = { First = 9.39, Top = 9.93 },
 	["Double Axe"] = { First = 9.66, Top = 11.07 },
 	["Skull Staff"] = { First = 9.55, Top = 11.67 },
+	["Dragon Claw"] = { First = 9.61, Top = 10.58 },
+	["Giant Hands"] = { First = 10.47, Top = 11.28 },
 	["Shark Launcher"] = { First = 10.74, Top = 12.97 },
 } :: { [string]: { First: number, Top: number } })
 
@@ -59,7 +72,8 @@ end
 -- The weapons on sale, cheapest in the lobby first and the weaker first of two at one price.
 local onSale: { TGun } = {}
 for _, gun in LoadoutCore.ByTier[LoadoutCore.TIERS] do
-	if WeaponPadCore.POWER[gun.Name] and not TOO_PLAIN[gun.Rarity] then table.insert(onSale, gun) end
+	if TOO_PLAIN[gun.Rarity] or NEVER_SOLD[gun.Name] then continue end
+	if WeaponPadCore.POWER[gun.Name] then table.insert(onSale, gun) end
 end
 table.sort(onSale, function(a: TGun, b: TGun): boolean
 	if a.Price ~= b.Price then return a.Price < b.Price end
@@ -68,7 +82,7 @@ end)
 WeaponPadCore.OnSale = table.freeze(onSale)
 
 -- What a pad can offer a player whose ladder ends on `top` and who owns `owned` (the profile's Loadout.Owned), in the
--- order it climbs through them: none switched off (SwitchesCore).
+-- order it climbs through them: none switched off (SwitchesCore), none whose bundle is not made yet.
 function WeaponPadCore.Offers(top: TGun, owned: { [string]: number }): { TGun }
 	local offers = {}
 	-- One they climb to without owning it came off a pad.
@@ -78,6 +92,7 @@ function WeaponPadCore.Offers(top: TGun, owned: { [string]: number }): { TGun }
 		if gun == top or gun.Price < top.Price then continue end
 		if WeaponPadCore.POWER[gun.Name].Top < power * BETTER then continue end
 		if LoadoutCore.LevelOf(owned, gun) or not SwitchesCore.IsOn("Weapons", gun.Name) then continue end
+		if ShopCore.IsGunHeldBack(gun.Name) then continue end
 		table.insert(offers, gun)
 	end
 	return offers

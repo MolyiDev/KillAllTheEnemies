@@ -1,13 +1,14 @@
 -- The map's own floor in loose cells: blocks of it, each in the Material, MaterialVariant and Color (and, on the eruption's shelf, the picture) of the
 -- ground under it, which come up out of the floor, lean, slide, fly and go down into it again. Nothing is cut: a block starts inside the floor it
 -- is a copy of, and as deep as it will rise, so that what is seen is that floor pushed up. Whoever takes one moves it; all that moved are written
--- in one BulkMoveTo a frame. A block thrown (Throw) goes on by itself, bounces and sinks. Drawn alone: the floor under every body stays what it was.
+-- in one BulkMoveTo a frame. A block thrown (Throw) goes on by itself, bounces and sinks; one that comes down on lava goes into it. Drawn alone: the floor under every body stays what it was.
 local Workspace = game:GetService("Workspace")
 local coreGiantGround = require(script.Parent.coreGiantGround)
+local coreGiantLayers = require(script.Parent.coreGiantLayers)
+local coreLava = require(script.Parent.coreLava)
 local creatureFx = require(script.Parent.creatureFx)
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
 local nearView = require(script.Parent.Parent.Parent.GlobalClient.Utils.nearView)
-local sightCast = require(game:GetService("ReplicatedStorage").GlobalShared.Utils.sightCast)
 
 local coreBlocks = {}
 
@@ -26,9 +27,13 @@ local Tune = table.freeze({
 	SLIDE = 0.5,
 	LIES = 0.7,
 	SINKS = 5,
+	-- Into lava it goes slower than it fell: this much of its speed is left, and it goes on down at so many studs a second, tipping over.
+	WET = 0.16,
+	WET_SINKS = 7,
 	LOOKS = 5,
+	LIES_NEAR = 34,
 	SEEN = 200,
-	-- A block nearer than this to the line from the player's eye to their body is drawn as if this share of nearView's reach away.
+	-- A block whose side is nearer than this to the line from the player's eye to their body is drawn as if this share of nearView's reach away.
 	-- They are big, and hang still there: seen through from this much further off than other loose pieces.
 	NEAR = 1.6,
 	BESIDE = 3.2,
@@ -68,6 +73,8 @@ type TThrown = {
 	Floor: number,
 	Bounces: number,
 	LiesUntil: number,
+	-- In the lava, on its way under.
+	IsIn: boolean,
 }
 
 local free: { Part } = {}
@@ -115,33 +122,19 @@ end
 
 -- What the floor is made of under `at`, nil over a drop and on bare lava.
 function coreBlocks.Read(at: Vector3): TCell?
-	local color, floor = coreGiantGround.At(at + UP * 2)
-	if not floor then return nil end
-	local shelf = if coreGiantGround.IsLaid(at) then coreGiantGround.ShelfPart(at) else nil
-	if shelf then
-		local skin = shelf:FindFirstChildOfClass("Texture")
-		return {
-			At = floor,
-			Color = shelf.Color,
-			Material = shelf.Material,
-			Variant = shelf.MaterialVariant,
-			Skin = skin,
-			-- A Top face's picture hangs from its +X +Z corner.
-			SkinU = if skin then skin.OffsetStudsU + shelf.Position.X + shelf.Size.X / 2 else 0,
-			SkinV = if skin then skin.OffsetStudsV + shelf.Position.Z + shelf.Size.Z / 2 else 0,
-		}
-	end
-	if coreGiantGround.IsLaid(at) then return nil end
-	local result = sightCast(at + UP * 5, UP * -14)
-	if not result then return nil end
+	local floor, part, shelf = coreGiantGround.Look(at + UP * 2)
+	local of = shelf or part
+	if not floor or not of then return nil end
+	local skin = if shelf then shelf:FindFirstChildOfClass("Texture") else nil
 	return {
 		At = floor,
-		Color = color,
-		Material = result.Instance.Material,
-		Variant = result.Instance.MaterialVariant,
-		Skin = nil,
-		SkinU = 0,
-		SkinV = 0,
+		Color = of.Color,
+		Material = of.Material,
+		Variant = of.MaterialVariant,
+		Skin = skin,
+		-- A Top face's picture hangs from its +X +Z corner.
+		SkinU = if skin then skin.OffsetStudsU + of.Position.X + of.Size.X / 2 else 0,
+		SkinV = if skin then skin.OffsetStudsV + of.Position.Z + of.Size.Z / 2 else 0,
 	}
 end
 
@@ -230,17 +223,38 @@ function coreBlocks.Throw(block: TBlock, velocity: Vector3, spin: number)
 		Floor = block.Cell.At.Y,
 		Bounces = 0,
 		LiesUntil = 0,
+		IsIn = false,
 	})
 end
 
 -- How many more may look for the floor under them this frame: the rest come down at the height they left.
 local looks = 0
+-- The player's eye, read once a frame.
+local eyeNow = Vector3.zero
 
 local function stepThrown(piece: TThrown, dt: number): boolean
 	local block = piece.Block
 	local half = math.min(block.Size.X, block.Size.Y, block.Size.Z) / 2
+	if piece.IsIn then
+		local goes = math.exp(-5 * dt)
+		piece.Velocity = Vector3.new(
+			piece.Velocity.X * goes,
+			-Tune.WET_SINKS + (piece.Velocity.Y + Tune.WET_SINKS) * goes,
+			piece.Velocity.Z * goes
+		)
+		piece.At += piece.Velocity * dt
+		piece.Turn = CFrame.fromAxisAngle(piece.Axis, piece.Spin * dt) * piece.Turn
+		coreBlocks.Place(block, CFrame.new(piece.At) * piece.Turn)
+		return piece.At.Y < piece.Floor - block.Size.Magnitude / 2
+	end
 	if piece.LiesUntil > 0 then
-		if clock < piece.LiesUntil then return false end
+		if clock < piece.LiesUntil then
+			-- Lying still by the player's eye: asked of again, so it is seen through as it is on its way.
+			if block.Faded > 0 or (piece.At - eyeNow).Magnitude < Tune.LIES_NEAR then
+				coreBlocks.Place(block, block.Frame)
+			end
+			return false
+		end
 		piece.At -= UP * Tune.SINKS * dt
 		coreBlocks.Place(block, CFrame.new(piece.At) * piece.Turn)
 		return piece.At.Y < piece.Floor - block.Size.Magnitude / 2
@@ -258,6 +272,15 @@ local function stepThrown(piece: TThrown, dt: number): boolean
 		piece.Bounces = 1
 	end
 	if piece.At.Y <= piece.Floor + half and piece.Velocity.Y < 0 then
+		local top, isLava = coreLava.Under(piece.At.X, piece.At.Z)
+		if isLava then
+			piece.IsIn = true
+			piece.Floor = top or piece.Floor
+			piece.Velocity *= Tune.WET
+			piece.Spin *= 0.25
+			coreGiantLayers.Throw(Vector3.new(piece.At.X, piece.Floor + 0.4, piece.At.Z), UP, { { "Splash", 3 } })
+			return false
+		end
 		piece.At = Vector3.new(piece.At.X, piece.Floor + half, piece.At.Z)
 		piece.Bounces += 1
 		piece.Spin *= 0.5
@@ -287,7 +310,7 @@ end
 function coreBlocks.Step(dt: number)
 	clock += dt
 	if dt > 0 then
-		looks = Tune.LOOKS
+		looks, eyeNow = Tune.LOOKS, nearView.Eye()
 		for index = #thrown, 1, -1 do
 			local piece = thrown[index]
 			if not stepThrown(piece, dt) then continue end
@@ -315,7 +338,7 @@ function coreBlocks.Step(dt: number)
 		local reach = nearView.Reach(block.Size.Magnitude) * Tune.NEAR
 		-- And one between the player's eye and their own body, wherever along the way.
 		local ahead = off:Dot(look)
-		if ahead > 0 and ahead < body and (off - look * ahead).Magnitude < Tune.BESIDE then
+		if ahead > 0 and ahead < body and (off - look * ahead).Magnitude < Tune.BESIDE + block.Size.Magnitude * 0.4 then
 			away = math.min(away, reach * Tune.BETWEEN)
 		end
 		if away < reach or block.Faded > 0 then block.Faded = nearView.Fade(block.Part, block.Faded, away, reach) end

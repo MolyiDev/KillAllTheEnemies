@@ -9,6 +9,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local EnemiesController = require(script.Parent.Parent.Controllers.EnemiesController)
+local burstHost = require(script.Parent.Parent.Parent.GlobalClient.Utils.burstHost)
 local creatureFx = require(script.Parent.creatureFx)
 local redQueenSounds = require(script.Parent.redQueenSounds)
 local silkLine = require(script.Parent.silkLine)
@@ -242,7 +243,7 @@ local lampPeak, lampFrom, lampSeconds = 0, -10, 1
 
 local function newThrower()
 	local numbers, ramp = creatureFx.Numbers, creatureFx.Ramp
-	local host = creatureFx.NewHost("RedQueenEgg")
+	local host = burstHost.New("RedQueenEgg")
 	local layers: { [string]: ParticleEmitter } = {}
 	local function layer(name: string, texture: string): ParticleEmitter
 		local emitter = creatureFx.NewEmitter(name, texture, host)
@@ -346,9 +347,12 @@ local function throwAt(at: Vector3, way: Vector3?): { [string]: ParticleEmitter 
 	end
 	thrower = thrower % Tune.COPIES + 1
 	local it = throwers[thrower]
-	it.At.WorldCFrame = if way and math.abs(way.Unit.Y) < 0.999
-		then CFrame.lookAt(at, at + way) * CFrame.Angles(-math.pi / 2, 0, 0)
-		else CFrame.new(at)
+	burstHost.Place(
+		it.At,
+		if way and math.abs(way.Unit.Y) < 0.999
+			then CFrame.lookAt(at, at + way) * CFrame.Angles(-math.pi / 2, 0, 0)
+			else CFrame.new(at)
+	)
 	return it.Layers
 end
 

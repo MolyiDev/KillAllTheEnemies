@@ -148,9 +148,10 @@ walks. All of it is drawn only, so a bundle never plays better.
 | --- | --- | --- |
 | Minotaur | Horns, Bull Tail | Stampede |
 | Lich | Lich Crown | Glide, Lich Aura |
-| Gargoyle | Stone Horns, Stone Tail | Stone Wings, Wing Flight |
+| Gargoyle | Stone Horns, Stone Tail | Stone Wings, Gargoyle Flight |
 | Witch | Witch Hat | Broom Ride |
 | Mandrake | Spitter Shoulders | Toad Ride |
+| Dragon | Dragon Wings, Dragon Tail, Dragon Chest | Dragon Ride, Dragon Flight |
 
 Rules built 2026-12-09 (linted, not playtested): `TCosmetic.Class` is a class's own parts only; whether a look hides
 the avatar's own accessories is `TCosmetic.OverAccessories`; `TClass.Looks` still lists the bundle's looks and
@@ -159,7 +160,8 @@ not, and its bundle's looks only once owned (its Gems price never buys the wings
 movement through the borrowed parts (section 5), and the locker's foot on a locked movement reads GET THE <BUNDLE>.
 Test profiles that owned a class before keep its movement (nothing takes a look back; not live).
 
-The Stampede and the Toad Ride were built 2026-12-16 (Animations.md 62 and 63).
+The Stampede and the Toad Ride were built 2026-12-16 (Animations.md 62 and 63). The Dragon's two were built 2026-12-31 (Animations.md 91): not played, no
+bundle in `ShopCore` yet, so until then only the console gives them.
 
 - **Mandrake: Toad Ride** (chosen over Swamp Wade, knee deep in a bog puddle that follows, kept as the cheaper
   fallback). A giant toad from the Frog Launcher's kit, ridden in a hop with a splash and ripples on each landing: a

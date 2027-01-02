@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local creatureFx = require(script.Parent.creatureFx)
 -- Up through PlayerScripts (this module runs there), the copies that run (see HudController).
+local burstHost = require(script.Parent.Parent.Parent.GlobalClient.Utils.burstHost)
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
 local motorParts = require(script.Parent.Parent.Parent.GlobalClient.Utils.motorParts)
 local viewEdges = require(script.Parent.Parent.Parent.GlobalClient.Utils.viewEdges)
@@ -765,9 +766,7 @@ function silkLine.SetOut(out: boolean)
 end
 
 local function newBurst(isReal: boolean): TBurst
-	local at = Instance.new("Attachment")
-	at.Name = "SilkBurst"
-	at.Parent = Workspace.Terrain
+	local at = burstHost.New("SilkBurst")
 	local numbers, ramp, SPRITES = creatureFx.Numbers, creatureFx.Ramp, creatureFx.SPRITES
 
 	-- Its white-hot heart, gone in a blink, in a soft light of silk.
@@ -823,7 +822,10 @@ function silkLine.Burst(at: Vector3, along: Vector3?, size: number, isReal: bool
 	local list = if isReal then realBursts else bursts
 	local burst = list[nextBurst] or newBurst(isReal == true)
 	list[nextBurst] = burst
-	burst.At.WorldCFrame = if along and along.Magnitude > 1e-3 then CFrame.lookAt(at, at + along) else CFrame.new(at)
+	burstHost.Place(
+		burst.At,
+		if along and along.Magnitude > 1e-3 then CFrame.lookAt(at, at + along) else CFrame.new(at)
+	)
 	local emitters = burst.Emitters
 	if size >= 0.5 then fxBudget.Emit(emitters.Core, 1, at) end
 	if size >= 0.5 then fxBudget.Emit(emitters.Glow, 1, at) end

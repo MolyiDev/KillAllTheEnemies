@@ -244,7 +244,9 @@ do
 	until_(5, function()
 		return stateOf(worm) == "Striking"
 	end)
-	stage.Run(1.2)
+	until_(5, function()
+		return get(worm, "HitShare") ~= nil
+	end)
 	local before = get(worm, "CurrentHealth")
 	stage.Enemies.Damage(player.Entity, worm, 100)
 	print(string.format("  100 on it stuck lands %.0f", before - get(worm, "CurrentHealth")))

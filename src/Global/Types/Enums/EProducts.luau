@@ -60,6 +60,9 @@ return table.freeze({
 	MarketKatana = 3756776337,
 	MarketVacuum = 3756776376,
 	MarketJackhammer = 3756776420,
+	MarketTwinSmgs = 3757789846,
+	MarketTwinMiniguns = 3757789869,
+	MarketDrumSticks = 3757789896,
 	-- A mission of the story opened before its level, once the one before it is finished (MissionsCore.ROBUX): 49, 49
 	-- and 99 Robux.
 	MissionDrill = 3751511972,
@@ -111,6 +114,8 @@ return table.freeze({
 	GiftGargoyleBundle = 3746624794,
 	GiftBogMonsterBundle = 3746818880,
 	GiftWitchBundle = 3741946964,
+	GiftDragonBundle = 3757391618,
+	GiftSlimeBundle = 3757391660,
 	GiftSharkLauncher = 3741498231,
 	GiftDoubleGems = 3735379234,
 	GiftDoubleXp = 3735379262,
@@ -143,4 +148,7 @@ return table.freeze({
 	GiftMarketKatana = 3756776519,
 	GiftMarketVacuum = 3756776565,
 	GiftMarketJackhammer = 3756776622,
+	GiftMarketTwinSmgs = 3757789918,
+	GiftMarketTwinMiniguns = 3757789945,
+	GiftMarketDrumSticks = 3757789971,
 })

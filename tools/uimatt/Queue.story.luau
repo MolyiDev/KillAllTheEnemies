@@ -96,6 +96,7 @@ return {
 			Index = 1,
 			Phase = source(EPhase.Open),
 			Count = source(2),
+			Bots = source(0),
 			MaxPlayers = source(4),
 			Mission = source(1),
 			HostId = source(1),

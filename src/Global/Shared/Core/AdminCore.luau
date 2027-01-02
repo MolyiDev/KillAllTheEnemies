@@ -882,6 +882,7 @@ local TRICKS = table.freeze({
 	CrystalPull = { Word = "crystals", About = "Pulls its crystals home now." },
 	Hatch = { Word = "hatch", About = "Fills it: the spiderlings hatch." },
 	WarCall = { Word = "horn", About = "Fills it: it blows with a monster near." },
+	Hoard = { Word = "hoard", About = "Fills it: it bursts and its coins rain." },
 }) :: { [string]: { Word: string, About: string } }
 
 -- The worn pieces' tricks, each set off on whoever presses: in a match, or in the lobby's shooting range.
@@ -1486,10 +1487,12 @@ end
 local OFFER_ICONS = table.freeze({
 	SharkLauncher = { EIcons.WeaponSharkLauncherEven, "Mythic" },
 	MinotaurBundle = { EIcons.ClassMinotaur, "Legendary" },
+	DragonBundle = { EIcons.ClassDragon, "Mythic" },
 	LichBundle = { EIcons.ClassLich, "Legendary" },
 	GargoyleBundle = { EIcons.ClassGargoyle, "Epic" },
 	BogMonsterBundle = { EIcons.ClassMandrake, "Rare" },
 	WitchBundle = { EIcons.ClassWitch, "Uncommon" },
+	SlimeBundle = { EIcons.ClassSlime, "Common" },
 	StarterPack = { EIcons.StarterCrate, "Gold" },
 	ArsenalBundle = { EIcons.ArsenalCase, "Steel" },
 	GemsSmall = { EIcons.GemTrio, "Steel" },
@@ -2517,6 +2520,18 @@ local function match(): TTab
 						Target = "Server",
 						Command = "rest",
 						Args = nothing,
+					},
+					{
+						Id = "Bots",
+						Name = "BOTS",
+						About = "Squadmates nobody plays, for the run going on: your friends, or recruits. 0 sends them away.",
+						Verb = "BRING",
+						Icon = EIcons.Player,
+						Accent = "Violet",
+						Target = "Server",
+						Amount = { Min = 0, Max = 3, Start = 3, Step = 1, Picks = { 0, 1, 2, 3 }, Caption = "HOW MANY" },
+						Command = "bots",
+						Args = onlyAmount,
 					},
 					{
 						Id = "Tactics",

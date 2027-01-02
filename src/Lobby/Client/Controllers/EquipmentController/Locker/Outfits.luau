@@ -562,6 +562,7 @@ function Outfits.Build(state: Types.TEquipmentState, actions: Types.TEquipmentAc
 	local rows = math.ceil(EquipmentCore.OUTFITS / Look.COLUMNS)
 	local top = Look.TOP - Look.CARD_TOP
 
+	local firstDealt = Bits.Dealt(state, 0)
 	local holder, window = Scrollbar.Window({
 		Name = "OutfitCards",
 		Width = Layout.PANEL_SIZE.X,
@@ -570,8 +571,9 @@ function Outfits.Build(state: Types.TEquipmentState, actions: Types.TEquipmentAc
 			return height() - Layout.FOOT_FROM_BOTTOM - 20 - top
 		end,
 		Canvas = Look.CARD_TOP + (rows - 1) * Look.STEP.Y + Look.CARD.Y + Scrollbar.Room.UNDER,
+		-- Drawn out once the first card has landed, each time the page or the section comes up.
 		Shown = function(): number
-			return if isOn() then 1 else 0
+			return if isOn() then firstDealt() else 0
 		end,
 		Room = room,
 	}, cards)

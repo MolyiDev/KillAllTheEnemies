@@ -74,6 +74,33 @@ function MissionsCore.IsInGame(mission: TData.TMission): boolean
 		and MapsCore.IsOn(MissionsCore.MapOf(mission))
 end
 
+-- The missions whose run goes on to the last boss there is (MapsCore.DEEP's last giant, wave 100's), in the story's order:
+-- FINAL BOSS asks for him in each, on every difficulty. One added later is asked for by itself once its map has him.
+local finals: { TData.TMission } = {}
+for _, mission in story do
+	if mission.Enabled and MapsCore.DEEP.Maps[mission.MapName] then table.insert(finals, mission) end
+end
+MissionsCore.FINALS = table.freeze(finals)
+MissionsCore.FINAL_COUNT = #finals * #MapsCore.DIFFICULTIES
+
+-- The feat (TProfile.Feats, a count) of beating him in mission `name` on `difficulty`.
+function MissionsCore.FinalFeat(name: string, difficulty: string): string
+	return `Final:{MapsCore.DifficultyKey(name, difficulty)}`
+end
+
+-- Whether `profile` has beaten him, by FINALS' order then DIFFICULTIES'.
+function MissionsCore.FinalsOf(profile: TProfile.TProfile): { boolean }
+	local feats = profile.Feats
+	local beaten = table.create(MissionsCore.FINAL_COUNT, false)
+	for row, mission in finals do
+		for column, difficulty in MapsCore.DIFFICULTIES do
+			local times = if feats then feats[MissionsCore.FinalFeat(mission.Name, difficulty)] else nil
+			beaten[(row - 1) * #MapsCore.DIFFICULTIES + column] = (times or 0) > 0
+		end
+	end
+	return beaten
+end
+
 -- The mission to finish before `mission`: the nearest one before it in the story that is in the game, so one switched
 -- off live never shuts the rest of the story. nil: none.
 function MissionsCore.GateOf(mission: TData.TMission): TData.TMission?
@@ -122,6 +149,25 @@ function MissionsCore.Mark(profile: TProfile.TProfile, name: string, mark: TMark
 	record[mark] = true
 	all[name] = record
 	profile.Missions = all
+end
+
+-- The missions in the game, and how many of them `profile` has finished, goal and boss.
+local played = 0
+for _, mission in list do
+	if mission.Enabled then
+		played += 1
+	end
+end
+MissionsCore.PLAYED_COUNT = played
+function MissionsCore.FinishedCount(profile: TProfile.TProfile): number
+	local standing = MissionsCore.StandingOf(profile)
+	local finished = 0
+	for _, mission in list do
+		if mission.Enabled and not MissionsCore.LeftOf(mission, standing) then
+			finished += 1
+		end
+	end
+	return finished
 end
 
 -- What keeps a host of `standing` from picking it, nil when it is open to them.

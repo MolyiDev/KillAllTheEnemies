@@ -255,7 +255,7 @@ return function(T: any)
 	end
 	T.OnFrame = function(dt: number)
 		onClient(function()
-			Client.Step(dt)
+			Client.Step(dt, T.Scene.IsOn)
 			return nil
 		end)
 	end
@@ -888,6 +888,162 @@ return function(T: any)
 			lowered(`after he dies {when}`)
 		end
 		print("  the last flood, and his death before, in and after it: looked at")
+	end
+
+	-- ============================== His death in a scene (StoryScenesCore.GiantFall)
+
+	local giantScenes = H.require("ReplicatedStorage/Shared/Utils/giantScenes")
+	local EStoryScenes = H.require("ReplicatedStorage/Types/Enums/EStoryScenes")
+	local StoryScenesCore = H.require("ReplicatedStorage/Shared/Core/StoryScenesCore")
+	local sceneId: number? = nil
+	for _, id in EStoryScenes :: { [string]: number } do
+		local fallOf = StoryScenesCore.GiantFall(id)
+		if
+			fallOf
+			and giantScenes.Fall[fallOf]
+			and ({ "Crystal", "Molten", "Shattered", "Core" })[number - 1] == fallOf
+		then
+			sceneId = id
+		end
+	end
+	check(sceneId, `{name}: he has no scene`)
+	-- Where it does not play he falls as above.
+	if sceneId and StoryScenesCore.PlaysOn(sceneId, map.Name) then
+		local _, death = StoryScenesCore.GiantFall(sceneId)
+		local comesDown = giantScenes.RealAt(death, death.Falls)
+		local held = StoryScenesCore.HeldSeconds(sceneId)
+		local under = if death.Under then death.Under[map.Name] or {} else {}
+		for _, at in under do
+			check(numbers[at], `{name}: platform {at} he comes down on is none`)
+		end
+		-- Run out, and skipped just begun, a moment before he is down, a moment after, and late.
+		for _, ends in { held, 0.3, comesDown - 0.3, comesDown + 0.3, held - 1 } do
+			local when = if ends == held then "his scene run out" else string.format("skipped at %.1f s", ends)
+			T.clearBodies()
+			table.clear(T.told)
+			table.clear(T.toldAt)
+			T.fell[downed] = nil
+			arrive(true)
+			T.run(1)
+			letGo()
+			T.run(0.5)
+			local on = {}
+			for _, at in under do
+				if numbers[at] then on[at] = T.add(topOf(numbers[at])) end
+			end
+			T.add(topOf(spots()[1]))
+			T.add(topOf(spots()[2]))
+			local wading = T.add(topOf(spots()[3]))
+			-- Who is down where he comes down, and one who comes in half way.
+			T.fell[downed] = CFrame.new(topOf(numbers[under[1]] or spots()[4]) + Vector3.yAxis * 3)
+			T.run(0.3)
+			wading.Root.CFrame = CFrame.new(T.home.X, T.home.Y + 3, T.home.Z)
+			if number == 5 then
+				for level = 1, DeepCore.FLOODS + 1 do
+					DeepService.Flood(level, 0.3)
+					T.run(0.4)
+				end
+			end
+			table.clear(T.hurt)
+
+			T.EnemyWorld:set(entity, T.Components.InstanceId, 77)
+			-- A scene of somebody else's is nothing to him.
+			T.OnScene:Fire(sceneId, 78)
+			check(phase() == EPhases.Up, `{name}: another's scene lets his lava down`)
+			T.OnScene:Fire(sceneId, 77)
+			T.Scene.IsOn = true
+			TimeCore.TimeScale = 0
+			-- He is alive under it, as RoundService has it.
+			local isBossTime = Round.IsBossTime
+			Round.IsBossTime = function()
+				return true
+			end
+			for at, one in on do
+				local slab = coreTide.SlabAt(course, one.Root.Position.X, one.Root.Position.Z)
+				check(
+					slab and not table.find(under, slab.Number),
+					`{name}: who stood on platform {at} is on {if slab then slab.Number else "none"} as he comes down, {when}`
+				)
+			end
+			check(Round.Cap == 0, `{name}: {Round.Cap} may come under his scene`)
+			local count = #burstsTold()
+			local ran, frontAt = 0, nil
+			while ran < ends do
+				T.run(1 / 30)
+				ran += 1 / 30
+				local now, second = Client.Phase()
+				if not frontAt and now == EPhases.Fall and second >= Tune.FALLS_AT[number] then frontAt = ran end
+			end
+			if ends > comesDown + 0.25 then
+				check(
+					frontAt and math.abs(frontAt - comesDown - 0.12) < 0.2,
+					`{name}: his lava leaves at {frontAt} s, he is down at {comesDown}`
+				)
+				check(not DeepService.IsFlooded or not DeepService.IsFlooded(), `{name}: the flood stands, {when}`)
+			else
+				check(frontAt == nil, `{name}: his lava left at {frontAt} s, he is down at {comesDown}`)
+			end
+			burnt(`under his scene, {when}`)
+
+			-- The kill comes in the frame it ends, before the tide's own step.
+			local blast = T.BlastAt()
+			letGo()
+			local left = DeepService.FallSeconds(dataId)
+			T.removing:Fire(entity, true)
+			T.EnemyWorld:delete(entity)
+			check(not Round.IsEnding, `{name}: his wave is held open after his scene, {when}`)
+			if number == 5 then check(T.BlastAt() ~= blast, `{name}: his kill leaves the crowd, {when}`) end
+			T.run(1 / 30)
+			-- (Not before: the clock here jumps over the held scene as it is let go, where the game's goes on from where it stood.)
+			Round.IsBossTime = isBossTime
+			for index, one in T.bodies do
+				local at = one.Root.Position
+				check(one.Throw == nil, `{name}: player {index} is thrown as they have their view again, {when}`)
+				local dryFor = DeepService.DryFor(at.X, at.Z, at.Y - 3)
+				-- His lava still running back burns nobody, and under a platform that goes is floor: but never the ground's own.
+				check(
+					dryFor > 1.5 or not T.Lava.IsNear(own, at.X, at.Z, 0.5),
+					`{name}: player {index} is let go at {at} over the ground's lava, dry for {dryFor}, {when}`
+				)
+			end
+			T.run(0.3)
+			local mine, here = Client.Phase()
+			check(
+				mine == (if left > 0.4 then EPhases.Fall else EPhases.Gone) and here >= Tune.FALLS_AT[number] - 0.05,
+				`{name}: a client's lava is at {here} of phase {mine}, {when}`
+			)
+			local waited = 0.3 + 1 / 30
+			while Tide.IsOn() and waited < 60 do
+				T.run(0.1)
+				waited += 0.1
+			end
+			check(
+				math.abs(waited - left) < 0.5,
+				`{name}: his rest is told {left} s, the lava is gone after {waited}, {when}`
+			)
+			check(left <= length - Tune.FALLS_AT[number] + 0.1, `{name}: his rest waits {left} s, {when}`)
+			burnt(`after his scene, {when}`)
+			check(#burstsTold() == count, `{name}: a burst is told of in his scene, {when}`)
+			-- (The ground's own bursts come again with the fight.)
+			Round.State = "Resting"
+			T.run(3)
+			for index, one in T.bodies do
+				local at = one.Root.Position
+				check(
+					DeepService.DryFor(at.X, at.Z, at.Y - 3) == math.huge,
+					`{name}: player {index} is left in the lava at {at}, {when}`
+				)
+			end
+			local fellAt = T.fell[downed].Position
+			check(
+				DeepService.DryFor(fellAt.X, fellAt.Z, fellAt.Y - 3) == math.huge,
+				`{name}: who is down is left in the lava at {fellAt}, {when}`
+			)
+			clean(`after his scene, {when}`)
+			lowered(`after his scene, {when}`)
+			Round.State = "Fighting"
+			print(string.format("  %s: the lava is gone %.1f s after his kill", when, left))
+		end
 	end
 
 	-- ============================== Brought, skipped, taken off and stopped

@@ -65,6 +65,9 @@ BlackMarketCore.ROBUX = table.freeze({
 	["Katana"] = { Price = 299, Product = EProducts.MarketKatana, Gift = EProducts.GiftMarketKatana },
 	["Vacuum"] = { Price = 349, Product = EProducts.MarketVacuum, Gift = EProducts.GiftMarketVacuum },
 	["Jackhammer"] = { Price = 499, Product = EProducts.MarketJackhammer, Gift = EProducts.GiftMarketJackhammer },
+	["Twin SMGs"] = { Price = 129, Product = EProducts.MarketTwinSmgs, Gift = EProducts.GiftMarketTwinSmgs },
+	["Twin Miniguns"] = { Price = 599, Product = EProducts.MarketTwinMiniguns, Gift = EProducts.GiftMarketTwinMiniguns },
+	["Drum Sticks"] = { Price = 699, Product = EProducts.MarketDrumSticks, Gift = EProducts.GiftMarketDrumSticks },
 	["Eye Book"] = { Price = 799, Product = EProducts.MarketEyeBook, Gift = EProducts.GiftMarketEyeBook },
 } :: { [string]: { Price: number, Product: number, Gift: number } })
 

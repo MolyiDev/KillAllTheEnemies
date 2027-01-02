@@ -16,6 +16,7 @@
 -- Run from the repo root:
 --   lune run tools/lune/guns.luau "$PWD" [overrides.luau]
 -- `overrides.luau` returns { [gun Name] = { field = value } }, to try numbers before they go into Data/Weapons.
+-- TIER=2 prints that tier's rows of the last table alone: the four side by side take a third of the time.
 -- The Boulder is scored with every press timed; BOULDER_PLAIN=1 scores it on the plain rhythm (a held trigger).
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
@@ -31,6 +32,7 @@ local Score = require("./score")(H, Crowd)
 Crowd.BoulderTimed = process.env.BOULDER_PLAIN == nil
 
 local SEEDS = 4
+local ONLY_TIER = tonumber(process.env.TIER)
 
 local overrides = {}
 if process.args[2] then overrides = luau.load(luau.compile(fs.readFile(process.args[2])))() end
@@ -69,83 +71,86 @@ for index, step in GunsCore.STARTER_LADDER do
 	ladder[index] = { Label = step.Label, Price = step.Price, Gun = gunOf(step) }
 end
 
-print("gun        dmg  x  pellets  every   spread  range  pierce  shove   dps (all hit)")
-for _, entry in ladder do
-	local gun = entry.Gun
-	print(
-		string.format(
-			"%-9s %5.1f  x  %2d      %.2f s  %4.1f    %3d    %d       %-4s    %.0f",
-			entry.Label,
-			gun.Damage / gun.Pellets,
-			gun.Pellets,
-			gun.FireInterval,
-			gun.SpreadDeg,
-			gun.Range,
-			gun.Pierce or 0,
-			tostring(gun.Knockback or "-"),
-			gun.Damage / gun.FireInterval
-		)
-	)
-end
-
-print("\nseconds to kill one Basic alone (0 = the first shot)")
-print("round  studs   " .. (function()
-	local names = {}
+if not ONLY_TIER then
+	print("gun        dmg  x  pellets  every   spread  range  pierce  shove   dps (all hit)")
 	for _, entry in ladder do
-		names[#names + 1] = string.format("%-8s", entry.Label)
-	end
-	return table.concat(names, " ")
-end)())
-for _, round in { 1, 4, 8 } do
-	for _, distance in { 8, 20, 35, 50, 70 } do
-		local cells = {}
-		for _, entry in ladder do
-			cells[#cells + 1] = string.format("%-8.2f", timeToKill(entry.Gun, round, distance))
-		end
-		print(string.format("%-6d %-7d %s", round, distance, table.concat(cells, " ")))
-	end
-end
-
-print("\nkills a second against the round's mix (overkills a second), and the step up from the gun before")
-for _, round in { 1, 4, 8, 12 } do
-	for _, alive in { 6, 20, 45 } do
-		local cells = {}
-		local previous = nil
-		for _, entry in ladder do
-			local kills, overkills = 0, 0
-			for seed = 1, SEEDS do
-				local k, o = Crowd.Hold(entry.Gun, round, alive, seed)
-				kills += k / SEEDS
-				overkills += o / SEEDS
-			end
-			local stepUp = if previous then string.format("x%.2f", kills / previous) else "     "
-			cells[#cells + 1] = string.format("%-8s %4.2f (%4.2f) %s", entry.Label, kills, overkills, stepUp)
-			previous = kills
-		end
-		print(string.format("round %-2d alive %-2d | %s", round, alive, table.concat(cells, " | ")))
-	end
-end
-
-print("\neach step of the free ladder on the wave it is bought, its cards counted: kills a second, the step up")
-for tier = 2, #ladder do
-	local crowd = Score.STEPS[tier]
-	local before, after = Score.Kills(ladder[tier - 1].Gun, crowd), Score.Kills(ladder[tier].Gun, crowd)
-	print(
-		string.format(
-			"wave %-2d, %2d alive | %s %.2f -> %s %.2f: x%.2f",
-			crowd[1],
-			crowd[2],
-			ladder[tier - 1].Label,
-			before,
-			ladder[tier].Label,
-			after,
-			after / before
+		local gun = entry.Gun
+		print(
+			string.format(
+				"%-9s %5.1f  x  %2d      %.2f s  %4.1f    %3d    %d       %-4s    %.0f",
+				entry.Label,
+				gun.Damage / gun.Pellets,
+				gun.Pellets,
+				gun.FireInterval,
+				gun.SpreadDeg,
+				gun.Range,
+				gun.Pierce or 0,
+				tostring(gun.Knockback or "-"),
+				gun.Damage / gun.FireInterval
+			)
 		)
-	)
+	end
+
+	print("\nseconds to kill one Basic alone (0 = the first shot)")
+	print("round  studs   " .. (function()
+		local names = {}
+		for _, entry in ladder do
+			names[#names + 1] = string.format("%-8s", entry.Label)
+		end
+		return table.concat(names, " ")
+	end)())
+	for _, round in { 1, 4, 8 } do
+		for _, distance in { 8, 20, 35, 50, 70 } do
+			local cells = {}
+			for _, entry in ladder do
+				cells[#cells + 1] = string.format("%-8.2f", timeToKill(entry.Gun, round, distance))
+			end
+			print(string.format("%-6d %-7d %s", round, distance, table.concat(cells, " ")))
+		end
+	end
+
+	print("\nkills a second against the round's mix (overkills a second), and the step up from the gun before")
+	for _, round in { 1, 4, 8, 12 } do
+		for _, alive in { 6, 20, 45 } do
+			local cells = {}
+			local previous = nil
+			for _, entry in ladder do
+				local kills, overkills = 0, 0
+				for seed = 1, SEEDS do
+					local k, o = Crowd.Hold(entry.Gun, round, alive, seed)
+					kills += k / SEEDS
+					overkills += o / SEEDS
+				end
+				local stepUp = if previous then string.format("x%.2f", kills / previous) else "     "
+				cells[#cells + 1] = string.format("%-8s %4.2f (%4.2f) %s", entry.Label, kills, overkills, stepUp)
+				previous = kills
+			end
+			print(string.format("round %-2d alive %-2d | %s", round, alive, table.concat(cells, " | ")))
+		end
+	end
+
+	print("\neach step of the free ladder on the wave it is bought, its cards counted: kills a second, the step up")
+	for tier = 2, #ladder do
+		local crowd = Score.STEPS[tier]
+		local before, after = Score.Kills(ladder[tier - 1].Gun, crowd), Score.Kills(ladder[tier].Gun, crowd)
+		print(
+			string.format(
+				"wave %-2d, %2d alive | %s %.2f -> %s %.2f: x%.2f",
+				crowd[1],
+				crowd[2],
+				ladder[tier - 1].Label,
+				before,
+				ladder[tier].Label,
+				after,
+				after / before
+			)
+		)
+	end
 end
 
 local all = {}
 for _, data in DataCore.Weapons.Every do
+	if ONLY_TIER and data.Tier ~= ONLY_TIER then continue end
 	all[#all + 1] = gunOf({ Gun = data.Id })
 end
 table.sort(all, function(a, b)

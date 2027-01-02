@@ -7,6 +7,7 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local CharacterService = require(ServerScriptService.Server.Services.CharacterService)
 local EnemiesService = require(ServerScriptService.Server.Services.EnemiesService)
 local GiantCore = require(ReplicatedStorage.Shared.Core.GiantCore)
+local setAimPieces = require(ReplicatedStorage.Shared.Utils.setAimPieces)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local EnemyWorld = require(ReplicatedStorage.GlobalShared.ECS.Worlds.EnemyWorld)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
@@ -29,8 +30,8 @@ local Crystal = {}
 -- pick.py's TUNE, by the squad's size (1 to 4) where there are four.
 local Tune = table.freeze({
 	REST = table.freeze({ 1.2, 1, 0.8, 0.6 }),
-	-- On platforms, where nobody runs far, the first of the giants gives more time, and his lava cools in this share of its own.
-	PLATFORM_REST = table.freeze({ 3, 1.6, 1.4, 1.2 }),
+	-- On platforms, where nobody runs far, his lava cools in this share of its own.
+	PLATFORM_REST = table.freeze({ 1.2, 1, 0.9, 0.8 }),
 	PLATFORM_LAVA = 0.45,
 	-- And how much of a crystal's is as wide.
 	PLATFORM_WIDE = 0.7,
@@ -74,6 +75,10 @@ local Tune = table.freeze({
 	ROCK_OUT = 34,
 	-- After a Drink nobody broke, each more his next move finds is worth this many times as much.
 	WIDE_SCALE = 1e6,
+	-- What he drinks is health of his again, this share of it all a second, and nobody shoots it off him while he drinks.
+	DRINK_HEALS = 0.008,
+	-- The last of his hands holds the edge so long at least: his lava has come up at them by then.
+	DRINK_HOLDS = 4.5,
 	-- After a Drink nobody broke he dives, this long after his hands let go.
 	GIVES_UP = 0.4,
 	-- On platforms (Escape): his marks show this long into a move; with no blow that leaves them all a way he looks again after WAIT.
@@ -121,6 +126,8 @@ type TDrink = {
 	StartedAt: number,
 	-- Each hand still on the edge, by its body.
 	Hands: { [any]: number },
+	-- When he last swallowed.
+	DrankAt: number,
 	-- What each player took off them, his once he has fallen.
 	Owed: { { By: any, Taken: number } },
 }
@@ -150,6 +157,7 @@ end
 
 -- Each of his lines is answered by a Drink.
 Crystal.Lines = table.freeze({ 0.75, 0.5, 0.25 })
+Crystal.Between = 3
 Crystal.Patches = 3
 -- The first of the giants: three of his blows down somebody, two of most others'.
 Crystal.Blow = 0.38
@@ -464,8 +472,9 @@ end
 
 -- ============================== Moves ==============================
 
-local function done(state: TState, name: string)
-	Pick.Done(state.Line, name)
+local function done(giant: Types.TGiant, name: string)
+	local state: TState = giant.State
+	Pick.Done(giant, name)
 	state.SinceDive = if name == "Dive" then 0 else state.SinceDive + 1
 end
 
@@ -477,6 +486,20 @@ local function after(body: Types.TBody, giant: Types.TGiant, now: number, times:
 	Geysers.After(tools, body, giant, now, Tune.AFTERS[Pick.Squad(giant)], times or Tune.AFTER_TIMES)
 end
 
+-- His lava comes up at them through `seconds` in which he lays no blow of his own.
+local function boil(body: Types.TBody, giant: Types.TGiant, now: number, seconds: number)
+	Geysers.Through(tools, body, giant, now, Tune.AFTERS[Pick.Squad(giant)], seconds)
+end
+
+-- Round by `degrees`, his lava up at them the while, then `run`, told when he is round.
+local function turnTo(body: Types.TBody, giant: Types.TGiant, now: number, degrees: number, run: (at: number) -> ())
+	local seconds = GiantCore.TurnLength(degrees) * GiantCore.TURN_TEMPO
+	boil(body, giant, now, seconds)
+	core.Turn(body, giant, now, degrees, function()
+		run(now + seconds)
+	end)
+end
+
 local function slam(body: Types.TBody, giant: Types.TGiant, now: number, clip: string)
 	local state: TState = giant.State
 	local line = lineOf(giant.Facing, clip)
@@ -484,7 +507,7 @@ local function slam(body: Types.TBody, giant: Types.TGiant, now: number, clip: s
 	local way = vector.create(math.sin(yaw), 0, math.cos(yaw))
 	local from = Watch.Edge(giant.Root, line)
 	core.Play(body, giant, clip, giant.Root + way * SLAM.Far)
-	done(state, "Slam")
+	done(giant, "Slam")
 	rest(giant, now, SLAM.Length)
 	local length = SLAM.Far - GiantCore.POOL_RADIUS
 	local head = SLAM.AtOnce - GiantCore.POOL_RADIUS
@@ -528,7 +551,7 @@ local function sweep(body: Types.TBody, giant: Types.TGiant, now: number, clip: 
 	local state: TState = giant.State
 	local band = if clip == "SweepIn" then SWEEP.In else SWEEP.Out
 	core.Play(body, giant, clip)
-	done(state, "Sweep")
+	done(giant, "Sweep")
 	rest(giant, now, SWEEP.Length)
 	state.Sweep = {
 		StartedAt = now,
@@ -584,7 +607,7 @@ local function spear(body: Types.TBody, giant: Types.TGiant, now: number, clip: 
 	local state: TState = giant.State
 	local first = Watch.Ahead(tools, at, now, Tune.LANDS.Spear)
 	core.Play(body, giant, clip, first)
-	done(state, "Spear")
+	done(giant, "Spear")
 	rest(giant, now, SPEAR.Length)
 	local leaves = GiantCore.Spot(giant.Root, math.rad(giant.Facing), SPEAR.Leaves[clip])
 	tools.Schedule(body, now + SPEAR.Shown, function()
@@ -723,9 +746,10 @@ end
 local function dive(body: Types.TBody, giant: Types.TGiant, now: number)
 	local state: TState = giant.State
 	core.Play(body, giant, "Under")
-	done(state, "Dive")
+	done(giant, "Dive")
 	local goneAt = now + DIVE.Gone
 	giant.BusyUntil = math.huge
+	boil(body, giant, now, DIVE.Gone)
 	tools.Schedule(body, goneAt, function()
 		-- Somebody has run in under it since: he goes round a little longer.
 		local under = DIVE.Under
@@ -767,6 +791,7 @@ local function dive(body: Types.TBody, giant: Types.TGiant, now: number)
 				Watch.Lands(giant.Watch, upAt + DIVE.Set, function(watched)
 					return isInRing(giant, watched.Feet) or Blows.IsInCircles(watched.Feet, wells)
 				end, laidAt)
+				boil(body, giant, upAt + DIVE.Set, DIVE.UpLength - DIVE.Set)
 			end)
 		end)
 		tools.Schedule(body, upAt, function()
@@ -798,10 +823,11 @@ end
 
 -- ============================== The Drink ==============================
 
-local function letGo(giant: Types.TGiant, state: TState): TDrink?
+local function letGo(body: Types.TBody, giant: Types.TGiant, state: TState): TDrink?
 	local drink = state.Drink
 	state.Drink = nil
 	giant.Lines += 1
+	setAimPieces(body.Entity, nil)
 	if not drink then return nil end
 	for hand in drink.Hands do
 		core.TakePart(hand)
@@ -819,12 +845,15 @@ end
 
 local function fall(body: Types.TBody, giant: Types.TGiant, now: number)
 	local state: TState = giant.State
-	local drink = letGo(giant, state)
+	local drink = letGo(body, giant, state)
 	core.BreakOff(body, giant)
 	core.SetPhase(body, GiantCore.Phase.Open)
 	core.Play(body, giant, "Stagger")
 	Lava.Fall(tools, body, giant.Lava, giant.Root, DRINK.Falls)
-	rest(giant, now, STAGGER.Length)
+	-- His next comes as he is up, and his lava has not stopped for him.
+	giant.BusyUntil = now + STAGGER.Length
+	state.EarlyTried = giant.BusyUntil
+	boil(body, giant, now, STAGGER.Length)
 	tools.Schedule(body, now + STAGGER.Open, function()
 		core.Bare(body, giant, now + STAGGER.Open, STAGGER.Shut - STAGGER.Open)
 	end)
@@ -840,8 +869,9 @@ function Crystal.Answer(body: Types.TBody, giant: Types.TGiant, now: number)
 	state.EarlyUntil = nil
 	core.Play(body, giant, "DrinkIn")
 	core.SetPhase(body, GiantCore.Phase.Drink)
-	local drink: TDrink = { StartedAt = now, Hands = {}, Owed = {} }
+	local drink: TDrink = { StartedAt = now, Hands = {}, DrankAt = now + DRINK.InLength, Owed = {} }
 	state.Drink = drink
+	boil(body, giant, now, DRINK.InLength + DRINK.Seconds)
 	tools.Schedule(body, now + DRINK.Grip, function()
 		local health = (EnemyWorld:get(body.Entity, Components.MaxHealth) or 0) * DRINK.HandHealth
 		local yaw = math.rad(giant.Facing)
@@ -852,6 +882,7 @@ function Crystal.Answer(body: Types.TBody, giant: Types.TGiant, now: number)
 	end)
 	tools.Schedule(body, now + DRINK.InLength, function()
 		core.Play(body, giant, "Drink")
+		setAimPieces(body.Entity, DRINK.Pieces)
 		local to = DRINK.To
 		if Escape.IsOn() then
 			for _, out in Tune.DRINKS do
@@ -863,7 +894,7 @@ function Crystal.Answer(body: Types.TBody, giant: Types.TGiant, now: number)
 	end)
 	-- Nobody broke him off: he lets go himself, and dives with his lava left lying.
 	tools.Schedule(body, now + DRINK.InLength + DRINK.Seconds, function()
-		local left = letGo(giant, state)
+		local left = letGo(body, giant, state)
 		core.SetPhase(body, GiantCore.Phase.Up)
 		if left then payHands(body, left) end
 		state.IsWide = true
@@ -875,6 +906,28 @@ function Crystal.Answer(body: Types.TBody, giant: Types.TGiant, now: number)
 			dive(body, giant, now + DRINK.InLength + DRINK.Seconds + Tune.GIVES_UP)
 		end)
 	end)
+end
+
+-- He swallows, and the last hand of his that holds the edge is broken off it only once it may be.
+local function stepDrink(body: Types.TBody, drink: TDrink, now: number)
+	local seconds = now - drink.DrankAt
+	if seconds > 0 then
+		drink.DrankAt = now
+		EnemiesService.Heal(
+			body.Entity,
+			(EnemyWorld:get(body.Entity, Components.MaxHealth) or 0) * Tune.DRINK_HEALS * seconds
+		)
+		EnemyWorld:set(body.Entity, Components.HealthStop, EnemyWorld:get(body.Entity, Components.CurrentHealth) or 0)
+	end
+	local last = next(drink.Hands)
+	if not last or not EnemyWorld:contains(last) then return end
+	local isHeld = now < drink.StartedAt + Tune.DRINK_HOLDS and next(drink.Hands, last) == nil
+	if isHeld == EnemyWorld:has(last, Components.HealthStop) then return end
+	if isHeld then
+		EnemyWorld:set(last, Components.HealthStop, 1)
+	else
+		EnemyWorld:remove(last, Components.HealthStop)
+	end
 end
 
 function Crystal.Hurt(
@@ -927,8 +980,8 @@ local function fallBack(body: Types.TBody, giant: Types.TGiant, now: number)
 		slam(body, giant, now, bestClip)
 		return
 	end
-	core.Turn(body, giant, now, bestTurn, function()
-		slam(body, giant, now + GiantCore.TurnLength(bestTurn) * GiantCore.TURN_TEMPO, bestClip)
+	turnTo(body, giant, now, bestTurn, function(at)
+		slam(body, giant, at, bestClip)
 	end)
 end
 
@@ -1048,9 +1101,8 @@ function Crystal.Choose(body: Types.TBody, giant: Types.TGiant, now: number)
 	end
 
 	local chosen = best
-	core.Turn(body, giant, now, bestTurn, function()
+	turnTo(body, giant, now, bestTurn, function(at)
 		-- Looked at again as the turn ends: they may have turned back.
-		local at = now + GiantCore.TurnLength(bestTurn) * GiantCore.TURN_TEMPO
 		local again, worthiest = nil, 0
 		local found = options(giant, giant.Facing, at, 0, aheadsOf(giant, at, 0), {})
 		for _, option in fairOf(giant, found, giant.Facing, at, 0) do
@@ -1120,7 +1172,13 @@ function Crystal.Step(body: Types.TBody, giant: Types.TGiant, now: number)
 	local state: TState = giant.State
 	stepSweep(body, giant, state, now)
 	local drink = state.Drink
-	if drink and now >= drink.StartedAt + DRINK.Grip + 0.05 and next(drink.Hands) == nil then fall(body, giant, now) end
+	if drink then
+		if now >= drink.StartedAt + DRINK.Grip + 0.05 and next(drink.Hands) == nil then
+			fall(body, giant, now)
+		else
+			stepDrink(body, drink, now)
+		end
+	end
 	local ring = giant.Lava.Ring
 	if ring and now >= ring.Until then Lava.Fall(tools, body, giant.Lava, giant.Root, DRINK.Falls) end
 

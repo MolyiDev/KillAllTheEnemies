@@ -1,12 +1,13 @@
 -- To one player, in the lobby (AchievementsService): where they stand, once their profile loads and after every change
 -- to any of it. (the Ids of the ones finished and, in the same order, the os.time() each was, 0 for one the console
 -- gave; how far each has got, then how far each had got when the ACHIEVEMENTS tab last showed it, both in
--- AchievementsCore.LIST's order)
+-- AchievementsCore.LIST's order; then whether wave 100's boss was beaten in each mission on each difficulty, 1 or 0, in
+-- MissionsCore.FinalsOf's order)
 event State {
 	from: Server,
 	type: Reliable,
 	call: SingleAsync,
-	data: (u8[], u32[], u32[], u32[])
+	data: (u8[], u32[], u32[], u32[], u8[])
 }
 
 -- To one player, in the lobby: how many players have each one's badge, in thousandths of those with the one most have

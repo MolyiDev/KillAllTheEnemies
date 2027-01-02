@@ -75,7 +75,7 @@ Who owns what (Architecture.md, The run, has each one's detail):
 - **MissionsService**: what the run is for (PlanMissions.md), a kind a mission, its stages coming on later waves; the first two are played in the Spider Cave (a roof over everything), the tutorial on the dig (`MapsCore.TUTORIAL`). **It is
   apart from the events** (the user's, 2026-12-16): events, the upgrade pod and bosses come on top of a stage as in any
   run, so whatever is set down on the map holds its floor (`mapRoom.Hold`; `IsClear` asks it) and a stage eases off under
-  a boss and through a rest. **The pods and the stall come after every boss, done or not** (the user's, 2026-12-20), **and never before the first**: the goal done with him still to come brings none (2026-12-24): a
+  a boss and through a rest. **The pods and the stall come after every boss, done or not, and after nothing else** (the user's, 2026-12-20 and 2027-01-01: a mission done opens no rest), **and never before the first**: the goal done with him still to come brings none (2026-12-24): a
   pod taken home before it is done leaves the mission's prize behind, and the pod's EXTRACT tip says so first
   (`MissionsService.IsUndone`). A stage never ends but by being done. **Its progress comes from kills, and what is not killing brings monsters of its own that keep coming**: one
   monster kept alive must never make a mission safe. **Which boss comes next is asked of `RoundService.NextBoss` / `Client/Utils/nextBoss`**, never
@@ -122,6 +122,8 @@ Who owns what (Architecture.md, The run, has each one's detail):
   GOOBER and the chest play their uploaded clips on the stall's clock (`StallController/Rig`, `Clips` written by
   `Assets/models/TraderRobot/anim/game_clips.py`), and **the chest's goods are timed on both sides from
   `StallCore.Chest`**: change those numbers with its clips.
+- **BotsService** + **BotsCore**: the bots a host adds to the party (Architecture.md, "A party's bots"). **A bot is worse than a player and never counts as one**: waves, bosses, votes,
+  revives, Gold and Gems are for real players only, and three together deal about a fifth of what their player does. It is always labelled BOT, above all when it wears a real friend's avatar.
 - **AbilityService** + **AbilitiesCore**: classes; cooldowns, the ultimate's meter (kills, never time) and every effect
   are the server's. **DefenseService**: the wards abilities stand (statues, pods), bitten as barricades (no placed
   defenses of their own since 2026-12-09).

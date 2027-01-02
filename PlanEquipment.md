@@ -235,6 +235,7 @@ piece:
 | Lich | damage | **Phylactery** (a soul lantern floating beside the head, filled by kills near it, then soul rays) | built |
 | Siren | sustain | first proposal a **Shell Necklace**: kills in quick succession build a song, at full song the wearer and teammates near heal and the Boombox and Guitar charge faster | later (the user's) |
 | Starter Pack | service | **Mini GOOBER** (Epic, not a monster's: a small GOOBER by the shoulder; every 40 kills he throws his wearer a med kit if hurt, a bomb if crowded, else a bag of Gold; +10% Gold from kills) | built 2026-12-21, silent until its round |
+| Dragon | damage | **Dragon's Hoard** (a small chest flying beside the left shoulder on a dragon's wings: every monster that pays its wearer Gold throws a coin in, six for a jackpot; at 25 it bursts and 24 burning coins fall on the monsters within 20 studs; +10% fire damage) | built 2026-12-31: not seen in Studio, its picture still to make |
 | Gargoyle, Mandrake | open | none yet (`ShopCore` says so) | open |
 | the next | open | none yet: the War Horn, and crowd control with it, went to the daily rewards' day 14 (2026-12-30, PlanWeapons.md section 3) | open |
 
@@ -253,14 +254,25 @@ currency, 599 to 949 Robux (its 50,000 Gems there is about two and a half runs t
 | --- | --- | --- | --- | --- | --- |
 | **Minotaur** | 849 | Minotaur | Double Axe (tier 4 Mythic) | Trophy Belt | 2,000 Gems |
 | **Lich** | 899 | Lich | Skull Staff (tier 4 Mythic) | Phylactery | Glide, Lich Aura, 2,000 Gems |
-| **Gargoyle** | 799 | Gargoyle | Boulder (tier 3 Mythic) | open | Stone Wings, Wing Flight, 2,000 Gems |
+| **Gargoyle** | 799 | Gargoyle | Boulder (tier 3 Mythic) | open | Stone Wings, Gargoyle Flight, 2,000 Gems |
 | **Mandrake** | 649 | Mandrake | Frog Launcher (tier 2 Mythic) | open | Toad Ride, 2,000 Gems |
-| **Witch** | 499 | Witch | Potion Flask (tier 1 Mythic) | none | Broom Ride, 2,000 Gems |
+| **Witch** | 399 | Witch | Potion Flask (tier 1 Mythic) | none | Broom Ride, 2,000 Gems |
+| **Dragon** | 999 (pass made, off sale) | Dragon | Dragon Claw (tier 4 Mythic) | Dragon's Hoard | Dragon Flight and Dragon Ride (the user's, 2026-12-31: wings alone are "not enough", the Gargoyle has them), Firestarter title, 2,000 Gems |
+| **Slime** | 199 (pass made, off sale) | Slime | Slime Blaster (tier 1 Mythic) | none | Splatmaster title, 2,000 Gems (proposed: what every bundle gives); no movement (the user's: "for being a cheap one") |
 | **Siren** | 949 (planned) | Siren | Boombox (tier 2 Legendary), Electric Guitar (tier 3 Mythic) | later | Gems |
 
 - **A bundle is put on sale by one command**, `python3 tools/shop/create_bundles.py --create` (a dry run without it):
   its pass and gift product made from its offer in `ShopCore` (name, price, words) and its pictures
   (`Assets/ui/store/make.py`), both ids written into `EGamePasses` and `EProducts`, which is all the shop waits for.
+- **The Dragon's and the Slime's passes and gifts are on Roblox, OFF SALE** (2026-12-31, the user's yes): while a pass is off sale the shop leaves its card out (`ShopController`'s `OffSale`), so players see neither. **As that publish goes live, and not before: `ask-terminal 'python3 tools/shop/create_bundles.py --sale DragonBundle SlimeBundle'`**
+  (with `--retext DragonBundle`: its accessory came after the pass was made). On sale sooner, somebody could buy on Roblox's page what the live game has not got; published without it, neither card shows.
+- **A bundle whose pass is not made (its ids 0) is nowhere for players**: on no
+  card, badge or theatre show, and what only it gives (its weapon, its movements) in no list of who lacks it
+  (`ShopCore.IsHeldBack`), nor its weapon by another door (`IsGunHeldBack`: GOOBER's loaners, the weapon pads, the range's
+  TRY; the black market sells no bundle's weapon). Studio and the test copies show it all (`ShopCore.SHOWS_UNMADE`; a purchase there does nothing), and
+  the console's STORE gives it whole, kept as a bought one is. `lune run tools/lune/unmade.luau "$PWD"` checks it. Their pages show
+  the class's picture: neither has a live show (UI.md, "the shop's bundle shows") nor a badge picture yet. Their titles
+  are the ones maxing the class gives (`TGoal.OrBundle`), where the others' bundles have a title of their own.
 - **A bundle's price climbs with its class's rarity and its gun's tier** (the user's, 2026-12-16): Witch 499, Mandrake
   649, Gargoyle 799, Minotaur 849, Lich 899. **A gun or a class its buyer already owns pays its Gems price back**, as a
   pass and as a gift (`prizes.Grant`; the receipt's GEMS FOR WHAT YOU OWN).
@@ -272,7 +284,7 @@ currency, 599 to 949 Robux (its 50,000 Gems there is about two and a half runs t
   user's to design. The Werewolf, Ghost and Vampire go to Gems or a boss (section 8).
 - **No titles. An accessory, never a set**, and its weapons have free twins (section 7): Robux buys a theme and a look,
   never more than play can get. A bundle's weapon sits by its class's rarity (PlanWeapons.md).
-- Also sold: the **Arsenal Bundle** (599: Multi Pistol, Auto Shotgun, Grenade Launcher, Harpoon Gun; all on Gems too,
+- Also sold: the **Arsenal Bundle** (599: Twin Pistols, Auto Shotgun, Grenade Launcher, Harpoon Gun; all on Gems too,
   a shortcut, not a lock), the **Shark Launcher** pass (799 with 5,000 Gems, 2026-12-08), the **Starter Pack** (99).
   The Survivor bundle is gone. **The Tornado Fist's pack** (a tier 4 Mythic sold for Robux only, the Eye Book its free
   twin) is planned, its price open.
@@ -286,7 +298,7 @@ no second twin.
 
 | Tier | Common (free) | Uncommon (Gems) | Rare | Epic | Legendary | Mythic |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | Pistol | UZI, Revolver | Multi Pistol | Fireball, Flare Gun (Plus members') | Hand Crossbow | Spatula (the free one), **Potion Flask (Witch)** |
+| 1 | Pistol | UZI, Revolver | Twin Pistols | Fireball, Flare Gun (Plus members') | Hand Crossbow | Spatula (the free one), **Potion Flask (Witch)** |
 | 2 | Double Barrel | SMG, Pump Shotgun | Auto Shotgun | Whip | **Boombox (Siren)** / free twin | Dice Cup (the free twin), **Frog Launcher (Mandrake)** |
 | 3 | Assault Rifle | AK-47, Sniper | Grenade Launcher, SCAR (the free rewards') | Freeze Ray | Lightning Staff | **Electric Guitar (Siren)**, **Boulder (Gargoyle)**: both bundle-only, so the free twin must be built (the Prism Gun) |
 | 4 | Minigun | Heavy Sniper, Machine Gun | Rocket Launcher | Harpoon Gun (also the Arsenal's); Ice Hammer (planned, open) | Laser Cannon | Eye Book (the free one), **Double Axe (Minotaur)**, **Skull Staff (Lich)**, **Tornado Fist (its own pack)**, **Shark Launcher (its own pass)** |

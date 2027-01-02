@@ -4,6 +4,7 @@
 --   lune run tools/lune/achievements.luau "$PWD"          the checks
 --   lune run tools/lune/achievements.luau "$PWD" list     and the whole list, as a table, with what it pays
 --   lune run tools/lune/achievements.luau "$PWD" json     the list alone, for tools/badges/catalog.py
+local fs = require("@lune/fs")
 local process = require("@lune/process")
 local task = require("@lune/task")
 local H = require("./harness")(process.args[1])
@@ -95,8 +96,8 @@ H.Stub("ServerScriptService/GlobalServer/NetworkMeta", {
 				end,
 			},
 			State = {
-				Fire = function(player, done, doneAt, progress, seen)
-					states[player] = { Done = done, DoneAt = doneAt, Progress = progress, Seen = seen }
+				Fire = function(player, done, doneAt, progress, seen, finals)
+					states[player] = { Done = done, DoneAt = doneAt, Progress = progress, Seen = seen, Finals = finals }
 				end,
 			},
 			Shares = {
@@ -126,12 +127,25 @@ local PrizesCore = H.require("ReplicatedStorage/GlobalShared/Core/PrizesCore")
 H.Stub("ServerScriptService/GlobalServer/Utils/prizes", {
 	Grant = function(profile, list)
 		profile.Gems += PrizesCore.AmountOf(list, "Gems")
+		local gunIds = {}
+		for _, prize in list do
+			if prize.Kind ~= "Gun" then continue end
+			if profile.Loadout.Owned[prize.Name] then
+				profile.Gems += H.require("ReplicatedStorage/GlobalShared/Core/LoadoutCore").ByName[prize.Name].Price
+				continue
+			end
+			profile.Loadout.Owned[prize.Name] = 1
+			table.insert(gunIds, prize.Name)
+		end
+		return { GunIds = gunIds }
 	end,
 })
 
 local awarded, listed = {}, 0
 local ownedBadges = {}
 local isRobloxDown = false
+-- The badge nearly nobody has (the one that stands 30th).
+local rarestBadge = 1030
 H.StubService("BadgeService", {
 	AwardBadgeAsync = function(_, _, badgeId)
 		if isRobloxDown then error("down") end
@@ -144,7 +158,7 @@ H.StubService("BadgeService", {
 		return ownedBadges[badgeId] == true
 	end,
 	GetBadgeInfoAsync = function(_, badgeId)
-		return { AwardCount = if badgeId == 1001 then 2000 elseif badgeId == 1030 then 1 else 500 }
+		return { AwardCount = if badgeId == 1001 then 2000 elseif badgeId == rarestBadge then 1 else 500 }
 	end,
 	GetUserBadgesAsync = function(_, _, ids)
 		listed += 1
@@ -157,6 +171,12 @@ H.StubService("BadgeService", {
 	end,
 })
 
+-- DEEP=1: the game with the waves past 20 (MapsCore.DEEP), which the live one does not have yet, and FINAL BOSS with them.
+local IS_DEEP = process.env.DEEP == "1"
+local MapsCore = H.require("ReplicatedStorage/GlobalShared/Core/MapsCore")
+MapsCore.HasDeep = function()
+	return IS_DEEP
+end
 local Core = H.require("ReplicatedStorage/GlobalShared/Core/AchievementsCore")
 local TitlesCore = H.require("ReplicatedStorage/GlobalShared/Core/TitlesCore")
 local DataCore = H.require("ReplicatedStorage/GlobalShared/Core/DataCore")
@@ -166,7 +186,10 @@ local EFeats = H.require("ReplicatedStorage/Types/Enums/EFeats")
 local EBadges = H.require("ReplicatedStorage/Types/Enums/EBadges")
 local EIcons = H.require("ReplicatedStorage/Types/Enums/EIcons")
 for name in EBadges do
-	check(Core.ByName[name] ~= nil, `EBadges names {name}, which is no achievement`)
+	check(
+		Core.ByName[name] ~= nil or TitlesCore.DEEP_ONLY[name] == true,
+		`EBadges names {name}, which is no achievement`
+	)
 end
 -- Every one has a badge here but BabySteps, so "not made yet" is tried too.
 local badges = {}
@@ -180,6 +203,12 @@ H.PlaceId = EPlaceIds.Lobby
 local runCheats = H.require("ServerScriptService/GlobalServer/Utils/runCheats")
 local BadgesService = H.require("ServerScriptService/GlobalServer/Services/BadgesService")
 local AchievementsService = H.require("ServerScriptService/GlobalServer/Services/AchievementsService")
+local loadoutTold = {}
+H.Stub("ServerScriptService/Server/Services/LoadoutService", {
+	Sync = function(player)
+		loadoutTold[player] = (loadoutTold[player] or 0) + 1
+	end,
+})
 H.Replace(
 	"ServerScriptService/Server/Services/AchievementsBoardService",
 	process.args[1] .. "/src/Lobby/Server/Services/AchievementsBoardService.luau"
@@ -355,11 +384,14 @@ for _, name in
 		"HordeBreaker",
 		"BugSpray",
 		"Unbreakable",
+		"Exterminator",
+		"CrowdControl",
+		"HeavyHitter",
 	}
 do
 	check(has(two, name), `a veteran has no {name}`)
 end
-check(#completed == 9, `a veteran was told of {#completed}`)
+check(#completed == 12, `a veteran was told of {#completed}`)
 -- He gets away from every fight but the Crystal one's, and a version's fights are in no total twice.
 local hunter = newProfile()
 hunter.BossFights = { ["Skeleton T-Rex"] = 3, ["Broken T-Rex"] = 3 }
@@ -371,6 +403,95 @@ check(TitlesCore.ProgressOf(hunter, TitlesCore.ByName["Big Game Hunter"]) == 6, 
 check(TitlesCore.ProgressOf(hunter, TitlesCore.ByName["Fossil Hunter"]) == 4, "Fossil Hunter misses a version")
 check(writes == before + 1, "a veteran's took more than one write")
 check(awarded[0] == nil, "a badge not made yet was asked for")
+
+-- ============================== The weapons they give
+
+do
+	local LoadoutCore = H.require("ReplicatedStorage/GlobalShared/Core/LoadoutCore")
+	-- Whether whoever met `later` has met `first`, however they played.
+	local function holds(later: any, first: any): boolean
+		local a, b = later.Goal, first.Goal
+		if a.Kind == "Kills" and b.Kind == "Kills" then return a.Target >= b.Target end
+		if a.Kind == "Boss" and b.Kind == "Bosses" then return b.Target <= a.Target end
+		-- It asks for the weapon itself; and FINAL BOSS is months past any other.
+		return a.Kind == "Armory" or a.Kind == "FinalBoss"
+	end
+	local ShopCore = H.require("ReplicatedStorage/GlobalShared/Core/ShopCore")
+	local given = 0
+	for tier, guns in LoadoutCore.ByTier do
+		local before: any = nil
+		-- Cheapest first, which is the weakest first (Balance.md section 3).
+		for _, gun in guns do
+			if not gun.Achievement then continue end
+			-- The giants' waits with them: in no list, and nobody is shown its weapon.
+			if gun.Achievement == TitlesCore.FINAL then
+				check(ShopCore.IsGunHeldBack(gun.Name) ~= MapsCore.HasDeep(), `the {gun.Name} shows without the giants`)
+				if not MapsCore.HasDeep() then
+					check(Core.ByName[gun.Achievement] == nil, "FINAL BOSS is listed without the giants")
+					continue
+				end
+			else
+				given += 1
+			end
+			local entry = Core.ByName[gun.Achievement]
+			check(Core.GunOf(entry) == gun, `{entry.Name} does not give the {gun.Name}`)
+			check(not LoadoutCore.IsForGems(gun), `the {gun.Name} is won and sold for Gems`)
+			if before then
+				check(holds(entry, before), `tier {tier}: the {gun.Name} can be won before {before.Title}'s`)
+			end
+			before = entry
+		end
+	end
+	check(given == 9, `{given} weapons are won beside FINAL BOSS's, not 9`)
+
+	-- The whole armory, but for one; ARMED TO THE TEETH's own and FINAL BOSS's are not asked for.
+	local owner = newProfile()
+	local armed = Core.ByName.ArmedToTheTeeth
+	local missing = nil
+	for _, guns in LoadoutCore.ByTier do
+		for _, gun in guns do
+			if gun.Achievement == TitlesCore.FINAL then continue end
+			if LoadoutCore.IsForGems(gun) or (gun.Achievement and gun.Achievement ~= armed.Name) then
+				owner.Loadout.Owned[gun.Name] = 1
+				missing = gun.Name
+			end
+		end
+	end
+	check(TitlesCore.ProgressOf(owner, armed) == TitlesCore.TargetOf(armed), "the whole armory does not finish it")
+	owner.Loadout.Owned[missing] = nil
+	check(TitlesCore.ProgressOf(owner, armed) == TitlesCore.TargetOf(armed) - 1, "one short finishes it")
+
+	-- Given at the look and not before, once, the loadout told; whoever bought it is paid its price.
+	local fighter = join(newProfile())
+	judge()
+	DatabaseService.Update(fighter, function(profile)
+		profile.BossFights = { ["Spider Queen"] = 1 }
+		return true
+	end)
+	judge()
+	check(profiles[fighter].Loadout.Owned.Mace == nil, "the Mace is theirs before the look")
+	onSeen(fighter)
+	check(profiles[fighter].Loadout.Owned.Mace == 1 and loadoutTold[fighter] == 1, "the look did not give the Mace")
+	onSeen(fighter)
+	check(loadoutTold[fighter] == 1, "a second look gave it again")
+	check(has(fighter, "HeavyHitter") and not has(fighter, "Checkmate"), "the Spider Queen passes for the Red one")
+	local buyer = newProfile()
+	buyer.Loadout.Owned.Mace = 3
+	local owned = join(buyer)
+	judge()
+	DatabaseService.Update(owned, function(profile)
+		profile.BossFights = { ["Broken T-Rex"] = 1, ["Skeleton T-Rex"] = 1 }
+		return true
+	end)
+	judge()
+	onSeen(owned)
+	local worth = LoadoutCore.ByName.Mace.Price
+		+ PrizesCore.AmountOf(Core.ByName.HeavyHitter.Prizes, "Gems")
+		+ PrizesCore.AmountOf(Core.ByName.BoneToPick.Prizes, "Gems")
+	check(profiles[owned].Gems == worth and profiles[owned].Loadout.Owned.Mace == 3, "one owned was not paid for")
+	leave(fighter)
+	leave(owned)
+end
 
 -- ============================== Console commands
 
@@ -465,7 +586,7 @@ local made = 0
 for _ in awarded do
 	made += 1
 end
-check(made == 8, `a visit made up {made} badges of 8`)
+check(made == 11, `a visit made up {made} badges of 11`)
 
 local NEW_ME = 1000 + Core.IndexOf[Core.ByName.NewMe.Id]
 isRobloxDown = true
@@ -478,11 +599,17 @@ check(awarded[NEW_ME] == 1, "a failed badge is asked for again")
 
 -- How many have each: thousandths of the one most have, one not made yet unknown, and never 0 for one somebody has.
 Board.OnStart()
-task.wait(8)
+-- One badge at a time with a gap after each, so it takes as long as the list does.
+local asked = os.clock()
+while sharesTold == nil and os.clock() - asked < 30 do
+	task.wait(0.1)
+end
+print(string.format("the shares took %.1f s", os.clock() - asked))
 check(sharesTold ~= nil, "no shares told")
 if sharesTold then
-	check(sharesTold[1] == 1000 and sharesTold[3] == 250, "the shares")
-	check(sharesTold[2] == 65535, "a badge not made yet has a share")
+	local unmade = Core.IndexOf[Core.ByName.BabySteps.Id]
+	check(sharesTold[1] == 1000 and sharesTold[unmade + 1] == 250, "the shares")
+	check(sharesTold[unmade] == 65535, "a badge not made yet has a share")
 	check(sharesTold[30] == 1, "the rarest reads as nobody")
 end
 check(states[one].DoneAt[1] >= os.time() - 60, "the day it was earned")
@@ -532,14 +659,34 @@ local lateJoiner: any = nil
 function RoundService.IsLateJoiner(player)
 	return player == lateJoiner
 end
+-- No bots in this party.
+H.Stub("ServerScriptService/Server/Services/BotsService", {
+	Count = function()
+		return 0
+	end,
+	Party = function()
+		return {}
+	end,
+	SetParty = function() end,
+	ResetRun = function() end,
+})
 H.Stub("ServerScriptService/Server/Services/CharacterService", CharacterService)
 H.Stub("ServerScriptService/Server/Services/EnemiesService", EnemiesService)
 H.Stub("ServerScriptService/Server/Services/RoundService", RoundService)
 -- The gun each has had since the run began, and the match's clock.
 local firstGuns: { [any]: any } = {}
+-- What each holds of their own, and who has a loan in hand.
+local ownGuns: { [any]: any } = {}
+local lentTo: { [any]: true } = {}
 H.Stub("ServerScriptService/Server/Services/WeaponService", {
 	FirstGun = function(player)
 		return firstGuns[player]
+	end,
+	OwnGun = function(player)
+		return ownGuns[player], 1
+	end,
+	IsLent = function(player)
+		return lentTo[player] == true
 	end,
 })
 local TimeCore = { GameClock = 0 }
@@ -859,6 +1006,168 @@ runCheats.Mark(cheat)
 clear(1, 50)
 reads(cheat, "a command's run", { 0, 0, 0, 0, 0 })
 
+-- NO GUNS ALLOWED, JUST BORROWING IT, CASE CLOSED and PERFECT ATTENDANCE.
+do
+	local function gunNamed(name: string)
+		for _, gun in DataCore.Weapons.Every do
+			if gun.Name == name then return gun end
+		end
+		error(name)
+	end
+	emptyRun()
+	local brute, shooter = comeIn(), comeIn()
+	RoundService.OnRoundStarted:Fire(1)
+	ownGuns[brute], ownGuns[shooter] = gunNamed("Knight Sword"), gunNamed("Knight Sword")
+	clear(1, 5)
+	-- A loan of a gun is forgiven, and its kills are the loan's.
+	lentTo[brute] = true
+	EnemiesService.OnEnemyKilled:Fire(brute, 60)
+	lentTo[brute] = nil
+	-- One kill with a gun between two waves ends it, whatever is held when the wave is over.
+	ownGuns[shooter] = gunNamed("SCAR")
+	EnemiesService.OnEnemyKilled:Fire(shooter, 1)
+	ownGuns[shooter] = gunNamed("Spear")
+	clear(6, 19)
+	settle()
+	check(feat(brute, EFeats.WaveMelee) == 19 and not has(brute, "NoGunsAllowed"), "19 waves of melee")
+	check(feat(shooter, EFeats.WaveMelee) == 5, `a gun between: {feat(shooter, EFeats.WaveMelee)} waves`)
+	-- The Shark Launcher bites, and is a launcher.
+	check(gunNamed("Shark Launcher").Kinds[1] ~= "Melee", "the Shark Launcher passes for a melee weapon")
+	clear(20, 20)
+	settle()
+	judge()
+	check(has(brute, "NoGunsAllowed"), "wave 20 with melee alone did not finish it")
+	check(feat(brute, EFeats.LoanKills) == 60 and not has(brute, "JustBorrowingIt"), "the loan's kills")
+	lentTo[brute] = true
+	EnemiesService.OnEnemyKilled:Fire(brute, 40)
+	settle()
+	judge()
+	check(has(brute, "JustBorrowingIt"), "100 kills with a loan did not finish it")
+	lentTo[brute] = nil
+	table.clear(ownGuns)
+
+	local MissionsCore = H.require("ReplicatedStorage/GlobalShared/Core/MissionsCore")
+	local story = newProfile()
+	story.Missions, story.DifficultyBest = {}, {}
+	local closed = Core.ByName.CaseClosed
+	local last: string = ""
+	for _, mission in MissionsCore.LIST do
+		if not mission.Enabled then continue end
+		last = mission.Name
+		story.Missions[last] = { IsDone = true }
+		story.DifficultyBest[MapsCore.DifficultyKey(last, "Normal")] = MapsCore.BossBest(1)
+	end
+	check(TitlesCore.ProgressOf(story, closed) == Core.TargetOf(closed), "every mission finished does not finish it")
+	story.DifficultyBest[MapsCore.DifficultyKey(last, "Normal")] = nil
+	check(TitlesCore.ProgressOf(story, closed) == Core.TargetOf(closed) - 1, "a boss left standing counts as finished")
+
+	local attendance = Core.ByName.PerfectAttendance
+	local DAYS = tonumber(
+		string.match(
+			fs.readFile(process.args[1] .. "/src/Lobby/Shared/Core/DailyRewardsCore.luau"),
+			"DailyRewardsCore.DAYS = (%d+)"
+		)
+	)
+	check(Core.TargetOf(attendance) == DAYS, "PERFECT ATTENDANCE asks for another number of days than there are")
+	local regular = join(newProfile())
+	local function claimed(day: number)
+		DatabaseService.Update(regular, function(profile)
+			profile.Daily = { Day = day, LastDay = day }
+			return true
+		end)
+		judge()
+	end
+	claimed(27)
+	check(not has(regular, "PerfectAttendance"), "27 days finish it")
+	claimed(28)
+	check(has(regular, "PerfectAttendance"), "28 days do not")
+	claimed(1)
+	check(TitlesCore.ProgressOf(profiles[regular], attendance) == DAYS, "the next cycle takes it back")
+end
+
+-- FINAL BOSS: wave 100's boss in each mission that has him, on each difficulty.
+do
+	local MissionsCore = H.require("ReplicatedStorage/GlobalShared/Core/MissionsCore")
+	local final = Core.ByName[TitlesCore.FINAL]
+	check((final ~= nil) == IS_DEEP, "FINAL BOSS is where the giants are not, or the other way round")
+	local isListed = false
+	for _, entry in TitlesCore.TITLES do
+		if entry.Name == "Final Boss" then isListed = true end
+	end
+	check(isListed == IS_DEEP, "its title is listed where it cannot be won, or the other way round")
+	-- A mission on a map with no giants can never be finished: one added so is told here.
+	for _, mission in DataCore.Missions.Every do
+		if mission.Enabled and not table.find(MissionsCore.FINALS, mission) then
+			print(
+				`NOTE: {mission.Name} has no wave 100 boss, so FINAL BOSS does not ask for it ({mission.MapName}, MapsCore.DEEP)`
+			)
+		end
+	end
+	if final then
+		local core = DataCore.Enemies.ById[MapsCore.LAST_BOSS]
+		local other = DataCore.Enemies.ById[MapsCore.DEEP.Giants[4]]
+		check(core.Name == "The Core", `the last boss is {core.Name}`)
+		check(Core.TargetOf(final) == #MissionsCore.FINALS * 4, "its target")
+		check(#MissionsCore.FINALS == 4, `{#MissionsCore.FINALS} missions have him, not 4`)
+		local function wins(player: any): number
+			settle()
+			return TitlesCore.ProgressOf(profiles[player], final)
+		end
+		local function fell(enemy: any)
+			EnemiesService.OnEnemyDied:Fire(nil, enemy, nil)
+		end
+
+		emptyRun()
+		local hunter, tag = comeIn(), comeIn()
+		lateJoiner = tag
+		RoundService.MissionName, RoundService.Difficulty = "Crystals", "Normal"
+		fell(other)
+		check(wins(hunter) == 0, "another giant counts as him")
+		fell(core)
+		check(wins(hunter) == 1 and wins(tag) == 0, "a win counts once, and for nobody who came late")
+		fell(core)
+		check(wins(hunter) == 1, "the same mission and difficulty twice is two")
+		RoundService.MissionName = nil
+		fell(core)
+		check(wins(hunter) == 1, "a run with no mission counts")
+		RoundService.MissionName, RoundService.Difficulty = "Crystals", "Hard"
+		hasSoldForRun = true
+		fell(core)
+		check(wins(hunter) == 1, "a run something was bought for counts")
+		hasSoldForRun = false
+		lateJoiner = nil
+		for _, mission in MissionsCore.FINALS do
+			for _, difficulty in MapsCore.DIFFICULTIES do
+				if mission.Name == "TRex" and difficulty == "Hell" then continue end
+				RoundService.MissionName, RoundService.Difficulty = mission.Name, difficulty
+				fell(core)
+			end
+		end
+		check(wins(hunter) == 15 and not has(hunter, TitlesCore.FINAL), "fifteen of sixteen finish it")
+		check(#states[hunter].Finals == 16 and states[hunter].Finals[16] == 0, "the card's cells")
+		runCheats.Mark(hunter)
+		RoundService.MissionName, RoundService.Difficulty = "TRex", "Hell"
+		fell(core)
+		check(wins(hunter) == 15, "a command's run counts")
+		emptyRun()
+		hunter = comeIn()
+		profiles[hunter].Feats = {}
+		for _, mission in MissionsCore.FINALS do
+			for _, difficulty in MapsCore.DIFFICULTIES do
+				RoundService.MissionName, RoundService.Difficulty = mission.Name, difficulty
+				fell(core)
+			end
+		end
+		check(wins(hunter) == 16, "sixteen")
+		judge()
+		check(has(hunter, TitlesCore.FINAL), "every one of them does not finish it")
+		-- A mission added later asks it again of nobody who has it.
+		profiles[hunter].Feats = {}
+		check(wins(hunter) == 16, "one who has it loses it")
+		RoundService.MissionName, RoundService.Difficulty = nil, "Normal"
+	end
+end
+
 -- 100%: every other one, none of them the console's.
 emptyRun()
 local all = newProfile()
@@ -913,7 +1222,13 @@ H.Stub(UI .. "UiClock", {
 		return function() end
 	end,
 })
-H.Stub(UI .. "Scrollbar", { Follow = function() end })
+-- Where the wall was brought to, by what Wall.SpanOf says of each medal: its index.
+local followed: { number } = {}
+H.Stub(UI .. "Scrollbar", {
+	Follow = function(_, top)
+		table.insert(followed, top)
+	end,
+})
 local rarityLooks = {}
 for name in Core.RARITY_ORDER do
 	rarityLooks[name] = { Accent = name, Pick = `Pick{name}` }
@@ -966,6 +1281,7 @@ H.StubService("RunService", {
 	end,
 })
 local hear, saidSeen = nil, 0
+local equipped = {}
 H.Stub("StarterPlayer/StarterPlayerScripts/GlobalClient/NetworkMeta", {
 	Server = {
 		Achievements = {
@@ -977,16 +1293,23 @@ H.Stub("StarterPlayer/StarterPlayerScripts/GlobalClient/NetworkMeta", {
 			Shares = { On = function() end },
 		},
 	},
-	Client = { Achievements = { Seen = {
-		Fire = function()
-			saidSeen += 1
-		end,
-	} } },
+	Client = {
+		Achievements = { Seen = {
+			Fire = function()
+				saidSeen += 1
+			end,
+		} },
+		Loadout = { Equip = {
+			Fire = function(id)
+				table.insert(equipped, id)
+			end,
+		} },
+	},
 })
 local pageActions
 H.Stub(`{CONTROLLER}/Wall`, {
-	SpanOf = function()
-		return 0, 1
+	SpanOf = function(index)
+		return index, index + 1
 	end,
 })
 H.Stub(`{CONTROLLER}/Stage`, {
@@ -996,6 +1319,27 @@ H.Stub(`{CONTROLLER}/Stage`, {
 	end,
 })
 H.Stub(`{CONTROLLER}/Page`, {})
+-- The weapons screen's levels, and a reveal that ends when it is answered.
+local levels: { [number]: number } = {}
+H.Stub("StarterPlayer/StarterPlayerScripts/Client/Controllers/WeaponsController", {
+	Levels = function()
+		return levels
+	end,
+})
+H.Stub("StarterPlayer/StarterPlayerScripts/Client/Utils/lobbyGuide", {
+	IsHeld = function()
+		return false
+	end,
+})
+local revealed, answer = {}, nil :: any
+H.Stub("StarterPlayer/StarterPlayerScripts/Client/Utils/weaponReveal", {
+	Warm = function() end,
+	Play = function(gun, _, onEnd, options)
+		table.insert(revealed, gun.Name)
+		answer = { End = onEnd, Equip = options.Choice.Equip, Asking = options.Choice.OnAsking }
+		return onEnd
+	end,
+})
 for _, name in { "heldPrizes", "prizeFlights" } do
 	H.Replace(
 		`StarterPlayer/StarterPlayerScripts/Client/Utils/{name}`,
@@ -1027,9 +1371,11 @@ for index in Core.LIST do
 	end
 	pageActions.MarkMedal(index, medal)
 end
+pageActions.MarkWindow(thing())
 
 -- What the server would say with `names` finished, and `seenNames` shown before.
-local function tell(names: { string }, seenNames: { string })
+-- `moved`: counts of some not finished, further on than at the last look.
+local function tell(names: { string }, seenNames: { string }, moved: { [string]: number }?)
 	local done, progress, seen = {}, table.create(Core.COUNT, 0), table.create(Core.COUNT, 0)
 	for _, name in names do
 		local entry = Core.ByName[name]
@@ -1039,6 +1385,9 @@ local function tell(names: { string }, seenNames: { string })
 	for _, name in seenNames do
 		local entry = Core.ByName[name]
 		seen[Core.IndexOf[entry.Id]] = Core.TargetOf(entry)
+	end
+	for name, count in moved or {} do
+		progress[Core.IndexOf[Core.ByName[name].Id]] = count
 	end
 	hear(done, table.create(#done, 1797379200), progress, seen)
 end
@@ -1123,6 +1472,105 @@ local took = clock - from
 run(3)
 check(thrown.Gems == pays("Gems", { "Apocalypse" }), "a hurried one paid")
 check(took < 4.5, `a hurried look took {took} s`)
+
+-- A look that gives two weapons shows one after the other, each over its question; one had already is not shown, and a tab
+-- shut on one shows no more of them.
+do
+	local LoadoutCore = H.require("ReplicatedStorage/GlobalShared/Core/LoadoutCore")
+	local function idOf(name: string): number
+		return LoadoutCore.ByName[name].Id
+	end
+	Tab.SetShown(false, clock)
+	run(3)
+	levels = { [idOf("Yo-Yo")] = 1 }
+	local more = table.clone(nine)
+	for _, name in { "Exterminator", "CrowdControl", "HeavyHitter" } do
+		table.insert(more, name)
+	end
+	tell(more, nine)
+	Tab.SetShown(true, clock)
+	tell(more, more)
+	levels = { [idOf("Yo-Yo")] = 1, [idOf("Knight Sword")] = 1, [idOf("Mace")] = 1 }
+	local started = clock
+	while #revealed == 0 and clock < started + 40 do
+		run(1 / 30)
+	end
+	check(#revealed == 1, `{#revealed} revealed first`)
+	answer.Asking(true)
+	check(Tab.IsAsking(), "it asks nothing")
+	run(3)
+	check(#revealed == 1, "the next came over the first")
+	answer.Equip()
+	answer.End()
+	check(#equipped == 1 and equipped[1] == idOf(revealed[1]), "EQUIP put nothing on")
+	check(#revealed == 2 and not Tab.IsAsking(), "the second did not follow")
+	answer.End()
+	run(1)
+	check(#revealed == 2 and not table.find(revealed, "Yo-Yo"), "one they had was revealed")
+
+	table.insert(more, "MowedDown")
+	tell(more, more)
+	Tab.SetShown(false, clock)
+	run(1)
+	table.clear(revealed)
+	levels[idOf("Spear")] = nil
+	local last = table.clone(more)
+	table.insert(last, "BoneToPick")
+	tell(last, more)
+	Tab.SetShown(true, clock)
+	tell(last, last)
+	levels[idOf("Spear")] = 1
+	run(0.3)
+	Tab.SetShown(false, clock)
+	run(8)
+	check(#revealed == 0, "a tab shut before its moment revealed one")
+end
+
+-- Opened on one (the weapons screen's ACHIEVEMENT): the wall goes to it, with nothing to play and after a look.
+do
+	local function opensOn(
+		name: string,
+		done: { string },
+		seenNames: { string },
+		what: string,
+		moved: { [string]: number }?
+	)
+		Tab.SetShown(false, clock)
+		run(2)
+		tell(done, seenNames, moved)
+		table.clear(followed)
+		Tab.SetShown(true, clock, name)
+		tell(done, done, moved)
+		run(40)
+		local index = Core.IndexOf[Core.ByName[name].Id]
+		check(followed[#followed] ~= nil, `{what}: the wall stayed where it was`)
+		if #done == #seenNames then check(followed[#followed] == index, `{what}: the wall went to another`) end
+	end
+	local done = { "PestControl", "Extinct" }
+	opensOn("CrowdControl", done, done, "nothing new")
+	opensOn("ArmedToTheTeeth", done, done, "nothing new, another")
+	-- A weapon won moves ARMED TO THE TEETH's bar: the next look fills it first, and once dropped the scroll for that.
+	opensOn("CrowdControl", done, done, "a bar to fill first", { ArmedToTheTeeth = 2 })
+	opensOn("CrowdControl", done, { "PestControl" }, "one to play first")
+end
+
+-- Every screen a gun's slab opens is watched, or its EXIT leaves the player in the lobby and not on the gun.
+do
+	local file = `{process.args[1]}/src/Lobby/Client/Controllers/LobbyController/init.luau`
+	local text = require("@lune/fs").readFile(file)
+	local watched =
+		string.match(text, "vide%.effect%(function%(%)([^\n]*\n[%s%w%.%(%)]-)vide%.untrack%(backToWeapons%)")
+	check(watched ~= nil, "nothing watches for the way back to the weapons")
+	local count = 0
+	for screen in string.gmatch(text, "swap%.Back = { IsOpen = (%w+)%.IsOpen") do
+		count += 1
+		check(
+			string.find(watched or "", `{screen}.IsOpen()`, 1, true) ~= nil,
+			`{screen}'s EXIT does not go back to the gun`
+		)
+	end
+	check(count >= 4, `{count} screens go back to the gun`)
+end
 
 print(if failures == 0 then "every check passed" else `{failures} failed`)
 process.exit(if failures == 0 then 0 else 1)

@@ -153,7 +153,7 @@ ears and tails, and passed this list: 13 pieces, two Legendaries and a Mythic. *
 | Common | 62 | DOG EARS, DOG TAIL, RABBIT TAIL, TOAD HAT |
 
 - **A prize that is worn in several places is several pieces, all given at once** (the user, 2026-12-25: "any of them should be splitted (still give them all in when they come out) so it goes with our cosmetic philosophy"), as Stone Wings and
-  Wing Flight. Only the Mythic is one: **FOX EARS** (Head), **NINE TAILS** (Extra: an even fan that never stops rolling, as in Naruto) and **GHOST FOX** (Movement: the tails' fire pours down
+  Gargoyle Flight. Only the Mythic is one: **FOX EARS** (Head), **NINE TAILS** (Extra: an even fan that never stops rolling, as in Naruto) and **GHOST FOX** (Movement: the tails' fire pours down
   into a big ghost fox that is ridden all the time, as the toad is, standing and running, burning paw prints behind it; it bursts back into fire only when its rider goes down; without the tails it has one of its own). The other twelve each have one place: Turtle Surf and Snake Body are a Movement whole, the crab, spider and the
   tails Extra, the ears and the toad Head, the bats Aura.
 - **A box may hold a movement now**, one at the Mythic and two at the Legendary (this undoes section 3's "never in a box"): each its own, none a bundle's.

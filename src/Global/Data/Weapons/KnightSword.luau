@@ -11,18 +11,20 @@ local data: TData.TGun = {
 	Icon = EIcons.WeaponKnightSword,
 	Rarity = "Uncommon",
 	Tier = 1,
-	Price = 800,
+	Price = 1000,
+	Achievement = "Exterminator",
 	Kinds = { "Melee" },
 	-- Every swing cuts the whole front (MeleeCore), left then right: a few bodies at a time as they close in, so its worth
-	-- is its arc and not its damage (Balance.md section 3). Two cuts a wave 1 Basic (33).
-	Damage = 20,
+	-- is its arc and not its damage (Balance.md section 3). Two cuts a wave 1 Basic (33). Over the Revolver, which the
+	-- tutorial gives everybody: what is won is never worse than what is held.
+	Damage = 26,
 	Spell = "Swing",
-	Swing = { Shape = "Arc", Reach = 7, Width = 60, HitAfter = 0.2 },
+	Swing = { Shape = "Arc", Reach = 7.5, Width = 60, HitAfter = 0.2 },
 	FireInterval = 0.6,
 	Pellets = 1,
 	SpreadDeg = 0,
 	-- How far the aim assist and auto-fire look for a body: the swing's reach and its grace (MeleeCore).
-	Range = 8.5,
+	Range = 9,
 	Pierce = 0,
 	Knockback = 1.5,
 	HitRadius = 0.5,

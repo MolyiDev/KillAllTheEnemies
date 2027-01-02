@@ -1,5 +1,6 @@
 -- A cage of the shattered giant's hand: five fingers up through the floor round somebody, light strung between them from tip to tip but for the one
--- gap by the thumb, where the honeycomb lies and points out. As they close it is strung across the gap too; shut, all of it goes in at once.
+-- gap by the thumb. Whoever is caught in it sees the ground they are safe on, out past that gap; nobody else does, and nor do they once they are out.
+-- As they close it is strung across the gap too; shut, all of it goes in at once.
 local coreGiantFx = require(script.Parent.coreGiantFx)
 local coreSafe = require(script.Parent.coreSafe)
 local creatureFx = require(script.Parent.creatureFx)
@@ -10,14 +11,16 @@ local shatteredFloor = require(script.Parent.shatteredFloor)
 local shatteredCage = {}
 
 local UP = Vector3.yAxis
+local FLAT = Vector3.new(1, 0, 1)
 
 local Tune = table.freeze({
-	-- The way out: from this far off its middle to this far past the rim, and this share of the gap across.
-	WAY_FROM = 1.5,
-	WAY_PAST = 6,
-	WAY_WIDE = 0.8,
-	-- Bars between two fingers: at these heights (a finger's own bones), at rest as long as they are when it is grown.
-	FINGER = 0.34,
+	-- The safe ground: from this far past the rim to that far (the server lays no other mark nearer to this one, its GAP), and as wide as the
+	-- circle.
+	WAY_FROM = 0.4,
+	WAY_TO = 5,
+	WAY_WIDE = 14,
+	-- Back in by this much, they are told again.
+	BACK_IN = 0.5,
 	-- Pixels run in from the rim while it closes: this often.
 	RUNS_EVERY = 0.07,
 })
@@ -27,8 +30,10 @@ local FINGERS = table.freeze({ "FingerA", "FingerB", "FingerC", "FingerD" })
 type TCage = {
 	Frame: CFrame,
 	Radius: number,
-	-- The way out of its gap (level).
-	Gap: Vector3,
+	-- The way out of its gap, a yaw in the world.
+	GapYaw: number,
+	ShutsAt: number,
+	IsWayShown: boolean,
 	Bone: (name: string) -> CFrame?,
 	IsClosing: boolean,
 	RunsAt: number,
@@ -38,15 +43,19 @@ type TCage = {
 local cages: { [string]: TCage } = {}
 local clock = 0
 local random = Random.new()
+-- Where this client's own player stands, nil with none or down.
+local playerAt: (() -> Vector3?)? = nil
 
--- The rim shows from now: `frame` its middle on the floor, `gapYaw` the gap's way in the world and `gapWide` how many degrees of the rim it is; it lies
--- open for `seconds`. `bone`: the hand's.
+function shatteredCage.SetHost(player: () -> Vector3?)
+	playerAt = player
+end
+
+-- The rim shows from now: `frame` its middle on the floor, `gapYaw` the gap's way in the world; it shuts in `seconds`. `bone`: the hand's.
 function shatteredCage.Mark(
 	id: string,
 	frame: CFrame,
 	radius: number,
 	gapYaw: number,
-	gapWide: number,
 	seconds: number,
 	bone: (name: string) -> CFrame?
 )
@@ -54,18 +63,35 @@ function shatteredCage.Mark(
 	cages[id] = {
 		Frame = frame,
 		Radius = radius,
-		Gap = Vector3.new(math.sin(gapYaw), 0, math.cos(gapYaw)),
+		GapYaw = gapYaw,
+		ShutsAt = clock + seconds,
+		IsWayShown = false,
 		Bone = bone,
 		IsClosing = false,
 		RunsAt = 0,
 		Tips = {},
 	}
-	coreSafe.Show(`{id}Way`, {
-		Kind = "Strip",
-		Long = radius + Tune.WAY_PAST - Tune.WAY_FROM,
-		Wide = 2 * radius * math.sin(math.rad(gapWide) / 2) * Tune.WAY_WIDE,
-		Flow = 1,
-	}, CFrame.new(frame.Position) * CFrame.Angles(0, gapYaw, 0) * CFrame.new(0, 0, Tune.WAY_FROM), seconds)
+end
+
+-- The safe ground is there as long as this client's player is in its circle, and it has not shut.
+local function stepWay(id: string, cage: TCage)
+	local player = if playerAt and clock < cage.ShutsAt then playerAt() else nil
+	local far = if player then ((player - cage.Frame.Position) * FLAT).Magnitude else math.huge
+	local isIn = far < cage.Radius - (if cage.IsWayShown then 0 else Tune.BACK_IN)
+	if isIn == cage.IsWayShown then return end
+	cage.IsWayShown = isIn
+	if not isIn then
+		coreSafe.Hide(`{id}Way`)
+		return
+	end
+	coreSafe.Show(
+		`{id}Way`,
+		{ Kind = "Strip", Long = Tune.WAY_TO - Tune.WAY_FROM, Wide = Tune.WAY_WIDE, Flow = 1 },
+		CFrame.new(cage.Frame.Position)
+			* CFrame.Angles(0, cage.GapYaw, 0)
+			* CFrame.new(0, 0, cage.Radius + Tune.WAY_FROM),
+		cage.ShutsAt - clock
+	)
 end
 
 local function tipOf(cage: TCage, finger: string): Vector3?
@@ -205,7 +231,8 @@ end
 function shatteredCage.Step(dt: number)
 	clock += dt
 	if dt <= 0 then return end
-	for _, cage in cages do
+	for id, cage in cages do
+		stepWay(id, cage)
 		if not cage.IsClosing or clock < cage.RunsAt then continue end
 		cage.RunsAt = clock + Tune.RUNS_EVERY
 		-- Dust and light raked in along the floor as they close.

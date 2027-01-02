@@ -313,6 +313,14 @@ function EnemiesService.LandedDamage(inflictorEntity: jecs.Entity<any>?, damage:
 	return damage * damageScale
 end
 
+-- What the boosts of whoever `inflictorEntity` is multiply their blow on `enemyEntity` by: their Damage card and equipment,
+-- and on a boss what they have against one. For a blow worked out from what they have dealt, which has them in already.
+function EnemiesService.BoostOn(inflictorEntity: jecs.Entity<any>?, enemyEntity: jecs.Entity<any>): number
+	local damageScale, bossScale = scalesOf(inflictorEntity)
+	local enemyData = EnemyWorld:get(enemyEntity, Components.Data)
+	return if enemyData and enemyData.IsBoss then damageScale * bossScale else damageScale
+end
+
 -- `taker` hears every kill before it pays (a cursed body's too) and answers whether it takes it: a kill taken pays
 -- nothing, as a cursed body's does (no OnEnemyDied, no OnEnemyKilled, out of a volley's count), and is the taker's to
 -- pay (the Crystal Siege's souls, paid by contribution at its end). Nothing in it may yield.

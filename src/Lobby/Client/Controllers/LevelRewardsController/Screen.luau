@@ -1,7 +1,8 @@
 --!nonstrict
 -- The level rewards screen on his 1920 x 1080, in the orders' and the daily screen's window: the lobby dimmed, the
 -- panel with its LEVEL REWARDS header (the player's level and XP in gold), the FREE and PREMIUM columns' heads (UNLOCK
--- with the pass's price while the premium row is shut), the road (Road), CLAIM ALL with how many wait, and EXIT. The HUD's Gems pill stays up over it as the screen's balance. The panel
+-- with the pass's price while the premium row is shut), the road (Road), the prize at its end
+-- held at its foot (Goal), CLAIM ALL with how many wait, and EXIT. The HUD's Gems pill stays up over it as the screen's balance. The panel
 -- arrives first, its title slides in, the rows are dealt in a diagonal wave as the road fills to the player's place,
 -- then CLAIM ALL; EXIT comes in with the panel.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -21,6 +22,7 @@ local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local LevelRewardsCore = require(ReplicatedStorage.Shared.Core.LevelRewardsCore)
 local Card = require(script.Parent.Card)
+local Goal = require(script.Parent.Goal)
 local Parts = require(script.Parent.Parts)
 local Road = require(script.Parent.Road)
 local Types = require(script.Parent.Types)
@@ -629,6 +631,16 @@ function Screen.Build(state: Types.TLevelsState, actions: Types.TLevelsActions):
 			Kept.Later(function(): Instance
 				return Road.Build(state, actions, shown)
 			end, state.IsOpen),
+			create("Frame")({
+				Name = "GoalPanel",
+				Position = function()
+					return UDim2.fromOffset(Layout.PANEL.X, Layout.PANEL.Y - lift())
+				end,
+				Size = UDim2.fromOffset(Layout.PANEL_SIZE.X, Layout.PANEL_SIZE.Y),
+				BackgroundTransparency = 1,
+				ZIndex = 4,
+				Goal.Build(state, elapsed),
+			}),
 			claimAll(state, actions, elapsed),
 		}),
 		ExitButton.Build(

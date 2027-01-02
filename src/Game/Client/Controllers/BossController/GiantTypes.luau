@@ -15,6 +15,8 @@ export type TGiant = {
 	Bones: { [string]: Bone },
 	Root: Vector3,
 	Yaw: number,
+	-- What stands him in the world (EnemiesController.Drive).
+	Driver: (now: number) -> CFrame?,
 	Turn: { At: number, By: number, Degrees: number, Tempo: number }?,
 	Pool: coreGiantPool.TPool,
 	-- What the server still says of the move he is in, read by its beats as they come.
@@ -29,6 +31,11 @@ export type TGiant = {
 	Lava: { [number]: coreGiantCrack.THot? },
 	DeadAt: number?,
 }
+
+-- A blow that reaches him `In` seconds after the word of it: `Clip` is then played from that far into it, in the place of the one told. What he was in
+-- never gets as far as `Till`.
+-- `IsWhole`: the clip begins with that wait itself, so it is played at the word.
+export type TStruck = { In: number, Clip: string, Till: number, IsWhole: boolean }
 
 -- One giant's own: who draws him, and the moves only he has. The common ones (a clip begun, a turn, a move broken off, lava that lies)
 -- are Giant's.
@@ -51,6 +58,8 @@ export type TKind = {
 	Step: (dt: number) -> (),
 	Clear: () -> (),
 	Warm: () -> boolean,
+	-- Broken off, his own blow is still on its way to him: what he is in goes on till it lands.
+	Struck: (() -> TStruck?)?,
 	-- What a clip needs of the server's word of it: fills `order`, before Play.
 	Attack: (
 		api: TApi,

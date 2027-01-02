@@ -9,6 +9,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local brokenFloor = require(script.Parent.Parent.Parent.GlobalClient.Utils.brokenFloor)
+local burstHost = require(script.Parent.Parent.Parent.GlobalClient.Utils.burstHost)
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
 local houseFire = require(script.Parent.Parent.Parent.GlobalClient.Utils.houseFire)
 local scaledEmitters = require(script.Parent.Parent.Parent.GlobalClient.Utils.scaledEmitters)
@@ -337,9 +338,7 @@ local STRIP_BURSTS: { [string]: true } = {
 local function kitOf(): TKit
 	local found = kit
 	if found then return found end
-	local anchor = Instance.new("Attachment")
-	anchor.Name = "CrusherBursts"
-	anchor.Parent = Workspace.Terrain
+	local anchor = burstHost.New("CrusherBursts")
 	local bursts: { [string]: ParticleEmitter } = {}
 	buildBursts(anchor, bursts)
 
@@ -392,7 +391,7 @@ end
 -- `layers` round the point `at` (never turned: its rings lie on the floor), each count times `scale`.
 local function emitAll(layers: { [string]: number }, at: Vector3, scale: number?)
 	local made = kitOf()
-	made.Anchor.WorldPosition = at
+	burstHost.PlaceAt(made.Anchor, at)
 	emitFrom(made.Bursts, layers, at, scale)
 end
 

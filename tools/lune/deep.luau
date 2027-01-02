@@ -125,14 +125,6 @@ local function squadCount(round: number): number
 	if not COUNT_PER_PLAYER then return RoundCore.GetCount(round, PLAYERS) end
 	return math.floor(RoundCore.GetCount(round, 1) * (1 + COUNT_PER_PLAYER * (PLAYERS - 1)) + 0.5)
 end
--- The bodies the way to a boss takes after `startRound`: its next BOSS_EVERY waves'.
-local function wayNeededFrom(startRound: number): number
-	local needed = 0
-	for round = startRound + 1, startRound + RoundCore.BOSS_EVERY do
-		needed += squadCount(round)
-	end
-	return needed
-end
 -- A boss's (and its summons') health scale for the squad, at `round` (RoundCore's, or BOSS_PER_PLAYER's).
 local function bossScales(round: number): (number, number)
 	if not BOSS_PER_PLAYER then
@@ -191,7 +183,7 @@ local BOSS_UPTIME = 0.7
 local SUMMON_SECONDS = 1.5
 local SHIELD_EXTRA_SECONDS = 4
 -- run.luau's event timing (EventsService), its treasure schedule.
-local EVENT_SECONDS, EVENT_GAP_SECONDS, EVENT_EVERY_SECONDS = 40, 45, 60
+local EVENT_SECONDS, EVENT_GAP_SECONDS, EVENT_EVERY_SECONDS = 32, 45, 60
 local EVENT_FIRST, EVENT_GAPS = 4, { 2, 3 }
 -- An event's pay, solo, the kinds averaged (the Hot Potato needs a squad): Gems as a share of a Gem Zombie's pot (the
 -- treasure's quarter of Gem Zombies at 1, the Totem 0, the hunt and the shower 0.5, the drill, the Crusher, the Boulder
@@ -523,8 +515,7 @@ local function play(config: string)
 	local chestsOpened, chestBank = 0, 0
 	local gems, waveGemsTotal, eventGemsTotal, bossGemsTotal = 0, 0, 0, 0
 	local bossesBeaten = 0
-	local wayNumber, wayKills, waySeconds = 1, 0, 0
-	local wayNeeded = wayNeededFrom(0)
+	local wayNumber, waySeconds = 1, 0
 	local robux = 0
 	local owedHands, wavesSincePod, podSeconds = 0, 0, 0
 	local eventSince, nextEvent, eventGap, eventCount = 0, EVENT_FIRST, 1, 0
@@ -727,20 +718,15 @@ local function play(config: string)
 		-- A squad's wave spawns as many times faster as it has more bodies than a solo one (RoundService's squadPour).
 		local spawnRate = RoundCore.SPAWNS_PER_SECOND * whole / RoundCore.GetCount(round, 1)
 		local fight = math.max(fightSeconds * PACE, count / spawnRate)
-		local countdown = RoundCore.PREPARE_SECONDS
-		if IS_SKIP then countdown = math.max(countdown + RoundCore.GetSkipAfterSeconds(round) - fight, 0) end
+		local countdown = Deep.Countdown(RoundCore.PREPARE_SECONDS)
+		if IS_SKIP then
+			countdown = math.max(RoundCore.PREPARE_SECONDS + RoundCore.GetSkipAfterSeconds(round) - fight, 0)
+		end
 		local took = countdown + fight
 
-		-- The way (run.luau's): whether its boss comes in this wave.
-		local function isFullAt(share: number): boolean
-			local fraction = math.clamp((took * share - countdown) / math.max(fight, 1e-6), 0, 1)
-			return RoundCore.GetWayShare(wayKills + count * fraction, wayNeeded, waySeconds + took * share, wayNumber)
-				>= 1
-		end
-		local isBoss = if Deep.IsOn then Deep.IsBossWave(round, wayNumber) else isFullAt(1)
+		local isBoss = Deep.IsBossWave(round, wayNumber)
 		Deep.Took(round, fight, isBoss)
 		if not isBoss then
-			wayKills += count
 			waySeconds += took
 		end
 
@@ -819,8 +805,7 @@ local function play(config: string)
 		if isBoss then
 			local number = wayNumber
 			wayNumber += 1
-			wayKills, waySeconds = 0, 0
-			wayNeeded = wayNeededFrom(round)
+			waySeconds = 0
 			local boss = RoundCore.GetBoss(number, MAP, DataCore.Enemies.ById)
 			if boss then
 				local held = gunOf(tier)

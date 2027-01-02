@@ -73,9 +73,52 @@ return table.freeze({
 		Parts = table.freeze({ "Body", "Break" }),
 		Slots = table.freeze({ "Wood", "Metal", "Frame" }),
 	}),
+	-- Its Fire (each hand's) is left out: a painted part has no glow of its own.
+	DragonClaw = table.freeze({
+		Parts = table.freeze({
+			"Hand",
+			"Finger1",
+			"Finger2",
+			"Finger3",
+			"Finger4",
+			"Talon1",
+			"Talon2",
+			"Talon3",
+			"Talon4",
+			"Thumb",
+			"ThumbTalon",
+			"Left_Hand",
+			"Left_Finger1",
+			"Left_Finger2",
+			"Left_Finger3",
+			"Left_Finger4",
+			"Left_Talon1",
+			"Left_Talon2",
+			"Left_Talon3",
+			"Left_Talon4",
+			"Left_Thumb",
+			"Left_ThumbTalon",
+		}),
+		Slots = table.freeze({ "Body", "Trim", "Marks" }),
+	}),
 	Dragunov = table.freeze({
 		Parts = table.freeze({ "Body", "Bolt", "Front" }),
 		Slots = table.freeze({ "Frame", "Wood", "Metal" }),
+	}),
+	DrumSticks = table.freeze({
+		Parts = table.freeze({
+			"Right_Body",
+			"Right_Ring1",
+			"Right_Ring2",
+			"Right_Ring3",
+			"Right_Ring4",
+			"Left_Body",
+			"Left_Ring1",
+			"Left_Ring2",
+			"Left_Ring3",
+			"Left_Ring4",
+		}),
+		Slots = table.freeze({ "Body", "Frame", "Trim" }),
 	}),
 	ElectricGuitar = table.freeze({
 		Parts = table.freeze({ "Body", "Strings" }),
@@ -117,6 +160,11 @@ return table.freeze({
 	FrogLauncher = table.freeze({
 		Parts = table.freeze({ "Body", "Frog", "FrogJaw", "Ram" }),
 		Slots = table.freeze({ "Wood", "Body", "Trim", "Details" }),
+	}),
+	-- Its crystals glow in the colour they are painted; its fire and its melt keep their own.
+	GiantHands = table.freeze({
+		Parts = table.freeze({ "Heart", "Shell1", "Shell2", "Shell3", "Shell4", "Shell5", "Shell6" }),
+		Slots = table.freeze({ "Body", "Crystals" }),
 	}),
 	Glock19 = table.freeze({
 		Parts = table.freeze({ "Body", "Slide" }),
@@ -168,10 +216,6 @@ return table.freeze({
 		Parts = table.freeze({ "Body" }),
 		Slots = table.freeze({ "Frame", "Body", "Trim", "Marks" }),
 	}),
-	MultiPistol = table.freeze({
-		Parts = table.freeze({ "Barrel", "Body", "Hammer" }),
-		Slots = table.freeze({ "Body", "Trim", "Wood" }),
-	}),
 	Revolver = table.freeze({
 		Parts = table.freeze({ "Body", "Cylinder", "Hammer" }),
 		Slots = table.freeze({ "Body", "Metal" }),
@@ -192,6 +236,22 @@ return table.freeze({
 		Parts = table.freeze({ "Body", "Jaw", "Spin" }),
 		Slots = table.freeze({ "Body", "Trim", "Marks", "Wood" }),
 	}),
+	SlimeBlaster = table.freeze({
+		Parts = table.freeze({
+			"Blob1",
+			"Blob2",
+			"Blob3",
+			"Body",
+			"Curl",
+			"Eyes",
+			"EyesShut",
+			"Inside",
+			"Jelly",
+			"Mouth",
+			"Trigger",
+		}),
+		Slots = table.freeze({ "Body", "Frame", "Trim" }),
+	}),
 	Spas12 = table.freeze({
 		Parts = table.freeze({ "Body", "Pump" }),
 		Slots = table.freeze({ "Frame", "Metal", "Marks" }),
@@ -203,6 +263,43 @@ return table.freeze({
 	Spear = table.freeze({
 		Parts = table.freeze({ "Body" }),
 		Slots = table.freeze({ "Frame", "Body", "Trim", "Marks" }),
+	}),
+	TwinMiniguns = table.freeze({
+		Parts = table.freeze({
+			"Right_Barrels",
+			"Right_Core",
+			"Right_Body",
+			"Right_Drum",
+			"Left_Barrels",
+			"Left_Core",
+			"Left_Body",
+			"Left_Drum",
+		}),
+		Slots = table.freeze({ "Frame", "Metal", "Trim" }),
+	}),
+	TwinPistols = table.freeze({
+		Parts = table.freeze({
+			"Right_Slide",
+			"Right_Body",
+			"Right_Hammer",
+			"Right_Trigger",
+			"Left_Slide",
+			"Left_Body",
+			"Left_Hammer",
+			"Left_Trigger",
+		}),
+		Slots = table.freeze({ "Frame", "Body", "Trim", "Metal" }),
+	}),
+	TwinSmgs = table.freeze({
+		Parts = table.freeze({
+			"Right_Body",
+			"Right_Bolt",
+			"Right_Magazine",
+			"Left_Body",
+			"Left_Bolt",
+			"Left_Magazine",
+		}),
+		Slots = table.freeze({ "Body", "Frame", "Metal", "Trim" }),
 	}),
 	Ump45 = table.freeze({
 		Parts = table.freeze({ "Body", "Bolt" }),

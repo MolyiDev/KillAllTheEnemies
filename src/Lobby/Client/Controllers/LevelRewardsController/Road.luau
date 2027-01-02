@@ -450,7 +450,7 @@ function Road.Build(state: Types.TLevelsState, actions: Types.TLevelsActions, sh
 		Width = Layout.PANEL_SIZE.X,
 		Top = Layout.WINDOW_TOP,
 		Height = function(): number
-			return Layout.WINDOW_BOTTOM - Layout.WINDOW_TOP + lift()
+			return Parts.WindowHeight(state)
 		end,
 		Canvas = canvas,
 		Accent = Palette.Pink,

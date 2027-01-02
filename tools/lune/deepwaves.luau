@@ -1,7 +1,7 @@
--- The run after wave 20 on the real RoundService (DeepCore), its bodies killed one after another at a pace: that its bosses come on
--- waves 20, 40, 60, 80 and 100 and nowhere else, each in the middle of his wave, that a slow player's waves are smaller and pay
+-- The run's waves and bosses on the real RoundService (WayCore, and DeepCore past wave 20), its bodies killed one after another at a pace: that its bosses come on
+-- waves 20, 40, 60, 80 and 100 and nowhere else, each as his wave opens, skipping or not, that a slow player's waves are smaller and pay
 -- the same, that every stay's are tougher and no boss's blow is, that past 100 a rest comes every 20 waves with no boss, that
--- with the gate off the run is as it was, and that each monster is in the wave it starts on. Run after changing RoundService's waves or DeepCore's numbers:
+-- with the gate off the bosses are on every 20th wave too, the first one soon whoever plays, and that each monster is in the wave it starts on. Run after changing RoundService's waves, WayCore's or DeepCore's numbers:
 --   lune run tools/lune/deepwaves.luau "$PWD"
 -- PLAYERS=2 to 4 plays a squad of the model's players, for how many are up through each giant's fight alone.
 local process = require("@lune/process")
@@ -237,6 +237,7 @@ local RoundCore = H.require("ReplicatedStorage/Shared/Core/RoundCore")
 local RoundService = H.require(SERVER .. "Services/RoundService")
 
 local DeepCore = H.require("ReplicatedStorage/Shared/Core/DeepCore")
+local WayCore = H.require("ReplicatedStorage/Shared/Core/WayCore")
 local DataCore = H.require("ReplicatedStorage/GlobalShared/Core/DataCore")
 local MAP = "SpiderCave"
 enemyWorld.get = function(_, body, name)
@@ -352,7 +353,7 @@ local function play(last: number, slowness: number, isDeep: boolean, isSmall: bo
 		end
 		-- As many a second as the model's player kills of a whole wave, `slowness` times slower.
 		if killed < #bodies then
-			owed += DT * RoundCore.GetCount(round, SQUAD) / (DeepCore.ModelSeconds(round) * slowness)
+			owed += DT * RoundCore.GetCount(round, SQUAD) / (WayCore.ModelSeconds(round, DeepCore.Forced == true) * slowness)
 			while owed >= 1 and killed < #bodies do
 				killed += 1
 				if bodies[killed].IsGone then continue end
@@ -404,7 +405,7 @@ check(capped.Came > 0, "nobody comes for who is killed while he is up")
 local paidSmall, paidFree = 0, 0
 for at = 1, 80 do
 	local few, all = capped.Waves[at].Bodies, free.Waves[at].Bodies
-	-- Whole, but for the time a giant's own wave took to pour in after him, which the next ones are sized by (DeepCore.WaveShare).
+	-- Whole, but for the time a giant's own wave took to pour in after him, which the next ones are sized by (WayCore.WaveShare).
 	check(math.abs(few / all - 1) <= 0.06, `wave {at} has {few} bodies with the crowd kept small and {all} without`)
 	paidSmall += capped.Waves[at].Gold
 	paidFree += free.Waves[at].Gold
@@ -437,8 +438,45 @@ if SQUAD > 1 then
 	process.exit(if failed > 0 then 1 else 0)
 end
 
-local before = play(45, 1, false)
-print(`off: bosses on {roundsOf(before)}`)
+-- A squad that skips every wave it may meets him on his own all the same, however few of the bodies before are dead (the user
+-- met him on wave 22, 2027-01-01).
+for _, isDeep in { false, true } do
+	for _, slowness in { 0.5, 3.5, 8 } do
+		profiles[player].Settings.IsAutoSkip = true
+		local run = play(45, slowness, isDeep)
+		profiles[player].Settings.IsAutoSkip = nil
+		local late = {}
+		for _, boss in run.Bosses do
+			table.insert(late, string.format("%.1f", boss.At - run.Waves[boss.Round].From))
+		end
+		check(roundsOf(run) == "20 40", `auto-skip, deep {isDeep}, pace {slowness}: bosses on {roundsOf(run)}`)
+		print(
+			`auto-skip, deep {isDeep}, pace {slowness}: bosses on {roundsOf(run)}, {table.concat(late, " and ")} s into their waves`
+		)
+	end
+end
+
+-- With the gate off: a boss on every 20th wave and no other, the first one's way short at any pace and no wave a handful.
+local FIRST_BOSS = { [0.5] = 4.5, [1] = 5, [2] = 7.5, [3.5] = 8.5 }
+for slowness, most in FIRST_BOSS do
+	local run = play(61, slowness, false)
+	local bossRounds = roundsOf(run)
+	check(bossRounds == "20 40 60", `off, pace {slowness}: bosses on {bossRounds}`)
+	local minutes = (run.Bosses[1].At - run.Waves[1].From) / 60
+	check(minutes <= most, `off, pace {slowness}: the first boss after {minutes} minutes`)
+	local sizes = {}
+	for at = 1, 60 do
+		local bodiesIn, full = run.Waves[at].Bodies, RoundCore.GetCount(at, 1)
+		check(bodiesIn >= math.min(full, 10), `off, pace {slowness}: wave {at} has {bodiesIn} bodies`)
+		if at % 5 == 0 then table.insert(sizes, `{at}: {bodiesIn}/{full}`) end
+	end
+	local ways = {}
+	for number, boss in run.Bosses do
+		local from = if number == 1 then run.Waves[1].From else run.Bosses[number - 1].At
+		table.insert(ways, string.format("%.1f", (boss.At - from) / 60))
+	end
+	print(`off, pace {slowness}: minutes to each boss {table.concat(ways, " ")}; bodies {table.concat(sizes, "  ")}`)
+end
 -- The Gold of each stage's waves by pace. The bodies' types are drawn at random, few of them to a slow squad and each worth more, so
 -- one run is up to a tenth off by chance: the middle one of PAID_RUNS, with no jackpots.
 local PAID_RUNS = 7
@@ -473,6 +511,10 @@ for _, slowness in { 0.5, 1, 3 } do
 		table.concat(run.Rests, " ") == "21 41 61 81 101 121 141",
 		`pace {slowness}: rests before {table.concat(run.Rests, " ")}`
 	)
+	-- Past the last giant nothing hurries a quick squad on: the waves come whole until one is over WAVE_SECONDS.
+	if slowness == 0.5 then
+		check(run.Waves[105].Bodies >= RoundCore.GetCount(105, 1), `wave 105 has {run.Waves[105].Bodies} bodies`)
+	end
 	local line = {}
 	for number, boss in run.Bosses do
 		local id = DeepCore.BossOf(number)
@@ -538,6 +580,18 @@ for _, map in { "SpiderCave", "FossilDig" } do
 	end
 end
 MAP = "SpiderCave"
+
+-- Blows are soft to the second boss, his own included, a step up after each; on Normal alone (RoundCore's EASED).
+local softest, soft = RoundCore.GetBlowShare(20, "Normal"), RoundCore.GetBlowShare(40, "Normal")
+check(softest < soft and soft < 1, `a blow is {softest} of itself to wave 20 and {soft} to 40`)
+check(
+	RoundCore.GetBlowShare(1, "Normal") == softest and RoundCore.GetBlowShare(21, "Normal") == soft,
+	"a step off its wave"
+)
+check(RoundCore.GetBlowShare(41, "Normal") == 1, "blows are soft past the second boss")
+for _, difficulty in { "Hard", "Nightmare", "Hell" } do
+	check(RoundCore.GetBlowShare(1, difficulty) == 1, `{difficulty}'s blows are soft`)
+end
 
 -- What a stay does to the bodies.
 DeepCore.Forced = true

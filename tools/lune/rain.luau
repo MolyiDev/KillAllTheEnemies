@@ -113,10 +113,11 @@ local function floorAt(x: number, z: number): number?
 end
 
 local function anySpot(): (number, number)
-	while true do
+	for _ = 1, 100000 do
 		local x, z = rng:NextNumber(-90, 90), rng:NextNumber(-60, 60)
 		if floorAt(x, z) then return x, z end
 	end
+	error(`{MAP} has no floor {FLOOR} high: this plays on the Spider Cave's`)
 end
 
 local bodies = {}

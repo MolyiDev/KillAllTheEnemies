@@ -92,6 +92,10 @@ WeaponsController.FreeRewardsAsked = Signal.new()
 -- way to it is the cave mouth's stairs.
 WeaponsController.MarketAsked = Signal.new()
 
+-- A gun an achievement gives asked for (its slab, ACHIEVEMENT): the achievement's Name and the gun. The lobby opens the
+-- ACHIEVEMENTS tab on it, and this screen again on the gun once it is shut.
+WeaponsController.AchievementAsked = Signal.new()
+
 -- The gold skin's slab pressed by a player who has not given enough for it: LeaderboardController opens the donate screen
 -- in this one's place.
 WeaponsController.DonateAsked = Signal.new()
@@ -386,6 +390,8 @@ local actions: Types.TWeaponsActions = {
 			WeaponsController.FreeRewardsAsked:Fire(gun.Id)
 		elseif way == "Market" then
 			WeaponsController.MarketAsked:Fire(gun.Id)
+		elseif way == "Achievement" then
+			WeaponsController.AchievementAsked:Fire(gun.Achievement, gun.Id)
 		elseif way == "Plus" and state.IsPlusMember() then
 			claim(gun.Id)
 		elseif way == "Plus" then

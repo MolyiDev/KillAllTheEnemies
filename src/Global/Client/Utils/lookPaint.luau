@@ -124,6 +124,9 @@ lookPaint.FAR_SCALE = FAR_SCALE
 lookPaint.THUMB_SCALE = THUMB_SCALE
 -- What a painting's appearance is called.
 lookPaint.PAINTED = PAINTED
+-- The appearance a handle wears under another one put on it for a moment (the Slime Hat's shut eyes: SlimeHat.luau),
+-- while it is: what counts as its own is this one.
+lookPaint.Behind = (setmetatable({}, { __mode = "k" }) :: any) :: { [BasePart]: SurfaceAppearance }
 
 local decoded: { [string]: TDecoded | false } = {}
 local shared: { [string]: TShared } = {}
@@ -419,6 +422,8 @@ end
 
 -- The appearance a handle wears now that is not a painting of ours: its own.
 local function ownOf(handle: BasePart): SurfaceAppearance?
+	local behind = lookPaint.Behind[handle]
+	if behind then return if behind.Name ~= PAINTED then behind else nil end
 	for _, child in handle:GetChildren() do
 		if child:IsA("SurfaceAppearance") and child.Name ~= PAINTED then return child end
 	end

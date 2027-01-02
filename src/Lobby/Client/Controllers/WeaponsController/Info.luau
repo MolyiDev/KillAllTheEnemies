@@ -17,6 +17,7 @@ local Heading = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Headi
 local LevelStars = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.LevelStars)
 local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local Presence = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Presence)
 local PriceStrike = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.PriceStrike)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local ShardParts = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ShardParts)
@@ -228,7 +229,8 @@ local TRAITS = table.freeze({
 			return Translate.T("EXPLODES")
 		end,
 		Has = function(gun: TData.TGun): boolean
-			return (gun.SplashRadius or 0) > 0
+			-- A giant hand's is only how wide its aim looks for a crowd.
+			return (gun.SplashRadius or 0) > 0 and gun.Spell ~= "Hands"
 		end,
 	},
 	{
@@ -264,7 +266,7 @@ function Info.ShardAt(index: number): Vector2
 	return Vector2.new(
 		1920 + pageSpread.Spread() - Layout.PANEL_RIGHT - Layout.SIZE.X + Layout.COST.X,
 		Layout.PANEL_Y - lift() + Layout.COST.Y
-	) + ShardParts.ShardAt(SHARD_TYPES, index)
+	) + ShardParts.ShardAt(Layout.COST_WIDTH, SHARD_TYPES, index)
 end
 
 -- A number as he prints a stat: whole past 100, else to one place, with no trailing ".0".
@@ -735,6 +737,9 @@ function Info.Build(
 			elseif kind == "Market" then
 				-- Its cocoon hangs in the Spider Queen's lair when it is in stock: a press shuts the screens.
 				return { Kind = "Violet", Picture = EIcons.WebOfFortune, Word = "WEB OF FORTUNE" }
+			elseif kind == "Achievement" then
+				-- A press shows it on the ACHIEVEMENTS tab, with how far it has got.
+				return { Kind = "Violet", Picture = EIcons.Trophy, Word = "ACHIEVEMENT" }
 			elseif kind == "Plus" then
 				if state.IsPlusMember() then return { Kind = "Go", Picture = EIcons.GiftBox, Word = "CLAIM FREE" } end
 				return { Kind = "Violet", Picture = "Plus", Word = "GET ROBLOX PLUS" }
@@ -897,8 +902,13 @@ function Info.Build(
 	local helpOpened = Hand.Spring(function()
 		return if state.IsHelpOpen() then 1 else 0
 	end, Timing.HELP)
-	-- The ? arrives with the name, and again with it on a pick.
-	local helpArrived = rowMotion(Timing.ROWS.NAME, true)
+	-- The ? arrives with the name as the screen opens. On a pick it stays where it is from one gun that has one to
+	-- another, and grows in or shrinks away when only one of the two does.
+	local helpOpening = rowMotion(Timing.ROWS.NAME, false)
+	local helpPresence = Presence.Of(hasSpecial, state.Now, actions.Stir)
+	local helpArrived = derive(function(): number
+		return math.min(helpOpening(), helpPresence())
+	end)
 
 	local accent = function(): Color3
 		return rarity().Accent
@@ -1180,7 +1190,11 @@ function Info.Build(
 									Layout.HELP_Y + Layout.HELP_SIZE / 2 - lift()
 								)
 							end,
-							Visible = hasSpecial,
+							Visible = function()
+								return helpArrived() > 0
+							end,
+							-- On its way out it opens nothing: the gun on show has no words for it.
+							Interactable = hasSpecial,
 						})
 					end),
 					Kept.Part(function(): any

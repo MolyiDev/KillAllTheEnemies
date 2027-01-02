@@ -851,7 +851,6 @@ end
 
 -- Every kill is heard, the cursed ones too, and none is taken: a carrier's pays as any body's.
 EnemiesService.AddKillTaker(function(enemyEntity, _data: TData.TEnemy?, position: vector?, killer: Player?): boolean
-	Troopers.HeardKill(enemyEntity, killer)
 	if not carriers[enemyEntity] then return false end
 	carriers[enemyEntity] = nil
 	pieces += 1

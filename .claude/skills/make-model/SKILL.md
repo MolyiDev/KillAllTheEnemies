@@ -159,6 +159,7 @@ From the user's own corrections:
    sides). The number sorts, the eye decides: 3% ragged was sent back. `bands.py` for every ring, groove and level. `bent.py`: 0 flats whose pixels lean left then right.
    **On a repaint of anything they have seen**: `python3 tools/models/marks.py <original> <now> --top 30 --sheet out.png` against the ORIGINAL, every patch looked at: made straight is fine, gone or moved is not. Then the whole model, original beside now, front, back, over, under.
    **`python3 tools/models/seams.py <model>.bbmodel`**: 0 slivers (a side under half a pixel out of the one it meets reads as a mistake; the SCAR's sight, sent back twice).
+   **`python3 tools/models/seethrough.py <model>.bbmodel --sheet out.png`**: 0 seen through (a worn piece on its body; a rig in its poses). Missing triangles round the young dragon's eye passed every other check (2026-12-31).
    **`python3 tools/models/finish.py <model>.bbmodel`** says 0: a big block left square along its length among bevelled ones, two parts flickering in one plane, a part that ends in the middle of a painted hole, a bright tip that ends at two heights or misses a side.
 2. **The kind's own checks**: `check_winding.py` (guns; Roblox draws one side of a face), `unseen.py` or the kit's
    survey, the worn kit's fit counts and `Assets/models/Equipment/check_faces.py` (flicker), `tools/pixel_density.py`

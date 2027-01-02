@@ -36,8 +36,7 @@ local MapsCore = {}
 -- The difficulties a host can pick for a party, in the order the lobby offers them. The index is the difficulty's
 -- number on the network (append, never reorder); the name is what travels to the match and is saved.
 MapsCore.DIFFICULTIES = table.freeze({ "Normal", "Hard", "Nightmare", "Hell" })
--- A boss comes once the bodies of this many waves since the last one are killed, sooner with time
--- (RoundCore.GetWayShare).
+-- A boss comes on every wave of this many, and on no other.
 MapsCore.BOSS_EVERY = 20
 -- What comes after a run's first boss for who stays (the Game place's DeepCore, which plays it): the maps that have it, and
 -- the run's bosses by their number in it. Here, for the lobby's index too.
@@ -102,6 +101,9 @@ end
 
 MapsCore.MAPS = table.freeze(maps)
 MapsCore.INDEX = table.freeze(indexes)
+
+-- The last boss there is, wave 100's.
+MapsCore.LAST_BOSS = EEnemiesIds.TheCore
 
 -- Whether this server or client has any of DEEP: the same for as long as it runs (the live switch is DeepCore.IsOn's).
 function MapsCore.HasDeep(): boolean
@@ -213,9 +215,8 @@ local function gateNameOf(difficultyIndex: number): string
 	return MapsCore.DIFFICULTIES[easierOn(difficultyIndex) or 1]
 end
 
--- What a kill of boss `bossNumber` of a run writes as its difficulty's best (TProfile.DifficultyBest): the wave a squad
--- killing fast meets it on, so the bests saved while a boss came every BOSS_EVERY waves (the farthest wave cleared)
--- read the same.
+-- What a kill of boss `bossNumber` of a run writes as its difficulty's best (TProfile.DifficultyBest): the wave it comes
+-- on, which is what the oldest saves hold too (the farthest wave cleared).
 function MapsCore.BossBest(bossNumber: number): number
 	return bossNumber * MapsCore.BOSS_EVERY
 end

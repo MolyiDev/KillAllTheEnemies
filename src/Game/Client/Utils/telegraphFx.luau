@@ -10,6 +10,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local deepLamps = require(script.Parent.deepLamps)
+local burstHost = require(script.Parent.Parent.Parent.GlobalClient.Utils.burstHost)
 local thrownPieces = require(script.Parent.Parent.Parent.GlobalClient.Utils.thrownPieces)
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
 local scaledEmitters = require(script.Parent.Parent.Parent.GlobalClient.Utils.scaledEmitters)
@@ -35,6 +36,10 @@ local RECOLORED: { [string]: { string } } = table.freeze({
 })
 
 local Tune = table.freeze({
+	-- A giant's warning lies under the follow camera too, which stands about 13 behind the player: none of its pixels is born
+	-- nearer to it than this, and in first person (the camera this near its focus) all are.
+	LENS = 14,
+	FIRST_PERSON = 1.5,
 	-- Pixels a frame over every warning (motes, sprays, fizzles): past it the rest are not drawn this frame.
 	EMITS_PER_FRAME = 64,
 	-- Landings a frame, each a few layers and a light.
@@ -94,7 +99,7 @@ local Tune = table.freeze({
 	DUST_EVERY = 2,
 })
 
--- One copy of a template under Workspace.Terrain, where an attachment's CFrame is its world CFrame: its emitters by
+-- One copy of a template on a speck of its own, moved by burstHost.Place alone: its emitters by
 -- layer name, and the radius and dust it was last sized and coloured for.
 type TCopy = {
 	Attachment: Attachment,
@@ -134,6 +139,7 @@ local dustColors: { [number]: ColorSequence } = {}
 -- Read once a frame (BeginFrame). `now` is its own clock: real seconds at the enemies' scale, at which every copy's
 -- emitters run too, so a stopped match holds its lights, bricks and pixels where they are, as it holds the warnings.
 local cameraPosition = Vector3.zero
+local isFirstPerson = false
 local now = 0
 local lastFrameAt = -1
 local particles = scaledEmitters.New()
@@ -216,7 +222,7 @@ local function newCopy(pool: TPool): TCopy
 		end
 	end
 
-	attachment.Parent = Workspace.Terrain
+	burstHost.Adopt(attachment)
 	return { Attachment = attachment, Emitters = emitters, Radius = 1, Dust = -1 }
 end
 
@@ -287,7 +293,7 @@ local function firePixel(pool: TPool, at: Vector3, dust: ColorSequence?, dustKey
 	local copy = take(pool, Tune.PIXEL_COPIES)
 	if not copy then return false end
 
-	copy.Attachment.Position = at
+	burstHost.PlaceAt(copy.Attachment, at)
 	local emitters = copy.Emitters
 	fxBudget.Throw(emitters.Pixels, 1)
 	if dust then
@@ -312,8 +318,10 @@ local function queuePixel(pool: TPool, at: Vector3, dust: ColorSequence?, dustKe
 	waitingKeys[index] = dustKey
 end
 
--- A pixel drawn now, or next frame when its pool's copies are spent.
-local function pixel(pool: TPool, at: Vector3, dust: ColorSequence?, dustKey: number)
+-- A pixel drawn now, or next frame when its pool's copies are spent. `isOffLens`: none by the lens, where one is as big as the
+-- player's head.
+local function pixel(pool: TPool, at: Vector3, dust: ColorSequence?, dustKey: number, isOffLens: boolean?)
+	if isOffLens and not isFirstPerson and (at - cameraPosition).Magnitude < Tune.LENS then return end
 	if firePixel(pool, at, dust, dustKey) then return end
 	queuePixel(pool, at, dust, dustKey)
 end
@@ -331,13 +339,13 @@ local function drainWaiting()
 end
 
 -- One rising pixel at each of the first `count` of `points`, while this frame's pixels last.
-function telegraphFx.Motes(palette: number, points: { Vector3 }, count: number)
+function telegraphFx.Motes(palette: number, points: { Vector3 }, count: number, isOffLens: boolean?)
 	local pool = poolOf("Mote", palette)
 	if not pool or count <= 0 or emitsLeft <= 0 then return end
 
 	local drawn = math.min(count, emitsLeft)
 	for i = 1, drawn do
-		pixel(pool, points[i], nil, 0)
+		pixel(pool, points[i], nil, 0, isOffLens)
 	end
 	emitsLeft -= drawn
 end
@@ -350,7 +358,7 @@ function telegraphFx.Ping(palette: number, center: Vector3, radius: number)
 	local copy = take(pool, Tune.SLOTS)
 	if not copy then return end
 	sizeFor(pool, copy, math.min(radius, Tune.PING_RADIUS_MAX))
-	copy.Attachment.Position = center
+	burstHost.PlaceAt(copy.Attachment, center)
 	fxBudget.Throw(copy.Emitters.Frame, 1)
 end
 
@@ -392,7 +400,7 @@ function telegraphFx.Land(palette: number, center: Vector3, radius: number, hasS
 	local shock = if ground then take(ground, Tune.SLOTS) else nil
 	if ground and shock then
 		sizeFor(ground, shock, radius)
-		shock.Attachment.Position = center
+		burstHost.PlaceAt(shock.Attachment, center)
 		fxBudget.Throw(shock.Emitters.Wash, 1)
 		fxBudget.Throw(shock.Emitters.Shock, 1)
 	end
@@ -402,7 +410,7 @@ function telegraphFx.Land(palette: number, center: Vector3, radius: number, hasS
 	if blast and heart then
 		sizeFor(blast, heart, math.min(radius, Tune.BLAST_RADIUS_MAX))
 		local at = center + Vector3.new(0, Tune.BLAST_LIFT, 0)
-		heart.Attachment.Position = at
+		burstHost.PlaceAt(heart.Attachment, at)
 		local emitters = heart.Emitters
 		fxBudget.Emit(emitters.Bloom, 1, at)
 		fxBudget.Emit(emitters.Core, 1, at)
@@ -430,26 +438,26 @@ end
 
 -- Pixels shooting up out of the floor at each of the first `count` of `points`, and the floor's dust (`dust`) at
 -- every DUST_EVERY-th, while this frame's pixels last.
-function telegraphFx.Spray(palette: number, points: { Vector3 }, count: number, dust: Color3)
+function telegraphFx.Spray(palette: number, points: { Vector3 }, count: number, dust: Color3, isOffLens: boolean?)
 	local pool = poolOf("Spray", palette)
 	if not pool or count <= 0 or emitsLeft <= 0 then return end
 
 	local sequence, key = dustOf(dust)
 	local drawn = math.min(count, emitsLeft)
 	for i = 1, drawn do
-		pixel(pool, points[i], if i % Tune.DUST_EVERY == 0 then sequence else nil, key)
+		pixel(pool, points[i], if i % Tune.DUST_EVERY == 0 then sequence else nil, key, isOffLens)
 	end
 	emitsLeft -= drawn
 end
 
 -- Grey pixels sinking off the first `count` of `points`: a warning taken back.
-function telegraphFx.Fizzle(points: { Vector3 }, count: number)
+function telegraphFx.Fizzle(points: { Vector3 }, count: number, isOffLens: boolean?)
 	local pool = poolOf("Fizzle", telegraphFx.ORDINARY)
 	if not pool or count <= 0 or emitsLeft <= 0 then return end
 
 	local drawn = math.min(count, emitsLeft)
 	for i = 1, drawn do
-		pixel(pool, points[i], nil, 0)
+		pixel(pool, points[i], nil, 0, isOffLens)
 	end
 	emitsLeft -= drawn
 end
@@ -478,6 +486,7 @@ end
 -- and the lights fading.
 function telegraphFx.BeginFrame(scale: number)
 	cameraPosition = Workspace.CurrentCamera.CFrame.Position
+	isFirstPerson = (cameraPosition - Workspace.CurrentCamera.Focus.Position).Magnitude < Tune.FIRST_PERSON
 	local real = os.clock()
 	if lastFrameAt < 0 then lastFrameAt = real end
 	now += (real - lastFrameAt) * scale

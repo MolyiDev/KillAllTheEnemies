@@ -5,6 +5,9 @@ store pictures, and writes both ids into EGamePasses and EProducts. The ids are 
     python3 tools/shop/create_bundles.py                                the dry run: what is there, what would be made
     python3 tools/shop/create_bundles.py --create                       makes what is missing, every bundle of BUNDLES
     python3 tools/shop/create_bundles.py --create GargoyleBundle        one of them
+    python3 tools/shop/create_bundles.py --create --off-sale DragonBundle   made, but nobody can buy it yet: for a class the live
+                                                                        game has not got (its page on Roblox sells at once)
+    python3 tools/shop/create_bundles.py --sale DragonBundle            puts it on sale, as the update that has it goes live
     python3 tools/shop/create_bundles.py --reprice WitchBundle          puts a price changed in ShopCore on Roblox
     python3 tools/shop/create_bundles.py --retext WitchBundle           a changed description (--dry: only says)
 
@@ -47,6 +50,8 @@ BUNDLES = {
     "GargoyleBundle": "gargoyle_bundle",
     "BogMonsterBundle": "mandrake_bundle",
     "WitchBundle": "witch_bundle",
+    "DragonBundle": "dragon_bundle",
+    "SlimeBundle": "slime_bundle",
     "DoubleShards": "double_shards",
     "DoubleGems": "double_gems",
     "DoubleXp": "double_xp",
@@ -156,7 +161,7 @@ def write_id(path, name, value):
 
 
 def update(kind, item, field, value, key, is_dry):
-    """Puts `value` in `field` ("price" or "description") of a pass or product that is there, and reads it back."""
+    """Puts `value` in `field` ("price", "description" or "isForSale") of a pass or product that is there, and reads it back."""
     def read(config):
         return config["priceInformation"]["defaultPriceInRobux"] if field == "price" else config[field]
 
@@ -169,7 +174,7 @@ def update(kind, item, field, value, key, is_dry):
     if field == "price" and item.get("isManagedPricingEnabled"):
         raise RuntimeError(f"{item['name']}'s price is managed by Roblox: turn that off first")
     url = f"{PASS_API}/{item['gamePassId']}" if kind == "game pass" else f"{PRODUCT_API}/{item['productId']}"
-    body, content_type = multipart({field: value})
+    body, content_type = multipart({field: str(value).lower() if isinstance(value, bool) else value})
     request(url, key, body, content_type, method="PATCH")
     time.sleep(0.5)
     if read(request(f"{url}/creator", key)) != value:
@@ -186,6 +191,8 @@ def ensure(kind, title, robux, description, image, existing, key, args, is_on_sa
         item = found[0]
         price = item.get("priceInformation", {}).get("defaultPriceInRobux")
         print(f"  {kind} {title}: there already, {item[id_field]}, {price} Robux, on sale: {item['isForSale']}")
+        if getattr(args, "sale", False):
+            update(kind, item, "isForSale", True, key, args.dry)
         if args.retext:
             update(kind, item, "description", description, key, args.dry)
         if args.reprice:
@@ -202,14 +209,14 @@ def ensure(kind, title, robux, description, image, existing, key, args, is_on_sa
         "name": title,
         "description": description,
         "price": robux,
-        "isForSale": "true" if is_on_sale else "false",
+        "isForSale": "true" if is_on_sale and not getattr(args, "off_sale", False) else "false",
         "isManagedPricingEnabled": "false",
     }
     if kind == "game pass":
         fields["isTrialEnabled"] = "false"
     body, content_type = multipart(fields, image.read_bytes())
     made = request(PASS_API if kind == "game pass" else PRODUCT_API, key, body, content_type)
-    print(f"  {kind} {title}: made, {made[id_field]}, {robux} Robux")
+    print(f"  {kind} {title}: made, {made[id_field]}, {robux} Robux{', OFF SALE' if getattr(args, "off_sale", False) else ''}")
     time.sleep(0.5)
     return made[id_field]
 
@@ -218,13 +225,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("bundles", nargs="*", help="offers by ShopCore's Name; all of BUNDLES when none is given")
     parser.add_argument("--create", action="store_true", help="make what is missing (a dry run without it)")
+    parser.add_argument("--off-sale", action="store_true", help="with --create: made, but not on sale")
+    parser.add_argument("--sale", action="store_true", help="put the bundles named on sale")
     parser.add_argument("--reprice", action="store_true", help="bring the prices on Roblox to ShopCore's")
     parser.add_argument("--retext", action="store_true", help="bring the descriptions on Roblox to ShopCore's")
-    parser.add_argument("--dry", action="store_true", help="with --reprice or --retext: only say what would change")
+    parser.add_argument("--dry", action="store_true", help="with --reprice, --retext or --sale: only say what would change")
     args = parser.parse_args()
-    is_changing = args.reprice or args.retext
+    is_changing = args.reprice or args.retext or args.sale
     if is_changing and not args.bundles:
-        raise SystemExit("--reprice and --retext need the bundles named")
+        raise SystemExit("--reprice, --retext and --sale need the bundles named")
     names = args.bundles or list(BUNDLES)
     for name in names:
         if name not in BUNDLES:

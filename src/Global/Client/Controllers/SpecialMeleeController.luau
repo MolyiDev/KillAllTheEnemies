@@ -1,5 +1,5 @@
 -- The special melee weapons (TGun.Spell and Hold "Special": the Yo-Yo, the Boxing Gloves, the Frying Pan, the Katana, the
--- Vacuum, the Lawn Mower, the Jackhammer, the Scythe) in every hand, in the match and on the lobby's range: held and used on
+-- Vacuum, the Lawn Mower, the Jackhammer, the Scythe, the Dragon Claw) in every hand, in the match and on the lobby's range: held and used on
 -- their own motion (Client/Utils/meleeKinds/<ModelName>, on meleeMotion or one of its own), their moving pieces placed on
 -- their Welds, the body turning and stepping with them (BodyPoseController.AddSwing), every blow drawn
 -- (Client/Utils/meleeFx/<ModelName>) and heard. The shots come from WeaponController (SpellCasters.Special), own and
@@ -32,9 +32,11 @@ local swallows = require(Utils.swallows)
 local targetHits = require(Utils.targetHits)
 local viewPunch = require(Utils.viewPunch)
 local wholeTool = require(Utils.wholeTool)
+local worldParams = require(Utils.worldParams)
 local wornEquipment = require(Utils.wornEquipment)
 local wornLooks = require(Utils.wornLooks)
 local glovesFx = require(Utils.meleeFx.BoxingGloves)
+local clawFx = require(Utils.meleeFx.DragonClaw)
 local panFx = require(Utils.meleeFx.FryingPan)
 local jackhammerFx = require(Utils.meleeFx.Jackhammer)
 local katanaFx = require(Utils.meleeFx.Katana)
@@ -43,6 +45,7 @@ local scytheFx = require(Utils.meleeFx.Scythe)
 local vacuumFx = require(Utils.meleeFx.Vacuum)
 local yoyoFx = require(Utils.meleeFx.YoYo)
 local glovesKind = require(Utils.meleeKinds.BoxingGloves)
+local clawKind = require(Utils.meleeKinds.DragonClaw)
 local panKind = require(Utils.meleeKinds.FryingPan)
 local jackhammerKind = require(Utils.meleeKinds.Jackhammer)
 local katanaKind = require(Utils.meleeKinds.Katana)
@@ -82,6 +85,7 @@ end
 -- By ModelName (which is also its folder under Sounds.Guns).
 local KINDS: { [string]: TKind } = table.freeze({
 	BoxingGloves = kindOf(glovesKind, glovesFx),
+	DragonClaw = kindOf(clawKind, clawFx),
 	FryingPan = kindOf(panKind, panFx),
 	Jackhammer = kindOf(jackhammerKind, jackhammerFx),
 	Katana = kindOf(katanaKind, katanaFx),
@@ -121,6 +125,9 @@ local Tune = table.freeze({
 	-- A turn of the body faster than this is a respawn or a teleport, not a turn (radians a second).
 	TURN_MOST = 14,
 	LEAST_DT = 1e-3,
+	-- A holder's own stance is drawn within this many studs of the camera, and no further off the view than this.
+	STANCE_RANGE = 130,
+	STANCE_BESIDE = 9,
 	-- Who burst last is forgotten this often.
 	SWEEP_SECONDS = 20,
 	-- A chest over its feet when only the feet are known.
@@ -406,23 +413,9 @@ local function drawnHandle(held: THeld): (CFrame?, BasePart?)
 	return handle.CFrame, handle
 end
 
--- The arena in a match (floorMap's own), the lobby's world in the lobby (its range's floor and walls).
-local lobbyParams: RaycastParams? = nil
-local function castParams(): RaycastParams?
-	if Workspace:FindFirstChild("Arena") then return nil end
-	if lobbyParams then return lobbyParams end
-	local lobby = Workspace:FindFirstChild("Lobby")
-	if not lobby then return nil end
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Include
-	params.FilterDescendantsInstances = { lobby }
-	lobbyParams = params
-	return params
-end
-
 -- The floor under `at` and its colour, or `at` itself and a stone grey when there is none in reach.
 local function floorUnder(at: Vector3): (Vector3, Color3)
-	local floor, _, part = floorMap.Under(at + Vector3.yAxis * Tune.FLOOR_PROBE, Tune.FLOOR_DROP, castParams())
+	local floor, _, part = floorMap.Under(at + Vector3.yAxis * Tune.FLOOR_PROBE, Tune.FLOOR_DROP, worldParams())
 	if not floor then return at, Tune.FLOOR_COLOR end
 	return floor, if part and not part:IsA("Terrain") then part.Color else Tune.FLOOR_COLOR
 end
@@ -671,7 +664,7 @@ local function newFx(held: THeld, host: BasePart, isClose: boolean)
 		Where = chestOf,
 		FloorUnder = floorUnder,
 		-- What its bricks land on and its slabs come out of: without it the lobby's floor is none to them.
-		FloorParams = castParams(),
+		FloorParams = worldParams(),
 		Sound = function(node: string, at: Vector3?, take: number?)
 			play(held, node, at or palm.Position, take)
 		end,
@@ -784,6 +777,17 @@ local function readAim(held: THeld, root: BasePart)
 	state.AimTall = if met then met.Chest.Y - met.Feet.Y else nil
 end
 
+-- Off the screen, or too far for what only moves about its pose to be seen (a motion skips that: State.IsUnseen).
+local function isUnseen(at: Vector3): boolean
+	local camera = Workspace.CurrentCamera
+	local offset = at - camera.CFrame.Position
+	local far = offset.Magnitude
+	if far > Tune.STANCE_RANGE then return true end
+	local size, tall = camera.ViewportSize, math.tan(math.rad(camera.FieldOfView) / 2)
+	local wide = tall * size.X / math.max(size.Y, 1)
+	return offset:Dot(camera.CFrame.LookVector) + Tune.STANCE_BESIDE < far / math.sqrt(1 + tall * tall + wide * wide)
+end
+
 local function stepHeld(held: THeld, frameDt: number)
 	local root = held.Root
 	if not root then return end
@@ -794,6 +798,10 @@ local function stepHeld(held: THeld, frameDt: number)
 	held.IsPosed = not isClose
 	readBody(held, root, frameDt)
 	readAim(held, root)
+	state.IsUnseen = not isClose and isUnseen(root.Position)
+	-- The body goes on through a blow's stop: what reads how it moves off its root needs the frame's own seconds.
+	state.FrameDt = frameDt
+	state.IsCarried = BodyPoseController.IsRiding(held.Character)
 	local look = if isOwn(held) then math.asin(math.clamp(CameraController.AimCFrame.LookVector.Y, -1, 1)) else 0
 	motion.Step(
 		state,
@@ -937,6 +945,7 @@ local function swingOf(model: Model): (number?, number?, number?, number?, numbe
 	Head: CFrame?,
 	IsLevel: boolean?,
 	Stance: number?,
+	Nod: number?,
 }?)
 	local held = helds[model]
 	if not held then return nil end
@@ -947,8 +956,9 @@ local function swingOf(model: Model): (number?, number?, number?, number?, numbe
 	return now.Twist, now.Chest, now.Drop, now.Tilt, now.Lunge, now.Stride, now.Spin, more
 end
 
--- ViewmodelController's Poser for "Special": the Handle, both hands and both shoulders in the view's space.
-local function pose(tool: Tool): (CFrame?, Vector3?, Vector3?, Vector3?, Vector3?)
+-- ViewmodelController's Poser for "Special": the Handle, both hands and both shoulders in the view's space, and the turn of
+-- each arm the weapon is worn on.
+local function pose(tool: Tool): (CFrame?, Vector3?, Vector3?, Vector3?, Vector3?, number?, number?)
 	local character = tool.Parent
 	local held = if character and character:IsA("Model") then helds[character] else nil
 	if not held or held.Tool ~= tool then return nil end
@@ -961,7 +971,9 @@ local function pose(tool: Tool): (CFrame?, Vector3?, Vector3?, Vector3?, Vector3
 		right,
 		if spec.Hands == 2 then left else now.Off,
 		now.Elbow,
-		now.ElbowLeft
+		now.ElbowLeft,
+		if motion.ArmRoll then motion.ArmRoll(state) else nil,
+		if motion.ArmRollLeft then motion.ArmRollLeft(state) else nil
 end
 
 -- ================================================================ Shots and what comes back
@@ -1005,6 +1017,14 @@ local function shoot(gun: TData.TGun, shooter: Model, _: Vector3, count: number,
 	end
 end
 
+-- Which of its moves a hit is told for: the last shot's, or what its spec says is landing now (the Dragon Claw's giant, down
+-- after the next press).
+local function kindNow(held: THeld): string
+	local kind = if held.Shot then held.Shot.Kind else ""
+	local now = held.Kind.Spec.KindNow
+	return if now then now(held.State, kind) else kind
+end
+
 -- A blow by `attackerId` on body `id` whose chest is at `chest`: their weapon's mark on it.
 local function bite(id: number, attackerId: number, damage: number, chest: Vector3, half: number?, isKill: boolean)
 	local entity = CharacterCore.GetCharacterByInstanceId(attackerId)
@@ -1018,7 +1038,7 @@ local function bite(id: number, attackerId: number, damage: number, chest: Vecto
 		At = chest,
 		Feet = chest - Vector3.new(0, Tune.CHEST, 0),
 		From = feetOf(held.Root),
-		Kind = if held.Shot then held.Shot.Kind else "",
+		Kind = kindNow(held),
 		Share = damage / math.max(held.Gun.Damage, 1e-3),
 		Radius = half or Tune.BODY_RADIUS,
 		IsKill = isKill,
@@ -1036,7 +1056,7 @@ local function corpseOf(killerId: number, feet: Vector3, damage: number): (launc
 	if not held or not held.Root or held.Clock - held.CastAt > Tune.BITE_WINDOW then return nil, nil end
 	local spec = held.Kind.Spec
 	if swallows.Near(feet) then return nil, false, spec.IsQuietSwallow end
-	local kind = if held.Shot then held.Shot.Kind else ""
+	local kind = kindNow(held)
 	if spec.Breaks and spec.Breaks(kind, damage / math.max(held.Gun.Damage, 1e-3)) then
 		-- Its own beat first (a body flat on the pan), then the burst.
 		launches.BurstDelay = spec.BreaksAfter or 0

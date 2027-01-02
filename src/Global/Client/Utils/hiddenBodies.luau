@@ -3,21 +3,35 @@
 -- root's assembly, whichever folder they sit in: its parts are hidden by LocalTransparencyModifier, the emitters,
 -- lights, beams and trails that run by themselves are switched off, and what effects feed it (fxBudget.Emit) is not
 -- thrown. Its sounds are heard no more either (a held weapon's idle loop, a worn piece's twitch): each is moved onto a
--- silent SoundGroup, which the loops that write their own Volume every frame cannot undo, and back as it is shown.
+-- silent SoundGroup, which the loops that write their own Volume every frame cannot undo, and back as it is shown. More
+-- than one may hide a body at once (a scene, and the dragon its player is), each by a name of its own (`by`; the scenes'
+-- alike): it is seen again once nobody does.
 local SoundService = game:GetService("SoundService")
+local wornLooks = require(script.Parent.wornLooks)
 
 local hiddenBodies = {}
 
+-- Who hides a body when they give no name.
+local SCENE = "Scene"
+-- A body asked for every frame has its assembly walked for new parts this often, and every frame for this long after
+-- anything was added to it or to what is worn on it: a part is welded on a little after it is there.
+local LOOK_SECONDS = 0.1
+local FRESH_SECONDS = 0.25
+
 type THidden = {
 	Root: BasePart,
+	By: { [string]: true },
+	-- os.clock of the next look at its assembly, and until when it is looked at every frame.
+	LookAt: number,
+	FreshUntil: number,
 	-- Every part of its assembly met so far, with each part's watch for effects put on it later.
 	Parts: { [BasePart]: RBXScriptConnection },
 	-- What was hidden (parts and decals), and the effects switched off with whether each was on.
 	Faded: { [Instance]: true },
 	Effects: { [Instance]: boolean },
-	-- Each sound silenced and the group it was on (false: none), and the watch on its model's sounds (watchSounds).
+	-- Each sound silenced and the group it was on (false: none), and the watches on its model and on what is worn on it.
 	Groups: { [Sound]: SoundGroup | false },
-	Watch: RBXScriptConnection?,
+	Watches: { RBXScriptConnection },
 }
 
 -- Read by fxBudget on every burst (next() of it), so it is the table itself.
@@ -25,9 +39,15 @@ hiddenBodies.Bodies = {} :: { [Model]: THidden }
 local bodies = hiddenBodies.Bodies
 local silent: SoundGroup? = nil
 
--- Whether `character` is hidden.
-function hiddenBodies.Is(character: Model): boolean
-	return bodies[character] ~= nil
+-- Whether `character` is hidden, by anybody but `but`.
+function hiddenBodies.Is(character: Model, but: string?): boolean
+	local body = bodies[character]
+	if not body then return false end
+	if not but then return true end
+	for by in body.By do
+		if by ~= but then return true end
+	end
+	return false
 end
 
 -- Whether `emitter` rides a hidden body: a part of its assembly as Hide last met it (a frame ago at most).
@@ -59,16 +79,28 @@ local function silence(body: THidden, sound: Sound)
 	sound.SoundGroup = silentGroup()
 end
 
--- Every sound in `character` now and as one is added: a Tool equipped while hidden is in the model before its Handle
--- is welded into the assembly.
-local function watchSounds(body: THidden, character: Model): RBXScriptConnection
+-- Every sound in `character` now and as one is added (a Tool equipped while hidden is in the model before its Handle is
+-- welded into the assembly), and whatever is added to it or to what it wears looked for in its assembly at once.
+local function watch(body: THidden, character: Model)
 	for _, instance in character:GetDescendants() do
 		if instance:IsA("Sound") then silence(body, instance) end
 	end
 
-	return character.DescendantAdded:Connect(function(instance: Instance)
-		if instance:IsA("Sound") then silence(body, instance) end
-	end)
+	table.insert(
+		body.Watches,
+		character.DescendantAdded:Connect(function(instance: Instance)
+			body.FreshUntil = os.clock() + FRESH_SECONDS
+			if instance:IsA("Sound") then silence(body, instance) end
+		end)
+	)
+	local worn = wornLooks.Of(character)
+	if not worn then return end
+	table.insert(
+		body.Watches,
+		worn.DescendantAdded:Connect(function()
+			body.FreshUntil = os.clock() + FRESH_SECONDS
+		end)
+	)
 end
 
 local function switchOff(body: THidden, instance: Instance)
@@ -89,23 +121,19 @@ local function switchOff(body: THidden, instance: Instance)
 	end
 end
 
--- Hides `character` and all that is drawn on it. Called again while it is hidden, it hides again (what writes a
--- body's LocalTransparencyModifier, first person's TransparencyController, may put it back) and takes in the parts
--- welded to it since (a piece or a mount worn late).
-function hiddenBodies.Hide(character: Model)
+-- What was put back of `character`, hidden again (what writes a body's LocalTransparencyModifier, first person's
+-- TransparencyController, does), and the parts welded to it since (a piece or a mount worn late) taken in. Nothing for
+-- one that is not hidden.
+function hiddenBodies.Keep(character: Model)
 	local body = bodies[character]
-	if not body then
-		local root = character:FindFirstChild("HumanoidRootPart")
-		if not root or not root:IsA("BasePart") then return end
-		local made: THidden = { Root = root, Parts = {}, Faded = {}, Effects = {}, Groups = {}, Watch = nil }
-		made.Watch = watchSounds(made, character)
-		bodies[character] = made
-		body = made
+	if not body then return end
+	for instance in body.Faded do
+		if (instance :: any).LocalTransparencyModifier ~= 1 then (instance :: any).LocalTransparencyModifier = 1 end
 	end
 
-	for instance in body.Faded do
-		(instance :: any).LocalTransparencyModifier = 1
-	end
+	local now = os.clock()
+	if now < body.LookAt and now >= body.FreshUntil then return end
+	body.LookAt = now + LOOK_SECONDS
 	for _, part in body.Root:GetConnectedParts(true) do
 		if body.Parts[part] then continue end
 		switchOff(body, part)
@@ -118,16 +146,46 @@ function hiddenBodies.Hide(character: Model)
 	end
 end
 
--- Shows `character` again with its effects as they were.
-function hiddenBodies.Show(character: Model)
+-- Hides `character` and all that is drawn on it, for `by`. Called again while it is hidden, it keeps it so (Keep).
+function hiddenBodies.Hide(character: Model, by: string?)
+	local body = bodies[character]
+	if not body then
+		local root = character:FindFirstChild("HumanoidRootPart")
+		if not root or not root:IsA("BasePart") then return end
+		local made: THidden = {
+			Root = root,
+			By = {},
+			LookAt = 0,
+			FreshUntil = 0,
+			Parts = {},
+			Faded = {},
+			Effects = {},
+			Groups = {},
+			Watches = {},
+		}
+		watch(made, character)
+		bodies[character] = made
+		body = made
+	end
+
+	body.By[by or SCENE] = true
+	hiddenBodies.Keep(character)
+end
+
+-- `by` hides `character` no longer: with nobody else hiding it, it is seen again with its effects as they were.
+function hiddenBodies.Show(character: Model, by: string?)
 	local body = bodies[character]
 	if not body then return end
+	body.By[by or SCENE] = nil
+	if next(body.By) ~= nil then return end
 	bodies[character] = nil
 
-	for _, watch in body.Parts do
-		watch:Disconnect()
+	for _, connection in body.Parts do
+		connection:Disconnect()
 	end
-	if body.Watch then body.Watch:Disconnect() end
+	for _, connection in body.Watches do
+		connection:Disconnect()
+	end
 	for instance in body.Faded do
 		if instance.Parent then (instance :: any).LocalTransparencyModifier = 0 end
 	end

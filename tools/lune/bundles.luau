@@ -2,8 +2,8 @@
 -- gives, its title among it; everything in it exists, is enabled and is sold nowhere else; and what a buyer, a friend
 -- given it, and a player who holds part or all of it already are paid, as a pass and as a gift, through the real
 -- ShopService, prizes and EquipmentService: a gun and a class already owned pay their price back, the receipt is told,
--- and each write names its analytics source. A bundle not created on Roblox yet (its ids 0) is played with stand-in ids. Run after changing a
--- bundle's contents or words.
+-- and each write names its analytics source. A bundle not created on Roblox yet (its ids 0) is played with stand-in ids (as it
+-- is: tools/lune/unmade.luau). Run after changing a bundle's contents or words.
 --   lune run tools/lune/bundles.luau "$PWD"
 local process = require("@lune/process")
 

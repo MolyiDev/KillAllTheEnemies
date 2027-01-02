@@ -16,7 +16,7 @@ local data: TData.TGun = {
 	Kinds = { "Melee" },
 	-- A tick of the pull at its strongest (Core/MeleeRules/Vacuum: near the mouth), eight a second on everything in its
 	-- cone; the Blast is 14 of it.
-	Damage = 58,
+	Damage = 70,
 	Spell = "Special",
 	FireInterval = 0.12,
 	Pellets = 1,

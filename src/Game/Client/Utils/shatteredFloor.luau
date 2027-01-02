@@ -3,6 +3,7 @@
 -- held, let go, one hop, and flat in the floor again. A cell is up once at a time, whoever asks. The cells are looked at a few a frame.
 local coreBlocks = require(script.Parent.coreBlocks)
 local coreGiantGround = require(script.Parent.coreGiantGround)
+local coreLava = require(script.Parent.coreLava)
 local creatureFx = require(script.Parent.creatureFx)
 local shatteredBurst = require(script.Parent.shatteredBurst)
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
@@ -195,6 +196,9 @@ end
 
 -- A hand through the floor at `at`, `size` 1 a whole hand's (a finger's 0.3): up out of it, or down into it.
 function shatteredFloor.Through(at: Vector3, size: number, isUp: boolean)
+	-- Lava answers by itself (lavaTouch).
+	local _, isLava = coreLava.Under(at.X, at.Z)
+	if isLava then return end
 	local _, floor = coreGiantGround.At(at + UP * 4)
 	local spot = floor or at
 	shatteredFloor.Crown(spot, 3.2 * size, 3.2 * size + 1.2 + 3.4 * size, 1.4 + 2.8 * size, 0.5 + 0.5 * size)
@@ -240,6 +244,9 @@ local function stepLift(row: TLift): boolean
 			return false
 		end
 		reads -= 1
+		-- Lava has no blocks to stand up: it answers by itself (lavaTouch).
+		local _, isLava = coreLava.Under(row.At.X, row.At.Z)
+		if isLava then return true end
 		local cell = coreBlocks.Read(row.At)
 		if not cell or math.abs(cell.At.Y - row.At.Y) > 5 then return true end
 		cell.Color = coreBlocks.Toned(cell.Color, Tune.TONE)

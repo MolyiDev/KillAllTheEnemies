@@ -7,6 +7,7 @@ local Workspace = game:GetService("Workspace")
 -- Up through PlayerScripts (this module runs there), the copies that run (see HudController).
 local blasts = require(script.Parent.Parent.Parent.GlobalClient.Utils.blasts)
 local creatureFx = require(script.Parent.creatureFx)
+local burstHost = require(script.Parent.Parent.Parent.GlobalClient.Utils.burstHost)
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
 local houseFire = require(script.Parent.Parent.Parent.GlobalClient.Utils.houseFire)
 local thrownPieces = require(script.Parent.Parent.Parent.GlobalClient.Utils.thrownPieces)
@@ -75,7 +76,7 @@ end
 -- ============================== The burst
 
 local function newBlast(): TBlast
-	local host = creatureFx.NewHost("TickBlast")
+	local host = burstHost.New("TickBlast")
 	local made: { [string]: ParticleEmitter } = {}
 	local function add(name: string, texture: string): ParticleEmitter
 		local emitter = creatureFx.NewEmitter(name, texture, host)
@@ -233,7 +234,7 @@ function tickFx.Burst(at: Vector3, radius: number, isShot: boolean)
 	nextBlast = nextBlast % Tune.BLAST_COPIES + 1
 
 	local middle = at + Vector3.new(0, 2.4, 0)
-	copy.Host.WorldPosition = middle
+	burstHost.PlaceAt(copy.Host, middle)
 	for name, count in BLAST do
 		fxBudget.Emit(copy.Emitters[name], count + (if isShot then BLAST_SHOT[name] or 0 else 0), middle)
 	end

@@ -14,6 +14,7 @@ local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local ShardsCore = require(ReplicatedStorage.GlobalShared.Core.ShardsCore)
+local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local Types = require(script.Parent.Types)
 local TData = require(ReplicatedStorage.Types.TData)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
@@ -123,17 +124,17 @@ function Parts.Lift(state: Types.TWeaponsState, elapsed: () -> number): () -> nu
 end
 
 -- How a gun not owned is got, on its bottom slab: bought with Gems, given on a day of the daily rewards, in a shop
--- bundle (its Robux card), claimed by a Roblox Plus member, the free rewards' prize for doing every step, or sold only
--- in the black market's cocoons.
-export type TWay = "Gems" | "Daily" | "Bundle" | "Plus" | "Free" | "Market"
+-- bundle (its Robux card), claimed by a Roblox Plus member, the free rewards' prize for doing every step, sold only in
+-- the black market's cocoons (one an achievement gives too is still the market's), or given by an achievement alone.
+export type TWay = "Gems" | "Daily" | "Bundle" | "Plus" | "Free" | "Market" | "Achievement"
 
 -- Tier `tier`'s guns as the list shows them: one switched off live only to a player who owns it (its slab then says it
--- is unavailable: IsOff). Reads vide sources.
+-- is unavailable: IsOff), and so one whose bundle is not made yet (ShopCore.IsGunHeldBack). Reads vide sources.
 function Parts.Listed(state: Types.TWeaponsState, tier: number): { TData.TGun }
 	local levels = state.Levels()
 	local guns = {}
 	for _, gun in LoadoutCore.ByTier[tier] do
-		if levels[gun.Id] or not Parts.IsOff(gun) then table.insert(guns, gun) end
+		if levels[gun.Id] or not (Parts.IsOff(gun) or ShopCore.IsGunHeldBack(gun.Name)) then table.insert(guns, gun) end
 	end
 
 	return guns
@@ -150,6 +151,7 @@ function Parts.WayOf(gun: TData.TGun): TWay
 	if gun.Bundle then return "Bundle" end
 	if gun.IsPlus then return "Plus" end
 	if gun.IsBlackMarket then return "Market" end
+	if gun.Achievement then return "Achievement" end
 	return "Gems"
 end
 
@@ -161,7 +163,7 @@ function Parts.IsOffered(state: Types.TWeaponsState, gun: TData.TGun): boolean
 	if (not level and gun.Price == 0) or Parts.IsOff(gun) then return false end
 	local way = Parts.WayOf(gun)
 	if not level and way == "Plus" and state.IsPlusMember() then return true end
-	-- Not sold for Gems: a day's prize, a bundle's, Plus members', the free rewards', the black market's.
+	-- Not sold for Gems: a day's prize, a bundle's, Plus members', the free rewards', the black market's, an achievement's.
 	if not level and way ~= "Gems" then return false end
 	local cost = if level then LoadoutCore.UpgradeCost(gun, level) else gun.Price
 	if not cost or cost > state.Gems() then return false end

@@ -18,6 +18,7 @@ local Bite = require(script.Tricks.Bite)
 local BoneShield = require(script.Tricks.BoneShield)
 local CrystalPull = require(script.Tricks.CrystalPull)
 local Hatch = require(script.Tricks.Hatch)
+local Hoard = require(script.Tricks.Hoard)
 local Impale = require(script.Tricks.Impale)
 local Roar = require(script.Tricks.Roar)
 local Service = require(script.Tricks.Service)
@@ -55,6 +56,7 @@ local TRICKS: { [TData.TEquipmentTrick]: Types.TTrick } = table.freeze({
 	CrystalPull = CrystalPull,
 	Hatch = Hatch,
 	WarCall = WarCall,
+	Hoard = Hoard,
 })
 -- Which trick draws each thing that can go off (TricksCore.FIRED).
 local FIRED_BY: { [number]: Types.TTrick } = {
@@ -89,6 +91,12 @@ local FIRED_BY: { [number]: Types.TTrick } = {
 	[TricksCore.FIRED.HatchlingsGone] = Hatch,
 	[TricksCore.FIRED.HornFill] = WarCall,
 	[TricksCore.FIRED.HornBlow] = WarCall,
+	[TricksCore.FIRED.HoardFill] = Hoard,
+	[TricksCore.FIRED.HoardCoin] = Hoard,
+	[TricksCore.FIRED.HoardJackpot] = Hoard,
+	[TricksCore.FIRED.HoardGather] = Hoard,
+	[TricksCore.FIRED.HoardBurst] = Hoard,
+	[TricksCore.FIRED.HoardThrow] = Hoard,
 }
 for which = 0, TricksCore.TRICKS.Hatch.COUNT - 1 do
 	FIRED_BY[TricksCore.FIRED.HatchlingRuns + which] = Hatch

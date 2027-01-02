@@ -10,12 +10,14 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local Signal = require(ReplicatedStorage.Packages.Signal)
 local Network = require(ServerScriptService.GlobalServer.Network)
+local AOIService = require(script.Parent.AOIService)
 local CutsceneService = require(script.Parent.CutsceneService)
 local Spots = require(script.Spots)
 local arenaMap = require(script.Parent.Parent.Utils.arenaMap)
 local mapRoom = require(script.Parent.Parent.Utils.mapRoom)
 local watching = require(script.Parent.Parent.Utils.watching)
 local PodCore = require(ReplicatedStorage.Shared.Core.PodCore)
+local StallCore = require(ReplicatedStorage.Shared.Core.StallCore)
 local TutorialCore = require(ReplicatedStorage.Shared.Core.TutorialCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
@@ -55,6 +57,8 @@ export type TBravo = {
 -- A body walking in is held within this of where the clip takes it from (flat studs): nearer than its own client asks
 -- of it, so the clip has it there first.
 local HOLD_NEAR = 0.4
+-- How many places are looked at for a bot's pod, for one that is not behind its player.
+local BESIDE_TRIES = 10
 
 local PodService = {}
 
@@ -187,6 +191,35 @@ function PodService.StandBeside(player: Player)
 	-- Nobody to stand by: where they are.
 	if mate then own.CFrame = PodCore.FootRoot(Spots.Rest(Spots.FeetOf(mate), {}, bodies, random)) end
 	exits[player] = own.CFrame
+end
+
+-- Where `count` pods come down by the squad (its bots'), clear of each other and of everybody: by each player standing in
+-- turn, ahead of their camera or to a side: behind them one came down over their view.
+function PodService.PlacesBeside(count: number): { CFrame }
+	local bodies: { Vector3 }, looks: { Vector3 } = {}, {}
+	for _, player in Players:GetPlayers() do
+		local root = standingRoot(player) or rootOf(player)
+		if not root then continue end
+		table.insert(bodies, Spots.FeetOf(root))
+		local ahead = root.CFrame.LookVector
+		table.insert(looks, StallCore.FlatWay(AOIService.GetCameraLook(player) or ahead, ahead))
+	end
+	local frames: { CFrame } = {}
+	for index = 1, count do
+		local who = (index - 1) % math.max(#bodies, 1) + 1
+		local feet, look = bodies[who] or Vector3.zero, looks[who] or Vector3.zAxis
+		local best, bestAhead = nil, -math.huge
+		for _ = 1, BESIDE_TRIES do
+			local frame = Spots.Rest(feet, frames, bodies, random)
+			local ahead = ((frame.Position - feet) * Vector3.new(1, 0, 1)).Unit:Dot(look)
+			if ahead > bestAhead then
+				best, bestAhead = frame, ahead
+			end
+			if ahead > 0.2 then break end
+		end
+		frames[index] = best :: CFrame
+	end
+	return frames
 end
 
 -- Where one pod lands for the bodies `roots` (the tutorial's intro): where the arrival would set its first, with room

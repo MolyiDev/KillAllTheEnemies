@@ -38,6 +38,8 @@ local Tune = table.freeze({
 	GLINT_AT = 0.26,
 	-- What it kills is thrown out of a blast this far over the floor.
 	BLAST_RISE = 1.5,
+	-- What a first slam throws is built a piece this often, from when the legs are first seen worn.
+	WARM_EVERY = 0.1,
 })
 
 local Impale = {}
@@ -53,6 +55,10 @@ local rears: { TRear } = {}
 type TGlint = { At: number, Character: Model }
 local glints: { TGlint } = {}
 local blades: { Vector3 } = {}
+-- How much of its first slam each wearer has built (math.huge: all), and when the next piece is due.
+local warmSteps: { [Model]: number } = {}
+local warmAt = 0
+local wearing: { Model } = {}
 
 local function floorAt(at: Vector3): (Vector3, Vector3, Color3)
 	local floor, normal, color = trexFx.FloorUnder(at + UP * Tune.FLOOR_LOOK)
@@ -112,7 +118,26 @@ function Impale.Fired(what: number, character: Model, root: BasePart, at: Vector
 	end
 end
 
+-- Builds one thing the next slam throws, for a wearer who has not slammed yet.
+local function warm()
+	for character in warmSteps do
+		if not character.Parent then warmSteps[character] = nil end
+	end
+	for _, character in Local.Wearing("Impale", wearing) do
+		local built = warmSteps[character] or 0
+		if built == math.huge then continue end
+		spiderFx.Painted(Local.GlowOf(character, "Impale"), function()
+			warmSteps[character] = spiderFx.WarmImpale(built, IMPALE.RADIUS + TricksCore.GRACE)
+		end)
+		return
+	end
+end
+
 function Impale.Step(_dt: number, now: number)
+	if now >= warmAt then
+		warmAt = now + Tune.WARM_EVERY
+		warm()
+	end
 	for index = #hits, 1, -1 do
 		local hit = hits[index]
 		if now < hit.At then continue end

@@ -1,38 +1,29 @@
 -- The violet light that holds the shattered giant's pieces: lightning between each two of them, off their near sides, that never lies still: it
--- strikes again and again along another way, thick at the core and thin at its far end. Pulled it draws thin, straight and pale and strikes faster, goes
--- out and catches again; past what it can bear it snaps, and both halves whip back to what they hang from. A strand that joins runs out from
--- one side, feels for the other and catches. Two Beams a strand (the light, and its haze), their ends written each frame and their way only as it
--- strikes. Its owner's bones are read once a frame; on Low only every other strand is drawn, the ones to the core first.
+-- strikes again and again along another way, each time as the Lightning Staff's (shatteredBolts), thick at the core and thin at its far end. Pulled it draws
+-- thin, straight and pale and strikes faster, goes out and catches again; past what it can bear it snaps, and both halves whip back to what they hang
+-- from. A strand that joins runs out from one side, feels for the other and catches. Two Beams a strand (the light, and its edge), their ends written each
+-- frame and their way only as it strikes. Its owner's bones are read once a frame; on Low only every other strand is drawn, the ones to the core first.
 local Workspace = game:GetService("Workspace")
-local coreGiantLayers = require(script.Parent.coreGiantLayers)
 local dinoFx = require(script.Parent.dinoFx)
+local shatteredBolts = require(script.Parent.shatteredBolts)
+local shatteredBurst = require(script.Parent.shatteredBurst)
+local nearView = require(script.Parent.Parent.Parent.GlobalClient.Utils.nearView)
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
 
 local shatteredBinds = {}
 
 local UP = Vector3.yAxis
 
--- Assets/effects/core/shatteredfx/textures: three takes of one bolt, 3 studs across, repeating along 8, and the soft light round each.
-shatteredBinds.IMAGES = {
-	Bolt1 = "rbxassetid://124847938815930",
-	Bolt2 = "rbxassetid://104389520735735",
-	Bolt3 = "rbxassetid://70906573285208",
-	Haze1 = "rbxassetid://108391458744414",
-	Haze2 = "rbxassetid://102827315055739",
-	Haze3 = "rbxassetid://104977970153540",
-}
-
 local Tune = table.freeze({
-	-- Widths slack and at the breaking point; at the end that is on the core, times ROOT, at the other, times TIP; its haze's, times HAZE.
-	WIDE = 2.7,
-	THIN = 1.3,
-	ROOT = 1.7,
+	-- Widths slack and at the breaking point; at the end that is on the core, times ROOT, at the other, times TIP.
+	WIDE = 2.3,
+	THIN = 1.4,
+	ROOT = 1.35,
 	TIP = 0.8,
-	HAZE = 2.3,
-	-- It strikes anew after so long, slack and pulled; each time as wide as this share, and off its line by up to SAG of its length.
-	STRIKES = NumberRange.new(0.07, 0.16),
-	STRIKES_TAUT = NumberRange.new(0.035, 0.08),
-	OWN = NumberRange.new(0.6, 1.25),
+	-- One strike's life, slack and pulled; each as wide as this share of it, and off its line by up to SAG of its length.
+	STRIKES = NumberRange.new(0.24, 0.42),
+	STRIKES_TAUT = NumberRange.new(0.08, 0.14),
+	OWN = NumberRange.new(0.7, 1.2),
 	SAG = 0.2,
 	-- An end that moved less than this is not laid again.
 	STILL = 0.12,
@@ -59,22 +50,20 @@ type TState = "Off" | "Joins" | "Holds" | "Snapped"
 type TLink = {
 	A: TEnd,
 	B: TEnd,
-	Deep: Beam,
-	Thread: Beam,
+	Bolt: shatteredBolts.TBolt,
 	Rest: number,
 	State: TState,
 	From: number,
 	Phase: number,
 	-- When it strikes next, and the way of this strike off its line where it leaves and where it comes in (studs a stud of its length).
 	StrikesAt: number,
-	Take: number,
+	Life: number,
 	Own: number,
 	Bow: Vector3,
 	Bow2: Vector3,
 	IsMissed: boolean,
 	-- Last written.
 	Wide: number,
-	Shade: number,
 	-- Where it broke, and which way each half was flung.
 	Broke: Vector3,
 	-- How many of its beams are lit.
@@ -105,26 +94,6 @@ local carrier: Part? = nil
 local clock = 0
 local random = Random.new()
 
-local LIGHT, STRAINED = Color3.fromRGB(226, 190, 255), Color3.fromRGB(255, 240, 255)
-local SHADES: { ColorSequence } = {}
-for step = 0, 6 do
-	SHADES[step] = ColorSequence.new(LIGHT:Lerp(STRAINED, step / 6))
-end
-
-local function newBeam(name: string, a: Attachment, b: Attachment, host: Instance): Beam
-	local beam = Instance.new("Beam")
-	beam.Name = name
-	beam.Attachment0, beam.Attachment1 = a, b
-	beam.FaceCamera = true
-	beam.LightInfluence = 0
-	beam.Segments = 6
-	beam.TextureMode = Enum.TextureMode.Wrap
-	beam.TextureSpeed = 0
-	beam.Enabled = false
-	beam.Parent = host
-	return beam
-end
-
 local function carrierOf(): Part
 	local found = carrier
 	if found and found.Parent then return found end
@@ -139,32 +108,21 @@ local function newLink(a: TSpot, b: TSpot, rest: number): TLink
 	local host = carrierOf()
 	local from, to = Instance.new("Attachment"), Instance.new("Attachment")
 	from.Parent, to.Parent = host, host
-	local deep = newBeam("Haze", from, to, host)
-	deep.LightEmission = 0.6
-	deep.TextureLength = 8 * Tune.HAZE
-	deep.ZOffset = -0.4
-	local thread = newBeam("Bolt", from, to, host)
-	thread.TextureLength = 8
-	thread.LightEmission = 0.75
-	thread.Brightness = 2
-	thread.ZOffset = 0.6
 	return {
 		A = { Host = from, Bone = a.Bone, Offset = a.Offset },
 		B = { Host = to, Bone = b.Bone, Offset = b.Offset },
-		Deep = deep,
-		Thread = thread,
+		Bolt = shatteredBolts.New(from, to, host, 0.5),
 		Rest = rest,
 		State = "Off",
 		From = 0,
 		Phase = random:NextNumber(0, 6.28),
 		StrikesAt = 0,
-		Take = random:NextInteger(1, 3),
+		Life = 0.2,
 		Own = 1,
 		Bow = Vector3.zero,
 		Bow2 = Vector3.zero,
 		IsMissed = false,
 		Wide = -1,
-		Shade = -1,
 		Broke = Vector3.zero,
 		Lit = 0,
 		LaidA = Vector3.zero,
@@ -178,7 +136,10 @@ end
 
 local function placeOf(group: TGroup, at: TEnd): Vector3?
 	local bone = group.BoneOf(at.Bone)
-	return if bone then bone * at.Offset else nil
+	if not bone then return nil end
+	local spot = bone * at.Offset
+	-- A bone that is no number for a frame (it is never equal to itself) is not there: a Beam laid by it would stay broken.
+	return if spot == spot then spot else nil
 end
 
 -- Beams of all of them lit now; and how many are left to something else until when.
@@ -188,8 +149,8 @@ local spared, sparedUntil = 0, 0
 local function dropGroup(group: TGroup)
 	for _, link in group.Links do
 		lit -= link.Lit
-		link.Deep:Destroy()
-		link.Thread:Destroy()
+		link.Bolt.Core:Destroy()
+		link.Bolt.Edge:Destroy()
 		link.A.Host:Destroy()
 		link.B.Host:Destroy()
 	end
@@ -215,17 +176,18 @@ function shatteredBinds.Remove(name: string)
 	dropGroup(group)
 end
 
-local function show(link: TLink, isOn: boolean)
-	-- With as many lit as may be, one more goes without its haze.
-	lit -= link.Lit
-	-- A weak device has none of the haze.
-	local isDeep = isOn
-		and fxBudget.Share() > 0.4
-		and lit <= Tune.BEAMS - 2 - (if clock < sparedUntil then spared else 0)
-	link.Lit = (if isOn then 1 else 0) + (if isDeep then 1 else 0)
-	lit += link.Lit
-	link.Deep.Enabled = isDeep
-	link.Thread.Enabled = isOn
+-- True where it may be drawn: past as many as may be lit at once it waits for its next strike.
+local function show(link: TLink, isOn: boolean): boolean
+	if isOn and link.Lit == 0 then
+		if lit > Tune.BEAMS - 2 - (if clock < sparedUntil then spared else 0) then return false end
+		link.Lit = 2
+		lit += 2
+	elseif not isOn and link.Lit > 0 then
+		lit -= link.Lit
+		link.Lit = 0
+		shatteredBolts.Hide(link.Bolt)
+	end
+	return isOn
 end
 
 local function isDrawn(index: number): boolean
@@ -247,7 +209,7 @@ function shatteredBinds.Join(name: string, bone: string?, spread: number?)
 		if link.State == "Holds" or link.State == "Joins" or not isDrawn(index) then return end
 		link.State = "Joins"
 		link.From = clock + random:NextNumber(0, spread or 0.12)
-		link.Wide, link.Shade = -1, -1
+		link.Wide = -1
 	end)
 end
 
@@ -272,6 +234,12 @@ function shatteredBinds.Snap(name: string, bone: string?)
 	each(name, bone, function(group, link)
 		if link.State == "Holds" or link.State == "Joins" then snap(group, link) end
 	end)
+end
+
+-- How many times its length at rest a strand bears (nil: his own).
+function shatteredBinds.Bears(name: string, times: number?)
+	local group = groups[name]
+	if group then group.Snaps = times or Tune.SNAPS end
 end
 
 -- He works all of them, `share` 0 to 1, whatever their length: thin, pale, shivering.
@@ -316,31 +284,23 @@ function shatteredBinds.Spark(name: string)
 	end)
 end
 
-local function widths(link: TLink, wide: number, shade: number)
+local function widths(link: TLink, wide: number)
 	wide = math.round(wide / Tune.STEP) * Tune.STEP
-	if wide ~= link.Wide then
-		link.Wide = wide
-		local root = if link.A.Bone == "Heart" then wide * Tune.ROOT else wide
-		link.Thread.Width0, link.Thread.Width1 = root, wide * Tune.TIP
-		link.Deep.Width0, link.Deep.Width1 = root * Tune.HAZE, wide * Tune.TIP * Tune.HAZE
-	end
-	if shade ~= link.Shade then
-		link.Shade = shade
-		link.Thread.Color = SHADES[shade]
-	end
+	if wide == link.Wide then return end
+	link.Wide = wide
+	shatteredBolts.Wide(link.Bolt, if link.A.Bone == "Heart" then wide * Tune.ROOT else wide, wide * Tune.TIP)
 end
 
--- It strikes along another way: which take of it, how wide, how far off its line.
-local function strike(link: TLink, pulled: number)
+-- It strikes along another way: how wide, how far off its line, for how long.
+local function strike(link: TLink, pulled: number, long: number)
 	local range = if pulled > 0.5 then Tune.STRIKES_TAUT else Tune.STRIKES
-	link.StrikesAt = clock + random:NextNumber(range.Min, range.Max)
-	link.Take = (link.Take + random:NextInteger(0, 1)) % 3 + 1
+	link.Life = random:NextNumber(range.Min, range.Max)
+	link.StrikesAt = clock + link.Life
 	link.Own = random:NextNumber(Tune.OWN.Min, Tune.OWN.Max)
 	local off = Tune.SAG * (1 - 0.8 * pulled)
 	link.Bow, link.Bow2 = random:NextUnitVector() * off, random:NextUnitVector() * off
 	link.IsMissed = pulled > 0.85 and random:NextNumber() < Tune.MISSES
-	link.Thread.Texture = shatteredBinds.IMAGES[`Bolt{link.Take}`]
-	link.Deep.Texture = shatteredBinds.IMAGES[`Haze{link.Take}`]
+	shatteredBolts.Strike(link.Bolt, long, Tune.WIDE + (Tune.THIN - Tune.WIDE) * pulled, pulled > 0.5)
 end
 
 -- Laid from `a` to `b`, bowed out by `bow` where it leaves and `bow2` where it comes in, each times `far`.
@@ -358,15 +318,14 @@ local function lay(link: TLink, a: Vector3, b: Vector3, bow: Vector3, bow2: Vect
 	link.A.Host.CFrame = CFrame.lookAlong(a, out) * CFrame.Angles(0, math.pi / 2, 0)
 	link.B.Host.CFrame = CFrame.lookAlong(b, into) * CFrame.Angles(0, math.pi / 2, 0)
 	local first, last = out.Magnitude, into.Magnitude
-	link.Deep.CurveSize0, link.Deep.CurveSize1 = first, last
-	link.Thread.CurveSize0, link.Thread.CurveSize1 = first, last
+	shatteredBolts.Curve(link.Bolt, first, last)
 end
 
 local function stepLink(group: TGroup, link: TLink)
 	local a, b = placeOf(group, link.A), placeOf(group, link.B)
 	local age = clock - link.From
 	if not a or not b or age < 0 then
-		if link.Thread.Enabled then show(link, false) end
+		show(link, false)
 		return
 	end
 	if link.State == "Snapped" then
@@ -381,7 +340,8 @@ local function stepLink(group: TGroup, link: TLink)
 		local isFirst = link.IsFirst
 		local home = if isFirst then a else b
 		local tip = link.Broke:Lerp(home, u * u) + link.Kick * math.sin(math.pi * u) * (if isFirst then 1 else -1)
-		widths(link, Tune.WIDE * 0.6 * (1 - u), 6)
+		widths(link, Tune.WIDE * 0.6 * (1 - u))
+		if show(link, true) then shatteredBolts.Step(link.Bolt, 0.6 + 0.4 * u) end
 		lay(link, home, tip, link.Kick * u, -link.Kick * u, 1)
 		return
 	end
@@ -403,15 +363,16 @@ local function stepLink(group: TGroup, link: TLink)
 		b = a:Lerp(b, 1 - (1 - u) ^ 2) + (side * math.sin(clock * 60 + link.Phase) + up * math.cos(clock * 47)) * lost
 		if u >= 1 then
 			link.State = "Holds"
-			coreGiantLayers.Throw(b, a - b, { { "VioletHit", 1 }, { "VioletChips", 3 }, { "Glints", 1 } })
+			shatteredBurst.Throw(b, a - b, { { "VioletHit", 1 }, { "VioletChips", 3 }, { "Glints", 1 } })
 		end
 		pulled = 1 - u
 	end
-	if clock >= link.StrikesAt then strike(link, pulled) end
+	if clock >= link.StrikesAt then strike(link, pulled, long) end
 	local isLit = not link.IsMissed and group.Bright > 0.05
-	if link.Thread.Enabled ~= isLit then show(link, isLit) end
-	if not isLit then return end
-	widths(link, (Tune.WIDE + (Tune.THIN - Tune.WIDE) * pulled) * link.Own * group.Bright, math.round(pulled * 6))
+	if not show(link, isLit) then return end
+	shatteredBolts.Step(link.Bolt, 1 - (link.StrikesAt - clock) / link.Life)
+	local near = if (a - nearView.Eye()).Magnitude < (b - nearView.Eye()).Magnitude then a else b
+	widths(link, shatteredBolts.Fit(near, (Tune.WIDE + (Tune.THIN - Tune.WIDE) * pulled) * link.Own * group.Bright))
 	lay(link, a, b, link.Bow, link.Bow2, long)
 end
 
@@ -419,7 +380,7 @@ local function stepSparks(group: TGroup)
 	for _ = 1, Tune.SPARKS do
 		local spark = table.remove(group.SparksOwed)
 		if not spark then return end
-		coreGiantLayers.Throw(spark.At, spark.Way, {
+		shatteredBurst.Throw(spark.At, spark.Way, {
 			{ "VioletHit", 1 },
 			{ "VioletBars", 3 },
 			{ "VioletChips", if spark.IsBroken then 5 else 2 },

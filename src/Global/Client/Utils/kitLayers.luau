@@ -10,6 +10,8 @@
 -- their own, apart from the plain ones the boss throws, so a paint never reaches the boss.
 local Workspace = game:GetService("Workspace")
 local burstLayers = require(script.Parent.burstLayers)
+-- (Siblings alone: the shop's cards run copies of this beside a stand-in of fxBudget, and nothing else.)
+local fxBudget = require(script.Parent.fxBudget)
 local fxPaint = require(script.Parent.fxPaint)
 
 local kitLayers = {}
@@ -44,6 +46,9 @@ local COPIES = 24
 -- there: sizes are picked at random or worked out of a radius, and with a copy for each exact one no copy was ever used
 -- again (the guitar's jets cloned two templates a jet, a whole match long: 7 ms of the A13's in a fight, 2026-12-30).
 local SIZE_STEP = math.log(1.04)
+-- Below high graphics in steps three times as far apart, so at most 6% off: what grows as it goes (the Giant Slime, a shark's
+-- dive) asked for another copy at every size, a millisecond each on the A13 (116 of them in 3 s of the Shark Launcher, 2027-01-01).
+local COARSE = 3
 local UP = Vector3.yAxis
 
 -- Every kit made, for ClearAll.
@@ -207,6 +212,7 @@ end
 function kitLayers.PlaceSized(kit: TKit, name: string, size: number, at: Vector3, up: Vector3?): TLayers
 	local paint = kit.Paint
 	local step = math.round(math.log(math.max(size, 0.01)) / SIZE_STEP)
+	if fxBudget.Share() < 1 then step = math.round(step / COARSE) * COARSE end
 	local key = if step == 0 then name else `{name}{step}`
 	local grown = if step == 0 then nil else math.exp(step * SIZE_STEP)
 	local found = take(kit, if paint then `{key}@{paint.Key}` else key, name, grown)

@@ -166,6 +166,17 @@ Motes.THEMES = table.freeze({
 		Alpha = 0.9,
 		Flicker = true,
 	},
+	-- The Dragon's: embers off its fire, quick and winking, orange through gold to red.
+	DragonBundle = {
+		Way = "Rise",
+		Speed = Vector2.new(60, 130),
+		Sway = Vector2.new(8, 24),
+		Size = Vector2.new(6, 16),
+		Count = 46,
+		Colors = { Color3.fromRGB(255, 122, 40), Palette.Gold, Color3.fromRGB(230, 60, 48) },
+		Alpha = 0.9,
+		Flicker = true,
+	},
 	-- The Lich's: souls, slow green motes drifting up and wavering.
 	LichBundle = {
 		Way = "Rise",
@@ -208,6 +219,16 @@ Motes.THEMES = table.freeze({
 		Colors = { Color3.fromRGB(255, 84, 108), Palette.Gold, Color3.fromRGB(255, 190, 210) },
 		Alpha = 0.85,
 		Flicker = true,
+	},
+	-- The Slime's: bubbles of slime, big, slow and few, blue with the violet of its pad.
+	SlimeBundle = {
+		Way = "Rise",
+		Speed = Vector2.new(24, 54),
+		Sway = Vector2.new(14, 32),
+		Size = Vector2.new(9, 20),
+		Count = 36,
+		Colors = { Color3.fromRGB(64, 186, 255), Color3.fromRGB(150, 230, 255), Palette.Violet },
+		Alpha = 0.8,
 	},
 	-- The Shark Launcher's, one a look of its card (Parts.SHARK). The deep: motes of the sea drifting up slowly and
 	-- wavering, pale in its teal.

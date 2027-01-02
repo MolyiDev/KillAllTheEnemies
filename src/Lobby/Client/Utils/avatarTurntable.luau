@@ -127,6 +127,9 @@ export type TSpec = {
 	-- off where it stands, so a flyer never sinks under where a standing body stands and only its motion says it flies.
 	-- Nil for none. On the dressing room's disc a flyer keeps Turn.FLY_CLEAR of it, so it is seen to fly.
 	Hover: ((copy: Model) -> number)?,
+	-- How the dressing room looks at the copy (a mount is seen whole, from further off and a little from its side). Nil,
+	-- or nil from it: as at an avatar on foot.
+	View: ((copy: Model) -> dressingRoom.TView?)?,
 	-- The colour the dressing room is lit in while its stage is up (the shown thing's rarity). Nil: as it is.
 	Accent: (() -> Color3)?,
 	-- The aura the copy wears in the dressing room, and the swatches it is painted in; nil for none (a viewport draws
@@ -543,9 +546,10 @@ end
 
 -- The avatar on the dressing room's disc, in the world. The tab on show stands its copy there (dressingRoom.Stand) and
 -- moves it; the CLASSES page on the class worn and the equipment pages stand one and the same, so changing tabs moves
--- nothing, and a copy of another class steps on in a puff. A copy not on the disc waits on it hidden
--- (dressingRoom.Wait). It drops in as the room comes up. The disc turns with it, the room is lit in spec.Accent and the
--- copy wears spec.Aura. Returns the frame that takes the hand over the body, the cheer and the turntable.
+-- nothing, and a copy of another class steps on in a puff. What it rides may move the camera (spec.View). A copy not on
+-- the disc waits on it hidden (dressingRoom.Wait). It drops in as the room comes up. The disc turns with it, the room is
+-- lit in spec.Accent and the copy wears spec.Aura. Returns the frame that takes the hand over the body, the cheer and
+-- the turntable.
 function avatarTurntable.BuildInRoom(spec: TSpec): (Frame, () -> (), Turntable.TTurntable)
 	local hop, strikeHop = Hand.Kick(Turn.HOP_PERIOD, Turn.HOP_DAMPING)
 	local model: Model? = nil
@@ -553,6 +557,8 @@ function avatarTurntable.BuildInRoom(spec: TSpec): (Frame, () -> (), Turntable.T
 	local yawDeg = 0
 	local stepper: RBXScriptConnection? = nil
 	local clock = source(UiClock.Now())
+	-- How the copy is looked at now (spec.View).
+	local seenAs = source(nil :: dressingRoom.TView?)
 	local frame: Frame
 
 	local function key(): string
@@ -576,6 +582,10 @@ function avatarTurntable.BuildInRoom(spec: TSpec): (Frame, () -> (), Turntable.T
 	-- Every frame while its tab is up: the drop, the hop, the turn.
 	local function place()
 		if not model or not entry then return end
+		-- Read as it is placed, as its hover is: a movement put on or taken off changes it on the same copy.
+		local view = if spec.View then spec.View(model) else nil
+		seenAs(view)
+		dressingRoom.SetView(view)
 		put(model, entry.Over, dressingRoom.Lift() - hop() * dressingRoom.BODY_STUDS / STAND.BODY)
 		dressingRoom.Turn(yawDeg + dressingRoom.FaceYaw())
 	end
@@ -591,12 +601,14 @@ function avatarTurntable.BuildInRoom(spec: TSpec): (Frame, () -> (), Turntable.T
 	end
 
 	local grab = grabProps()
-	-- A page with room beside the body (the locker's) takes the hand over all of it.
-	if spec.GrabWidth then
-		local width = spec.GrabWidth
-		grab.Size = function()
-			return UDim2.fromOffset(width(), STAND.BODY + 2 * Turn.GRAB_SPARE)
-		end
+	-- A page with room beside the body (the locker's) takes the hand over all of it, and a mount wherever it is touched.
+	local bodyWidth = spec.GrabWidth or function(): number
+		return STAND.VIEW * Turn.GRAB_WIDTH
+	end
+	grab.Size = function()
+		local view = seenAs()
+		local least = if view then view.Grab else Vector2.zero
+		return UDim2.fromOffset(math.max(bodyWidth(), least.X), math.max(STAND.BODY + 2 * Turn.GRAB_SPARE, least.Y))
 	end
 	local turntable = Turntable.Build({
 		Clock = clock,

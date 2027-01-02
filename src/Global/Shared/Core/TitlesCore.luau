@@ -16,6 +16,7 @@ local DonationsCore = require(ReplicatedStorage.GlobalShared.Core.DonationsCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local IndexCore = require(ReplicatedStorage.GlobalShared.Core.IndexCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
+local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local MissionsCore = require(ReplicatedStorage.GlobalShared.Core.MissionsCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
@@ -28,9 +29,12 @@ local TProfile = require(ReplicatedStorage.Types.TProfile)
 -- TProfile.Feats, what a run did that nothing else keeps). Page counts what is discovered of a page of the lobby's
 -- index (Of: IndexCore.TPageName), Index of all of it. Events counts every event completed; Guns the weapons got (never
 -- the free starters), GunLevel the most levels bought for one; AnyClassMax the ability levels of the class that has the
--- most; MarketGuns the weapons only the black market sells; Brews the potions brewed; Set the pieces held of the boss's
+-- most; MarketGuns the weapons only the black market sells; Armory the weapons Gems buy and those the other
+-- achievements give (TGun.Achievement; Of: the one that asks); Brews the potions brewed; Set the pieces held of the boss's
 -- set nearest whole; Donated the Robux given to the game in all (TProfile.Donations); Mission is
--- the mission named Of with its goal done. Achievements is the achievements
+-- the mission named Of with its goal done; FinalBoss wave 100's boss beaten in each mission that has him, on each
+-- difficulty (MissionsCore.FINALS); Story the missions finished, goal and boss; Daily the last day of the daily rewards
+-- claimed. Achievements is the achievements
 -- finished besides Of, the one that asks for them, and whole for good once Of itself is.
 export type TGoalKind =
 	"Level"
@@ -54,11 +58,15 @@ export type TGoalKind =
 	| "Set"
 	| "Market"
 	| "MarketGuns"
+	| "Armory"
 	| "Brews"
 	| "Feat"
 	| "Achievements"
 	| "Donated"
 	| "Mission"
+	| "FinalBoss"
+	| "Story"
+	| "Daily"
 
 export type TGoal = {
 	Kind: TGoalKind,
@@ -67,6 +75,8 @@ export type TGoal = {
 	Of: string?,
 	-- The Name of the achievement whose finish keeps the goal met for good: for a list that grows (the index's pages).
 	KeptBy: string?,
+	-- The shop offer (ShopCore's Name) that gives it as well, its goal met or not.
+	OrBundle: string?,
 }
 
 -- Anything with a goal: a title, an achievement.
@@ -125,7 +135,12 @@ local bold = "Bold"
 TitlesCore.ASKS_FOR_BOSS = table.freeze({
 	BoneToPick = EEnemiesIds.BrokenTRex,
 	Extinct = EEnemiesIds.CrystalTRex,
+	Checkmate = EEnemiesIds.RedQueen,
 	BugSpray = EEnemiesIds.SpiderQueen,
+	GlassJaw = EEnemiesIds.CrystalGiant,
+	CoolDown = EEnemiesIds.MoltenGiant,
+	PickUpThePieces = EEnemiesIds.ShatteredGiant,
+	Hardcore = EEnemiesIds.TheCore,
 } :: { [string]: number })
 local isWaiting: { [string]: true } = {}
 local waitingCount = 0
@@ -138,6 +153,22 @@ end
 for name, bossId in TitlesCore.ASKS_FOR_BOSS do
 	if IndexCore.IsBossPlayed(bossId) then continue end
 	isWaiting[name] = true
+	waitingCount += 1
+end
+-- Wave 100's boss everywhere (MissionsCore.FINALS).
+TitlesCore.FINAL = "FinalBoss"
+-- The achievements of the giants, and the titles two of them give: in no list at all where the waves past 20 are not
+-- (MapsCore.HasDeep), and there by themselves once they are.
+TitlesCore.DEEP_ONLY = table.freeze({
+	GlassJaw = true,
+	CoolDown = true,
+	PickUpThePieces = true,
+	Hardcore = true,
+	FinalBoss = true,
+} :: { [string]: true })
+local DEEP_TITLES: { [string]: true } = table.freeze({ Hardcore = true, ["Final Boss"] = true })
+if not MapsCore.HasDeep() then
+	isWaiting[TitlesCore.FINAL] = true
 	waitingCount += 1
 end
 
@@ -160,7 +191,7 @@ local function title(
 end
 
 -- In the order the locker lists them: by rarity, the bundles' last. Ids are the wire's: append, never reuse.
-TitlesCore.TITLES = table.freeze({
+local every = {
 	-- COMMON: one flat colour.
 	title(1, "Fresh Meat", "Common", { Kind = "Level", Target = 5 }, {
 		Font = "Montserrat",
@@ -307,13 +338,44 @@ TitlesCore.TITLES = table.freeze({
 		Flow = 3,
 		Shine = true,
 	}),
+	title(52, "Splatmaster", "Epic", { Kind = "ClassMax", Of = "Slime", OrBundle = "SlimeBundle" }, {
+		Font = "FredokaOne",
+		Colors = { rgb(190, 255, 236), rgb(64, 186, 255), rgb(150, 124, 255) },
+		Glow = rgb(80, 210, 255),
+		Flow = 3,
+		Shine = true,
+	}),
+	title(56, "Berserker", "Epic", { Kind = "Feat", Of = EFeats.WaveMelee, Target = 20 }, {
+		Font = "GrenzeGotisch",
+		Weight = heavy,
+		IsTitleCase = true,
+		Colors = { rgb(255, 226, 190), rgb(226, 120, 70), rgb(160, 52, 44) },
+		Glow = rgb(226, 96, 60),
+		Flow = 3,
+		Shine = true,
+	}, "Clear wave 20 with only melee weapons"),
+	title(57, "Perfect Attendance", "Epic", { Kind = "Daily", Target = 28, KeptBy = "PerfectAttendance" }, {
+		Font = "FredokaOne",
+		Colors = { rgb(190, 255, 170), rgb(80, 220, 140), rgb(255, 224, 110) },
+		Glow = rgb(110, 230, 130),
+		Flow = 3.4,
+		Shine = true,
+	}, "Claim all 28 daily rewards"),
+	title(53, "Firestarter", "Epic", { Kind = "ClassMax", Of = "Dragon", OrBundle = "DragonBundle" }, {
+		Font = "Bangers",
+		Colors = { rgb(255, 236, 140), rgb(255, 122, 40), rgb(214, 40, 48) },
+		Glow = rgb(255, 104, 44),
+		Flow = 2.5,
+		Shine = true,
+	}),
 	title(23, "Fossil Hunter", "Epic", { Kind = "Boss", Of = "Skeleton T-Rex", Target = 25 }, {
 		Font = "LuckiestGuy",
 		Colors = { rgb(255, 248, 228), rgb(232, 196, 140), rgb(255, 150, 70) },
 		Glow = rgb(255, 160, 80),
 		Flow = 3,
 		Shine = true,
-	}),
+		-- The Skeleton one is the tutorial's alone: each version counts as him.
+	}, "Defeat any T-Rex 25 times"),
 	title(24, "Queenslayer", "Epic", { Kind = "Boss", Of = "Spider Queen", Target = 25 }, {
 		Font = "GrenzeGotisch",
 		Weight = heavy,
@@ -388,6 +450,16 @@ TitlesCore.TITLES = table.freeze({
 		Particles = "Snow",
 		Crest = EIcons.Helmet,
 	}, "Clear wave 50 alone"),
+	title(58, "Dap God", "Legendary", { Kind = "Feat", Of = EFeats.MegaDaps, Target = 1 }, {
+		Font = "Bangers",
+		Colors = { rgb(255, 250, 210), rgb(255, 214, 80), rgb(255, 140, 190), rgb(140, 210, 255) },
+		Glow = rgb(255, 210, 90),
+		Flow = 2,
+		Shine = true,
+		Pulse = true,
+		Wave = true,
+		Particles = "Confetti",
+	}, "Land a mega dap"),
 	-- MYTHIC: every letter its own, alive.
 	title(29, "Apocalypse", "Mythic", { Kind = "Kills", Target = 1000000 }, {
 		Font = "Creepster",
@@ -459,7 +531,7 @@ TitlesCore.TITLES = table.freeze({
 		Particles = "Wisps",
 		Crest = EIcons.GrandCrest,
 	}, "Clear wave 20 on Hell alone, with no hits"),
-	title(43, "100%", "Mythic", { Kind = "Achievements", Of = "HundredPercent", Target = 53 }, {
+	title(43, "100%", "Mythic", { Kind = "Achievements", Of = "HundredPercent", Target = 70 }, {
 		Font = "Montserrat",
 		Weight = heavy,
 		Colors = { rgb(255, 250, 214), rgb(255, 206, 70), rgb(255, 160, 30), rgb(255, 232, 140) },
@@ -473,6 +545,30 @@ TitlesCore.TITLES = table.freeze({
 		Particles = "Confetti",
 		Crest = EIcons.Star,
 	}, "Finish every other achievement"),
+	title(54, "Final Boss", "Mythic", { Kind = "FinalBoss", KeptBy = "FinalBoss" }, {
+		Font = "Sarpanch",
+		Weight = heavy,
+		Colors = { rgb(255, 250, 226), rgb(206, 130, 255), rgb(132, 60, 255), rgb(255, 150, 60) },
+		Ink = rgb(28, 8, 48),
+		Glow = rgb(176, 84, 255),
+		Flow = 1.7,
+		Shine = true,
+		ShineEvery = 2,
+		Pulse = true,
+		Particles = "Embers",
+		Crest = EIcons.TheCore,
+	}, "Beat The Core on every mission and difficulty"),
+	title(55, "Hardcore", "Mythic", { Kind = "Boss", Of = "The Core", Target = 1 }, {
+		Font = "Sarpanch",
+		Weight = heavy,
+		Colors = { rgb(255, 244, 196), rgb(255, 176, 60), rgb(255, 92, 40), rgb(178, 96, 255) },
+		Ink = rgb(44, 12, 8),
+		Glow = rgb(255, 120, 40),
+		Flow = 1.9,
+		Shine = true,
+		Pulse = true,
+		Particles = "Embers",
+	}, "Beat The Core, wave 100's boss"),
 	-- The bundles' (ShopCore.OFFERS): owned with the offer, so whoever bought it before has it too.
 	title(31, "Quartermaster", "Epic", { Kind = "Bundle", Of = "ArsenalBundle" }, {
 		Font = "Michroma",
@@ -598,11 +694,11 @@ TitlesCore.TITLES = table.freeze({
 		Wave = true,
 		Particles = "Cash",
 	}),
-} :: { TTitle })
+} :: { TTitle }
 
 TitlesCore.ById = {} :: { [number]: TTitle }
 TitlesCore.ByName = {} :: { [string]: TTitle }
-for _, entry in TitlesCore.TITLES do
+for _, entry in every do
 	assert(not TitlesCore.ById[entry.Id], `TitlesCore: two titles with Id {entry.Id}`)
 	assert(not TitlesCore.ByName[entry.Name], `TitlesCore: two titles named {entry.Name}`)
 	TitlesCore.ById[entry.Id] = entry
@@ -610,6 +706,13 @@ for _, entry in TitlesCore.TITLES do
 end
 table.freeze(TitlesCore.ById)
 table.freeze(TitlesCore.ByName)
+-- Listed nowhere while they cannot be won.
+if not MapsCore.HasDeep() then
+	for index = #every, 1, -1 do
+		if DEEP_TITLES[every[index].Name] then table.remove(every, index) end
+	end
+end
+TitlesCore.TITLES = table.freeze(every)
 
 -- What a page of the index asks for, by its name.
 local PAGE_WORDS: { [string]: string } = table.freeze({
@@ -621,6 +724,30 @@ local PAGE_WORDS: { [string]: string } = table.freeze({
 local classesByName: { [string]: TData.TClass } = {}
 for _, class in DataCore.Classes.Every do
 	classesByName[class.Name] = class
+end
+
+-- What owning every class counts: all but a level's prize (TClass.LevelPrize), months away for whoever has the rest.
+local soldClasses: { TData.TClass } = {}
+for _, class in DataCore.Classes.All do
+	if not class.LevelPrize then table.insert(soldClasses, class) end
+end
+
+-- What an Armory goal counts, by the achievement that asks: every gun Gems buy and every one another achievement gives.
+local armories: { [string]: { TData.TGun } } = {}
+local function armoryOf(asking: string): { TData.TGun }
+	local armory = armories[asking]
+	if armory then return armory end
+	armory = {}
+	for _, guns in LoadoutCore.ByTier do
+		for _, gun in guns do
+			-- FINAL BOSS's is months past the rest: ARMED TO THE TEETH never waits for it.
+			local isGiven = gun.Achievement ~= nil and gun.Achievement ~= asking and gun.Achievement ~= TitlesCore.FINAL
+			if isGiven or LoadoutCore.IsForGems(gun) then table.insert(armory, gun) end
+		end
+	end
+	armories[asking] = armory
+
+	return armory
 end
 
 -- The ability levels past the first a class can be given in all.
@@ -640,7 +767,8 @@ end
 -- The title shop offer `offerName` comes with, nil for none.
 function TitlesCore.OfBundle(offerName: string): TTitle?
 	for _, entry in TitlesCore.TITLES do
-		if entry.Goal.Kind == "Bundle" and entry.Goal.Of == offerName then return entry end
+		local goal = entry.Goal
+		if goal.OrBundle == offerName or (goal.Kind == "Bundle" and goal.Of == offerName) then return entry end
 	end
 
 	return nil
@@ -659,8 +787,11 @@ function TitlesCore.TargetOf(entry: TWithGoal): number
 	end
 	if goal.Kind == "AnyClassMax" then return levelsOf(DataCore.Classes.All[1]) end
 	if goal.Kind == "GunLevel" then return LoadoutCore.MAX_LEVEL - 1 end
-	if goal.Kind == "Classes" then return #DataCore.Classes.All end
+	if goal.Kind == "Classes" then return #soldClasses end
 	if goal.Kind == "MarketGuns" then return #BlackMarketCore.Exclusive end
+	if goal.Kind == "FinalBoss" then return MissionsCore.FINAL_COUNT end
+	if goal.Kind == "Story" then return MissionsCore.PLAYED_COUNT end
+	if goal.Kind == "Armory" then return #armoryOf(goal.Of or "") end
 	if goal.Kind == "Set" then return #EquipmentCore.SET_SLOTS end
 
 	return 1
@@ -735,6 +866,7 @@ function TitlesCore.ProgressOf(profile: TProfile.TProfile, entry: TWithGoal): nu
 	local kind = goal.Kind
 	local value = 0
 	if goal.KeptBy and (profile.Achievements[goal.KeptBy] or 0) > 0 then return TitlesCore.TargetOf(entry) end
+	if goal.OrBundle and profile.Entitlements[goal.OrBundle] then return TitlesCore.TargetOf(entry) end
 	if kind == "Level" then
 		value = profile.Level
 	elseif kind == "Kills" then
@@ -787,7 +919,7 @@ function TitlesCore.ProgressOf(profile: TProfile.TProfile, entry: TWithGoal): nu
 			value = math.max(value, level - 1)
 		end
 	elseif kind == "Classes" then
-		for _, class in DataCore.Classes.All do
+		for _, class in soldClasses do
 			if table.find(profile.OwnedClasses, class.Id) then
 				value += 1
 			end
@@ -819,6 +951,12 @@ function TitlesCore.ProgressOf(profile: TProfile.TProfile, entry: TWithGoal): nu
 				value += 1
 			end
 		end
+	elseif kind == "Armory" then
+		for _, gun in armoryOf(goal.Of or "") do
+			if profile.Loadout.Owned[gun.Name] then
+				value += 1
+			end
+		end
 	elseif kind == "Brews" then
 		value = if profile.Mutation then sum(profile.Mutation.Found, "Brewed") else 0
 	elseif kind == "Achievements" then
@@ -835,6 +973,16 @@ function TitlesCore.ProgressOf(profile: TProfile.TProfile, entry: TWithGoal): nu
 		value = if feats then feats[goal.Of or ""] or 0 else 0
 	elseif kind == "Mission" then
 		value = if MissionsCore.Has(profile, goal.Of or "", "IsDone") then 1 else 0
+	elseif kind == "FinalBoss" then
+		for _, isBeaten in MissionsCore.FinalsOf(profile) do
+			if isBeaten then
+				value += 1
+			end
+		end
+	elseif kind == "Story" then
+		value = MissionsCore.FinishedCount(profile)
+	elseif kind == "Daily" then
+		value = if profile.Daily then profile.Daily.Day else 0
 	elseif kind == "Donated" then
 		value = if profile.Donations then profile.Donations.Robux else 0
 	end

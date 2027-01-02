@@ -5,6 +5,7 @@
 local Workspace = game:GetService("Workspace")
 -- Up through PlayerScripts (this module runs there), the copies that run (see HudController).
 local brokenFloor = require(script.Parent.Parent.Parent.GlobalClient.Utils.brokenFloor)
+local burstHost = require(script.Parent.Parent.Parent.GlobalClient.Utils.burstHost)
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
 local creatureFx = require(script.Parent.creatureFx)
 
@@ -71,7 +72,7 @@ local function attachment(name: string): Attachment
 end
 
 local function newEye(): TEye
-	local at, top, bottom = attachment("CrawlerEye"), attachment("CrawlerEyeTop"), attachment("CrawlerEyeBottom")
+	local at, top, bottom = burstHost.New("CrawlerEye"), attachment("CrawlerEyeTop"), attachment("CrawlerEyeBottom")
 	local trail = Instance.new("Trail")
 	trail.Attachment0 = top
 	trail.Attachment1 = bottom
@@ -112,7 +113,7 @@ end
 local function kick(at: Vector3, way: Vector3, dust: number, grit: number)
 	local found = kicks[kickNext]
 	if not found then
-		local spot = attachment("CrawlerKick")
+		local spot = burstHost.New("CrawlerKick")
 		-- Low and out of the way its points push: thrown back off the floor, not up out of it.
 		local puffs = creatureFx.NewEmitter("KickDust", SPRITES.PUFF, spot)
 		puffs.EmissionDirection = Enum.NormalId.Front
@@ -138,7 +139,7 @@ local function kick(at: Vector3, way: Vector3, dust: number, grit: number)
 		kicks[kickNext] = found
 	end
 	kickNext = kickNext % KICKS + 1
-	found.At.WorldCFrame = CFrame.lookAt(at, at + way + UP * 0.45)
+	burstHost.Place(found.At, CFrame.lookAt(at, at + way + UP * 0.45))
 	fxBudget.Emit(found.Dust, dust, at)
 	if grit > 0 then fxBudget.Emit(found.Grit, grit, at) end
 end
@@ -159,7 +160,7 @@ function skullCrawlerFx.TakeEyes(): TEyes?
 end
 
 local function placeEye(eye: TEye, at: Vector3)
-	eye.At.WorldPosition = at
+	burstHost.PlaceAt(eye.At, at)
 	eye.Top.WorldPosition = at + UP * (Tune.STREAK_WIDTH / 2)
 	eye.Bottom.WorldPosition = at - UP * (Tune.STREAK_WIDTH / 2)
 end
@@ -250,7 +251,7 @@ end
 local function takeShot(): TShot
 	local shot = shots[shotNext]
 	if not shot then
-		local at = attachment("CrawlerShot")
+		local at = burstHost.New("CrawlerShot")
 		-- The whole of it on the first frame: a white-hot heart, long bars, then its shell and its light.
 		local heart = creatureFx.NewEmitter("Core", SPRITES.BLOCK, at)
 		heart.Lifetime = NumberRange.new(0.08, 0.11)
@@ -313,7 +314,7 @@ end
 -- Shot down out of its leap at `at`, flying on along `way` (away from whoever did it).
 function skullCrawlerFx.ShotDown(at: Vector3, way: Vector3)
 	local shot = takeShot()
-	shot.At.WorldCFrame = CFrame.lookAt(at, at + way + UP * 0.5)
+	burstHost.Place(shot.At, CFrame.lookAt(at, at + way + UP * 0.5))
 	fxBudget.Emit(shot.Heart, 2, at)
 	fxBudget.Emit(shot.Bars, 12, at)
 	fxBudget.Emit(shot.Pixels, 24, at)
@@ -333,7 +334,7 @@ end
 -- Hit in the air and still coming.
 function skullCrawlerFx.HitInAir(at: Vector3, way: Vector3)
 	local shot = takeShot()
-	shot.At.WorldCFrame = CFrame.lookAt(at, at + way + UP * 0.5)
+	burstHost.Place(shot.At, CFrame.lookAt(at, at + way + UP * 0.5))
 	fxBudget.Emit(shot.Heart, 1, at)
 	fxBudget.Emit(shot.Bars, 4, at)
 	fxBudget.Emit(shot.Shell, 5, at)

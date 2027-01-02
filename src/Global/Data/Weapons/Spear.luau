@@ -11,12 +11,14 @@ local data: TData.TGun = {
 	Icon = EIcons.WeaponSpear,
 	Rarity = "Uncommon",
 	Tier = 3,
-	Price = 4300,
+	Price = 5200,
+	Achievement = "BoneToPick",
 	Kinds = { "Melee" },
-	-- Every stab goes through the whole line ahead (MeleeCore), from the right and the left in turn.
-	Damage = 210,
+	-- Every stab goes through the whole line ahead (MeleeCore), from the right and the left in turn. Over the SCAR, the
+	-- free rewards' gun, which most have by the boss that gives it (Balance.md section 3).
+	Damage = 300,
 	Spell = "Swing",
-	Swing = { Shape = "Line", Reach = 18, Width = 2, HitAfter = 0.2 },
+	Swing = { Shape = "Line", Reach = 18, Width = 2.75, HitAfter = 0.2 },
 	FireInterval = 0.6,
 	Pellets = 1,
 	SpreadDeg = 0,

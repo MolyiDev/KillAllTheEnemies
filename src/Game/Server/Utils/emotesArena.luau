@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 local EmotesService = require(ServerScriptService.GlobalServer.Services.EmotesService)
 local EnemiesService = require(ServerScriptService.Server.Services.EnemiesService)
+local FeatsService = require(ServerScriptService.Server.Services.FeatsService)
 local RoundService = require(ServerScriptService.Server.Services.RoundService)
 local TimeService = require(ServerScriptService.Server.Services.TimeService)
 local EmotesCore = require(ReplicatedStorage.GlobalShared.Core.EmotesCore)
@@ -13,6 +14,7 @@ local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
 local getCharacterEntityFromPlayer =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterEntityFromPlayer)
 local EDapLuck = require(ReplicatedStorage.Types.Enums.EDapLuck)
+local EFeats = require(ReplicatedStorage.Types.Enums.EFeats)
 
 -- How long the match takes to come back to its own speed after the drawn frames (real seconds).
 local OUT_SECONDS = 0.3
@@ -35,10 +37,17 @@ function emotesArena.Install()
 			TimeService.SlowMotion({ At = 0, Scale = speed, In = 0, Hold = EmotesCore.INK / speed, Out = OUT_SECONDS })
 		end,
 		Blast = function(one: Player, two: Player, middle: Vector3, luck: number)
+			if luck == EDapLuck.Mega then
+				-- A bot's stand-in (standIns) has no Parent, and is nobody's feat.
+				for _, player in { one, two } do
+					if player.Parent then FeatsService.Count(player, EFeats.MegaDaps, 1) end
+				end
+			end
 			local first, second = getCharacterEntityFromPlayer(one), getCharacterEntityFromPlayer(two)
+			-- With a bot (standIns) both are the one player's.
 			EnemiesService.DapBlast(
 				first or second,
-				if first then second else nil,
+				if first and second ~= first then second else nil,
 				middle :: any,
 				luck == EDapLuck.Mega
 			)

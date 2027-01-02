@@ -12,9 +12,10 @@ local data: TData.TGun = {
 	Rarity = "Rare",
 	Tier = 2,
 	Price = 2400,
+	Achievement = "Checkmate",
 	Kinds = { "Melee" },
 	-- The smack's; the spray off each body it meets is a share of it (MeleeRules/FryingPan).
-	Damage = 98,
+	Damage = 102,
 	Spell = "Special",
 	FireInterval = 0.66,
 	Pellets = 1,

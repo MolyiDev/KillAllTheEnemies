@@ -1,8 +1,8 @@
 -- The run's mission (PlanMissions.md): what the run is for, done on the map in stages that each come on a later wave
--- while the waves go on as ever. A rest comes after every boss whether it is done or not (the user's, 2026-12-20): a pod
--- taken home before it is done leaves its prize behind (Prize). Its goal done brings no pods while its boss is still to
--- come (the user's, 2026-12-24): its story ends as he falls, and his rest takes them home. Done after him it opens a
--- rest of its own (RoundService.OweRest). From then on the run is survival. A run with no mission is survival from its first wave, as it always was.
+-- while the waves go on as ever. A rest comes after every boss whether it is done or not (the user's, 2026-12-20), and
+-- after nothing else (2027-01-01): a pod taken home before it is done leaves its prize behind (Prize), and its goal done
+-- brings none: the next boss's rest takes them home. From then on the run is survival. A run with no mission is survival
+-- from its first wave, as it always was.
 --
 -- A mission is never failed: a stage stands until it is done, or goes and comes back (TMissionKind.ComesBack). It is apart
 -- from the run's events (the user, 2026-12-16): they, the upgrade pod and the bosses come on top of it as in any run, and
@@ -292,8 +292,7 @@ local function stepStage(data: TData.TMission, kind: Types.TMissionKind, now: nu
 	send()
 end
 
--- All of it is done: the feat and the pods' prize. The pods come with its boss's rest, or now if he has fallen already: the
--- next boss is too far off to wait for.
+-- All of it is done: the feat and the pods' prize, which the next boss's rest takes home.
 local function finish(data: TData.TMission)
 	isStageOn, isDone = false, true
 	EventsService.KeepOut(nil)
@@ -302,7 +301,6 @@ local function finish(data: TData.TMission)
 		FeatsService.Count(player, EFeats.Missions, 1)
 	end
 	MissionsService.OnMissionDone:Fire(data.Id)
-	if RoundService.IsPastBoss() then RoundService.OweRest() end
 end
 
 RunService.Heartbeat:Connect(function(dt: number)

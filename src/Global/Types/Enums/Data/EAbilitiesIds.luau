@@ -19,4 +19,10 @@ return table.freeze({
 	StoneWard = 16,
 	Shatter = 17,
 	Awakening = 18,
+	SlimeBall = 19,
+	BouncePad = 20,
+	GiantSlime = 21,
+	FireBreath = 22,
+	FireTornado = 23,
+	DragonForm = 24,
 })

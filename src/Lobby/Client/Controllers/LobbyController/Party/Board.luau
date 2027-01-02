@@ -7,6 +7,8 @@
 -- Over an empty pad, in its place, the words that ask players in: STEP IN TO PLAY in the world's letters over an arrow
 -- down to the pad, with no plate. They keep the beat of the light on the floor's arrows (PadArt): the letters hop along
 -- the words, then the arrow jabs down as the light reaches the pad (Step, on the lobby's clock).
+-- Both are carried on a panel that faces the camera (facingPanel), no billboard: their words cost too much fitted again in
+-- every frame it moves.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
@@ -17,6 +19,7 @@ local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local WorldWords = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.WorldWords)
+local facingPanel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.facingPanel)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local PadsCore = require(ReplicatedStorage.Shared.Core.PadsCore)
 local PadArt = require(script.Parent.Parent.PadArt)
@@ -290,25 +293,20 @@ type THung = {
 }
 
 -- What hangs over `pad`.
-local function hung(pad: Types.TPadView, spec: THung, content: { Instance }): BillboardGui
+local function hung(pad: Types.TPadView, spec: THung, content: { Instance }): SurfaceGui
 	local box, grown = spec.Box, spec.Grown
 	local scale = source(1)
 
-	return create("BillboardGui")({
+	local tall = spec.Width * box.Y / box.X
+	local gui = create("SurfaceGui")({
 		Name = `{spec.Name}{pad.Index}`,
-		Adornee = pad.Part,
-		Size = UDim2.fromScale(spec.Width, spec.Width * box.Y / box.X),
-		-- On the pad's top, then raised along the camera's up: raised in world space it drifts sideways off its pad
-		-- off the screen's middle.
-		StudsOffsetWorldSpace = Vector3.new(0, pad.Part.Size.Y / 2, 0),
-		StudsOffset = Vector3.new(0, spec.Rise, 0),
 		MaxDistance = Tune.MAX_DISTANCE_STUDS,
 		LightInfluence = 0,
 		ResetOnSpawn = false,
 		-- The card's glow and the plate's shade reach past the box, which the board is laid flush in.
 		ClipsDescendants = false,
 		Enabled = spec.IsDrawn,
-		-- The board is laid out in px; this fits it to however big the billboard is drawn.
+		-- The board is laid out in px; this fits it to however big its gui is drawn.
 		create("Frame")({
 			Name = "Root",
 			Size = UDim2.fromScale(1, 1),
@@ -331,6 +329,12 @@ local function hung(pad: Types.TPadView, spec: THung, content: { Instance }): Bi
 			}),
 		}),
 	})
+	-- On the pad's top, then raised along the camera's up: raised in world space it drifts sideways off its pad off the
+	-- screen's middle.
+	local foot = pad.Part.Position + Vector3.yAxis * pad.Part.Size.Y / 2
+	facingPanel.Carry(gui, foot, Vector2.new(spec.Width, tall), spec.Rise)
+
+	return gui
 end
 
 -- `text` cut in two at the space nearest its middle, so a language's own words fall on both lines; all on the first with
@@ -346,7 +350,7 @@ local function halves(text: string): { string }
 	return { string.sub(text, 1, cut - 1), string.sub(text, cut + 1) }
 end
 
-local function invite(state: Types.TLobbyState, pad: Types.TPadView): BillboardGui
+local function invite(state: Types.TLobbyState, pad: Types.TPadView): SurfaceGui
 	local function lettered(options: WorldWords.TOptions, y: number): WorldWords.TWords
 		local made = WorldWords.new(options)
 		made.Accent(Theme.Color.Action)
@@ -469,7 +473,7 @@ function Board.Step(now: number)
 	lastStep = now
 end
 
-local function board(state: Types.TLobbyState, pad: Types.TPadView): BillboardGui
+local function board(state: Types.TLobbyState, pad: Types.TPadView): SurfaceGui
 	local mission = derive(function(): TData.TMission
 		return Parts.MissionOf(pad)
 	end)
@@ -506,7 +510,7 @@ local function board(state: Types.TLobbyState, pad: Types.TPadView): BillboardGu
 end
 
 -- Each pad's board, in the pads' order, then each one's words asking players in.
-function Board.Build(state: Types.TLobbyState): { BillboardGui }
+function Board.Build(state: Types.TLobbyState): { SurfaceGui }
 	local count = #state.Pads
 	local boards = table.create(2 * count)
 	for index, pad in state.Pads do

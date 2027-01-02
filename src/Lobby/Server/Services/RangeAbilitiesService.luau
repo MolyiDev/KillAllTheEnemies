@@ -1,10 +1,12 @@
 -- The class abilities in the shooting range: the range is their field (AbilityService.SetField: its dummies, real time,
 -- the hall's floor), so every kind plays there as it does in a match. A cast there is free and counts toward no
 -- order, and every slot, the ultimate's too, comes back a moment after its cast is done. A dummy is held to its stand:
--- what a match's body is tossed or shoved by knocks a dummy flat (RangeService.StrikeSome), foam keeps a biter from
+-- what a match's body is tossed or shoved by knocks a dummy flat (RangeService.StrikeSome), one flung high comes down on
+-- the stand it left (Fling), foam keeps a biter from
 -- striking (RangeTricksService.Calm), and nothing carries, slows or lures one. A wall (a Gargoyle's statue) is
 -- RangeTricksService's, which its biters bite. Whoever walks in is told their class
 -- as it stands (AbilityService.Sync), and whoever walks out loses what they placed (AbilityService.Withdraw).
+-- **Only admins and developers cast here**: free ultimates from a lobby full of players froze everybody's phone.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -13,6 +15,7 @@ local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local jecs = require(ReplicatedStorage.Packages.jecs)
 local AbilityService = require(ServerScriptService.GlobalServer.Services.AbilityService)
 local EquipmentService = require(ServerScriptService.GlobalServer.Services.EquipmentService)
+local GlobalCommandsService = require(ServerScriptService.GlobalServer.Services.GlobalCommandsService)
 local RangeService = require(script.Parent.RangeService)
 local RangeTricksService = require(script.Parent.RangeTricksService)
 local RangeCore = require(ReplicatedStorage.Shared.Core.RangeCore)
@@ -47,6 +50,8 @@ local checkAccumulator = 0
 local one: { any } = table.create(1)
 -- The hall's sight (RangeCore.SightParams), found once: each look for it rewrites its filter.
 local sightParams: RaycastParams? = nil
+-- The dummies in the air (Fling), by index: when each is down on its stand again (os.clock), and who is told.
+local flung: { [number]: { DownAt: number, OnDown: () -> () } } = {}
 -- A wall's outline turned its way, reused through a search for its spot.
 local wardTurned: { Vector3 } = {}
 
@@ -88,6 +93,32 @@ local function knock(indices: { any })
 	RangeService.StrikeSome(0, indices, 0, true)
 end
 
+-- Thrown up off its stand, and down onto it again.
+local function fling(index: any, _: vector, _: number, seconds: number, onDown: () -> ()): boolean
+	if flung[index] or not RangeService.IsDummyStanding(index) then return false end
+	flung[index] = { DownAt = os.clock() + seconds, OnDown = onDown }
+	return true
+end
+
+-- The flung dummies down by now; one killed in the air never lands. Told after the walk over them: what is told may
+-- fling the same one again.
+local function landFlung(now: number)
+	local down: { () -> () } = {}
+	for index, each in flung do
+		if now < each.DownAt then continue end
+		flung[index] = nil
+		if RangeService.IsDummyStanding(index) then table.insert(down, each.OnDown) end
+	end
+	for _, onDown in down do
+		onDown()
+	end
+end
+
+local function casterOf(player: Player): (jecs.Entity<any>?, BasePart?, number?)
+	if not GlobalCommandsService.IsDeveloper(player) then return nil, nil, nil end
+	return RangeTricksService.Standing(player)
+end
+
 local function nothing() end
 
 RangeAbilitiesService.OnStart = function()
@@ -96,7 +127,7 @@ RangeAbilitiesService.OnStart = function()
 		IsPaused = function(): boolean
 			return false
 		end,
-		Caster = RangeTricksService.Standing,
+		Caster = casterOf,
 		Root = RangeTricksService.RootOf,
 		Pay = function(): boolean
 			return true
@@ -140,6 +171,13 @@ RangeAbilitiesService.OnStart = function()
 		IsBoss = function(): boolean
 			return false
 		end,
+		-- (Every dummy is held to its stand, and swallowed and flung as a walker is.)
+		IsFixed = function(): boolean
+			return false
+		end,
+		IsGrounded = function(): boolean
+			return false
+		end,
 		MaxHealth = RangeService.DummyMaxHealth,
 		-- A dummy's health is the range's own: an ability reckons with a whole one.
 		Health = RangeService.DummyMaxHealth,
@@ -156,6 +194,10 @@ RangeAbilitiesService.OnStart = function()
 		end,
 		Toss = knock,
 		Push = knock,
+		Fling = fling,
+		Reach = function(): number
+			return 0
+		end,
 		Slow = nothing,
 		Carry = nothing,
 		Speed = function(): number?
@@ -220,6 +262,7 @@ RangeAbilitiesService.OnStart = function()
 	})
 
 	RunService.Heartbeat:Connect(function(dt: number)
+		if next(flung) ~= nil then landFlung(os.clock()) end
 		checkAccumulator += dt
 		if checkAccumulator < Tune.CHECK_SECONDS then return end
 		checkAccumulator = 0

@@ -19,7 +19,7 @@ local data: TData.TGun = {
 	-- Every shot its toad leaps onto the body near the crosshair whose splash reaches the most (AreaAimCore), squashes
 	-- it for Damage and splashes FrogCore SPLASH_SHARE of it round it, then hops on from body to body, four landings in
 	-- all; every 6th shot the giant bullfrog (FrogCore). Placed by Balance.md section 3.
-	Damage = 26,
+	Damage = 28,
 	Spell = "Frog",
 	FireInterval = 0.7,
 	Pellets = 1,
@@ -29,7 +29,7 @@ local data: TData.TGun = {
 	Pierce = 0,
 	HitRadius = 0.6,
 	-- A landing's splash (FrogCore.Splash): also what the smart aim weighs a spot by.
-	SplashRadius = 5,
+	SplashRadius = 5.5,
 	-- A survivor of a splash is shoved this far out of it at its middle (FrogCore.Shove); the bullfrog's more.
 	Knockback = 2.5,
 	Length = 4.4,

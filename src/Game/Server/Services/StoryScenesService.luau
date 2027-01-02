@@ -11,7 +11,7 @@
 --                the scene, run out, skipped or cut short, deals the kill.
 --
 -- A boss's two are told once a run (StoryScenesCore): past them it comes in its Intro and falls in its Death clip, in slow
--- motion.
+-- motion. A giant of the great pool has an ending alone, and what his lava does in it is DeepService's Tide.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -96,6 +96,14 @@ end
 -- Whether a boss has been put down and its kill waits for its scene: the squad has won, however many of them stand.
 function StoryScenesService.IsEnding(): boolean
 	return ending ~= nil
+end
+
+-- Whether the kill going through now is that of boss `dataId` after its ending: its fall has been seen.
+function StoryScenesService.HasPlayed(dataId: number): boolean
+	local held = ending
+	if not held or not held.IsOver or not EnemyWorld:contains(held.Entity) then return false end
+	local data = EnemyWorld:get(held.Entity, Components.Data) :: TData.TEnemy?
+	return data ~= nil and data.Id == dataId
 end
 
 -- Who the held kill is credited to: whoever dealt it, or if they left meanwhile whoever here hurt the boss most, since a
@@ -277,11 +285,11 @@ end
 
 -- ============================== The console, a run's end ==============================
 
--- Every scene's name (EStoryScenes), in its order.
+-- Every scene's name the console can play (EStoryScenes; a giant's fall is on him alone), in its order.
 function StoryScenesService.Names(): { string }
 	local names = {}
-	for name in SCENES do
-		table.insert(names, name)
+	for name, id in SCENES do
+		if not StoryScenesCore.GiantFall(id) then table.insert(names, name) end
 	end
 	table.sort(names, function(a, b)
 		return SCENES[a] < SCENES[b]
@@ -301,6 +309,7 @@ function StoryScenesService.Play(name: string): string?
 	if not scene then return `No scene of that name. They are: {table.concat(StoryScenesService.Names(), ", ")}.` end
 	if ending or CutsceneService.IsPlaying() then return "A scene is playing: wait for it to end." end
 	if TimeCore.IsPaused then return "The match is stopped: let it go first." end
+	if StoryScenesCore.GiantFall(scene) then return "A giant falls in his own fight alone: bring him, and kill him." end
 	if not StoryScenesCore.PlaysOn(scene, arenaMap.Placed()) then
 		return "That scene plays in the Spider Cave alone."
 	end
@@ -310,7 +319,7 @@ function StoryScenesService.Play(name: string): string?
 	local boss: TData.TEnemy? = nil
 	for _, data in DataCore.Enemies.Every do
 		local kit = data.Boss
-		if not kit or not kit.EndingScene then continue end
+		if not kit or not kit.EndingScene or kit.Giant then continue end
 		if not boss or kit.EntranceScene == scene or kit.EndingScene == scene then boss = data end
 	end
 	if not boss then return "No boss has a scene yet." end

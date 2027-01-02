@@ -658,6 +658,9 @@ export type TEnemyBossIntro = {
 	-- The clip ends settled into the Idle: its last frame is the Idle clip's frame at this time, where the Idle takes
 	-- over with nothing left to blend.
 	IdleAt: number,
+	-- His entrance is one of the giants' scenes (the Game place's giantScenes, by its name): its lens, light, slow motion and length, in place of
+	-- INTRO_SHOTS, Roar and End.
+	Scene: string?,
 	-- The cutscene's clock when the view is handed back: clip seconds, running on past Length while the body idles.
 	-- BossesCore.IntroSeconds turns it into real time (the roar's slow motion included).
 	End: number,
@@ -747,8 +750,10 @@ export type TRarity = "Common" | "Uncommon" | "Rare" | "Epic" | "Legendary" | "M
 -- "Swing": a plain melee weapon (TGun.Swing: the Knight Sword, the Mace, the Spear) in one hand or both, swung by its own
 -- keys (Client/Utils/meleeKinds on Client/Utils/meleeMotion); a `Tip` as "Melee".
 -- "Special": a melee weapon with a way of its own (TGun.Spell "Special": the Yo-Yo, the Boxing Gloves, the Frying Pan, the
--- Katana, the Vacuum, the Lawn Mower, the Jackhammer, the Scythe), posed by its own motion (SpecialMeleeController,
+-- Katana, the Vacuum, the Lawn Mower, the Jackhammer, the Scythe, the Dragon Claw), posed by its own motion (SpecialMeleeController,
 -- Client/Utils/meleeKinds); a `Tip` as "Melee".
+-- "Puppet": a heart floating over the open right palm while the free left hand pulls a giant's strings (the Giant Hands), posed
+-- by its own code (Client/Utils/giantHandsMotion); a `Tip` as "Melee".
 -- "Rock": a rock floating over the open right palm raised beside the body, heaved down the aim, posed by its own code
 -- (Client/Utils/boulderMotion), the rock drawn by its own effects (Client/Utils/boulderFx); a `Tip` as "Melee".
 export type TGunHold =
@@ -773,6 +778,8 @@ export type TGunHold =
 	| "Skull"
 	| "Swing"
 	| "Special"
+	| "Pair"
+	| "Puppet"
 
 -- Another look for a gun: its own model, with its own grips and effect kit; every number stays the gun's. A player
 -- picks one of those owned per gun on the weapons screen (TProfile.Loadout.Skins, SkinsOwned) and holds the gun's
@@ -816,6 +823,7 @@ export type TGunSpell =
 	| "Dice"
 	| "Beat"
 	| "Strum"
+	| "Drum"
 	| "Crack"
 	| "Chop"
 	| "Harpoon"
@@ -823,6 +831,8 @@ export type TGunSpell =
 	| "Shark"
 	| "Boulder"
 	| "Frog"
+	| "Blob"
+	| "Hands"
 	| "Swing"
 	-- Dealt by its own rule (Core/MeleeRules/<ModelName>), the same one in the match, the range and the tools.
 	| "Special"
@@ -989,6 +999,16 @@ export type TGunHarpoon = {
 	RadiusPerBody: number,
 }
 
+-- A pair (Hold "Pair"). IsSplit: the right hand shoots what is aimed at, the left the body next nearest to the aim. WindUp: seconds the
+-- trigger is held before the first round leaves barrels that were still. SweepDeg, SweepSeconds: the two streams open that far either side of the aim and
+-- close on it again, over and over (on a boss they stay closed).
+export type TGunPair = {
+	IsSplit: boolean?,
+	WindUp: number?,
+	SweepDeg: number?,
+	SweepSeconds: number?,
+}
+
 export type TGun = {
 	Id: number,
 	-- What players read: plain words a kid knows (CLAUDE.md, "Data"). Also the key saved in the profile
@@ -1022,6 +1042,10 @@ export type TGun = {
 	-- Sold only at the black market (BlackMarketCore), for shards in a cocoon or for Robux any time: never sold for
 	-- Gems, a day's prize, featured or in a bundle. Its Price is only its worth (its shards' and its levels' costs).
 	IsBlackMarket: boolean?,
+	-- The achievement (AchievementsCore's Name) that gives it. Without IsBlackMarket it is the only way to get it: never
+	-- sold for Gems or shards, a day's prize, featured or in a bundle, and its Price only its worth (its levels' costs, the
+	-- Gems it pays whoever has it already).
+	Achievement: string?,
 	-- A shot's damage, split between its pellets.
 	Damage: number,
 	FireInterval: number,
@@ -1147,8 +1171,16 @@ export type TGun = {
 	-- every throw up to the 8th, which goes through its first few bodies and bursts in the next; a press timed as the rock
 	-- forms throws it at once, bigger; drawn by BoulderController. "Frog" is the Frog Launcher's (FrogCore): a toad that
 	-- leaps onto a body near the aim and hops on from body to body, each landing a squash and a splash round it; every
-	-- 6th the giant bullfrog; drawn by FrogController.
+	-- 6th the giant bullfrog; drawn by FrogController. "Blob" is the Slime Blaster's (SlimeBlasterCore): a blob that flies
+	-- over the crowd onto a body and sticks, a body full of them popping onto those round it (SplashRadius), who pop in turn;
+	-- drawn by SlimeBlasterController. "Drum" is the Drum Sticks' (DrumCore): each shot strikes the next drum of an unseen kit and a
+	-- wave leaves it down the aim, the 7th the skull's ring all round, then a beat of rest; drawn by DrumController.
+	-- "Hands" is the Giant Hands' (GiantHandsCore): each shot a giant's hand bursts out of the floor under the aim and slams
+	-- down or shuts on what is there, every 6th two that clap (SplashRadius is only how wide the aim looks for a crowd);
+	-- drawn by GiantHandsController.
 	Spell: TGunSpell?,
+	-- A weapon in each hand (Hold "Pair") that does more than shoot by turns.
+	Pair: TGunPair?,
 	-- A plain melee weapon's swing (Spell "Swing").
 	Swing: TGunSwing?,
 	Puddle: TGunPuddle?,
@@ -1207,6 +1239,12 @@ export type TAbilityKind =
 	| "BigBite"
 	| "SpitterPod"
 	| "Overgrowth"
+	| "SlimeBall"
+	| "BouncePad"
+	| "GiantSlime"
+	| "FireBreath"
+	| "FireTornado"
+	| "DragonForm"
 
 -- The fields of TAbility a level can raise.
 export type TAbilityStat =
@@ -1338,12 +1376,17 @@ export type TAbility = {
 	-- Overgrowth: the jungle round its caster, every Spitter Pod of theirs mended and spitting twice as fast for
 	-- Duration, Spitter Pod free and back every EmpoweredCooldown meanwhile.
 
+	-- DragonForm: Range is how far the pass burns the floor, Radius how far to either side of its foot the flame and its
+	-- road reach, Damage the leap's blow and the landing's (the rest are shares of it: DragonFormCore.Tune) and
+	-- BlastRadius the landing's reach, Duration how long it is a dragon on its feet after it, with BonusHealth of its
+	-- caster's max health, taking BlowsTaken of every blow; EmpoweredCooldown is between two of its breaths.
+
 	-- Bought with Gems in the lobby (AbilitiesCore.MAX_LEVEL - 1 entries): entry n is what level n + 1 sets, and holds
 	-- for every level above it.
 	Levels: { { TAbilityLevelStat } },
 }
 
-export type TPassiveKind = "Horns" | "Doom" | "StoneHeart"
+export type TPassiveKind = "Horns" | "Doom" | "StoneHeart" | "Wildfire"
 
 -- A class's passive (PlanAbilities.md: a class above Rare has one): always on, never cast, bought or levelled. Shown on
 -- the classes screen's stage, its Description one short line.
@@ -1372,8 +1415,12 @@ export type TClass = {
 	Abilities: { TAbility },
 	Ultimate: TAbility,
 	Passive: TClassPassive?,
-	-- Its Gems price on the classes screen (ClassesService.Buy): nil for one everybody has. Its bundle gives it too.
+	-- Its Gems price on the classes screen (ClassesService.Buy, through AbilitiesCore.GemsPrice): nil for one everybody
+	-- has. Its bundle gives it too.
 	Price: number?,
+	-- The level whose free reward gives it (LevelRewardsCore): a prize, never sold for Gems. Its Price is then only its
+	-- worth: what its abilities' levels are priced by, and what that reward pays whoever owns it already.
+	LevelPrize: number?,
 	-- How big its players' bodies are, times any avatar's (the Minotaur a little bigger): nil for 1.
 	BodySize: number?,
 	-- The looks it comes with (Data/Cosmetics Names: its own parts, its bundle's movement and aura): each put on as a
@@ -1600,7 +1647,8 @@ export type TEquipmentSlot = "Head" | "Torso" | "Legs" | "Accessory"
 export type TLookPlace = "Head" | "Torso" | "Legs" | "Extra" | "Aura" | "Movement"
 
 -- How a body moves, a Movement cosmetic's (TCosmetic.Movement): the Lich's glide, the Gargoyle's flight on its wings,
--- the Witch's broom, the Minotaur's bull run, the Mandrake's toad (BodyPoseController, rideFx, toadRide), the Animal Box's fox, turtle and
+-- the Witch's broom, the Minotaur's bull run, the Mandrake's toad (BodyPoseController, rideFx, toadRide), the Dragon's flight on its own
+-- wings and its young dragon (dragonFlight, dragonRide), the Animal Box's fox, turtle and
 -- snake, and the Mine Cart (animalBox). Any class moves any way it owns.
 export type TMovement =
 	"Glide"
@@ -1608,6 +1656,8 @@ export type TMovement =
 	| "BroomRide"
 	| "Stampede"
 	| "ToadRide"
+	| "DragonFlight"
+	| "DragonRide"
 	| "GhostFox"
 	| "TurtleSurf"
 	| "SnakeBody"
@@ -1705,9 +1755,11 @@ export type TCosmetic = {
 	-- An aura's (Place "Aura"): what it draws on its wearer.
 	Aura: TAuraKind?,
 	-- A movement's (Place "Movement"): how its wearer moves, and the look it brings while no slot wears it (a cosmetic
-	-- Name: Wing Flight's wings; the broom is the ride's own, rideFx).
+	-- Name: Gargoyle Flight's wings; the broom is the ride's own, rideFx).
 	Movement: TMovement?,
 	Brings: string?,
+	-- Wings a movement flies on as they are (the Dragon's): what it would bring is not drawn over them.
+	HasWings: boolean?,
 	-- Its model's render (an EIcons id), what its cards draw (Assets/ui/rendered/live/capture.py), or a movement's
 	-- prop's (the Broom Ride's broom). Nil for an aura and a movement with neither (Picture stands in).
 	Icon: string?,
@@ -1786,6 +1838,7 @@ export type TEquipmentTrick =
 	| "CrystalPull"
 	| "Hatch"
 	| "WarCall"
+	| "Hoard"
 
 -- A piece of equipment, kept for good once got (TProfile.Equipment) and worn on the avatar while it is in its slot.
 export type TEquipment = {
